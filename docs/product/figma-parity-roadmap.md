@@ -418,7 +418,227 @@ node scripts/verify-editor-release.mjs   # 干净提交的发布验证
 
 ---
 
-## 7. 附录
+## 7. Top 3 详细规格
+
+本节把 §5 的 R1 / R2 / R3 展开为可执行规格。每条包含：问题、目标指标、验收测试、依赖、负责人角色与粗略规模。规模用 T 恤码 + 人日区间，假设 1 名资深工程师；阈值是**产品目标**，启动时需与工程确认。所有数字都带口径，不用“更快”“更好”这类不可测的词。
+
+### 7.1 R1 大文档性能与 `.fig` 交互
+
+#### 问题
+
+- **实测失败**：253MB `.fig`、56,431 个输出图层，Metal 下平移 1.26、缩放 0.52 次 rAF/秒，最长停顿 1.25 / 4.28s，导入 17–31s，JS heap ~368.5MB（`docs/audits/figma-import-audit.md`）。
+- **不是相机数学问题**：20k 合成场景已通过 30 FPS 门禁（最低 36.20 FPS），命中测试从 ~10.5ms 降到 ~39µs。真实文件的瓶颈在**合成与重绘**：审计的 CPU self-time 指向 mask compositing（~21.6%）、ancestor frame clips（~8.6%）以及大量 Canvas2D state/draw/readback。
+- **用户影响**：一个 Figma 用户打开真实文件后的第一印象是“应用坏了”。这不是打磨项，而是迁移漏斗的第一道门。
+- **为什么现在**：`.fig` 导入是产品招牌；没有可交互的大文件，招牌能力无法交付。
+
+#### 范围
+
+**做**：私有 fixture 与可重复基线；相机/瓦片缓存复用；蒙版与祖先 Frame 裁剪的剔除/缓存；手势期间的渐进式绘制；导入阶段计时；内存预算；回归门禁。
+
+**不做**：GPUI 原生重写、WASM 引擎转正、整套场景图重设计、多人协作性能。
+
+#### 目标指标
+
+| 指标 | 基线 | 两周出口 | 拉伸 | 口径 |
+| --- | ---: | ---: | ---: | --- |
+| 平移 P95 | ~1.26 rAF/s | **≥10 FPS** | ≥20 FPS | 64 个 wheel 事件内的 rAF 间隔，P50/P95/max |
+| 缩放 P95 | ~0.52 rAF/s | **≥5 FPS** | ≥10 FPS | 同上，缩放序列 |
+| 最长停顿 | 4.28s | **≤1s** | ≤500ms | 手势内最大 rAF 间隔 |
+| 冷导入 | 17–31s | **≤20s** | ≤12s | 打开文件到首个可交互帧 |
+| JS heap | ~368.5MB | **≤500MB** | ≤400MB | 导入后 + 2 次手势 |
+| 20k 合成门禁 | 通过 | **不回退** | 不回退 | `npm run test:e2e:fps` |
+
+**北极星（非两周承诺）**：50k 图层平移/缩放 ≥30 FPS。
+
+测量环境必须写进报告：机器、GPU、DPR、窗口尺寸、构建提交、fixture SHA-256。不同 GPU/DPR 的数字不可平均（与 `docs/performance/README.md` 的口径一致）。
+
+#### 验收测试
+
+- **AT1 可复现 fixture**：私有 `.fig` 不入库；仓库只保留 SHA-256、加载脚本、环境说明。任何人拿到原文件都能复跑。
+- **AT2 自动基线**：一条命令输出 JSON（P50/P95/max rAF、最长停顿、导入时间、heap、分阶段耗时），并在 CI/硬件机可重放；失败时保留 trace。
+- **AT3 回归门禁**：任一项比基线劣化 >10% 或未达绝对门槛即失败；性能数字与提交绑定。
+- **AT4 视觉回归**：5 个代表画面在优化前后像素差（通道差 >8）≤0.1%，或 SSIM ≥0.995。
+- **AT5 正确性**：现有画布/单测套件全绿；无 OOM；fixture 保存/重开后节点数与画面一致。
+- **AT6 合成门禁**：20k 场景的 pan/zoom/drag 仍 ≥30 FPS。
+- **AT7 人工 soak**：在 fixture 上连续平移/缩放/拖拽/编辑 5 分钟，无 >1s 停顿、无崩溃。
+
+#### 依赖
+
+- 私有 fixture 与一台 M4 Pro Metal（或同级）硬件；带 GPU 的无头 Chromium；CPU profile / GPU trace 工具。
+- 现有画布 FPS 工具链、瓦片/裁剪缓存、位图缓存与像素对照工具。
+- QA 的环境记录与基线归档；产品经理对门槛签字；渲染正确性的像素基线。
+- 跨团队：画布引擎（裁剪/蒙版语义）、存储/文档（fixture 加载）、QA（环境与断言）。
+
+#### 负责人角色与规模
+
+- **负责人（accountable）**：渲染/性能工程师。
+- **协作**：画布引擎工程师、QA、产品经理。
+- **规模**：两周出口 **L，约 8–12 人日**（harness 2–3d、profile 2d、缓存复用 3d、蒙版/裁剪 3–4d、回归 2d）；北极星 **XL，4–6 周以上**。
+- **信心**：harness 高；两周 10 FPS 门槛中低（取决于蒙版/裁剪的收益）；30 FPS 北极星低。
+
+### 7.2 R2 `.fig` 双向保真与“零静默丢失”
+
+#### 问题
+
+- **语义丢失**：同一份真实文件上，Locked 197、Rotation 1,617 未保留、Auto Layout 1,286、Constraints 13,209、独立圆角/平滑 115/24、关闭裁剪的 Frame 3,145、非居中描边/虚线 604/56、文字装饰/垂直对齐/富文本 run 47/78/116、组件实例 985 被展开、变量集合/变量 4/5 被错误映射、图片裁剪 223、同类型多重阴影 94、原型交互 194、导出设置 1,105、布局网格 8（`docs/audits/figma-import-audit.md`）。
+- **静默丢失**：警告没有覆盖上表的每一类。用户保存后才发现“看起来一样，其实不能编辑”。
+- **双向**：导入有审计，导出的 loss list 还没有同等深度；`.fig` 写出的字段编号/类型必须与 Figma 兼容。
+- **用户影响**：决定 Figma 用户是否敢把文件迁进来。能看不能改，等于迁移失败。
+
+#### 范围
+
+**做**：属性普查与记分板；结构化 loss report；6 类 P0 字段（Auto Layout、Constraints、组件实例关系、Variables、Prototype interactions、Layout grids）；`.voo` 保存/冷重开；`.fig` 导出前 loss list；导入/导出的提示 UI。
+
+**不做**：每一个冷门字段、Figma REST JSON、`.jam`、字体子集化（另属导出质量）。
+
+#### 目标指标
+
+| 指标 | 两周出口 | 六周出口 | 口径 |
+| --- | ---: | ---: | --- |
+| 静默丢失 | **0** | 0 | 每个丢失类别必须出现在 loss report |
+| P0 字段保留率 | 3 类 ≥90% | 6 类 ≥90%，其中实例关系/Auto Layout ≥95% | 按源记录计数，排除实例展开的重复 |
+| 保存/冷重开 | 已保留字段 100% 保持 | 100% | 字段级比较 |
+| 导出再导入 | 导出类别 ≥90% 保留 | 同上 | `.fig` → `.voo` → `.fig` → `.voo` |
+| 节点数 | ±1% | ±1% | 导入前后 |
+| 文字内容 | 100% | 100% | 逐字比较 |
+| 视觉差 | 5 个画面，Δ>8 的像素 ≤2% | ≤1% | 与 Figma 参考渲染或源合成图比 |
+| 导入耗时 | 不比 R1 基线劣化 >10% | 同上 | 同环境 |
+
+> **口径修订建议**：§5 原定“两周 6 类 ≥90%”。按当前证据细化后，在 1 名格式工程师 + 1 名渲染工程师的配置下，两周现实范围是 **普查 + loss report + 3 类**；6 类需要 4–6 周或 3 名工程师并行。若坚持两周 6 类，需要加人；否则建议把两周出口改为 3 类，并在六周出口保留 6 类。
+
+#### 验收测试
+
+- **AT1 属性普查/记分板**：对真实 kit 逐类打印“源记录数 / 保留 / 近似 / 不支持”，像同行的 kit fidelity scoreboard 一样用 Figma 存储的数据做 oracle，运行时不需要 Figma。
+- **AT2 loss report 契约**：JSON schema + golden 样例（不含私有内容）；每类状态为 preserved / approximated / unsupported，并带原因与用户提示。
+- **AT3 零静默丢失**：任何类别从 preserved 变为其他状态而报告没有条目，测试失败。
+- **AT4 往返**：导入 → 存 `.voo` → 冷重开 → 字段级比较；导入 → 导出 `.fig` → 再导入 → 再比较。
+- **AT5 UI**：导入后与导出前显示可关闭的摘要（保留/近似/不支持数量 + “这意味着什么”），不阻塞主流程。
+- **AT6 既有回归**：Figma 单测（审计记录 17 文件/135 断言）与 `figma-import-fidelity` e2e 全绿。
+- **AT7 人工**：打开 fixture，修改一个已保留字段，保存/重开，确认值仍在。
+- **AT8 性能护栏**：导入耗时在 R1 预算内。
+
+#### 依赖
+
+- 私有 fixture；`src/canvas/figma/` 读写器；场景模型对缺失语义的支持（Auto Layout、约束、变量、原型、布局网格）；loss report 的 UI 与存储；QA。
+- **产品决策**：实例“保留关系”还是“烘焙展开”；哪些字段标 unsupported；导出 loss list 的文案。
+- **外部**：Figma 文件格式无公开规范且会演进；同行也仍在修 `.fig` 保存问题（其 README 的 known issue #834），不能把任何单一实现当 oracle。
+
+#### 负责人角色与规模
+
+- **负责人**：格式/导入导出工程师。
+- **协作**：渲染工程师、产品经理（loss 政策）、QA。
+- **规模**：整体 **XL，约 25–40 人日**（普查 2–3d、loss report 3d、每类保留 2–5d × 6、往返测试 3d、UI 2d）；两周切片 **8–10 人日**。
+- **信心**：普查/loss report 高；Locked/Rotation/圆角类高；实例关系与变量类低。
+
+### 7.3 R3 无障碍门禁
+
+#### 问题
+
+- **规范有，验收没有**：`Design.md` 已要求焦点环、减动效、对比度底线、移动断点与触控热区，但当前没有 WCAG 审计、没有读屏验收。
+- **证据**：`docs/audits/impeccable-review.md` 通过临时审查才发现“隐藏编辑器仍可聚焦”的 P1（已修复）；这正说明需要门禁而不是一次性审查。
+- **用户影响**：键盘用户、低视力用户、读屏用户是专业工具的真实用户群；也是团队采购的常见要求。
+
+#### 范围
+
+5 个关键界面：欢迎、空编辑器、选中 Frame 的编辑器、评论、导出对话框。覆盖键盘顺序、隐藏层不可聚焦、浮层焦点返还、ARIA、对比度、减动效、200% 缩放、axe 自动检查、VoiceOver/NVDA smoke。
+
+**不做**：完整 WCAG 认证、移动读屏、Safari/Firefox 全矩阵、第三方登录/支付页面。
+
+#### 目标指标
+
+| 指标 | 目标 | 口径 |
+| --- | ---: | --- |
+| axe critical/serious | **0** | 5 个界面 |
+| axe moderate | ≤10 且有 issue 记录 | 同上 |
+| 键盘主任务 | 100% 可达 | Tab/Shift+Tab/Enter/Esc/方向键 |
+| 焦点陷阱 / 隐藏可聚焦 | 0 / 0 | `inert`/`aria-hidden` 内不得有可聚焦后代 |
+| 浮层关闭后焦点 | 100% 回到触发元素 | 每个 dialog/menu/popover |
+| 读屏流程 | 3 条通过（VoiceOver + NVDA） | 打开/新建、绘制/选中/改属性、发评论 |
+| 文本对比度 | 正文 ≥4.5:1，大字 ≥3:1 | 现有 token + 关键界面 |
+| 非文本对比度 | ≥3:1 | 焦点环、图标、边界 |
+| 减动效 | 无持续动画 | `prefers-reduced-motion: reduce` |
+| 200% 缩放 | 无横向滚动、无主操作截断 | 1440×900 等效 |
+| 设计 lint | 不回退 | `npm run lint:design` |
+
+#### 验收测试
+
+- **AT1 axe harness**：5 个 fixture，critical/serious 即失败；结果进发布报告。
+- **AT2 键盘 e2e**：Tab 顺序快照、隐藏焦点断言（复用 `impeccable-polish` 的方法）、每个浮层 Esc 关闭且焦点返还。
+- **AT3 读屏脚本**：VoiceOver（macOS）与 NVDA（Windows）各跑 3 条流程，记录命令、实际朗读、问题；不通过就带 issue 链接。
+- **AT4 对比度快照**：token 与关键界面，失败给最小修复建议。
+- **AT5 减动效 + 200% 缩放**：e2e 断言。
+- **AT6 发布门禁**：无障碍清单进入发布报告；已知失败必须有 issue，不允许“部分通过”。
+
+#### 依赖
+
+- Playwright + axe-core；macOS/Windows 真机（读屏）；设计 token 与 i18n；各组件 owner；QA 时间；设计师对焦点视觉与对比度的确认。
+- 现有 `tests/e2e/impeccable-polish.e2e.mjs` 可复用；同行的 “Check designs”（低对比度、未绑定颜色）可作为检查项输入。
+
+#### 负责人角色与规模
+
+- **负责人**：无障碍/前端工程师。
+- **协作**：QA、设计师、组件 owner。
+- **规模**：**M，约 8–12 人日**（harness 2d、修复 4–6d、读屏脚本 2d、分诊 2d）。完整 WCAG 审计另算 **L，4–6 周**。
+- **信心**：axe/键盘 高；读屏流程 中（取决于环境）。
+
+---
+
+## 8. 第二同行基准：DESIGN:OS Studio
+
+### 8.1 方法与边界
+
+- **来源**：`jangtrinh/design-os-studio` 的 GitHub README，`main` 分支，2026-12-09 抓取；954 行 / 104,464 字节；SHA-256 `1487ce410a2d3caaedaba2e1a0f1e35f12c36865ffe535a9ef9f14b3f83e63d7`。
+- **只读 README**：本基准没有运行该产品、没有读源码、没有做逐项实测。所有“同行能力”都是其 README 的自述，不是本文件的独立验证。
+- **许可证**：PolyForm Shield 1.0.0，source-available，**不是 OSI 意义上的 open source**。我们只借**产品思路与交互模式**，不复制代码、文本或资产；任何代码级参考都需要法务审查，本文件不做。
+- **同行也有短板**：其 README 明确没有实时云端多人协作与企业云管理；`.fig` 保存有 known issue #834；Windows/Linux 包未在发布前验证；macOS 应用为 ad-hoc 签名。因此它不是 `.fig` 写入或协作的 oracle。
+- **它的定位**：Rust + wgpu 原生画布（tiny-skia CPU 渲染）、直接读写 `.fig`、本地 MCP server、可跑用户自己 CLI 的 Agents 面板、8 语言 Dev Mode codegen、声明式 NodeSpec、无头截图 + SSIM diff、变量/模式、Multi-Edit。
+
+### 8.2 同行优势与“VOO 该借什么”
+
+| ID | 同行优势（README 证据） | 为什么 VOO 要借 | 映射到 | 优先级 | 规模提示 |
+| :-- | --- | --- | --- | :-- | :-- |
+| B1 | 原生 GPU 画布 + 空闲帧复用（20s 空闲 0.01s CPU）+ 2048 单元空间索引 + 共享几何缓存；336MB / 207,601 节点可打开 | 大文档是 VOO 最大硬伤；架构思路（视口索引、共享网格、不重绘）可直接验证，但**它给的是空闲 CPU 与节点规模，不是平移 FPS**，不能直接比较 | **R1** | **P0** | L |
+| B2 | `.fig` 直接读写（容器 v106）、页面懒加载、未打开页面保存不丢、用 Figma 存储数据做保真记分板 | VOO 的 `.fig` 语义丢失是迁移阻塞；记分板方法正是 R2 的 AT1 | **R2** | **P0** | L |
+| B3 | 无头截图（GPU/CPU）+ `designos-diff`（SSIM、抗锯齿感知、阈值退出码） | R1/R2/R3 都需要可重复的视觉证据；VOO 有 Playwright 像素测试，但缺统一 CLI 与 SSIM 门禁 | **R1/R2/R3 的验收工具** | **P0** | S–M |
+| B4 | Agents 面板：真实 PTY + vt100 终端跑用户自己的 CLI（Claude/Codex/Grok/Antigravity/Gemini/自定义），会话按文件持久，选区 chip、@ 图层/页面/组件/变量/样式，每轮 receipt，**Keep/Revert 一步撤销**，停止单个/全部，审批模式 Ask / Ask when risky / Skip permissions | VOO 已有 Agent 面板、CLI agents 与 undo/redo 同步；缺的是“可审阅、可回滚、可授权”的信任闭环。这是 VOO 的相对优势区，补上 UX 比 Figma 对齐更值 | **新增 R8**（Agent 变更审阅与审批模式） | **P1** | M |
+| B5 | MCP 39 个类型化工具：风险等级/注解、`apply_batch` 原子事务 + `dry_run` + `idempotency_key`、`lint`/`lint_fix`、XPath 查询、`get_design_context`（代码 + Dev hints + 截图）、`get_app_state`、评论 CRUD、`error_kind`、`LOOP_SUSPECTED` | VOO 有 MCP server 与大量 Agent 工具；可借的是**工具契约的可靠性/可观测性**，降低 Agent 误操作与重复调用 | **新增 R9**（MCP 工具契约加固） | **P1** | M |
+| B6 | Dev Mode：8 语言 codegen（CSS/Tailwind/React/SwiftUI/UIKit/Compose/Android XML/HTML）、CSS box-model、解析后的变量、dev status/annotations/dev links、Code Connect stub | VOO 只有 Inspect + HTML/React/Tailwind 代码导出；原生端 codegen 与 Dev Mode 状态是开发交付缺口 | **#15 开发交付**（扩展矩阵） | **P2** | M |
+| B7 | 声明式 NodeSpec JSON：`--apply-spec` 应用、`designos_export_spec` 导出、Auto-Layout 5.0 求解 | VOO 的 Agent 直接调用画布工具；声明式 spec 可 diff、可回放、可测试，适合作为 Agent 与文档之间的稳定契约 | **新增 R10**（NodeSpec 契约，P2）或并入 R2 往返 | **P2** | M |
+| B8 | 变量：集合/模式、Frame 按集合固定模式、extended collections（父/覆盖）、DTCG + Figma JSON 导入导出、别名、效果/尺寸/字体/动效绑定 | VOO 变量 v2 已有集合/模式/绑定，但别名/作用域/代码语法/Auto Layout 绑定明确 Deferred；DTCG 是行业标准 | **R5** + **#4 设计系统** | **P1** | M |
+| B9 | 库：本地/已启用库、pinned/latest、`update_available`、New/Changed 标签、disabled、扩展集合发布 | VOO 的 R5 正是要做库；这给出最小信息架构与更新语义 | **R5** | **P1** | M |
+| B10 | “Check designs”：低对比度、未绑定颜色、脱离样式/实例、硬编码数字匹配变量、逐项 Fix / Fix all、实例内部审计 | 可直接并入 R3 的对比度检查与 R5 的库治理；把“检查”变成“可修复工作流” | **R3 + R5** | **P1** | S–M |
+| B11 | Multi-Edit（Q）：跨 Frame/变体按“名称 + 类型”选中匹配层，批量编辑 | VOO 有组件/变体与样式；批量一致性编辑是设计系统日常。需先核对 VOO 是否已有等价入口 | **#3 组件变体 / #4 设计系统** | **P2** | S–M |
+| B12 | 统一无头 CLI：`--inspect-json`、`--export-fig`、`--scan-design-system`、`--codegen`、`--apply-spec`、`--screenshot`、`--comments-json`、`--import/export-variables` | VOO 有脚本与 MCP，但缺面向 Agent/CI 的统一文件工作流；也是 R1/R2/R3 自动化的载体 | **R1/R2/R3 工具链** + **#15** | **P1** | M |
+| B13 | 插件入口 / 本地插件（README 提到 Plugins rail、插件从 GitHub 下载与 manifest） | VOO 的 R6 正是插件探针；同行先例降低不确定性，但不改变“先 RFC 后平台”的顺序 | **R6** | **P2** | M |
+| B14 | 评论经 MCP：list/add/reply/resolve | VOO 有评论模型；让 Agent 读写评论是低成本增强 | **#7 评论** | **P2** | S |
+
+### 8.3 不建议借的
+
+- **原生 Rust/wgpu 技术栈整体重写**：VOO 是 Electron/React/Skia 的多平台产品；借“索引、帧复用、共享几何、LOD”的思路即可，GPUI 原型是独立实验，不应被这次基准绑架。
+- **把它的 `.fig` 保存当 oracle**：其 README 自己列出 known issue #834（编号列表格式、实例上的继承/变量绑定 paint 被写成固定值）。
+- **它的协作/云模型**：其 README 明确没有实时多人协作与云管理；VOO 的 WebRTC 协作在这一维度反而领先。
+- **它的许可证与代码**：PolyForm Shield 非竞争条款；只借模式，不复制实现。
+- **它的 8 语言 codegen 全量**：VOO 的代码出口以 Web 为主，SwiftUI/UIKit/Compose/Android XML 是 P2，不是两周目标。
+- **它的发布节奏与版本号叙事**：VOO 需要的是可复验的门禁，不是功能条目数量。
+
+### 8.4 对现有两周路线图的影响
+
+1. **不变**：R1、R2、R3 仍是 Top 3。B1/B2/B3 只是加强它们的验收方式。
+2. **R1 增加**：把 B3 的“无头截图 + SSIM diff”作为 AT 工具，不单独立项；把 B1 的“空闲不重绘 / 共享几何”作为优化假设，而不是直接照搬架构。
+3. **R2 增加**：把 B2 的“保真记分板”写进 AT1；把“未打开页面不丢”加入往返测试。
+4. **R3 增加**：把 B10 的对比度/未绑定颜色检查并入 axe 之外的设计检查。
+5. **R5 增加**：B8（DTCG/Figma JSON、别名、extended collections）与 B9（库更新状态）。
+6. **R6 引用**：B13 作为插件 manifest 的先例，但仍只做 RFC。
+7. **新增 P1（下一冲刺候选）**：R8（Agent 变更审阅 + 审批模式）与 R9（MCP 契约加固）。两项都与 VOO 的 Agent 优势协同，且比追赶 Figma 的原型/插件更便宜。
+8. **P2 backlog**：R10 NodeSpec、Dev Mode 原生语言、Multi-Edit、MCP 评论。
+
+### 8.5 一句话结论
+
+这个同行最值得 VOO 借的不是功能数量，而是**证明文化**：保真记分板、无头视觉 diff、Agent 变更 receipt 与单步回滚、带风险等级的类型化 MCP 工具。这些相对便宜、可测，且正好补在 R1/R2/R3 的验收和 R8/R9 的信任层上。
+
+---
+
+## 9. 附录
 
 ### A. 证据索引（本文件用到的主要锚点）
 
@@ -463,4 +683,5 @@ node scripts/verify-editor-release.mjs   # 干净提交的发布验证
 - 状态只在有**证据**时变化：附日期、提交号、命令或报告路径。
 - 新增能力行时，必须同时写“Figma 基线、VOO 现状、状态、证据”。
 - 历史审计不继承：引用时保留其日期/硬件/范围。
+- 同行基准只依据其 README 的抓取日期与 SHA-256；README 自述不等于实测，不能升级为“已验证”。
 - 每季度复核一次；Figma 产品在变，矩阵不是永久结论。
