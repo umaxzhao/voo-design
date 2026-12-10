@@ -220,3 +220,19 @@ agent_multi_bot_models: PASS
 同一 e2e 的第二个场景验证跨 Bot 交接：在同一个文档里让 Voo 创建 `Handoff-dot`（椭圆，#3b82f6），切到 Hex 后用 `inspect_layer_tree`（1 个图层）和 `find_layers`（按名字找到同一 id）读取，再由 Hex 用 `mutate_layer_style` 改成 #ef4444；随后分别以 Voo 和 Hex 身份 `inspect_layer_tree`，两者都读到 #ef4444；执行一次 `undo` 后，两者都恢复为 #3b82f6。两次运行均输出 `PASS cross-bot handoff: Hex read and recoloured Voo's shape, one undo restored it`。
 
 第三个场景验证两个 Bot 同时编辑（发出第二个工具调用前不等待第一个）。实测行为：对同一图层并发执行 `mutate_layer_style`（#ef4444）和 `mutate_layer_layout`（x=520），两个调用都返回 `ok`，最终图层同时具有 `fill=#ef4444` 和 `x=520`，没有冲突提示；两个并发 `create_shape`（Race-Voo / Race-Hex）也都落盘。补充观察：对同一属性并发写两次时两个调用都成功，但最终只保留一个值（实测后写的 #22c55e 胜出，即另一个变更被覆盖）。该 e2e 连续两次运行均输出 `PASS concurrent edits: both changes present, both creates landed, same-property race kept #22c55e`。
+
+### 9.5 同一属性并发写的 stale-base 守卫
+
+**Before**：两个 Bot 对同一图层并发写同一属性时，两个调用都成功，后写的静默覆盖前一个（9.4 记录的 last-writer-wins），没有任何冲突提示。
+
+**Guard（最小实现）**：
+- 新增 `src/canvas/agent/document_revision.js`：用编辑器撤销历史的当前条目 id 作为文档 revision（`getHistoryEntries()` + `getCurrentHistoryIndex()`），没有历史 API 的编辑器返回 null。
+- `canvas_agent.js` 在每轮 Agent turn 开始时读取 revision，放进 `toolContext.documentRevision`。
+- `executeCanvasTool` 在执行任何非只读工具前比较 `context.documentRevision` 与当前 revision；不一致时抛出可读错误 `agentStaleDocument`（包含 expected/current revision 和 "Re-inspect the layer tree and apply the change again."），并且不执行该次修改。冲突后会把 token 刷新为当前 revision，模型重新 inspect 后可以在同一轮重试。
+- 只读工具（`inspect_layer_tree`、`find_layers` 等）不受影响；没有传 revision 的调用方（MCP、旧测试）保持原有行为。
+- `READ_ONLY_TOOL_NAMES` 从 `canvas_agent.js` 移到 `canvas_tools.js` 并由两处共用，避免两份清单漂移。
+
+**After / 证据**：
+- 新单测 `tests/unit/agent_stale_document_guard.test.js`（3 个用例）：同一 base revision 的第二个写请求被 `agentStaleDocument` 拒绝且没有覆盖第一个值，刷新 token 后重试成功；只读工具在 stale base 下仍可用；未提供 revision 的调用方不受影响。
+- e2e 的并发场景改为：两个 Bot 用同一个 base revision，Voo 先写 #ef4444，Hex 再写 #22c55e 时收到 `agentStaleDocument`，画布仍是 #ef4444；用刷新后的 token 重试才变成 #22c55e。
+- 相关单测套件连续运行两次：38 个文件 / 381 个用例，两次全部通过；e2e 连续运行两次均 PASS（`PASS concurrent edits: both changes present, both creates landed, stale base reported as agentStaleDocument`）。

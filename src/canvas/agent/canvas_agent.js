@@ -1,7 +1,8 @@
 // canvas_tools.js must evaluate before the HTML pipeline: it imports
 // canvas_tools_build_layout.js and reads BUILD_LAYOUT_SCHEMA at load time, which is
 // undefined if the import cycle starts from build_layout instead.
-import { AGENT_DEFAULTS } from "./canvas_tools.js";
+import { AGENT_DEFAULTS, READ_ONLY_TOOL_NAMES } from "./canvas_tools.js";
+import { readDocumentRevision } from "./document_revision.js";
 import { runHtmlPipeline, shouldUseHtmlPipeline, stripInjectedSelectionContext } from './html_pipeline/pipeline.js';
 import {
   DESIGN_ARCHETYPE,
@@ -154,11 +155,6 @@ Design quality: plan first. Default to auto-layout frames for UI and composed la
 7. Design quality: honor the Design quality block below — one style kit, tokens first, clear hierarchy, no AI-template smells. For UI generation use Lucide icons (create_icon), never emoji as icons. Photography & hero visuals: ALWAYS call generate_image (powered by local Qwen Image 2.1 / FLUX.2) for real photography, product shots, portraits, and rich hero artwork — NEVER fake photography with plain colored rectangles or crude SVG shapes. Vector artwork & logos: call generate_vector (automatically powered by local Unlimited-SVG for smooth, studio-grade editable vector logos, emblems, and illustrations!) or vectorize_image (unlimited-svg / rustorizer) to trace an existing image layer; use upscale_image for 2x/4x super-resolution, and edit_image for background removal/replacement. For HTML generation use Tailwind utility classes for layout and styling. Use short copy for on-canvas UI text: prefer concise labels, headlines and body text; avoid chatty paragraphs. When the user asks for code, call export_code (html | react | css) and report the file name plus warnings.
 Keep replies short.`;
 
-const READ_ONLY_TOOLS = new Set([
-  "lint_design", "inspect_layout", "export_code", "describe_selection",
-  "inspect_layer_tree", "select_layers", "list_styles", "list_variables",
-  "capture_canvas", "find_layers", "get_plan", "update_plan",
-]);
 
 function activeEditor() {
   return typeof window !== "undefined" ? window.__vooEditor ?? null : null;
@@ -398,10 +394,12 @@ export async function runAgentTurn({
         },
       }
     : null;
+  const turnRevision = readDocumentRevision(editor);
   const toolContext = {
     signal: turnSignal,
     ...(llm ? { llm } : {}),
     ...(editor ? { editor } : {}),
+    ...(turnRevision !== null ? { documentRevision: turnRevision } : {}),
   };
 
   const turnTools = selectToolsForTurn(tools, userText);
@@ -540,7 +538,7 @@ export async function runAgentTurn({
         if (turnSignal.aborted) {
           throw new DOMException("Aborted", "AbortError");
         }
-        if (!READ_ONLY_TOOLS.has(call.name)) mutated = true;
+        if (!READ_ONLY_TOOL_NAMES.has(call.name)) mutated = true;
         let args = {};
         try {
           args = call.arguments ? JSON.parse(call.arguments) : {};
@@ -552,14 +550,14 @@ export async function runAgentTurn({
           const result = await abortable(() => executeTool(call.name, args, toolContext), turnSignal);
           turnSignal.throwIfAborted();
           if (result?.isError || result?.error) throw new Error(JSON.stringify(result));
-          if (!READ_ONLY_TOOLS.has(call.name) && activeDesignSystem && editor) {
+          if (!READ_ONLY_TOOL_NAMES.has(call.name) && activeDesignSystem && editor) {
             const doc = editor.getDocument?.() ?? editor.getDoc?.();
             if (doc && !getActiveDesignSystem(doc)) setActiveDesignSystem(editor, activeDesignSystem);
           }
           failurePending = false;
           if (creationTools.has(call.name)) canvasCreated = true;
           if (call.name === "capture_canvas") writesSinceCapture = 0;
-          else if (!READ_ONLY_TOOLS.has(call.name)) { writesSinceCapture += 1; }
+          else if (!READ_ONLY_TOOL_NAMES.has(call.name)) { writesSinceCapture += 1; }
           const { dataUrl, ...rest } = result && typeof result === "object" ? result : {};
           const hasImage = typeof dataUrl === "string" && dataUrl.startsWith("data:image");
           let lintSummary = null;

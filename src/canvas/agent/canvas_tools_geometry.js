@@ -8,6 +8,7 @@ import { useDesignStore } from "../../store/design_store.js";
 
 export const TOOL_ERROR = Object.freeze({
   NO_EDITOR: "agentNoEditor",
+  STALE_DOCUMENT: "agentStaleDocument",
   NO_IMAGE_MODEL: "agentNoImageModel",
   CANCELLED: "agentCancelled",
   NODE_NOT_FOUND: "agentNodeNotFound",

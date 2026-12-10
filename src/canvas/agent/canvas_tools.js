@@ -55,6 +55,7 @@ import { mutateLayerGeometry } from "./agent-layout-transaction.js";
 
 export { AGENT_SETTING, AGENT_DEFAULTS, IMAGE_SIZE_PRESETS } from "./agent-settings.js";
 import { TOOL_ERROR } from "./canvas_tools_geometry.js";
+import { readDocumentRevision } from "./document_revision.js";
 export { TOOL_ERROR };
 
 export const CANVAS_TOOL_SCHEMAS = Object.freeze([
@@ -1280,6 +1281,36 @@ export function resolveToolEditor(context = {}) {
   return window.__vooEditor ?? Object.values(window.__vooEditors ?? {})[0] ?? null;
 }
 
+/** Tools that never touch the document, so a stale base is harmless. */
+export const READ_ONLY_TOOL_NAMES = new Set([
+  "lint_design", "inspect_layout", "export_code", "describe_selection",
+  "inspect_layer_tree", "select_layers", "list_styles", "list_variables",
+  "capture_canvas", "find_layers", "get_plan", "update_plan",
+]);
+
+/**
+ * Refuses a mutation whose turn started from an older document revision than
+ * the one now on screen: another bot (or an undo) changed the document while
+ * this turn was thinking. The caller's token is refreshed so the model can
+ * re-inspect and retry instead of silently overwriting the other change.
+ */
+function assertFreshDocument(editor, context = {}) {
+  const expected = context?.documentRevision;
+  if (!editor || expected === undefined || expected === null) return;
+  const actual = readDocumentRevision(editor);
+  if (actual === null || actual === expected) return;
+  if (context) context.documentRevision = actual;
+  throw Object.assign(
+    new Error(`${TOOL_ERROR.STALE_DOCUMENT}: The document changed after this turn started (expected revision ${expected}, current ${actual}). Re-inspect the layer tree and apply the change again.`),
+    { code: TOOL_ERROR.STALE_DOCUMENT, expectedRevision: expected, actualRevision: actual },
+  );
+}
+
+function noteDocumentRevision(editor, context = {}) {
+  if (!editor || !context || context.documentRevision === undefined) return;
+  context.documentRevision = readDocumentRevision(editor);
+}
+
 /** Runs a canvas tool by name; an unknown name is an error, not a silent no-op. */
 export async function executeCanvasTool(name, args, context = {}) {
   context.signal?.throwIfAborted();
@@ -1290,8 +1321,11 @@ export async function executeCanvasTool(name, args, context = {}) {
     editor = await ensureEditorReady();
   }
   const toolContext = editor ? { ...context, editor } : context;
+  const mutating = !READ_ONLY_TOOL_NAMES.has(name);
+  if (mutating) assertFreshDocument(editor, context);
   presentToolStart(name, args, editor);
   const result = await executor(args, toolContext);
+  if (mutating) noteDocumentRevision(editor, context);
   presentToolResult(name, args, result, editor);
   return result;
 }

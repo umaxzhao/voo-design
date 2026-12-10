@@ -223,18 +223,31 @@ async function runConcurrentBotEdits(page) {
   const names = await layerNames(page);
   assert.ok(names.includes("Race-Voo") && names.includes("Race-Hex"), "both concurrent creates should land");
 
-  // Same property twice: both calls succeed, one value remains (one change lost).
-  const sameProperty = await page.evaluate(async (id) => {
+  // Same property from two bots that captured the same base: the second write
+  // must report a stale base instead of silently overwriting the first.
+  const guarded = await page.evaluate(async (id) => {
     const { executeCanvasTool, resolveToolEditor } = await import("/src/canvas/agent/canvas_tools.js");
+    const { readDocumentRevision } = await import("/src/canvas/agent/document_revision.js");
     const editor = resolveToolEditor();
-    const first = executeCanvasTool("mutate_layer_style", { layerId: id, patch: { fill: "#ef4444" } }, { editor });
-    const second = executeCanvasTool("mutate_layer_style", { layerId: id, patch: { fill: "#22c55e" } }, { editor });
-    const settled = await Promise.allSettled([first, second]);
-    return { statuses: settled.map((entry) => entry.status), fill: editor.getNode(id)?.fill };
+    const base = readDocumentRevision(editor);
+    const vooContext = { editor, documentRevision: base };
+    const hexContext = { editor, documentRevision: base };
+    await executeCanvasTool("mutate_layer_style", { layerId: id, patch: { fill: "#ef4444" } }, vooContext);
+    let conflict = null;
+    try {
+      await executeCanvasTool("mutate_layer_style", { layerId: id, patch: { fill: "#22c55e" } }, hexContext);
+    } catch (error) {
+      conflict = { code: error.code, message: error.message };
+    }
+    const afterConflict = editor.getNode(id)?.fill;
+    await executeCanvasTool("mutate_layer_style", { layerId: id, patch: { fill: "#22c55e" } }, hexContext);
+    return { base, conflict, afterConflict, final: editor.getNode(id)?.fill };
   }, targetId);
-  assert.deepEqual(sameProperty.statuses, ["fulfilled", "fulfilled"]);
-  assert.ok(["#ef4444", "#22c55e"].includes(sameProperty.fill), "one of the two writes should win");
-  console.log(`PASS concurrent edits: both changes present, both creates landed, same-property race kept ${sameProperty.fill}`);
+  assert.equal(guarded.conflict?.code, "agentStaleDocument", "the second bot should get a readable conflict");
+  assert.match(guarded.conflict?.message ?? "", /Re-inspect the layer tree/);
+  assert.equal(guarded.afterConflict, "#ef4444", "the conflicting write must not overwrite");
+  assert.equal(guarded.final, "#22c55e", "the retry after the conflict should apply");
+  console.log("PASS concurrent edits: both changes present, both creates landed, stale base reported as agentStaleDocument");
 }
 
 try {
