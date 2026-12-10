@@ -488,4 +488,33 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(skewEvidence.outsideSkewed[3], 0, `skewed outside=${skewEvidence.outsideSkewed}`);
   assert.ok(skewEvidence.insideSkewed[3] > 200, `skewed inside=${skewEvidence.insideSkewed}`);
   console.log("PASS skew maps the region to its parallelogram");
+
+  // Text clipped by a skewed clipPath stays inside the skewed band.
+  const skewTextEvidence = await page.evaluate(async () => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const engine = window.__vooEditor;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+      '<defs><clipPath id="c"><rect x="40" y="0" width="40" height="200"/></clipPath></defs>' +
+      '<g transform="skewX(20)"><text x="0" y="100" font-size="80" fill="#e0483f" clip-path="url(#c)">HH</text></g></svg>';
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+    engine.setDoc({ ...voo.document, isCanvasRoot: true });
+    engine.commitEditorDocument();
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const data = context.getImageData(0, 0, 200, 200).data;
+    const ink = (test) => {
+      let left = Infinity, right = -1;
+      for (let y = 0; y < 200; y += 1) for (let x = 0; x < 200; x += 1) {
+        if (data[(y * 200 + x) * 4 + 3] === 0) continue;
+        if (!test(x, y)) continue;
+        left = Math.min(left, x); right = Math.max(right, x);
+      }
+      return { left, right };
+    };
+    // At the baseline (y=100) the clip band is 40+tan(20)*100 .. 80+tan(20)*100.
+    const shift = Math.tan((20 * Math.PI) / 180) * 100;
+    return { ink: ink(() => true), band: { left: 40 + shift, right: 80 + shift } };
+  });
+  console.log("skew text pixels:", JSON.stringify(skewTextEvidence));
+  assert.ok(skewTextEvidence.ink.right <= skewTextEvidence.band.right + 2, `ink right=${skewTextEvidence.ink.right} band=${skewTextEvidence.band.right}`);
+  console.log("PASS skewed text stays inside its skewed clip");
 }, { mcpLink: true });
