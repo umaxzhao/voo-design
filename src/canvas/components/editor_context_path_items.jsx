@@ -82,7 +82,7 @@ export default function EditorContextPathItems({ model }) {
             }
           >
             <span>{t("editor.menu.layerFromSelection")}</span>
-            <span className="text-[9px] text-neutral-500">
+            <span className="text-[9px] text-neutral-400">
               {formatShortcut("⌘J", isMac)}
             </span>
           </button>
@@ -160,7 +160,7 @@ export default function EditorContextPathItems({ model }) {
             }
           >
             <span>{t("editor.menu.convertToPath")}</span>
-            <span className="text-[9px] text-neutral-500">
+            <span className="text-[9px] text-neutral-400">
               {formatShortcut("⇧⌘O", isMac)}
             </span>
           </button>
@@ -190,7 +190,7 @@ export default function EditorContextPathItems({ model }) {
             onClick={() => run(() => engine.destructiveBoolean?.("union"))}
           >
             <span>{t("editor.menu.boolean.union")}</span>
-            <span className="text-[9px] text-neutral-500">
+            <span className="text-[9px] text-neutral-400">
               {formatShortcut("⌥⌘U", isMac)}
             </span>
           </button>
@@ -201,7 +201,7 @@ export default function EditorContextPathItems({ model }) {
             onClick={() => run(() => engine.destructiveBoolean?.("subtract"))}
           >
             <span>{t("editor.menu.boolean.subtract")}</span>
-            <span className="text-[9px] text-neutral-500">
+            <span className="text-[9px] text-neutral-400">
               {formatShortcut("⌥⌘S", isMac)}
             </span>
           </button>
@@ -212,7 +212,7 @@ export default function EditorContextPathItems({ model }) {
             onClick={() => run(() => engine.destructiveBoolean?.("intersect"))}
           >
             <span>{t("editor.menu.boolean.intersect")}</span>
-            <span className="text-[9px] text-neutral-500">
+            <span className="text-[9px] text-neutral-400">
               {formatShortcut("⌥⌘I", isMac)}
             </span>
           </button>
@@ -223,7 +223,7 @@ export default function EditorContextPathItems({ model }) {
             onClick={() => run(() => engine.destructiveBoolean?.("exclude"))}
           >
             <span>{t("editor.menu.boolean.exclude")}</span>
-            <span className="text-[9px] text-neutral-500">
+            <span className="text-[9px] text-neutral-400">
               {formatShortcut("⌥⌘X", isMac)}
             </span>
           </button>

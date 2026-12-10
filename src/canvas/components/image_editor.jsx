@@ -365,7 +365,15 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   }, []);
   useEffect(() => () => cancelCanvasLongPress(), [cancelCanvasLongPress]);
 
+  const contextMenuReturnFocusRef = useRef(null);
   const openCanvasContextMenu = useCallback((clientX, clientY) => {
+    if (!contextMenuReturnFocusRef.current) {
+      const active = document.activeElement;
+      contextMenuReturnFocusRef.current =
+        active instanceof HTMLElement && active !== document.body
+          ? active
+          : document.querySelector('[data-testid="editor-pages"]');
+    }
     const point = engine?.toDocPoint(clientX, clientY);
     if (point) {
       const hit = engine.nodeAtPoint(point);
@@ -375,6 +383,17 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     }
     setContextMenu({ x: clientX, y: clientY });
   }, [engine]);
+  const closeCanvasContextMenu = useCallback((fromKeyboard = false) => {
+    setContextMenu(null);
+    const target = contextMenuReturnFocusRef.current;
+    contextMenuReturnFocusRef.current = null;
+    if (!fromKeyboard || !target) return;
+    // Restore after the menu unmounts so removing the focused subtree cannot
+    // pull focus back to the body.
+    requestAnimationFrame(() => {
+      if (target.isConnected) target.focus({ preventScroll: true });
+    });
+  }, []);
 
   // Touch has no right-click: hold one finger on the canvas to open the same
   // menu. Movement, a second finger or lifting early cancels it.
@@ -3387,13 +3406,13 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         />
 
         {contextMenu ? (
-          <DeferredEditorSurface open onClose={() => setContextMenu(null)} position={contextMenu}>
+          <DeferredEditorSurface open onClose={closeCanvasContextMenu} position={contextMenu}>
           <EditorContextMenu
             x={contextMenu.x}
             y={contextMenu.y}
             engine={engine}
             selectedCount={engine ? engine.getSelectedIds().length : 0}
-            onClose={() => setContextMenu(null)}
+            onClose={closeCanvasContextMenu}
             onDeleteCanvas={multi ? () => handleDeleteCanvas(focusedId) : null}
             onDuplicateCanvas={
               multi ? () => handleDuplicateCanvas(focusedId) : null

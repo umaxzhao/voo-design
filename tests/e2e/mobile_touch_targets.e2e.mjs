@@ -61,7 +61,7 @@ await withEditorBrowser(async ({ page }) => {
   const history = (await readSizes("button", '[data-testid="mobile-edit-sheet"]')).filter((entry) => /^(undo|redo)$/i.test(entry.id));
   assert.equal(history.length, 2, `expected undo and redo, got ${JSON.stringify(history)}`);
   for (const action of history) assert.ok(action.w >= 44 && action.h >= 44, `${action.id} is ${action.w}x${action.h}`);
-  const rows = await readSizes('[role="button"]', '[data-testid="mobile-edit-layers"]');
+  const rows = await readSizes('[data-testid="mobile-layer-select"]', '[data-testid="mobile-edit-layers"]');
   assert.ok(rows.length >= 1, "no layer rows rendered");
   for (const row of rows) assert.ok(row.h >= 44, `layer row ${row.id} is ${row.h}px tall`);
   const layerActions = (await readSizes("button", '[data-testid="mobile-edit-layers"]')).filter((entry) => /layer/i.test(entry.id));

@@ -192,9 +192,9 @@ export default function MobileEditSheet() {
         {/* Left column: Layers */}
         <div
           data-testid="mobile-edit-layers"
-          className="col-span-5 flex min-h-0 flex-col border-r border-white/[0.06]"
+          className="col-span-6 flex min-h-0 flex-col border-r border-white/[0.06]"
         >
-          <div className="flex h-7 shrink-0 items-center justify-between px-2.5">
+          <div className="flex h-11 shrink-0 items-center justify-between px-2.5">
             <span className="text-[10px] font-medium text-neutral-400">
               {t("mobile.edit.tabLayers")}
             </span>
@@ -205,7 +205,7 @@ export default function MobileEditSheet() {
                   aria-label={t("editor.duplicate")}
                   title={t("editor.duplicate")}
                   onClick={() => editor?.duplicateSelected?.()}
-                  className="flex size-5 items-center justify-center rounded-md text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-100"
+                  className="flex size-11 items-center justify-center rounded-md text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-100"
                 >
                   <Copy size={11} strokeWidth={1.5} />
                 </button>
@@ -214,7 +214,7 @@ export default function MobileEditSheet() {
                   aria-label={t("editor.delete")}
                   title={t("editor.delete")}
                   onClick={() => editor?.deleteSelected?.()}
-                  className="flex size-5 items-center justify-center rounded-md text-neutral-400 hover:bg-rose-500/15 hover:text-rose-400"
+                  className="flex size-11 items-center justify-center rounded-md text-neutral-400 hover:bg-rose-500/15 hover:text-rose-400"
                 >
                   <Trash2 size={11} strokeWidth={1.5} />
                 </button>
@@ -234,15 +234,6 @@ export default function MobileEditSheet() {
                   return (
                     <div
                       key={node.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => editor?.select?.(node.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          editor?.select?.(node.id);
-                        }
-                      }}
                       style={{ paddingLeft: 8 + Math.min(depth, 3) * 10 }}
                       className={`flex h-11 items-center gap-1 rounded-lg pr-1 text-[11px] transition-colors ${
                         selected
@@ -250,9 +241,14 @@ export default function MobileEditSheet() {
                           : "text-neutral-300 hover:bg-white/[0.05]"
                       }`}
                     >
-                      <span className="min-w-0 flex-1 truncate">
+                      <button
+                        type="button"
+                        data-testid="mobile-layer-select"
+                        onClick={() => editor?.select?.(node.id)}
+                        className="h-full min-w-0 flex-1 truncate text-left outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                      >
                         {node.name || node.kind}
-                      </span>
+                      </button>
                       <button
                         type="button"
                         aria-label={t(
@@ -308,9 +304,9 @@ export default function MobileEditSheet() {
         {/* Right column: Properties */}
         <div
           data-testid="mobile-edit-properties"
-          className="col-span-7 flex min-h-0 flex-col"
+          className="col-span-6 flex min-h-0 flex-col"
         >
-          <div className="flex h-7 shrink-0 items-center justify-between px-2.5">
+          <div className="flex h-11 shrink-0 items-center justify-between px-2.5">
             <span className="text-[10px] font-medium text-neutral-400">
               {t("mobile.edit.tabProps")}
             </span>

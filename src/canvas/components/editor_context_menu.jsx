@@ -83,7 +83,9 @@ export default function EditorContextMenu({
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        onClose();
+        // The opener owns the return target; a keyboard close asks it to
+        // restore focus after the menu unmounts.
+        onClose(true);
         return;
       }
       if (event.key === "Tab") {
@@ -232,7 +234,7 @@ export default function EditorContextMenu({
                 onClick={() => run(() => onDuplicateCanvas())}
               >
                 <span>{t("editor.pages.duplicateCanvas")}</span>
-                <span className="text-[9px] text-neutral-500">
+                <span className="text-[9px] text-neutral-400">
                   {formatShortcut("⌘D", isMac)}
                 </span>
               </button>
@@ -245,7 +247,7 @@ export default function EditorContextMenu({
                 onClick={() => run(() => onDeleteCanvas())}
               >
                 <span>{t("editor.pages.deleteCanvas")}</span>
-                <span className="text-[9px] text-neutral-500">⌫</span>
+                <span className="text-[9px] text-neutral-400">⌫</span>
               </button>
             ) : null}
             <div className="mx-1 my-0.5 h-px bg-white/10" />
@@ -278,7 +280,7 @@ export default function EditorContextMenu({
           onClick={() => run(() => engine.selectAll())}
         >
           <span>{t("editor.menu.selectAll")}</span>
-          <span className="text-[9px] text-neutral-500">
+          <span className="text-[9px] text-neutral-400">
             {formatShortcut("⌘A", isMac)}
           </span>
         </button>
@@ -311,7 +313,7 @@ export default function EditorContextMenu({
             onClick={() => run(onOpenShortcuts)}
           >
             <span>{t("editor.shortcuts.title")}</span>
-            <span className="text-[9px] text-neutral-500">
+            <span className="text-[9px] text-neutral-400">
               {formatShortcut("⌘/", isMac)}
             </span>
           </button>
