@@ -55,6 +55,7 @@ export function createEditorDraftSaver({
 
   async function save() {
     const entries = [];
+    const written = [];
     const signatures = new Map();
     const sources = new Map();
     for (const page of getPages()) {
@@ -68,14 +69,20 @@ export function createEditorDraftSaver({
       );
       if (saved.get(page.nodeId) === signature) continue;
       entries.push(entry);
+      written.push(page);
       signatures.set(page.nodeId, signature);
     }
     if (entries.length) await persist(entries);
     for (const [id, signature] of signatures) saved.set(id, signature);
     for (const [id, source] of sources) savedSources.set(id, source);
     // Tell the caller whether the write is still current: an edit made while
-    // persist() was in flight must keep the dirty indicator on.
-    if (entries.length && !disposed) onSaved?.(hasChangedDocument());
+    // persist() was in flight must keep the dirty indicator on. Only a fully
+    // durable page may drop its dirty baseline.
+    const hasNewerChanges = entries.length > 0 && hasChangedDocument();
+    if (!hasNewerChanges) {
+      for (const page of written) page.engine?.markApplied?.();
+    }
+    if (entries.length && !disposed) onSaved?.(hasNewerChanges);
   }
 
   function scheduleSave() {
