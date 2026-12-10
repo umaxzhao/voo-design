@@ -103,6 +103,12 @@ Variants:
 - **Recently used** (not implemented): there is no usage timestamp on stored skills.
 - **Search history / recent searches** (not implemented): the query is component state only;
   keeping a recent-search list needs a persisted key and a UI to pick from it.
+- **External pack update** (not implemented): the catalog has no version and nothing checks the
+  remote. Minimal design: add `version` to each pack, store the installed version next to the
+  pack state, compare it on open, show "update available" in the pack row and a manual
+  "Refresh" button that asks the user to re-run the official command; report the outcome as
+  a notice (updated / still pending / failed). The SKILL.md `version:` field is the file
+  format version, not the pack version, so it cannot be reused for this.
 
 ## Skill error codes
 
