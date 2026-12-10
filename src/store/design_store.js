@@ -127,7 +127,10 @@ export const useDesignStore = create((set, get) => {
       return true;
     }
     if (id === state.activeDocumentId) {
-      get().switchDocument(next[next.length - 1].id);
+      // Fall to the page that took the closed tab's place, else the previous one.
+      const closingIndex = state.openDocuments.findIndex((doc) => doc.id === id);
+      const neighbour = next[Math.min(closingIndex, next.length - 1)];
+      get().switchDocument(neighbour.id);
     }
     set({ openDocuments: next });
     return true;
