@@ -495,6 +495,18 @@ describe("external pack pending state machine", () => {
     expect(clearExternalPackForSkill(state, installed[0])[id].status).toBe("installable");
   });
 
+  it("cancel leaves no half-finished state and a re-install starts fresh", () => {
+    const pending = setExternalSkillPackStatus(undefined, id, "pending");
+    const cancelled = setExternalSkillPackStatus(pending, id, "installable");
+    expect(cancelled).toEqual({ [id]: { status: "installable", requestedAt: null } });
+    expect(Object.keys(cancelled)).toEqual([id]);
+    expect(resolveExternalSkillPacks(cancelled)).toEqual(cancelled);
+
+    const again = setExternalSkillPackStatus(cancelled, id, "pending");
+    expect(again[id].status).toBe("pending");
+    expect(again[id].requestedAt).toBeGreaterThanOrEqual(pending[id].requestedAt);
+  });
+
   it("rejects unknown statuses and packs", () => {
     expect(() => setExternalSkillPackStatus(undefined, id, "installed")).toThrow("agent.skills.invalid");
     expect(() => setExternalSkillPackStatus(undefined, "no-such-pack", "pending")).toThrow("agent.skills.invalid");

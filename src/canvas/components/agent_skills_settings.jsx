@@ -888,7 +888,7 @@ export default function AgentSkillsSettings() {
                   </>
                 ) : packState.status === "pending" ? (
                   <>
-                    <span data-testid={`agent-skill-external-status-${pack.id}`} className="text-[11px] text-amber-300">
+                    <span role="status" data-testid={`agent-skill-external-status-${pack.id}`} className="animate-pulse text-[11px] text-amber-300">
                       {t("agent.skills.installPending")}
                     </span>
                     <button type="button" className={LINK_BUTTON_CLASS} onClick={() => handleCancelPack(pack)}>
