@@ -50,7 +50,9 @@ export default function EditorFamilyMenu({ menuId, items, children }) {
   const pointerStartRef = useRef(null);
   const suppressToolClickRef = useRef(false);
   const lastPointerTypeRef = useRef(null);
-  const menuLabel = t("editor.toolOptions");
+  // Several family menus are on screen at once: name each after its tool.
+  const familyName = items.find((item) => item.active)?.label ?? items[0]?.label ?? "";
+  const menuLabel = familyName ? `${t("editor.toolOptions")} · ${familyName}` : t("editor.toolOptions");
   const touchTarget = useTouchToolTarget();
   const active = items.some((item) => item.active);
 
