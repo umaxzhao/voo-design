@@ -137,6 +137,10 @@ Measured with `getBoundingClientRect()` on every visible interactive element; "b
 | `9b140dff` | Regression coverage for touch pan (two-finger, hand tool, pinch-then-pan) | `tests/e2e/canvas-touch-pan.e2e.mjs` green twice; the shared-camera transform moves by the finger delta |
 | `7faea051` | Tab is no longer claimed by the editor shortcut layer; the invisible media input is removed from the Tab order | `tests/e2e/editor_keyboard_focus.e2e.mjs`: before the fix 0/10 Tab presses moved focus; after, 10/10 reached visible controls, Shift+Tab reverses, the settings drawer receives 6 focus stops and Escape still closes it. `tests/unit/use_editor_shortcuts_tab.test.js` updated and green twice |
 | `0dce5f60` | Mobile edit-sheet tools, undo/redo, layer rows and eye/lock raised to 44px | `tests/e2e/mobile_touch_targets.e2e.mjs`: before, `mobile-tool-select is 32x32`; after, tools 44x44, undo/redo 44x44, layer row 44 tall, eye/lock 44x44, no horizontal overflow; green twice |
+| `f8952ae8` | Panel hide/show rebound to Cmd/Ctrl+\ (Tab stays focus navigation); cheatsheet and i18n updated | `tests/unit/use_editor_shortcuts_tab.test.js`: Cmd+\ toggles once, Shift+Cmd+\ keeps foreground fill, text entry keeps the key; catalog asserts `⌘\` and `⇧⌘\`; green twice |
+| `ccddeba7` | Touch long-press opens the canvas context menu | `tests/e2e/canvas_long_press_menu.e2e.mjs`: before, `long-press did not open the canvas context menu`; after, a 500ms hold opens it, a moving finger or short tap does not, and the shape under the finger gets selected; green twice |
+| `e02fec24` | Titlebar actions, export chips and bot-menu pins raised to 44px | `tests/e2e/mobile_touch_targets.e2e.mjs`: before, `titlebar VOO Create is 100x28`; after, titlebar buttons 44 tall and unclipped, 17 export buttons and 7 pin buttons at 44x44; green twice |
+| (blocked) | Unsaved indicator should reflect autosave state | No `[data-testid="editor-save-status"]` source exists in this worktree (the hosted build is newer), so the indicator cannot be changed or tested here |
 
 ## Limitations
 
