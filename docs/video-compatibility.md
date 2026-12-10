@@ -105,3 +105,6 @@ on this fixture; the size/quality trade-off is steep.
   (440Hz) is kept and the second is dropped. No error is raised. This is a
   structural limit: the mix creates one media element per layer and a media
   element exposes only its first audio track.
+- The tested Chromium/WebView2 reports `video.audioTracks === undefined`, so a
+  track selector cannot be built on the media element. No MP4 demuxer
+  dependency is present; selecting track 2 would need one plus `AudioDecoder`.
