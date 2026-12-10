@@ -150,6 +150,18 @@ await withEditorBrowser(
     assert.equal(afterEnter.active, `agent-skill-remove-confirm-${id}`, "focus moves into the confirmation");
     assert.equal(afterEscape.confirm, 0, "Escape cancels the remove confirmation");
     assert.equal(afterEscape.active, `agent-skill-remove-${id}`, "Escape returns focus to the remove button");
+    // Group headers are keyboard operable: Enter toggles, Home/End jump.
+    const builtinHeader = page.getByTestId("agent-skills-group-builtin");
+    await builtinHeader.focus();
+    await page.keyboard.press("End");
+    assert.equal(await active(), "agent-skills-group-external", "End moves to the last group header");
+    await page.keyboard.press("Home");
+    assert.equal(await active(), "agent-skills-group-builtin", "Home moves to the first group header");
+    const expandedBefore = await builtinHeader.getAttribute("aria-expanded");
+    await page.keyboard.press("Enter");
+    assert.notEqual(await builtinHeader.getAttribute("aria-expanded"), expandedBefore, "Enter toggles the group");
+    if ((await builtinHeader.getAttribute("aria-expanded")) === "false") await builtinHeader.click();
+
     // Collapse is remembered, and a search expands matching groups.
     const presetCount = await page
       .getByTestId("agent-skills-presets")

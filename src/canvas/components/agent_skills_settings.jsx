@@ -32,6 +32,7 @@ import {
   classifyAgentSkills,
   clearExternalPackForSkill,
   filterSkillsList,
+  groupHeaderEdgeKey,
   isSkillGroupExpanded,
   matchExternalSkillPack,
   parseSkillMarkdown,
@@ -212,6 +213,14 @@ function SkillGroupHeader({ id, title, count, expanded, onToggle }) {
       aria-expanded={expanded}
       aria-controls={`agent-skills-group-body-${id}`}
       onClick={onToggle}
+      onKeyDown={(event) => {
+        const edge = groupHeaderEdgeKey(event.key);
+        if (!edge) return;
+        event.preventDefault();
+        const container = event.currentTarget.closest('[data-testid="agent-skills-unified"]');
+        const headers = [...(container?.querySelectorAll('button[data-testid^="agent-skills-group-"]') ?? [])];
+        (edge === "first" ? headers[0] : headers.at(-1))?.focus();
+      }}
       className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-[11px] font-medium uppercase tracking-wide text-neutral-400 outline-none hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
     >
       <span className="flex items-center gap-1.5">

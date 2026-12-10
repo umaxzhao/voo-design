@@ -78,6 +78,13 @@ export function resolveCollapsedGroups(stored) {
   return SKILL_GROUP_IDS.filter((id) => list.includes(id));
 }
 
+/** Home/End move between group headers; other keys stay with the button. */
+export function groupHeaderEdgeKey(key) {
+  if (key === "Home") return "first";
+  if (key === "End") return "last";
+  return null;
+}
+
 /** A search always reveals matching groups; otherwise the stored state decides. */
 export function isSkillGroupExpanded(collapsedGroups, id, query = "") {
   if (String(query ?? "").trim()) return true;

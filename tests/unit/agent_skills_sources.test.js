@@ -7,6 +7,7 @@ import {
   classifyAgentSkills,
   clearExternalPackForSkill,
   filterSkillsList,
+  groupHeaderEdgeKey,
   groupSkillsBySource,
   isSkillGroupExpanded,
   parseSkillMarkdown,
@@ -651,5 +652,15 @@ describe("skillGroupCounts", () => {
       external: 0,
     });
     expect(skillGroupCounts({})).toEqual({ builtin: 0, installed: 0, external: 0 });
+  });
+});
+
+describe("groupHeaderEdgeKey", () => {
+  it("maps Home/End and leaves other keys alone", () => {
+    expect(groupHeaderEdgeKey("Home")).toBe("first");
+    expect(groupHeaderEdgeKey("End")).toBe("last");
+    expect(groupHeaderEdgeKey("Enter")).toBeNull();
+    expect(groupHeaderEdgeKey(" ")).toBeNull();
+    expect(groupHeaderEdgeKey("ArrowDown")).toBeNull();
   });
 });
