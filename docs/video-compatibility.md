@@ -144,3 +144,13 @@ using the Tauri candidate launched in Session 1 with PsExec (CDP 9230,
 `window.vooDesktop.workspace` present). In each of two rounds: the deleted
 card disappeared, the unrelated recent card survived, and the recent record
 was removed.
+
+## Disk-full export evidence
+
+A 4 MB disk image (`hdiutil`, MS-DOS) was mounted and filled to simulate a full
+volume. Two runs of `writeExportWithCleanup` writing a 5 MB payload to it
+returned `{ code: "EXPORT_WRITE_FAILED", cause: "ENOSPC", cleaned: true }`.
+
+The complete export-dialog UI path was not executed: macOS has no tmpfs, the
+browser build downloads instead of writing through the desktop bridge, and the
+native save dialog cannot be driven to the mounted volume in this harness.
