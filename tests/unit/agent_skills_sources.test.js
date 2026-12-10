@@ -221,6 +221,18 @@ describe("skills search ordering", () => {
     ]);
   });
 
+  it("puts every name hit before every description hit", () => {
+    const customSkills = [
+      { id: "d1", name: "Unrelated", description: "alpha", content: "x", enabled: true },
+      { id: "n1", name: "Alpha Tool", description: "", content: "x", enabled: true },
+      { id: "d2", name: "Other", description: "alpha too", content: "x", enabled: true },
+      { id: "n2", name: "My Alpha", description: "", content: "x", enabled: true },
+    ];
+    const ids = filterSkillsList({ query: "alpha", customSkills }).visibleCustomSkills.map((skill) => skill.id);
+    expect(ids.slice(0, 2)).toEqual(["n1", "n2"]);
+    expect(ids.slice(2)).toEqual(["d1", "d2"]);
+  });
+
   it("keeps the input order for equal relevance", () => {
     const customSkills = [
       { id: "z", name: "Alpha One", description: "", content: "x", enabled: true },
