@@ -119,6 +119,9 @@ function buildLeaf(node, box, ctx) {
       fontMissing: !isFigmaFontAvailable(figmaFont.family),
       name: node.name,
     });
+    // A native text background is the editor's highlight band.
+    const highlight = solidPaintHex(asArray(node.raw.backgroundPaints));
+    if (highlight) layer.highlight = highlight;
     if (path) {
       const native = (!curved || textPath) && captureNativeText(node.raw, ctx.blobs, textPath, style.align);
       layer.figmaText = { path, width: box.width, height: box.height, originalFill: layer.fill,
