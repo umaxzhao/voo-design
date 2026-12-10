@@ -263,3 +263,9 @@ agent_multi_bot_models: PASS
 ### 9.8 冲突前后的历史正确性
 
 在 e2e 的 stale-base 场景中补充历史断言：被拒绝的写请求不新增历史条目（`entriesAfterConflict === entriesBeforeConflict`），成功重试只新增一个条目（`entriesAfterRetry === entriesBeforeConflict + 1`）；随后一次 `undo` 回到重试写之前的状态（#ef4444），`canRedo` 为 true，`redo` 又回到 #22c55e。也就是说冲突没有留下悬挂的历史条目，一次撤销正好回退重试的那次写。e2e 连续两次 PASS（`... stale base reported with a dismissible notice and one clean undo entry`）。
+
+### 9.9 两个边界情况：own save 与关闭标签页
+
+- **Own-save 不误报**：e2e 里在一个 turn 的 revision 基础上执行同一窗口的保存路径（`markApplied()` + `commitEditorDocument()`），断言 revision 不变、随后的 `mutate_layer_style` 正常成功且不出现 stale 提示。保存不推历史条目，因此不会把本窗口的保存误判成其他窗口的修改。
+- **关闭标签页不丢草稿**：新增 `src/canvas/components/agent-panel/composer_draft.js`，按 Bot 把未发送的输入存到 `localStorage["voo.agent.composerDraft.<botId>"]`，面板挂载/切换 Bot 时恢复，发送成功时清除，失败时保留。e2e 在冲突提示待处理时输入草稿，关闭页面后在同一次 context 重新打开，断言 textarea 恢复原文。
+- 相关单测连续两次 384/384 通过；e2e 连续两次 PASS（`PASS draft survives closing the tab while a conflict notice is pending`）。

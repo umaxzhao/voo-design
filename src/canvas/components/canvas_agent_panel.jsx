@@ -27,6 +27,7 @@ import {
 } from "../agent/session_history.js";
 import { createUnmountGuard } from "./agent-panel/unmount_guard.js";
 import { restoreDraft } from "./agent-panel/draft_recovery.js";
+import { readComposerDraft, saveComposerDraft } from "./agent-panel/composer_draft.js";
 import { CLI_MODEL_GROUPS, getModelDisplayLabel, getModelDisplayParts } from "./agent-panel/model_catalog.js";
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
 import { useUserStore } from "../store/user_store.js";
@@ -107,6 +108,13 @@ export default function CanvasAgentPanel({ onClose }) {
   const [activeId, setActiveId] = useState(initialSessionRef.current.id);
   const [transcript, setTranscript] = useState(() => initialSessionRef.current.messages ?? []);
   const [input, setInput] = useState("");
+  const persistInput = (value) => {
+    setInput(value);
+    saveComposerDraft(activeBot.id, value);
+  };
+  useEffect(() => {
+    setInput(readComposerDraft(activeBot.id));
+  }, [activeBot.id]);
   const [streamingText, setStreamingText] = useState("");
   const [pipelineProgress, setPipelineProgress] = useState(null);
   const [directions, setDirections] = useState([]);
@@ -359,7 +367,7 @@ export default function CanvasAgentPanel({ onClose }) {
           travelMs: wa ? 140 : 360,
         });
       }
-      setInput("");
+      persistInput("");
       if (overrideText === undefined) clearAttachments();
       setError(null); setConfigError(false); setCreditsError(false); setCancelled(false);
       setLastRequest(recoveryRequest ?? { text, context: targetContext, generation: generationIntent ?? null, attachments: images });
@@ -495,7 +503,11 @@ export default function CanvasAgentPanel({ onClose }) {
         turnRef.current = null;
         // Every failure path keeps the user's draft; a success does not.
         if (!succeeded && !controller.signal.aborted && overrideText === undefined) {
-          setInput((current) => restoreDraft(current, text));
+          setInput((current) => {
+            const next = restoreDraft(current, text);
+            saveComposerDraft(activeBot.id, next);
+            return next;
+          });
         }
         if (controller.signal.aborted) {
           clearAgentCursor();
@@ -589,7 +601,7 @@ export default function CanvasAgentPanel({ onClose }) {
     setRenameDraft: sessionRename.setDraft, setRenamingSessionId: sessionRename.setSessionId,
     renameSession: sessionRename.rename,
     reasoningEfforts, reasoningEffort, onSelectReasoningEffort: selectReasoningEffort,
-    isEmpty, setInput, transcript, directions, directionChoice, busy,
+    isEmpty, setInput: persistInput, transcript, directions, directionChoice, busy,
     pipelineProgress, streamingText, candidates, keepCandidate,
     activeContext, setActiveContext, cancelled, lastRequest, send,
     error, configError, creditsError, staleNotice,

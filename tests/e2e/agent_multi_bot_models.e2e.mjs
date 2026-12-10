@@ -287,6 +287,29 @@ async function runConcurrentBotEdits(page) {
   assert.match(await notice.innerText(), /document changed|文档已被其他窗口修改/i);
   await notice.getByRole("button").click();
   await notice.waitFor({ state: "detached", timeout: 5000 });
+
+  // A save from this same window is not a stale base: revision stays put and
+  // the next mutation in the turn goes through without a notice.
+  const ownSave = await page.evaluate(async (id) => {
+    const { executeCanvasTool, resolveToolEditor } = await import("/src/canvas/agent/canvas_tools.js");
+    const { readDocumentRevision } = await import("/src/canvas/agent/document_revision.js");
+    const editor = resolveToolEditor();
+    const base = readDocumentRevision(editor);
+    editor.markApplied?.();
+    editor.commitEditorDocument?.({ message: "Manual save" });
+    const afterSave = readDocumentRevision(editor);
+    let conflict = null;
+    try {
+      await executeCanvasTool("mutate_layer_style", { layerId: id, patch: { opacity: 0.9 } }, { editor, documentRevision: base });
+    } catch (error) {
+      conflict = error.code;
+    }
+    return { base, afterSave, conflict, opacity: editor.getNode(id)?.opacity };
+  }, targetId);
+  assert.equal(ownSave.afterSave, ownSave.base, "a same-window save should not move the revision");
+  assert.equal(ownSave.conflict, null, "a same-window save must not report a conflict");
+  assert.equal(ownSave.opacity, 0.9);
+  assert.equal(await page.locator('[data-testid="agent-stale-document-notice"]').count(), 0, "an own save must not show the stale notice");
   console.log("PASS concurrent edits: both changes present, both creates landed, stale base reported with a dismissible notice and one clean undo entry");
 }
 
@@ -381,6 +404,36 @@ async function runStaleNoticeAccessibility(browser) {
   }
 }
 
+/** Unsend text must survive closing the tab, even with a notice pending. */
+async function runDraftRecovery(browser) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  try {
+    let page = await context.newPage();
+    await page.goto(`${origin}/?voo-test=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await page.waitForTimeout(2500);
+    await openEditorAndPanel(page);
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent("voo:agent-stale-document", { detail: { expectedRevision: "h_base", actualRevision: "h_conflict" } }));
+    });
+    await page.locator('[data-testid="agent-stale-document-notice"]').waitFor({ timeout: 5000 });
+    const draft = `unsent draft ${Date.now()}`;
+    await page.locator('[data-testid="agent-panel"] textarea').fill(draft);
+    await page.waitForTimeout(300);
+    await page.close();
+
+    page = await context.newPage();
+    await page.goto(`${origin}/?voo-test=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await page.waitForTimeout(2500);
+    await openEditorAndPanel(page);
+    const restored = await page.locator('[data-testid="agent-panel"] textarea').inputValue();
+    assert.equal(restored, draft, "the composer draft should survive closing the tab");
+    await page.locator('[data-testid="agent-panel"] textarea').fill("");
+    console.log("PASS draft survives closing the tab while a conflict notice is pending");
+  } finally {
+    await context.close();
+  }
+}
+
 try {
   browser = await launchBrowser();
   const windowA = await openWindow("general");
@@ -435,6 +488,9 @@ try {
 
   // 7. The conflict notice stays accessible on a narrow viewport.
   await runStaleNoticeAccessibility(browser);
+
+  // 8. A pending-notice tab close keeps the composer draft.
+  await runDraftRecovery(browser);
 
   assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join("\n")}`);
   console.log("agent_multi_bot_models: PASS");
