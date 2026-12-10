@@ -28,6 +28,7 @@ import {
   resolveCollapsedGroups,
   skillPreviewMeta,
   skillWriteResult,
+  sliceSkillsForRender,
   uninstallSkill,
   updateSkill,
   validateSkillFields,
@@ -1257,5 +1258,22 @@ describe("skills list state text", () => {
       expect(zh[key], key).toBeTruthy();
     }
     expect(source).toContain("{t(error)}");
+  });
+});
+
+describe("sliceSkillsForRender", () => {
+  const many = Array.from({ length: 150 }, (_, i) => ({ id: `c-${i}` }));
+
+  it("renders a first page and reports what is hidden", () => {
+    expect(sliceSkillsForRender(many)).toEqual({ rendered: many.slice(0, 100), hidden: 50 });
+    expect(sliceSkillsForRender(many, { showAll: true })).toEqual({ rendered: many, hidden: 0 });
+  });
+
+  it("handles short and empty lists at the boundary", () => {
+    expect(sliceSkillsForRender(many.slice(0, 100))).toEqual({ rendered: many.slice(0, 100), hidden: 0 });
+    expect(sliceSkillsForRender(many.slice(0, 101)).hidden).toBe(1);
+    expect(sliceSkillsForRender([])).toEqual({ rendered: [], hidden: 0 });
+    expect(sliceSkillsForRender(undefined)).toEqual({ rendered: [], hidden: 0 });
+    expect(sliceSkillsForRender(many, { limit: 0 })).toEqual({ rendered: [], hidden: 150 });
   });
 });

@@ -67,6 +67,13 @@ export function clearExternalPackForSkill(storedPacks, skill) {
   return setExternalSkillPackStatus(storedPacks, pack.id, "installable");
 }
 
+/** First page of a long list; `hidden` drives the "show more" affordance. */
+export function sliceSkillsForRender(skills, { showAll = false, limit = 100 } = {}) {
+  const list = Array.isArray(skills) ? skills : [];
+  const rendered = showAll ? list : list.slice(0, Math.max(0, limit));
+  return { rendered, hidden: list.length - rendered.length };
+}
+
 /** Badge counts for the three groups; they follow the filtered list while searching. */
 export function skillGroupCounts({ visiblePresets = [], visibleCustomSkills = [], visiblePacks = [] } = {}) {
   return { builtin: visiblePresets.length, installed: visibleCustomSkills.length, external: visiblePacks.length };

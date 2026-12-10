@@ -55,6 +55,7 @@ import {
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
   skillGroupCounts,
+  sliceSkillsForRender,
   skillErrorMessage,
   skillWriteResult,
   skillPreviewMeta,
@@ -770,8 +771,9 @@ export default function AgentSkillsSettings() {
   const groupCounts = skillGroupCounts({ visiblePresets, visibleCustomSkills, visiblePacks });
   // Every row costs render time; 1000 stored skills would render the whole list
   // on each keystroke. Show the first page and let the user expand it.
-  const RENDER_LIMIT = 100;
-  const renderedCustomSkills = showAllCustom ? visibleCustomSkills : visibleCustomSkills.slice(0, RENDER_LIMIT);
+  const { rendered: renderedCustomSkills, hidden: hiddenCustomSkills } = sliceSkillsForRender(visibleCustomSkills, {
+    showAll: showAllCustom,
+  });
 
 
   const togglePreset = (preset) => {
@@ -1000,14 +1002,14 @@ export default function AgentSkillsSettings() {
           ))}
         </div>
           )}
-          {visibleCustomSkills.length > renderedCustomSkills.length && (
+          {hiddenCustomSkills > 0 && (
             <button
               type="button"
               data-testid="agent-skills-show-more"
               className={LINK_BUTTON_CLASS}
               onClick={() => setShowAllCustom(true)}
             >
-              {t("agent.skills.showMore")} ({visibleCustomSkills.length - renderedCustomSkills.length})
+              {t("agent.skills.showMore")} ({hiddenCustomSkills})
             </button>
           )}
         </>
