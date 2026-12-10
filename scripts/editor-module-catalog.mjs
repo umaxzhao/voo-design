@@ -4,6 +4,7 @@ export const EDITOR_MODULES = [
     id: "workspace",
     title: "Workspace and resources",
     paths: [
+      "tests/unit/generation_intent.test.js", "tests/unit/community_styles_gallery.test.jsx", "tests/unit/signature-design-systems.test.js", "tests/unit/onboarding_guide.test.jsx",
       "src/app_title_bar.jsx", "src/welcome_settings.css", "src/canvas/components/welcome*", "src/canvas/components/welcome_dashboard/*",
       "src/canvas/components/editor*resources*", "src/canvas/components/editor_layers_assets*", "src/canvas/components/titlebar*",
       "src/canvas/components/canvas_tab_bar.jsx", "src/canvas/components/canvas_tab_strip.jsx", "src/canvas/components/canvas_tab_label.js",
@@ -56,7 +57,7 @@ export const EDITOR_MODULES = [
       "src/canvas/components/editor_import_files.js", "src/canvas/media_export.js", "src/shared/media-export.js",
       "src/canvas/editor/editor_html_project.js", "src/canvas/editor/editor_html_clipboard.js",
       "src/canvas/editor/editor_html_export.js",
-      "src/canvas/editor/scene-video-export.js", "src/canvas/editor/editor_export_raster.js",
+      "src/canvas/editor/scene-video-export.js", "src/canvas/editor/mp4_audio_tracks.js", "tests/unit/mp4_audio_tracks.test.js", "src/canvas/editor/editor_export_raster.js",
       "tests/e2e/editor-project-export.e2e.mjs",
       "tests/unit/media_export.test.js", "src/canvas/editor/page_to_canvas_root.js", "tests/unit/page-to-canvas-root.test.js", "tests/unit/startup_tab_bar.test.jsx", "tests/unit/pages_polish.test.js",
     ],
@@ -98,6 +99,8 @@ export const EDITOR_MODULES = [
     id: "canvas",
     title: "Canvas, camera and snapping",
     paths: [
+      "src/canvas/editor/editor_constants.js", "src/canvas/editor/workspace_grid_plan.js", "tests/unit/workspace_grid_plan.test.js", "tests/unit/zoom_snap.test.js",
+      "vendor/voo-canvas-core/dist/lib/skia/skia-renderer.js", "tests/unit/editor_panel_hover.test.js",
       "src/canvas/components/editor_free*", "src/canvas/components/editor_full*", "src/canvas/components/editor_page*",
       "src/canvas/editor/*viewport*", "src/canvas/editor/*snapp*", "src/canvas/editor/*tile*", "src/canvas/page_camera.js",
       "native/gpui-canvas/*", "scripts/gpui-canvas-*.mjs", "tests/unit/gpui-canvas-detail-sources.test.js",
@@ -132,13 +135,13 @@ export const EDITOR_MODULES = [
     features: [
       "canvas.camera", "canvas.world-coordinates", "canvas.snapping", "canvas.performance", "canvas.zoom-preview",
       "canvas.vector-scene-culling",
-      "canvas.motion-timeline",
+      "canvas.motion-timeline", "canvas.workspace-grid", "canvas.panel-hover-reveal",
       "canvas.gpui-camera-preview", "canvas.gpui-viewport-detail",
     ],
     suites: [
       "editor-canvas-navigation", "editor-snapping", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
       "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "canvas-drag-camera", "canvas-touch-pan", "canvas-touch-inertia", "canvas-large-document", "canvas-handle-boundary",
-      "editor-motion-timeline", "four-corner-handles",
+      "editor-motion-timeline", "four-corner-handles", "editor-grid-panels",
     ],
     remaining: [
       "Hardware FPS/memory gates run separately; passing geometry tests does not establish performance parity.",
@@ -425,6 +428,7 @@ export const EDITOR_MODULES = [
     id: "platform",
     title: "Agent, runtime and platform integration",
     paths: [
+      "src/shared/agent-defaults.js", "tests/unit/reference_image_placement.test.js",
       "tests/unit/collab_resource_security.test.js", "tests/unit/collab_undo.test.js", "tests/e2e/collab-undo.e2e.mjs",
       "tests/unit/agent_variants.test.js", "tests/unit/agent-design-system.test.js",
       "src/shared/app_error_boundary.jsx", "src/shared/app-error-boundary.module.css",
