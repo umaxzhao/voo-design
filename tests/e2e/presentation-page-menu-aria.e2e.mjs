@@ -41,5 +41,11 @@ await withEditorBrowser(async ({ page }) => {
   const focusAfter = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") || document.activeElement?.getAttribute("data-testid") || document.activeElement?.tagName);
   console.log("FOCUS_AFTER", focusAfter);
   if (focusAfter !== "Page actions") throw new Error(`Focus did not return to Page actions: ${focusAfter}`);
+  const modal = await page.evaluate(() => ({
+    ariaModal: document.querySelector('[role="menu"]')?.getAttribute("aria-modal"),
+    backgroundInert: [...document.querySelectorAll('[data-testid="editor-pages"], [data-testid="editor-page"]')].some((node) => node.hasAttribute("inert") || node.getAttribute("aria-hidden") === "true"),
+  }));
+  console.log("MODAL", JSON.stringify(modal));
+  if (modal.backgroundInert) throw new Error("Menu must not inert the background: it is a non-modal menu");
   console.log("presentation page menu aria e2e passed");
 }, { mcpLink: false, openDocument: false });
