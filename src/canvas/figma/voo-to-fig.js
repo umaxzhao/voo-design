@@ -233,6 +233,8 @@ function layerRecord({ guid, parentGuid, position, node, frame, imageAssets, blo
       textData: { characters: String(node.text ?? "") },
       textAlignHorizontal: ({ left: "LEFT", center: "CENTER", right: "RIGHT" })[curve?.align ?? node.align] ?? "LEFT",
       textAlignVertical: "TOP",
+      ...(Number.isFinite(node.lineHeight) && node.lineHeight > 0 ? { lineHeight: { value: node.lineHeight * 100, units: "PERCENT" } } : {}),
+      ...(Number.isFinite(node.letterSpacing) && node.letterSpacing !== 0 ? { letterSpacing: { value: node.letterSpacing, units: "PIXELS" } } : {}),
       textDecoration: node.underline ? "UNDERLINE" : "NONE",
       textAutoResize: node.boxWidth > 0 ? "HEIGHT" : "WIDTH_AND_HEIGHT",
       textUserLayoutVersion: 5,
