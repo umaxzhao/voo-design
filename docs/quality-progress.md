@@ -1915,3 +1915,10 @@ SVG 文本现在同时处理 `dominant-baseline`：`middle`/`central` 把盒顶�
 
 补上 `text-after-edge`、`ideographic`（盒底，y - 1.25 字号）与 `mathematical`（数学轴，y - 0.75 字号）。
 像素证据（20px）：墨迹中心 text-after-edge 37、alphabetic 42、middle 52、hanging 62；相关 4 个测试文件 108 项通过。
+
+### SVG <style> 的 class 规则
+
+内嵌 `<style>` 中的简单 `.name { ... }` 规则现在会被解析：元素的 `class` 合并为样式声明，内联 `style` 仍优先。
+不支持组合选择器、id/标签选择器与伪类（不猜测）。
+像素证据：`.brand { fill: #e0483f }` 的 rect 导入为 `fill="#e0483f"`，渲染 `(20,20)` 红色、`(60,60)` 透明；
+相关 5 个测试文件 119 项通过。

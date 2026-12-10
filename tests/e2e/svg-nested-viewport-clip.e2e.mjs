@@ -592,6 +592,26 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(baselineEvidence.afterEdge.center < baselineEvidence.alphabetic.center, "text-after-edge sits highest");
   console.log("PASS dominant-baseline moves the ink");
 
+  // A class rule in <style> paints the shape.
+  const classEvidence = await page.evaluate(async () => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const engine = window.__vooEditor;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+      '<style>.brand { fill: #e0483f }</style>' +
+      '<rect class="brand" x="10" y="10" width="40" height="40"/></svg>';
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+    await engine.open({ savedDoc: voo.document });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return { node: voo.document.nodes.find((node) => node.kind === "rect")?.fill, inside: at(20, 20), outside: at(60, 60) };
+  });
+  console.log("class pixels:", JSON.stringify(classEvidence));
+  assert.equal(classEvidence.node, "#e0483f");
+  assert.ok(classEvidence.inside[0] > 180 && classEvidence.inside[3] > 200, `class inside=${classEvidence.inside}`);
+  assert.equal(classEvidence.outside[3], 0, `class outside=${classEvidence.outside}`);
+  console.log("PASS a <style> class rule paints the shape");
+
   // Real async open path: the engine loads the bitmap before it is sampled.
   const asyncImageEvidence = await page.evaluate(async () => {
     const engine = window.__vooEditor;

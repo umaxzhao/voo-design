@@ -174,3 +174,22 @@ describe("rare dominant-baseline values", () => {
     expect(only(' dominant-baseline="mathematical"').y).toBeCloseTo(42.5, 1);
   });
 });
+
+describe("<style> class rules", () => {
+  const svg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">${inner}</svg>`;
+  it("applies a simple class rule to a shape", () => {
+    const { nodes } = parseSvgStringToNodes(
+      svg('<style>.brand { fill: #ff0000; stroke: #0000ff }</style>' +
+        '<rect class="brand" x="1" y="2" width="3" height="4"/>'),
+    );
+    expect(nodes.find((node) => node.kind === "rect")).toMatchObject({ fill: "#ff0000", stroke: "#0000ff" });
+  });
+
+  it("lets an inline style win over the class", () => {
+    const { nodes } = parseSvgStringToNodes(
+      svg('<style>.brand { fill: #ff0000 }</style>' +
+        '<rect class="brand" style="fill:#00ff00" x="1" y="2" width="3" height="4"/>'),
+    );
+    expect(nodes.find((node) => node.kind === "rect").fill).toBe("#00ff00");
+  });
+});

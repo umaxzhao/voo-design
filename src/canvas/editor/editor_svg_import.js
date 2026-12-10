@@ -168,6 +168,35 @@ function sampleAtDistance(samples, distance) {
   return { x: last.x, y: last.y, angle: 0 };
 }
 
+/**
+ * Simple class rules from an embedded <style> element: `.name { ... }` only.
+ * Selectors with combinators, ids or tags are ignored rather than guessed.
+ */
+function parseSvgStyleRules(root) {
+  const rules = new Map();
+  const visit = (node) => {
+    if (node.tag === "style") {
+      const css = [
+        node.text ?? "",
+        ...(node.children ?? []).map((child) => child.text ?? ""),
+      ].join("");
+      for (const match of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+        const declarations = match[2].trim();
+        if (!declarations) continue;
+        for (const selector of match[1].split(",")) {
+          const name = selector.trim();
+          if (!/^\.[A-Za-z_][\w-]*$/.test(name)) continue;
+          const key = name.slice(1);
+          rules.set(key, [rules.get(key), declarations].filter(Boolean).join(";"));
+        }
+      }
+    }
+    for (const child of node.children ?? []) visit(child);
+  };
+  visit(root);
+  return rules;
+}
+
 function parseTransform(transformStr) {
   if (!transformStr || typeof transformStr !== "string") return null;
   const transforms = [];
@@ -690,6 +719,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
   const svgTree = parseSvgTree(svgString);
   validateTree?.(svgTree);
   const defsMap = buildDefsMap(svgTree);
+  const classStyles = parseSvgStyleRules(svgTree);
   const nodes = [];
   /** Non-fatal import problems, keyed so one cause is reported once. */
   const warnings = new Set();
@@ -1309,7 +1339,17 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     inheritedHidden = false,
     viewport = { x: vbX, y: vbY, width: vbWidth, height: vbHeight },
   ) {
-    const { tag, attrs, children, text } = element;
+    const { tag, children, text } = element;
+    // A class rule is a style declaration list that the inline style then wins over.
+    const classStyle = String(element.attrs?.class ?? "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((name) => classStyles.get(name))
+      .filter(Boolean)
+      .join(";");
+    const attrs = classStyle
+      ? { ...element.attrs, style: `${classStyle};${element.attrs.style ?? ""}` }
+      : element.attrs;
     if (["defs", "clippath", "mask", "marker", "pattern", "symbol", "metadata", "title", "desc"].includes(tag)) {
       return;
     }
