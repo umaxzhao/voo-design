@@ -220,6 +220,21 @@ export function documentToSvg(
     if (isHiddenByGroup(doc, node) || isInsideBooleanGroup(doc, node)) return [];
     const raster = rasterOf?.(node.isFrame ? { ...node, kind: NODE_KIND.RECT } : node);
     let content = raster ? [raster] : svgStrokeMarkup(node, singleNodeMarkup, defs);
+    // Outer glow is exact enough to express as a blurred silhouette merged
+    // behind the source graphic.
+    const glow = node.effects?.glow;
+    if (!raster && glow?.enabled) {
+      const id = `glow-${escapeXml(node.id ?? "node")}`;
+      defs.push(
+        `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%">` +
+        `<feGaussianBlur in="SourceAlpha" stdDeviation="${number(Math.max(0, (glow.blur ?? 8) * 0.6))}" result="blur"/>` +
+        `<feFlood flood-color="${escapeXml(glow.color ?? "#000000")}" flood-opacity="${number(Math.max(0, Math.min(1, (glow.opacity ?? 100) / 100)))}" result="colour"/>` +
+        `<feComposite in="colour" in2="blur" operator="in" result="glow"/>` +
+        `<feMerge><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge>` +
+        `</filter>`,
+      );
+      content = [`<g filter="url(#${id})">${content.join("")}</g>`];
+    }
     // Image nodes carry their mask in imageElement; vector fills need the mask
     // painted alongside the pattern.
     if (!raster && node.maskId && node.kind !== NODE_KIND.IMAGE && maskOf) {

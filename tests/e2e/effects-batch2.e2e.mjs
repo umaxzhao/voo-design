@@ -29,8 +29,9 @@ await withEditorBrowser(async ({ page }) => {
     return out;
   });
   assert.equal(result.control.raster, false, "plain rect must stay vector");
-  for (const name of ["glow", "bevel", "satin", "glass", "texture"]) {
+  assert.equal(result.glow.raster, false, "glow now has an SVG filter");
+  for (const name of ["bevel", "satin", "glass", "texture"]) {
     assert.equal(result[name].raster, true, `${name} must keep the compositor path`);
   }
-  console.log(JSON.stringify({ passed: ["control vector", "glow raster", "bevel raster", "satin raster", "glass raster", "texture raster"], ...result }));
+  console.log(JSON.stringify({ passed: ["control vector", "glow vector", "bevel raster", "satin raster", "glass raster", "texture raster"], ...result }));
 });

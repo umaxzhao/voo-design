@@ -229,7 +229,7 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/*sampling*", "src/canvas/editor/*readback*", "src/canvas/editor/doc_ops_clipping.js", "tests/unit/frame-clip-run.test.js",
       "src/canvas/editor/editor_engine_render.js", "src/canvas/editor/node_effects.js", "tests/unit/empty-effect-cache.test.js",
       "tests/unit/container-opacity.test.js", "src/canvas/editor/effect-source.js", "tests/unit/effect-paint-generation.test.js",
-      "tests/e2e/effect-resource-generation-checks.mjs", "tests/e2e/complex-effects-fallback.e2e.mjs", "tests/e2e/effects-batch2.e2e.mjs",
+      "tests/e2e/effect-resource-generation-checks.mjs", "tests/e2e/complex-effects-fallback.e2e.mjs", "tests/e2e/effects-batch2.e2e.mjs", "tests/e2e/glow-svg-export.e2e.mjs",
     ],
     related: [
       "layers", "images", "vectors", "documents",
@@ -241,7 +241,7 @@ export const EDITOR_MODULES = [
       "compositing.artwork-parity", "compositing.clip-run-culling", "compositing.effect-resources",
     ],
     suites: [
-      "container-opacity", "svg-frame-clipping", "frame-clip-review", "nested-mask-lifecycle", "image-layer-alpha", "layout-mask-audit", "complex-effects-fallback", "effects-batch2",
+      "container-opacity", "svg-frame-clipping", "frame-clip-review", "nested-mask-lifecycle", "image-layer-alpha", "layout-mask-audit", "complex-effects-fallback", "effects-batch2", "glow-svg-export",
       "ed04_pixel_consistency",
     ],
     remaining: [

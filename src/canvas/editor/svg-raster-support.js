@@ -25,7 +25,7 @@ export function needsSvgRaster(node) {
   // backdrop reads the exporter does not reproduce exactly; background blur
   // reads the backdrop, which a standalone SVG cannot do.
   return sizedImagePaint || node.kind === NODE_KIND.IMAGE && (Array.isArray(node.fills) || node.imageScaleMode || node.fill && node.fill !== "transparent") ||
-    Object.values(node.effects ?? {}).some(effect => effect?.enabled) ||
+    Object.entries(node.effects ?? {}).some(([key, effect]) => effect?.enabled && key !== "glow") ||
     activeAdjustment ||
     adjustments.liveFilters?.some(filter => filter.enabled !== false) ||
     isDeformed(node) || node.layerBlur > 0 || node.noise?.opacity > 0;
