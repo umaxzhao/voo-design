@@ -388,6 +388,22 @@ await withEditorBrowser(
     await page.getByTestId("agent-skills-notice").waitFor({ timeout: 5_000 });
     assert.equal(await rowCount(), countWithFresh, "overwriting keeps one entry");
 
+    // An import reveals the installed group even when it was collapsed.
+    await page.getByTestId("agent-skills-group-installed").click();
+    assert.equal(await page.getByTestId("agent-skills-group-installed").getAttribute("aria-expanded"), "false");
+    await fileInput.setInputFiles({
+      name: "revealed.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("---\nname: Revealed Skill\n---\n\nrevealed body"),
+    });
+    const revealedRow = page.getByTestId("agent-skills-list").locator('[data-testid^="agent-skill-item-revealed"]');
+    await revealedRow.waitFor({ timeout: 5_000 });
+    assert.equal(
+      await page.getByTestId("agent-skills-group-installed").getAttribute("aria-expanded"),
+      "true",
+      "importing expands the installed group",
+    );
+
     // An invalid SKILL.md shows an import error and adds nothing.
     const countBeforeInvalid = await page
       .getByTestId("agent-skills-list")

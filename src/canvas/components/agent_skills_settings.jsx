@@ -543,6 +543,12 @@ export default function AgentSkillsSettings() {
     setCollapsedGroups(next);
     persist("agent.skillGroupCollapsed", next);
   };
+  const revealInstalledGroup = () => {
+    if (!collapsedGroups.includes("installed")) return;
+    const next = collapsedGroups.filter((item) => item !== "installed");
+    setCollapsedGroups(next);
+    persist("agent.skillGroupCollapsed", next);
+  };
   const allGroupsCollapsed = SKILL_GROUP_IDS.every((id) => collapsedGroups.includes(id));
   const toggleAllGroups = () => {
     const next = allGroupsCollapsed ? [] : [...SKILL_GROUP_IDS];
@@ -706,11 +712,7 @@ export default function AgentSkillsSettings() {
       setFormOpen(false);
       setCustomLimit((limit) => nextCustomLimit({ limit, total: skillsRef.current.length }));
       // A new entry must be visible even if the installed group was collapsed.
-      if (collapsedGroups.includes("installed")) {
-        const next = collapsedGroups.filter((item) => item !== "installed");
-        setCollapsedGroups(next);
-        persist("agent.skillGroupCollapsed", next);
-      }
+      revealInstalledGroup();
     } catch (err) {
       setError(skillErrorMessage(err));
     }
@@ -740,6 +742,7 @@ export default function AgentSkillsSettings() {
       setNotice(null);
       setHighlightId(newId);
       setCustomLimit((limit) => nextCustomLimit({ limit, total: skillsRef.current.length }));
+      revealInstalledGroup();
     } catch (err) {
       setError(err?.message === "agent.skills.migrateFailed" ? err.message : "agent.skills.importInvalid");
     }
@@ -753,6 +756,7 @@ export default function AgentSkillsSettings() {
     setHighlightId(existingId);
     setPendingImport(null);
     setError(null);
+    revealInstalledGroup();
   };
 
   const skipImport = () => {
