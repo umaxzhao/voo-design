@@ -185,6 +185,17 @@ export function nextAiMenuIndex(length, current, direction) {
   return current >= length - 1 ? 0 : current + 1;
 }
 
+/**
+ * Horizontal offset that keeps the AI menu inside the viewport when its
+ * trigger sits near either edge (the 390px layout is the tight case).
+ */
+export function clampAiMenuLeft(triggerLeft, menuWidth, viewportWidth, gutter = 8) {
+  const width = Math.min(menuWidth, Math.max(0, viewportWidth - gutter * 2));
+  const maxLeft = Math.max(gutter, viewportWidth - gutter - width);
+  const left = Math.min(Math.max(triggerLeft, gutter), maxLeft);
+  return left - triggerLeft;
+}
+
 export function reorderSelection(engine, ids, direction) {
   if (direction > 0 && engine?.bringForward) return engine.bringForward();
   if (direction < 0 && engine?.sendBackward) return engine.sendBackward();
@@ -264,6 +275,7 @@ function EditorContextualTaskBar({
   const [hoverOpened, setHoverOpened] = useState(false);
   const hoverCloseTimerRef = useRef(null);
   const [position, setPosition] = useState(null);
+  const [aiMenuOffset, setAiMenuOffset] = useState(0);
   const [imageTo3dOpen, setImageTo3dOpen] = useState(false);
   const [extensionGuide, setExtensionGuide] = useState({ open: false, platform: "chatgpt" });
   const [webGenBusy, setWebGenBusy] = useState(false);
@@ -470,6 +482,22 @@ function EditorContextualTaskBar({
     const raw = triggerRect.left + triggerRect.width / 2 - popRect.left;
     setAiCaretLeft(Math.max(24, Math.min(popRect.width - 24, raw)));
   }, [aiInputOpen, effectiveAiMode, hasSelection, selectionKey, type]);
+  useLayoutEffect(() => {
+    if (!aiToolsOpen) {
+      setAiMenuOffset(0);
+      return;
+    }
+    if (typeof window === "undefined") return;
+    const bar = barRef.current;
+    const trigger = bar?.querySelector?.('[data-testid="editor-taskbar-ai-tools"]');
+    const menu = bar?.querySelector?.('[data-testid="editor-taskbar-ai-tools-menu"]');
+    if (!trigger || !menu) return;
+    const triggerRect = trigger.getBoundingClientRect();
+    const menuWidth = menu.offsetWidth || 240;
+    setAiMenuOffset(
+      clampAiMenuLeft(triggerRect.left, menuWidth, window.innerWidth),
+    );
+  }, [aiToolsOpen, selectionKey, type]);
   useEffect(() => {
     if (!active || typeof window === "undefined") return undefined;
     const read = () => ({
@@ -1138,6 +1166,7 @@ function EditorContextualTaskBar({
           aria-haspopup="menu"
           aria-expanded={aiToolsOpen}
           aria-controls="editor-taskbar-ai-tools-menu"
+          aria-keyshortcuts="ArrowDown ArrowUp Home End"
           onClick={toggleAiTools}
           onKeyDown={handleAiToolsKeyDown}
           onContextMenu={(event) => {
@@ -1155,16 +1184,20 @@ function EditorContextualTaskBar({
             id="editor-taskbar-ai-tools-menu"
             role="menu"
             aria-label={t("editor.taskbar.aiToolsFor", { context: aiContextLabel })}
+            aria-keyshortcuts="ArrowDown ArrowUp Home End Escape"
             data-testid="editor-taskbar-ai-tools-menu"
             data-ai-contexts={aiContexts.join(" ")}
+            data-ai-menu-offset={Math.round(aiMenuOffset)}
             hidden={!aiToolsOpen}
             onKeyDown={handleAiMenuKeyDown}
+            style={aiMenuOffset ? { left: aiMenuOffset } : undefined}
             className={`${aiToolsOpen ? "" : "hidden "}absolute bottom-full left-0 z-50 mb-2 w-60 rounded-xl bg-neutral-900 p-1.5 shadow-pop`}
           >
             <div className="px-2.5 pb-1.5 pt-1" data-testid="editor-taskbar-ai-tools-guide">
               <p className="text-[11px] font-medium text-neutral-100">{t("editor.taskbar.aiTools")}</p>
               <p className="mt-0.5 text-[10px] leading-snug text-neutral-500" data-testid="editor-taskbar-ai-context">{aiContextLabel}</p>
               <p className="mt-0.5 text-[10px] leading-snug text-neutral-500">{t("editor.taskbar.aiToolsHint")}</p>
+              <p className="mt-0.5 text-[10px] leading-snug text-neutral-500" data-testid="editor-taskbar-ai-keys">{t("editor.taskbar.aiMenuKeys")}</p>
             </div>
             <div className="mx-1.5 mb-1 h-px bg-white/10" />
             <div className="flex flex-col gap-0.5">

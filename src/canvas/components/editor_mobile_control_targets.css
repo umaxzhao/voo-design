@@ -17,6 +17,12 @@
     min-height: 48px !important;
   }
 
+  [data-testid="editor-contextual-taskbar"] input:not([type="color"]),
+  [data-testid="editor-contextual-taskbar"] textarea,
+  [data-testid="editor-contextual-taskbar"] select {
+    min-height: 44px !important;
+  }
+
   [data-testid="editor-panel-tabs"],
   [data-testid="editor-layers-tabs"] {
     overflow-x: auto;

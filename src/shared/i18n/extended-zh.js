@@ -3303,6 +3303,7 @@ export default {
   "editor.taskbar.aiTools": "AI 工具",
   "editor.taskbar.aiToolsFor": "AI 工具 · {context}",
   "editor.taskbar.aiToolsHint": "先选要做的事，再按提示补充具体要求。",
+  "editor.taskbar.aiMenuKeys": "↑↓ 移动 · Home/End 首尾 · Esc 关闭",
   "editor.taskbar.aiContext.none": "生成与建议",
   "editor.taskbar.aiContext.pixel": "像素选区",
   "editor.taskbar.aiContext.shape": "形状",

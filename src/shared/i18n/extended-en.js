@@ -3437,6 +3437,7 @@ export default {
   "editor.taskbar.aiTools": "AI tools",
   "editor.taskbar.aiToolsFor": "AI tools for {context}",
   "editor.taskbar.aiToolsHint": "Pick what to do, then describe the details.",
+  "editor.taskbar.aiMenuKeys": "↑↓ Move · Home/End · Esc Close",
   "editor.taskbar.aiContext.none": "Generate & suggest",
   "editor.taskbar.aiContext.pixel": "Pixel selection",
   "editor.taskbar.aiContext.shape": "Shape",
