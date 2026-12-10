@@ -4,13 +4,14 @@
  */
 import {
   moveStoryboardShot,
+  normalizeShot,
   rippleDeleteStoryboardShot,
   splitStoryboardShot,
   trimStoryboardShot,
 } from "./storyboard_model.js";
 
 export const STORYBOARD_OPERATIONS = Object.freeze([
-  "read", "split", "trim", "move", "ripple_delete", "transition",
+  "read", "add", "split", "trim", "move", "ripple_delete", "transition",
   "subtitle", "audio", "caption", "undo", "redo", "export",
 ]);
 
@@ -21,8 +22,12 @@ const isFiniteNumber = (value) => typeof value === "number" && Number.isFinite(v
 export function validateStoryboardOperation(operation) {
   if (!operation || typeof operation !== "object") return "operationRequired";
   if (!STORYBOARD_OPERATIONS.includes(operation.op)) return "unsupportedOperation";
-  const needsIndex = !["read", "undo", "redo", "move", "export"].includes(operation.op);
+  const needsIndex = !["read", "add", "undo", "redo", "move", "export"].includes(operation.op);
   if (needsIndex && !isIndex(operation.index)) return "invalidIndex";
+  if (operation.op === "add" && operation.videoUrl !== undefined) {
+    if (typeof operation.videoUrl !== "string" || !operation.videoUrl.trim()) return "invalidVideoUrl";
+    if (!(isFiniteNumber(operation.duration) && operation.duration > 0)) return "invalidDuration";
+  }
   if (operation.op === "split" && !(isFiniteNumber(operation.time) && operation.time > 0)) return "invalidTime";
   if (operation.op === "trim") {
     if (!["inPoint", "outPoint"].some((key) => operation[key] !== undefined)) return "invalidTrim";
@@ -51,6 +56,24 @@ export function applyStoryboardOperation(shots, operation) {
   if (validateStoryboardOperation(operation)) return shots;
   const list = shots ?? [];
   switch (operation.op) {
+    case "add":
+      return [
+        ...list,
+        normalizeShot({
+          id: `added-${Date.now()}-${list.length}`,
+          duration: operation.duration ?? 1,
+          captionText: operation.text ?? "",
+          videoAsset: operation.videoUrl
+            ? {
+                url: operation.videoUrl,
+                duration: operation.duration,
+                width: operation.width ?? null,
+                height: operation.height ?? null,
+              }
+            : null,
+          state: operation.videoUrl ? "generated" : "draft",
+        }),
+      ];
     case "split":
       return splitStoryboardShot(list, operation.index, operation.time);
     case "trim":

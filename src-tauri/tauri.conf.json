@@ -56,6 +56,23 @@
           ]
         }
       }
-    ]
+    ],
+    "linux": {
+      "appimage": {
+        "files": {
+          "usr/share/mime/packages/application-x-voo.xml": "linux/application-x-voo.xml"
+        }
+      },
+      "deb": {
+        "files": {
+          "/usr/share/mime/packages/application-x-voo.xml": "linux/application-x-voo.xml"
+        }
+      },
+      "rpm": {
+        "files": {
+          "/usr/share/mime/packages/application-x-voo.xml": "linux/application-x-voo.xml"
+        }
+      }
+    }
   }
 }

@@ -61,7 +61,7 @@ Web ChatGPT and Gemini only expose MCP/connector support in some plans or client
 
 ## Platform packaging
 
-A macOS desktop candidate (`npm run dist:dir`) was built and its `app.asar` contains the gateway manager, the stdio MCP server, the tool catalog and `scripts/mcp-http-server.mjs`; the renderer bundle contains the settings page. The candidate cannot be launched on the build machine: macOS AMFI rejects its ad-hoc signature (`The file is adhoc signed or signed by an unknown certificate chain`), and no Developer ID identity was available. This is an environment blocker, not a pass; do not bypass Gatekeeper. Use the signed release build for live acceptance. Windows packaged acceptance is described in `docs/windows-mcp-gateway-acceptance.md`.
+The desktop mainline is Tauri; see `docs/mcp-desktop-bridge.md`. Historical Electron evidence: a macOS Electron candidate (`npm run dist:dir`) contained the gateway manager, MCP server, tool catalog and `scripts/mcp-http-server.mjs`, but macOS AMFI rejected its ad-hoc signature (`The file is adhoc signed or signed by an unknown certificate chain`). That is an environment blocker, not a pass, and Gatekeeper was not bypassed. The Electron r7 Storyboard result is historical only. Windows Tauri packaged acceptance is described in `docs/windows-mcp-gateway-acceptance.md`.
 
 ## Security
 

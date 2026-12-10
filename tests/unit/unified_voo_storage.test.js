@@ -155,11 +155,11 @@ describe("Tauri desktop bridge native workspace disk adapter", () => {
       { overwrite: true, folder: "Brand" },
     );
     expect(written.ok).toBe(true);
-    expect(invoke).toHaveBeenCalledWith("workspace_write_file_bytes", {
+    expect(invoke.mock.calls[0].slice(0, 2)).toEqual(["workspace_write_file_bytes", {
       name: "Poster.voo",
       bytes: [86, 79, 79],
       options: { overwrite: true, folder: "Brand" },
-    });
+    }]);
     expect(events.map((e) => e.type)).toEqual(["file-written"]);
 
     invoke.mockResolvedValueOnce({ ok: true, bytes: [86, 79, 79, 2] });

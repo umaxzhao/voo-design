@@ -227,7 +227,9 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     expect(modelSupportsRoute("image-generation", "local", realesrModel)).toBe(false);
     expect(modelSupportsRoute("repaint", "local", realesrModel)).toBe(false);
     expect(modelSupportsRoute("outpaint", "local", realesrModel)).toBe(false);
-  });
+    // WSL/Linux serves this contract in ~5.2s (six real HTTP round-trips against
+    // the local engine), over the 5s default; macOS runs the whole file in <1s.
+  }, 20000);
 
   it("exposes Qwen 4 35B A3B multimodal LLM models and resolves direct Hugging Face Hub and HF-Mirror public download links", () => {
     const qwen4 = getCatalogModelById("qwen4-35b-a3b-iq4xs");

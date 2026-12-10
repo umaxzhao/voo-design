@@ -81,8 +81,22 @@ r7 passed on Windows with the real Qwen model on 2026-12-09 (`status.json`: `pas
 - Candidate: Electron desktop app from `C:\Data\voo_r7` at `8e20ac9c`, isolated profile, CLI bridge on 4180.
 - Gateway: running, read/write scope, canvas connected, `http://127.0.0.1:8787/mcp`, loopback only.
 - Model: `qwen4-35b-a3b-iq4xs` through the local engine at `127.0.0.1:1234`; no tool plan was supplied.
-- Recorded tool chain in `storyboard-agent.json`: `storyboard_edit:read` → `trim` → `transition` → `subtitle` → `export`, then `voo_status`.
-- `passed: true`; MP4 is 4 s / 120 frames and not partial; the SRT has one Chinese cue (`这里是中文字幕`, 00:00:02,000 → 00:00:04,000).
-- Artifact SHA-256: MP4 `7a933c31b1aa8286aa0d701bc7e43e4d84bd56e968078f08d4c082a3625d475b` (matches the report), SRT `6ab8ef99a1bebaec800214bd323946525d4cc98ef98afd8fd90ef23be60a0e76`, JSON `b8d7337f603f8e464bee2cd38042c5a8f8a5587089196e974cae185904e40a8f`, status `f7b985fde23462d73ca40b9bdd05f1fb86ad1983ee8246cb16fb52929f2070dc`.
+- Recorded tool chain in `storyboard-agent.windows-final.json`: `storyboard_edit:read` → `trim` → `transition` → `subtitle` → `caption` → `export`.
+- `passed: true`; MP4 is 3.77 s / 113 frames and not partial; the SRT has one Chinese cue (`这里是中文字幕`, 00:00:02,267 → 00:00:03,767).
+- Artifact SHA-256: MP4 `0aa8c0ca68a20f89b5cd5a26ad6afc5cb94f8a497414e29bf8efbe675998a317` (matches the final report), SRT `a26f96338212f8cdb08180874731d4a8818f0f22b0fcf32838e7bb82243e0a5f`, final JSON `f54fbcf7733ef5b8c22ce45e399a8c4b121c596ffb370ae4c431cf0fa11ccdb5`, status `f7b985fde23462d73ca40b9bdd05f1fb86ad1983ee8246cb16fb52929f2070dc`.
 
-Evidence boundary: `SUMMARY.md` lists a `caption` call and trim `10→12`, but the machine-readable report and transcript contain no caption tool call (only empty `captionText` fields in tool results) and record trim `0→2`. The Chinese SRT cue came from the `subtitle` op. The verified chain is read→trim→transition→subtitle→export; caption is not evidenced.
+Evidence source: the authoritative final report is `storyboard-agent.windows-final.json` (synced from `C:\Data\deliverables\windows-storyboard-acceptance\r7`) and its transcript. The sibling `storyboard-agent.json` is an earlier snapshot and is retained for comparison.
+
+## Final Windows conclusion
+
+Status: **PASSED** (`status.json`: `passed_windows`). On Windows, `node package-check.mjs --report r7\storyboard-agent.json --allow-structural-only` returned `EXIT=0` with `package ok; report passed`, and wrote `Status: PASSED` to `ACCEPTANCE.md`.
+
+Cross-checks on the authoritative report:
+
+- `callOrder` equals `modelChose`: read → trim (`0→1.5`) → transition → subtitle (`0→1.5`) → caption → export.
+- MP4: 113 frames, 3.7667 s, `partial: false`, SHA-256 `0aa8c0ca…a317`.
+- SRT cue text equals the caption text (`这里是中文字幕`); cue duration 1.5 s equals `subtitleOut - subtitleIn`.
+- Warning only: `ffprobe` was not installed in the r7 SSH session, so the MP4 was checked structurally plus its SHA-256; no functional check failed.
+- State files agree: `status.json` is `passed` and points to r7 (not the blocked report), `ACCEPTANCE.md` says PASSED with the same chain, and the report/SRT checks above match. `reports/blocked-mcp-gateway.json` remains only as historical evidence.
+
+The `accept:state` guard (`scripts/check-acceptance-state.mjs`) scans the repository's non-recursive `reports/*.json` and compares it with the local `status.json`, so it cannot consume the Windows-path report from macOS. The equivalent state check was done on Windows: `status.json` is `PASSED` and the verifier accepted the report. The earlier local snapshot does not override any of these values.

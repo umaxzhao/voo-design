@@ -105,6 +105,18 @@ describe("canvas MCP link resilience", () => {
     stop();
   });
 
+  it("stops reconnecting after cancel", () => {
+    vi.useFakeTimers();
+    const { Socket, sockets } = fakeSockets();
+    vi.stubGlobal("WebSocket", Socket);
+    const stop = startCanvasMcpLink({ url: "ws://127.0.0.1:1", executeTool: vi.fn(), retryBaseMs: 100, retryMaxMs: 400 });
+    sockets[0].open();
+    stop();
+    expect(sockets[0].readyState).toBe(Socket.CLOSED);
+    vi.advanceTimersByTime(500);
+    expect(sockets).toHaveLength(1);
+  });
+
   it("answers concurrent tool calls with matching ids and isolated errors", async () => {
     const { Socket, sockets } = fakeSockets();
     vi.stubGlobal("WebSocket", Socket);
