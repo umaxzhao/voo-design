@@ -7,6 +7,11 @@ const TITLE = "Delete this page?";
 await withEditorBrowser(async ({ page }) => {
   const trigger = page.getByRole("button", { name: "Settings" }).first();
   await trigger.focus();
+  const snapshot = () => page.evaluate(() =>
+    [...document.body.children]
+      .filter((node) => !["SCRIPT", "STYLE"].includes(node.tagName))
+      .map((node) => ({ tag: node.tagName, overlay: Boolean(node.querySelector?.('[role="dialog"]')), inert: node.inert, ariaHidden: node.getAttribute("aria-hidden") })));
+  const before = await snapshot();
   await page.evaluate(async (title) => {
     const { confirmAction } = await import("/src/canvas/components/confirm_action_service.js");
     window.__confirmResult = null;
@@ -33,6 +38,17 @@ await withEditorBrowser(async ({ page }) => {
   if (semantics.modal !== "true") throw new Error("Confirm host is not aria-modal");
   if (!semantics.labelledby || semantics.labelText !== TITLE) throw new Error(`Dialog is not labelled by its title: ${JSON.stringify(semantics)}`);
 
+  const during = (await snapshot()).filter((entry) => !entry.overlay);
+  console.log("ISOLATION", JSON.stringify(during));
+  if (!during.length) throw new Error("No background nodes to check");
+  if (!during.every((entry) => entry.inert && entry.ariaHidden === "true")) throw new Error("Background is not inert and aria-hidden while the confirm host is open");
+  const escaped = await page.evaluate(() => {
+    const target = [...document.querySelectorAll("button")].find((button) => !button.closest('[role="dialog"]'));
+    target?.focus();
+    return document.activeElement === target;
+  });
+  if (escaped) throw new Error("Background content is still focusable while the confirm host is open");
+
   const stops = new Set();
   for (let step = 0; step < 20; step += 1) {
     await page.keyboard.press("Tab");
@@ -57,5 +73,10 @@ await withEditorBrowser(async ({ page }) => {
   if (after.open) throw new Error("Escape did not close the confirm host");
   if (after.result !== false) throw new Error(`Escape did not cancel: ${after.result}`);
   if (after.active !== "Settings") throw new Error(`Focus did not return to the trigger: ${after.active}`);
+  const restored = await snapshot();
+  console.log("RESTORED", JSON.stringify(restored));
+  if (JSON.stringify(restored.map(({ tag, inert, ariaHidden }) => ({ tag, inert, ariaHidden }))) !== JSON.stringify(before.map(({ tag, inert, ariaHidden }) => ({ tag, inert, ariaHidden })))) {
+    throw new Error("Background isolation was not restored after closing");
+  }
   console.log("confirm action modal e2e passed");
 }, { mcpLink: false, openDocument: false });

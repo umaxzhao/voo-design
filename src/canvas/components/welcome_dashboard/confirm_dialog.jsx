@@ -1,4 +1,5 @@
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useModalFocus } from "../use_modal_focus.js";
 
 /** Shared confirmation dialog with a focus trap and Escape-to-cancel. */
@@ -14,10 +15,35 @@ export default function ConfirmDialog({
 }) {
   const titleId = useId();
   const dialogRef = useRef(null);
+  const overlayRef = useRef(null);
+  const returnFocusRef = useRef(null);
+  // Capture during render, before any effect moves focus into the dialog.
+  if (open && !returnFocusRef.current) returnFocusRef.current = document.activeElement;
   useModalFocus({ open, dialogRef, onClose: onCancel });
+  useEffect(() => {
+    if (!open) return undefined;
+    const overlay = overlayRef.current;
+    const saved = [...document.body.children]
+      .filter((child) => child !== overlay)
+      .map((el) => ({ el, inert: el.inert, ariaHidden: el.getAttribute("aria-hidden") }));
+    for (const { el } of saved) {
+      el.inert = true;
+      el.setAttribute("aria-hidden", "true");
+    }
+    return () => {
+      for (const { el, inert, ariaHidden } of saved) {
+        el.inert = inert;
+        if (ariaHidden === null) el.removeAttribute("aria-hidden");
+        else el.setAttribute("aria-hidden", ariaHidden);
+      }
+      const target = returnFocusRef.current;
+      returnFocusRef.current = null;
+      if (target?.isConnected) requestAnimationFrame(() => target.focus?.({ preventScroll: true }));
+    };
+  }, [open]);
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+  return createPortal(
+    <div ref={overlayRef} className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
       <div
         ref={dialogRef}
         role="dialog"
@@ -48,6 +74,7 @@ export default function ConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
