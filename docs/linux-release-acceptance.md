@@ -116,9 +116,9 @@ xvfb-run -a -s "-screen 0 1440x900x24" \
 - Drag-and-drop and file-input import: `node tests/e2e/video-file-import.e2e.mjs`.
 - Export matrix (PPTX/PDF/SVG/PNG): `node tests/e2e/presentation-export-full-matrix.e2e.mjs`.
 - Chinese text input (committed string) and a Chinese file name.
-- Native open chooser: `scripts/linux-native-dialog-smoke.sh <AppImage>` opens the
-  Import dialog and closes it with Escape (needs Xvfb, xdotool, ImageMagick,
-  tesseract).
+- Native open chooser: `VOO_DOCUMENT=<file.voo> scripts/linux-native-dialog-smoke.sh <AppImage>`
+  opens the document, triggers Ctrl+O and closes the native chooser (needs
+  Xvfb, xdotool, ImageMagick; fluxbox is used when available).
 - Native save dialog: `VOO_DOCUMENT=<file.voo> scripts/linux-native-save-dialog-smoke.sh <AppImage>`
   exercises Ctrl+Shift+S through the Tauri File menu and closes the dialog.
 - IME composition: `node tests/e2e/text-ime-composition.e2e.mjs` (simulated
@@ -128,7 +128,7 @@ xvfb-run -a -s "-screen 0 1440x900x24" \
   opens no port (Tauri release disables devtools) and the WebKit inspector is
   not CDP, so Playwright cannot attach. Use a debug/dev build with a WebKit
   inspector client if this must be verified.
-- Full unit suite: `npm test` (last recorded at `3bac94cc`: 799 files / 6372 tests).
+- Full unit suite: `npm test` (last recorded at `3c16a84f`: 805 files, 6409 passed / 4 failed; the failures are baseline issues of the moving integration tree).
 
 ## Measured GUI matrix (WSL, AppImage)
 
@@ -176,3 +176,48 @@ appimage`, `patch:appimage`) and then run:
 - r8's open items (MANIFEST, installer identity, mojibake, revision binding)
   have no Linux counterpart, and the Linux items above have no r8 counterpart.
   There is no overlap to reconcile; each package needs its own seal.
+
+## Linux acceptance status
+
+Authoritative summary; details are in the sections above and in
+[cross-platform-known-boundaries.md](cross-platform-known-boundaries.md).
+
+### PASS
+
+| Area | Evidence |
+| --- | --- |
+| AppImage / deb / rpm build, MIME XML, desktop entry, icon, `patch:appimage` | package inspection, `desktop-file-validate`, deb install/uninstall |
+| File opening: command line, `gio open`, `xdg-open` (with a default handler), Chinese file name | poster rendered (mean 0.38, OCR) |
+| Native save dialog (`Ctrl+Shift+S`) | zenity chooser, Escape closes, document unchanged |
+| Native open dialog (`Ctrl+O`, editor mounted) | `Open file` chooser opens and closes |
+| HiDPI 2x, `zh_CN` UI, Chinese text input, IME composition events | GUI matrix and `text-ime-composition.e2e.mjs` |
+| Export matrix PPTX / PDF / SVG / PNG | 22 pages, no hang |
+| Web drag-and-drop and file-input import | `video-file-import.e2e.mjs` |
+| Hardware and software canvas FPS | 60 FPS hardware vs 21.6-40.3 software at 1000 nodes |
+| Unit suite | last full run: 6409 passed / 4 failed (baseline failures) |
+
+### SKIP (reason)
+
+| Item | Reason |
+| --- | --- |
+| OS-level file drop insertion | Xdnd transport verified, but app-level insertion needs a WebView debug channel; release disables devtools and the WebKit inspector is not CDP |
+| Tray icon | Not implemented in the Tauri shell (`tauri` tray feature off, no code/config); headless Xvfb has no tray host |
+| GLX path | `glxinfo -B` produced no output; only Chromium ANGLE was verified |
+| Fractional scaling quality | GTK3 blurs at `GDK_DPI_SCALE=1.5`; layout is intact |
+
+### Needs an external condition
+
+| Item | Condition |
+| --- | --- |
+| Real IME experience | an IME daemon (ibus/fcitx) and a Chinese input engine |
+| Native dialogs in a real session | a desktop session; `zenity` must be installed |
+| AppImage installation via a desktop | a desktop environment and AppImage integration |
+| Window controls / maximize | a real window manager |
+
+### Owned by others
+
+| Item | Owner |
+| --- | --- |
+| r8 acceptance sealing | r8 acceptance owner ([r8 checklist](r8-acceptance-sealing-checklist.md)) |
+| `_NET_WM_ICON` absence | upstream GTK/Tauri behavior; documented |
+| `component_property_apply` x3, `voo_design_skill_migration` x3 unit failures | the agents who refactored `component_properties.js` and `agent_skills.js` |

@@ -84,7 +84,7 @@ warnings in a headless session are expected.
 | Web drag and drop | `video-file-import.e2e.mjs` drops real `DragEvent`/`DataTransfer` files on the artboard and passes on Linux (mixed extension-only drop and unsupported formats too) |
 | Chinese text input | `keyboard.insertText("中文海报测试")` in a text node, node value read back exactly; passes on Linux |
 | Chinese file name | `/tmp/中文海报.voo` opened through the AppImage command line; poster rendered (mean 0.38016, poster OCR) |
-| Native open dialog | Clicking Import (located by OCR) opens the GTK `Select File` window (723 colors); Escape closes it. Reproduce with `scripts/linux-native-dialog-smoke.sh <AppImage>` |
+| Native open dialog | `VOO_DOCUMENT=<file.voo> scripts/linux-native-dialog-smoke.sh <AppImage>` triggers Ctrl+O with the editor mounted; the native `Open file` chooser opens (752 colors) and closes |
 | Native save dialog | Ctrl+Shift+S (Tauri File menu accelerator; a WebView keydown fallback also maps Ctrl/Cmd+S and Shift+S) opens the zenity chooser (1244 colors) and Escape closes it under fluxbox. Needs `zenity`: the deb now declares it as `Recommends`, AppImage/rpm do not. Reproduce with `VOO_DOCUMENT=<file.voo> scripts/linux-native-save-dialog-smoke.sh <AppImage>` |
 | IME composition | `text-ime-composition.e2e.mjs` passes on Linux: intermediate composition text, caret, Escape during composition and `compositionend` (`during {text:"A中B",caret:2}`). A real IME daemon (ibus/fcitx) is not available in WSL, so only the composition event path is verified |
 | Export matrix | `presentation-export-full-matrix.e2e.mjs` on Linux: 22 pages, PPTX 166232 B / 22 slides / 22 notes / 4 media / 3 reported fallbacks, PDF 179971 B / 22 pages, SVG 916 B, PNG 9292 B, no hang |
@@ -93,7 +93,7 @@ warnings in a headless session are expected.
 
 - `Categories`: automate the verified extract/patch/appimagetool repack, or publish a deb/rpm, where `desktopTemplate` is supported; otherwise request AppImage template support upstream.
 - WSLg screenshots: capture under Xvfb (works today), or use a Wayland screencopy tool; `import` cannot read the WSLg window.
-- Native file dialog: needs a desktop session or AT-SPI (install `at-spi2-core` and drive it with `pyatspi`/`dogtail`); the app has no global Open shortcut.
+- Native file dialog: the open chooser is covered by the Ctrl+O smoke; the web native menu accelerator is removed because it swallowed Ctrl+O, and the WebView delivers the shortcut instead.
 - Drag and drop: the web layer is verified; OS-level drops still need a real file manager or an Xdnd source (`xdotool` cannot inject a file drop).
 - File open on Linux: fixed for the WebView path; re-check with the native editor bundled (arguments are forwarded to it as well).
 
@@ -104,7 +104,6 @@ Recorded so they are not mistaken for verified behavior:
 - OS-level file drag-and-drop: the Xdnd transport is verified (a GTK source offers `text/uri-list` and the app accepts the drop with `GDK_ACTION_COPY`), but the dropped file was not observed to be inserted (no canvas pixel change), so app-level handling of OS drops is unverified. The web-level drop path is covered by `tests/e2e/video-file-import.e2e.mjs`. Inspecting the app-level drop needs a WebView debug channel: `WEBKIT_INSPECTOR_SERVER=127.0.0.1:9222` on the release AppImage opens no port (Tauri release disables devtools), and the WebKit remote inspector is not CDP, so Playwright cannot attach. A debug/dev build plus a WebKit inspector client would be required
 - window controls, title bar and maximize state under a real window manager
 - tray icon: not implemented in the Tauri shell. Evidence: no `TrayIcon`/tray config or capability in `src-tauri`, `src`, `electron` or `scripts`; `tauri = { features = [] }` (the `tray-icon` feature is off); `tray-icon` appears only as a locked transitive crate in `Cargo.lock`. Headless Xvfb also has no tray host
-- hardware GPU rendering and real (non-software) FPS
 - AppImage installation via a desktop environment (desktop entry, icon cache)
 
 ## Hardware GPU in WSL
