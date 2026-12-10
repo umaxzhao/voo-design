@@ -318,21 +318,25 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
       y: isText ? Math.max(node.height, fontSize * 1.2, 1) : node.height,
     },
     transform: nativeLayerTransform(node, frame),
-    ...(node.strokeWidth > 0 ? nativeStrokeFields(node) : {}),
-    // Figma serializes the blur radius. Canvas2D stores Gaussian sigma.
-    ...(effects.length ? { effects } : {}),
     strokeWeight: node.strokeWidth > 0 ? node.strokeWidth : 0,
-    ...(node.cornerSmoothing > 0 ? { cornerSmoothing: node.cornerSmoothing } : {}),
-    // Pin constraints of a frame child, in Figma's ConstraintType vocabulary.
-    ...(node.constraints ? { horizontalConstraint: CONSTRAINT_H[normalizeConstraints(node.constraints).horizontal],
-      verticalConstraint: CONSTRAINT_V[normalizeConstraints(node.constraints).vertical] } : {}),
-    // A child of an auto-layout frame keeps its stretch/grow sizing.
-    ...(node.layoutGrow > 0 ? { stackChildPrimaryGrow: node.layoutGrow } : {}),
-    ...(node.layoutAlign ? { stackChildAlignSelf: ({ start: "MIN", center: "CENTER", end: "MAX", stretch: "STRETCH" })[node.layoutAlign] } : {}),
     fillPaints: fillsOf(node, imageAssets),
-    ...(node.maskBase ? { mask: true, maskType: node.maskType === "luminance" ? "LUMINANCE" : node.maskType === "outline" ? "OUTLINE" : "ALPHA" } : {}),
     strokePaints: node.strokeWidth > 0 ? solidPaints(node.stroke) : [],
   };
+  // Optional fields are set only when present: no empty spread object per layer.
+  if (node.strokeWidth > 0) Object.assign(base, nativeStrokeFields(node));
+  // Figma serializes the blur radius. Canvas2D stores Gaussian sigma.
+  if (effects.length) base.effects = effects;
+  if (node.cornerSmoothing > 0) base.cornerSmoothing = node.cornerSmoothing;
+  // Pin constraints of a frame child, in Figma's ConstraintType vocabulary.
+  if (node.constraints) {
+    const constraints = normalizeConstraints(node.constraints);
+    base.horizontalConstraint = CONSTRAINT_H[constraints.horizontal];
+    base.verticalConstraint = CONSTRAINT_V[constraints.vertical];
+  }
+  // A child of an auto-layout frame keeps its stretch/grow sizing.
+  if (node.layoutGrow > 0) base.stackChildPrimaryGrow = node.layoutGrow;
+  if (node.layoutAlign) base.stackChildAlignSelf = ({ start: "MIN", center: "CENTER", end: "MAX", stretch: "STRETCH" })[node.layoutAlign];
+  if (node.maskBase) Object.assign(base, { mask: true, maskType: node.maskType === "luminance" ? "LUMINANCE" : node.maskType === "outline" ? "OUTLINE" : "ALPHA" });
   if (isText) {
     const curve = node.textPath && figmaTextCurve(node);
     if (curve) base.size = { x: Math.max(1, node.width), y: Math.max(1, node.height) };
