@@ -38,6 +38,20 @@ export function imageHeaderSize(bytes) {
       }
       return null;
     }
+    if (bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 1 && bytes[3] === 0) {
+      // ICO directory: the first entry's width/height, 0 meaning 256.
+      return valid(bytes[6] || 256, bytes[7] || 256);
+    }
+    if (ascii(4, 4) === "ftyp" && ["avif", "avis"].includes(ascii(8, 4))) {
+      // AVIF is ISOBMFF: the picture size lives in the ispe box.
+      const marker = "ispe";
+      for (let offset = 0; offset + 16 <= bytes.length; offset += 1) {
+        if (ascii(offset, 4) !== marker) continue;
+        const read = (at) => ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
+        return valid(read(offset + 8), read(offset + 12));
+      }
+      return null;
+    }
     if (ascii(0, 4) === "RIFF" && ascii(8, 4) === "WEBP") {
       const chunk = ascii(12, 4);
       if (chunk === "VP8X") return valid(le24(24) + 1, le24(27) + 1);

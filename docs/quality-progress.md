@@ -1663,3 +1663,9 @@ Range GET 现在只读取头部所需的字节：若服务器返回完整 200 �
 `AbortController`，头部到手后 abort，即使服务器忽略 reader 的 cancel 也会断开连接。
 测试证据（mock fetch，200 完整响应且尾部缓慢）：8×4 PNG 解析成功，流被取消（`canceled=true`），
 总拉取字节从 **3101** 降到 **24**（≤64 的断言）。
+
+### ICO 与 AVIF 头部尺寸
+
+`imageHeaderSize` 新增 ICO（第一个目录项的宽高，0 表示 256）与 AVIF（ISOBMFF 中的 `ispe` 盒）。
+两者都只读头部，不依赖解码；未知格式仍返回 `null` 并由导入器回退占位。
+测试证据：32×16 与 256×256 的 ICO、64×48 的 AVIF 均解析正确；未知字节序列返回 `null`。
