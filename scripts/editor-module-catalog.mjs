@@ -99,7 +99,7 @@ export const EDITOR_MODULES = [
     id: "canvas",
     title: "Canvas, camera and snapping",
     paths: [
-      "src/canvas/editor/editor_constants.js", "src/canvas/editor/workspace_grid_plan.js", "tests/unit/workspace_grid_plan.test.js", "tests/unit/zoom_snap.test.js", "tests/unit/snap_zoom.test.js",
+      "src/canvas/editor/editor_constants.js", "src/canvas/editor/workspace_grid_plan.js", "tests/unit/workspace_grid_plan.test.js", "tests/unit/zoom_snap.test.js", "tests/unit/snap_zoom.test.js", "tests/unit/snap_guides.test.js",
       "vendor/voo-canvas-core/dist/lib/skia/skia-renderer.js", "tests/unit/editor_panel_hover.test.js",
       "src/canvas/components/editor_free*", "src/canvas/components/editor_full*", "src/canvas/components/editor_page*",
       "src/canvas/editor/*viewport*", "src/canvas/editor/*snapp*", "src/canvas/editor/*tile*", "src/canvas/page_camera.js",
@@ -139,7 +139,7 @@ export const EDITOR_MODULES = [
       "canvas.gpui-camera-preview", "canvas.gpui-viewport-detail",
     ],
     suites: [
-      "editor-canvas-navigation", "editor-snapping", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
+      "editor-canvas-navigation", "editor-snapping", "drag-outside-canvas", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
       "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "canvas-drag-camera", "canvas-touch-pan", "canvas-touch-inertia", "canvas-large-document", "canvas-handle-boundary",
       "editor-motion-timeline", "four-corner-handles", "resume-export", "editor-grid-panels",
     ],
