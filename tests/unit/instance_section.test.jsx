@@ -66,7 +66,8 @@ describe("instance panel", () => {
   it("shows the source component and override reset groups", () => {
     const node = engine.getDocument().nodes[0];
     const html = renderToStaticMarkup(<InstanceSection object={node} engine={engine} />);
-    expect(html).toMatch(/<input[^>]*aria-label=/);
+    const inputs = html.match(/<input[^>]*>/g) ?? [];
+    expect(inputs.filter((tag) => !/aria-label=/.test(tag))).toEqual([]);
     expect(html).toContain("editor.props.instanceSource");
     expect(html).toContain("editor.props.resetText");
     expect(html).toContain("editor.props.resetFill");
