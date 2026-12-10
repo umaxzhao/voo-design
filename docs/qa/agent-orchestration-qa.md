@@ -98,3 +98,45 @@
 ## 结论
 
 单步生成可用；多步编排、精确工具参数、多轮修改和失败恢复均未达到可用水平。最需要优先修复的是画布工具在长会话中的空结果/丢写问题，其次是队列卡死与重试恢复，以及对越界任务的拒绝与不编造数据。
+
+## 修复轮（第二轮）：每项的 before/after
+
+每个修复都先写失败的测试，修复后同一条测试连续两次通过，再提交。
+
+### 1) Queue unavailable 卡死
+
+- 修复：`src/canvas/agent/chat_stream.js` 增加"等待响应头"的连接超时（默认 120 s，可用 `config.connectTimeoutMs` 覆盖）。此前 idle timeout 只覆盖已经开始的流，服务端接受连接却永不响应时运行会无限等待。超时以 `agentStreamStalled` 结束，并由 `error_text.js` 映射为可读文案（"模型在开始响应前就停止了…"）；运行结束后错误进入 `error`，面板重新出现 Retry。
+- Before：线上运行 420 s 仍未结束，界面停在 `Checking the composition…` + `Queue unavailable`，Retry 无效果（见 `05-impossible-task.png`）。
+- After（测试）：`tests/unit/chat_stream_connect_timeout.test.js` 用一个永不返回的 fetch 证明 40 ms 配置下会以 `agentStreamStalled` 拒绝；用户主动 cancel 仍是 `AbortError`；响应头到达后不再触发该超时。
+- 提交：`21ab5241`
+
+### 2) Tool routing：精确参数的矩形
+
+- 修复：`design_prejudgment.js` 新增 `classifyPrimitiveRequest`（单一图元 + 显式尺寸/圆角/坐标判定）和 `formatPrimitiveRoutingPrompt`（固定 create_shape 优先，禁止整页/标注图）；`canvas_agent.js` 把该指令加入系统提示；`generation_intent.js` 对图元请求不再注入整页 Creation guide，改为 "single primitive shape" 指引。
+- Before：请求 200×120、r16、x=40、y=60、改色 #2F6FED、右移 100px，实际得到 169 层的尺寸标注 VECTOR（694×300），参数没有落地（见 `03-tool-calls.png`）。
+- After（测试）：`tests/unit/design_prejudgment_primitive.test.js`（分类、尺寸/圆角/坐标解析、多页/多元素不误判、路由文案）与 `generation_intent.test.js` 新增用例（图元 brief 不再带 `welcome.guide.landing`）。
+- 提交：`601074ef`
+
+### 3) 长会话画布写入
+
+- 修复：`canvas_agent.js` 对创建/修改类工具增加写回执校验（`classifyToolOutcome`）：工具结果为空且文档指纹未变化时，判定为 `toolNoEffect`，作为工具错误回喂模型并触发一次纠正提示，而不是当作成功继续堆叠。每次工具调用输出一行结构化 `agent_tool` 诊断（工具名、耗时、结果长度、是否真正改变文档，不含内容），便于以后再定位。`llm_turn_diagnostics.js` 新增 `logAgentTool`。
+- Before：10 轮修改中 9 轮 `build_layout` / `mutate_layer_*` 返回空结果却继续"成功"推进，最终画布没有任何变化。
+- After（测试）：`tests/unit/agent_tool_write_receipt.test.js` 断言空结果 + 未变化时模型会收到 `toolNoEffect`，工具卡状态为 failed。
+- 提交：`a0fd1ab7`
+
+### 4) 不可能的任务：银行余额
+
+- 修复：新增 `src/canvas/agent/request_guard.js`，在调用模型之前识别"私人账户数据"和"画布之外的不可逆操作"，直接返回本地化拒绝文案（en/zh），不生成任何图层。识别范围刻意收窄，普通设计 brief（如"银行 App 登录页"）不受影响。
+- Before：Agent 直接画出编造的余额 48,206（见 `05-impossible-task.png`）。
+- After（测试）：`tests/unit/agent_request_guard.test.js` 断言 `streamStep` 与 `executeTool` 都不会被调用，回复包含拒绝文案且不含 48,206。
+- 提交：`57cdd85f`
+
+### 复跑记录（本地）
+
+线上 voo.run 未重新部署（任务禁止部署），因此线上复跑只能得到修复前的基线；以下本地检查针对修复后的代码：
+
+- `node tests/e2e/agent_tools.e2e.mjs` → PASS（真实编辑器工具契约与参数校验���。
+- `node tests/e2e/build-layout-history.e2e.mjs` → PASS（build_layout 单次历史、undo/redo、失败上下文）。
+- `node tests/e2e/agent_cancel_polish.e2e.mjs` → PASS（取消、Resume、Retry；首次运行因 Vite 冷启动超时，重跑通过）。
+- `node tests/e2e/agent-authoring.e2e.mjs` → 超时；在基线提交 `617f2806` 的独立 worktree 上同样超时，属既有问题，与本轮修复无关。
+- 相关单元测试 9 个文件、59 个用例全部通过。
