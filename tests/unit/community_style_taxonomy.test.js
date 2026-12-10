@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { COMMUNITY_STYLE_PRESETS } from "../../src/canvas/editor/design_system_presets.js";
 import {
   COMMUNITY_STYLE_KINDS,
   classifyCommunityStyle,
+  countCommunityStylesByKind,
   filterCommunityStylesByKind,
+  readCommunityStyleKind,
+  syncCommunityStyleKindToUrl,
+  withCommunityStyleKind,
 } from "../../src/canvas/community_style_taxonomy.js";
 
 /**
@@ -121,5 +125,61 @@ describe("community style taxonomy", () => {
         (style) => style.id,
       ),
     );
+  });
+
+  it("counts every kind for the filter chips", () => {
+    expect(countCommunityStylesByKind(COMMUNITY_STYLE_PRESETS)).toEqual({
+      all: 629,
+      [COMMUNITY_STYLE_KINDS.DESIGN_STYLE]: 329,
+      [COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM]: 300,
+    });
+    expect(countCommunityStylesByKind([])).toEqual({
+      all: 0,
+      [COMMUNITY_STYLE_KINDS.DESIGN_STYLE]: 0,
+      [COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM]: 0,
+    });
+  });
+
+  it("round-trips the selected kind through the URL query", () => {
+    expect(readCommunityStyleKind("")).toBe("all");
+    expect(readCommunityStyleKind("?styleKind=design-system")).toBe("design-system");
+    expect(readCommunityStyleKind("?styleKind=design-style")).toBe("design-style");
+    expect(readCommunityStyleKind("?styleKind=bogus")).toBe("all");
+    expect(readCommunityStyleKind("?foo=1&styleKind=design-system")).toBe("design-system");
+
+    expect(withCommunityStyleKind("", "design-style")).toBe("?styleKind=design-style");
+    expect(withCommunityStyleKind("?foo=bar", "design-system")).toBe(
+      "?foo=bar&styleKind=design-system",
+    );
+    // "all" removes the parameter and leaves every other query entry intact.
+    expect(withCommunityStyleKind("?styleKind=design-style&foo=bar", "all")).toBe("?foo=bar");
+    expect(withCommunityStyleKind("?foo=bar", "all")).toBe("?foo=bar");
+    expect(readCommunityStyleKind(withCommunityStyleKind("?foo=1", "design-system"))).toBe(
+      "design-system",
+    );
+  });
+
+  it("writes the selected kind to the address bar without a history entry", () => {
+    const location = { search: "?foo=1", pathname: "/canvas", hash: "#layer" };
+    const history = { state: { from: "test" }, replaceState: vi.fn() };
+
+    expect(syncCommunityStyleKindToUrl("design-system", location, history)).toBe(true);
+    expect(history.replaceState).toHaveBeenCalledWith(
+      { from: "test" },
+      "",
+      "/canvas?foo=1&styleKind=design-system#layer",
+    );
+
+    history.replaceState.mockClear();
+    expect(
+      syncCommunityStyleKindToUrl(
+        "design-system",
+        { ...location, search: "?foo=1&styleKind=design-system" },
+        history,
+      ),
+    ).toBe(false);
+    expect(history.replaceState).not.toHaveBeenCalled();
+    // No browser (tests, workers): silently a no-op.
+    expect(syncCommunityStyleKindToUrl("design-style", null, null)).toBe(false);
   });
 });

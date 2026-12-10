@@ -9,7 +9,10 @@ import { filterDesignSystems } from "./settings_design_systems.jsx";
 import {
   COMMUNITY_STYLE_KINDS,
   classifyCommunityStyle,
+  countCommunityStylesByKind,
   filterCommunityStylesByKind,
+  readCommunityStyleKind,
+  syncCommunityStyleKindToUrl,
 } from "../community_style_taxonomy.js";
 import CommunityCoverImage, { RetryableImage, coverImageProps } from "./community_cover_image.jsx";
 
@@ -263,7 +266,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
   const { t, locale } = useI18n();
   const [category, setCategory] = useState("all");
   const [mode, setMode] = useState("all");
-  const [kind, setKind] = useState("all");
+  const [kind, setKind] = useState(() => readCommunityStyleKind(globalThis.location?.search));
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [activeStyle, setActiveStyle] = useState(null);
 
@@ -280,17 +283,40 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
     setVisibleCount(PAGE_SIZE);
   }, [category, mode, kind, searchQuery]);
 
+  // A reload restores the kind filter from the query string.
+  useEffect(() => {
+    syncCommunityStyleKindToUrl(kind);
+  }, [kind]);
+
   const visible = filtered.slice(0, visibleCount);
   const modeOptions = [
     { id: "all", label: t("designSystems.modeAll") },
     { id: "light", label: t("designSystems.modeLight") },
     { id: "dark", label: t("designSystems.modeDark") },
   ];
+  const kindCounts = useMemo(
+    () => countCommunityStylesByKind(COMMUNITY_STYLE_PRESETS),
+    [],
+  );
   const kindOptions = [
-    { id: "all", label: t("welcome.community.styleKindAll") },
-    { id: COMMUNITY_STYLE_KINDS.DESIGN_STYLE, label: t("welcome.community.styleKindDesignStyle") },
-    { id: COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM, label: t("welcome.community.styleKindDesignSystem") },
+    { id: "all", label: t("welcome.community.styleKindAll"), count: kindCounts.all },
+    {
+      id: COMMUNITY_STYLE_KINDS.DESIGN_STYLE,
+      label: t("welcome.community.styleKindDesignStyle"),
+      count: kindCounts[COMMUNITY_STYLE_KINDS.DESIGN_STYLE],
+    },
+    {
+      id: COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM,
+      label: t("welcome.community.styleKindDesignSystem"),
+      count: kindCounts[COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM],
+    },
   ];
+  const emptyStateKey =
+    kind === COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM
+      ? "welcome.community.noDesignSystems"
+      : kind === COMMUNITY_STYLE_KINDS.DESIGN_STYLE
+        ? "welcome.community.noDesignStyles"
+        : "designSystems.noMatch";
 
   const [applyError, setApplyError] = useState(false);
 
@@ -355,10 +381,11 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
                 type="button"
                 aria-pressed={kind === opt.id}
                 data-testid={`community-style-kind-${opt.id}`}
+                data-count={opt.count}
                 onClick={() => setKind(opt.id)}
                 className={kind === opt.id ? CHIP_ACTIVE : CHIP_IDLE}
               >
-                {opt.label}
+                {opt.label} ({opt.count})
               </button>
             ))}
           </div>
@@ -388,8 +415,11 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
         </p>
       ) : null}
       {filtered.length === 0 ? (
-        <div className="rounded-xl bg-neutral-900 px-6 py-12 text-center text-xs text-neutral-400">
-          {t("designSystems.noMatch")}
+        <div
+          data-testid="community-styles-empty"
+          className="rounded-xl bg-neutral-900 px-6 py-12 text-center text-xs text-neutral-400"
+        >
+          {t(emptyStateKey)}
         </div>
       ) : (
         <>

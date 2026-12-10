@@ -15,6 +15,25 @@ import {
   designSystemOptions,
 } from "../../src/canvas/components/welcome_dashboard/generation_intent.js";
 
+/** Render with a temporary browser location so the URL-restored filter is exercised. */
+function renderWithLocation(search, element) {
+  const hadLocation = Object.prototype.hasOwnProperty.call(globalThis, "location");
+  const previousLocation = globalThis.location;
+  const hadHistory = Object.prototype.hasOwnProperty.call(globalThis, "history");
+  const previousHistory = globalThis.history;
+  const replaceState = vi.fn();
+  globalThis.location = { search, pathname: "/canvas", hash: "" };
+  globalThis.history = { state: null, replaceState };
+  try {
+    return { html: renderToStaticMarkup(element), replaceState };
+  } finally {
+    if (hadLocation) globalThis.location = previousLocation;
+    else delete globalThis.location;
+    if (hadHistory) globalThis.history = previousHistory;
+    else delete globalThis.history;
+  }
+}
+
 describe("CommunityStylesGallery & Stringers prompt integration", () => {
   it("renders the vertical phone-stage gallery with mode filter and 629 styles count", () => {
     const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="" />);
@@ -40,6 +59,11 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(html).toContain('data-testid="community-style-kind-design-style"');
     expect(html).toContain('data-testid="community-style-kind-design-system"');
     expect(html).toContain('data-style-kind="design-style"');
+    expect(html).toContain("welcome.community.styleKindDesignStyle (329)");
+    expect(html).toContain("welcome.community.styleKindDesignSystem (300)");
+    expect(html).toMatch(/data-testid="community-style-kind-all"[^>]*data-count="629"/);
+    expect(html).toMatch(/data-testid="community-style-kind-design-style"[^>]*data-count="329"/);
+    expect(html).toMatch(/data-testid="community-style-kind-design-system"[^>]*data-count="300"/);
 
     const sbHtml = renderToStaticMarkup(<CommunityStylesGallery searchQuery="弥散冰玻" />);
     expect(sbHtml).toContain('data-testid="community-style-card-sb-aurora"');
@@ -47,6 +71,40 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     const brandHtml = renderToStaticMarkup(<CommunityStylesGallery searchQuery="Figma" />);
     expect(brandHtml).toContain('data-testid="community-style-card-brand-figma"');
     expect(brandHtml).toContain('data-style-kind="design-system"');
+  });
+
+  it("restores the selected kind from the URL query", () => {
+    const { html } = renderWithLocation(
+      "?styleKind=design-system",
+      <CommunityStylesGallery searchQuery="" />,
+    );
+    expect(html).toContain("300 / 629");
+    expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="community-style-kind-design-system"/);
+    expect(html).toContain('data-testid="community-style-card-brand-apple"');
+    expect(html).not.toContain('data-testid="community-style-card-native"');
+
+    // Unknown values fall back to the full list instead of hiding everything.
+    const fallback = renderWithLocation(
+      "?styleKind=bogus",
+      <CommunityStylesGallery searchQuery="" />,
+    ).html;
+    expect(fallback).toContain("629 / 629");
+  });
+
+  it("explains an empty kind filter", () => {
+    const noSystems = renderWithLocation(
+      "?styleKind=design-system",
+      <CommunityStylesGallery searchQuery="弥散冰玻" />,
+    ).html;
+    expect(noSystems).toContain('data-testid="community-styles-empty"');
+    expect(noSystems).toContain("welcome.community.noDesignSystems");
+
+    const noStyles = renderWithLocation(
+      "?styleKind=design-style",
+      <CommunityStylesGallery searchQuery="Figma" />,
+    ).html;
+    expect(noStyles).toContain('data-testid="community-styles-empty"');
+    expect(noStyles).toContain("welcome.community.noDesignStyles");
   });
 
   it("renders a small responsive cover instead of the full-size desktop image", () => {

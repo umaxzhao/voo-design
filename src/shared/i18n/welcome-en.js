@@ -69,6 +69,8 @@ export default {
   "welcome.community.styleKindAll": "All types",
   "welcome.community.styleKindDesignStyle": "Styles",
   "welcome.community.styleKindDesignSystem": "Design systems",
+  "welcome.community.noDesignStyles": "No design styles match these filters.",
+  "welcome.community.noDesignSystems": "No design systems match these filters.",
   "welcome.community.dashboard": "SaaS Dashboard",
   "welcome.community.mobile": "Mobile UI",
   "welcome.community.landing": "Landing Page",

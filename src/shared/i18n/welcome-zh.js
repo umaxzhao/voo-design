@@ -69,6 +69,8 @@ export default {
   "welcome.community.styleKindAll": "全部类型",
   "welcome.community.styleKindDesignStyle": "设计风格",
   "welcome.community.styleKindDesignSystem": "设计系统",
+  "welcome.community.noDesignStyles": "没有符合筛选条件的设计风格。",
+  "welcome.community.noDesignSystems": "没有符合筛选条件的设计系统。",
   "welcome.community.dashboard": "SaaS 看板",
   "welcome.community.mobile": "移动端 UI",
   "welcome.community.landing": "落地页",
