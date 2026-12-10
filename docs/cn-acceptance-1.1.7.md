@@ -27,6 +27,14 @@
 | 编辑器主界面（临时文档） | 仅无头 WebGL 性能消息；zustand 弃用警告已清理 |
 | 网络失败 | 仅在请求失败时出现浏览器消息 |
 
+## 首次运行与导出
+
+| 表面 | 结果 |
+|---|---|
+| Onboarding（`?firstRun=1` 强制） | 3 步：Choose your Agent / Project directory / Recents；控件均有名称（部分靠 `title`）；axe 仅 `meta-viewport` |
+| 导出对话框 | 默认 PNG (lossless) + Page/Entire frame；“Selected layers” 在无选中时正确禁用；axe 仅 `meta-viewport` |
+| 长文件名 | 导出对话框没有可编辑文件名输入，该项不适用 |
+
 ## 候选包内容核对
 
 候选包来源：`tmp/candidates`，用 `node package.mjs` 构建（扫描候选 → a11y 审计 →
