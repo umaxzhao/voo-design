@@ -91,6 +91,7 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="zzz-no-such-style" />);
     expect(html).toContain('role="status"');
     expect(html).toContain("designSystems.noMatch");
+    expect(html).toContain('data-testid="community-style-clear-filters"');
   });
 
   it("shows cn-* Chinese styles with their reference preview", () => {

@@ -75,6 +75,7 @@ export default {
   "welcome.community.shot.kit": "组件包",
   "welcome.workspace": "工作区",
   "welcome.community.clearSearch": "清除搜索",
+  "welcome.community.clearFilters": "清除筛选",
   "welcome.community.all": "全部",
   "welcome.community.dashboard": "SaaS 看板",
   "welcome.community.mobile": "移动端 UI",

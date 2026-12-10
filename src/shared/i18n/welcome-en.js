@@ -75,6 +75,7 @@ export default {
   "welcome.community.shot.kit": "Kit",
   "welcome.workspace": "Workspace",
   "welcome.community.clearSearch": "Clear search",
+  "welcome.community.clearFilters": "Clear filters",
   "welcome.community.all": "All",
   "welcome.community.dashboard": "SaaS Dashboard",
   "welcome.community.mobile": "Mobile UI",

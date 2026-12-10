@@ -528,8 +528,23 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
         </p>
       ) : null}
       {filtered.length === 0 ? (
-        <div className="rounded-xl bg-neutral-900 px-6 py-12 text-center text-xs text-neutral-400">
+        <div className="flex flex-col items-center gap-3 rounded-xl bg-neutral-900 px-6 py-12 text-center text-xs text-neutral-400">
           <span role="status">{t("designSystems.noMatch")}</span>
+          {query || category !== "all" || mode !== "all" ? (
+            <button
+              type="button"
+              data-testid="community-style-clear-filters"
+              onClick={() => {
+                setQuery("");
+                setCategory("all");
+                setMode("all");
+                searchInputRef.current?.focus();
+              }}
+              className="h-9 rounded-lg bg-white/10 px-3 text-xs text-neutral-100 transition-colors hover:bg-white/[0.16] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            >
+              {t("welcome.community.clearFilters")}
+            </button>
+          ) : null}
         </div>
       ) : (
         <>
