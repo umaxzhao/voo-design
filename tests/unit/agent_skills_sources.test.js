@@ -1469,14 +1469,17 @@ describe("source badge contrast", () => {
     return (hi + 0.05) / (lo + 0.05);
   };
 
-  it("keeps every source badge readable", () => {
-    const panel = rgb("#161616");
-    for (const [source, hex] of Object.entries(SKILL_SOURCE_COLORS)) {
-      const text = rgb(hex);
-      const background = blend(text, 0.1, panel);
-      const value = ratio(text, background);
-      console.log(`${source}: ${value.toFixed(2)}:1`);
-      expect(value, source).toBeGreaterThanOrEqual(4.5);
+  it("keeps every source badge readable on every dark surface", () => {
+    // Settings drawer panel and the preview modal.
+    for (const surface of ["#161616", "#171717"]) {
+      const panel = rgb(surface);
+      for (const [source, hex] of Object.entries(SKILL_SOURCE_COLORS)) {
+        const text = rgb(hex);
+        const background = blend(text, 0.1, panel);
+        const value = ratio(text, background);
+        console.log(`${source} on ${surface}: ${value.toFixed(2)}:1`);
+        expect(value, `${source} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+      }
     }
   });
 });

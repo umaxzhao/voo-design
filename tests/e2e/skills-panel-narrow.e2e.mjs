@@ -204,6 +204,15 @@ await withEditorBrowser(
       assert.equal(await header.getAttribute("aria-expanded"), before, `Enter restores ${group}`);
     }
 
+    const badge = page.getByTestId("agent-skill-source-installed").first();
+    const badgeBox = await badge.boundingBox();
+    assert.ok(badgeBox.width > 0 && badgeBox.height > 0, "the source badge is visible");
+    assert.equal(
+      await badge.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      true,
+      "the source badge text is not truncated",
+    );
+
     const rowLabel = await row.getAttribute("aria-label");
     assert.match(rowLabel, /Narrow Skill/);
     assert.match(rowLabel, /Installed/);
