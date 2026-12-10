@@ -44,6 +44,7 @@ import {
   normalizeStoredSkills,
   parseSkillMarkdown,
   planSkillFileImport,
+  packUpdateInfo,
   planSkillImport,
   persistSkillSetting,
   prepareSkillPreview,
@@ -58,6 +59,7 @@ import {
   validateSkillFields,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
+  setExternalSkillPackVersion,
   skillGroupCounts,
   skillRowLabel,
   nextAnnouncement,
@@ -416,6 +418,7 @@ export default function AgentSkillsSettings() {
   const [pendingImport, setPendingImport] = useState(null);
   const [highlightId, setHighlightId] = useState(null);
   const [exportedName, setExportedName] = useState(null);
+  const [packNotice, setPackNotice] = useState(null);
   const [upgradedNotice, setUpgradedNotice] = useState(false);
   const [versionNotice, setVersionNotice] = useState(null);
   const [name, setName] = useState("");
@@ -474,6 +477,12 @@ export default function AgentSkillsSettings() {
     return () => clearTimeout(timer);
   }, [versionNotice]);
 
+  useEffect(() => {
+    if (!packNotice) return undefined;
+    const timer = setTimeout(() => setPackNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [packNotice]);
+
   // The export confirmation is transient.
   useEffect(() => {
     if (!exportedName) return undefined;
@@ -500,7 +509,7 @@ export default function AgentSkillsSettings() {
   // optimistic state is kept and the error is surfaced from the rejection.
   // The failed write is kept so the user can retry it once storage recovers.
   const [failedWrite, setFailedWrite] = useState(null);
-  const persist = (key, value, previous, apply) => {
+  const persist = (key, value, previous, apply, onDone) => {
     const seq = (writeSeq.current += 1);
     persistSkillSetting(setSetting, key, value).then((ok) => {
       // A newer write owns the state now; never roll it back from an old result.
@@ -514,6 +523,7 @@ export default function AgentSkillsSettings() {
         setFailedWrite(null);
       }
       setError(result.errorKey);
+      onDone?.(ok);
     });
   };
   const retryPersist = () => {
@@ -543,6 +553,22 @@ export default function AgentSkillsSettings() {
     const previous = externalPacks;
     setExternalPacks(next);
     persist(EXTERNAL_SKILL_PACKS_KEY, next, previous, setExternalPacks);
+  };
+
+  // The external install stays manual; refreshing records the version the
+  // user has just installed and reports the outcome.
+  const handleRefreshPack = (pack) => {
+    const info = packUpdateInfo(pack, externalPacks);
+    if (info.state !== "outdated") {
+      setPackNotice({ id: pack.id, key: "agent.skills.packCurrent" });
+      return;
+    }
+    const previous = externalPacks;
+    const next = setExternalSkillPackVersion(externalPacks, pack.id, pack.version);
+    setExternalPacks(next);
+    persist(EXTERNAL_SKILL_PACKS_KEY, next, previous, setExternalPacks, (ok) =>
+      setPackNotice({ id: pack.id, key: ok ? "agent.skills.packUpdated" : "agent.skills.packUpdateFailed" }),
+    );
   };
 
   // Reconcile a stale pending entry when the installed list changes, for
@@ -1090,6 +1116,7 @@ export default function AgentSkillsSettings() {
         );
         const packEntry = classifiedById.get(pack.id);
         const source = packEntry?.source ?? (installedSkill ? "installed" : "installable");
+        const updateInfo = packUpdateInfo(pack, externalPacks);
         return (
           <div
             key={pack.id}
@@ -1147,6 +1174,30 @@ export default function AgentSkillsSettings() {
                 )}
               </div>
             </div>
+            {installedSkill && updateInfo.state !== "unknown" && (
+              <div className="flex flex-wrap items-center gap-2 text-[10px] text-neutral-500">
+                <span data-testid={`agent-skill-external-version-${pack.id}`}>
+                  {updateInfo.state === "outdated"
+                    ? `v${updateInfo.installed} → v${updateInfo.latest}`
+                    : t("agent.skills.packCurrent")}
+                </span>
+                {updateInfo.state === "outdated" && (
+                  <button
+                    type="button"
+                    data-testid={`agent-skill-external-refresh-${pack.id}`}
+                    className={LINK_BUTTON_CLASS}
+                    onClick={() => handleRefreshPack(pack)}
+                  >
+                    {t("agent.skills.refreshPack")}
+                  </button>
+                )}
+                {packNotice?.id === pack.id && (
+                  <span role="status" data-testid={`agent-skill-external-notice-${pack.id}`} className="text-neutral-400">
+                    {t(packNotice.key)}
+                  </span>
+                )}
+              </div>
+            )}
             {packState.status === "pending" && !installedSkill && (
               <div className="flex flex-col gap-1.5 rounded-lg bg-black/30 px-2.5 py-2">
                 <div className="text-[11px] text-neutral-400">{t("agent.skills.installCommand")}</div>

@@ -23,6 +23,7 @@ import {
   nextCustomLimit,
   normalizeStoredSkills,
   pagingKeyAction,
+  packUpdateInfo,
   parseSkillMarkdown,
   planSkillFileImport,
   planSkillImport,
@@ -43,6 +44,7 @@ import {
   resolveAgentSkills,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
+  setExternalSkillPackVersion,
   SKILL_FILE_VERSION,
   skillErrorMessage,
   skillMatchesQuery,
@@ -401,7 +403,7 @@ describe("external pack reconciliation", () => {
     const pending = setExternalSkillPackStatus(undefined, appllama.id, "pending");
     const { packs, changed } = reconcileExternalSkillPacks([{ id: appllama.id, name: appllama.name, content: "x" }], pending);
     expect(changed).toBe(true);
-    expect(packs[appllama.id]).toEqual({ status: "installable", requestedAt: null });
+    expect(packs[appllama.id]).toEqual({ status: "installable", requestedAt: null, version: null });
   });
 
   it("keeps pending when the pack is not installed", () => {
@@ -414,7 +416,7 @@ describe("external pack reconciliation", () => {
   it("clears the pack request when the matching skill is removed", () => {
     const pending = setExternalSkillPackStatus(undefined, appllama.id, "pending");
     const next = clearExternalPackForSkill(pending, { id: "custom", name: "Appllama Skills", content: "x" });
-    expect(next[appllama.id]).toEqual({ status: "installable", requestedAt: null });
+    expect(next[appllama.id]).toEqual({ status: "installable", requestedAt: null, version: null });
   });
 
   it("leaves unrelated skills alone", () => {
@@ -569,13 +571,13 @@ describe("external pack pending state machine", () => {
 
   it("recovers to installable after cancel, install or removal", () => {
     let state = resolveExternalSkillPacks(undefined);
-    expect(state[id]).toEqual({ status: "installable", requestedAt: null });
+    expect(state[id]).toEqual({ status: "installable", requestedAt: null, version: null });
 
     state = setExternalSkillPackStatus(state, id, "pending");
     expect(state[id].status).toBe("pending");
     expect(state[id].requestedAt).toBeTypeOf("number");
 
-    expect(setExternalSkillPackStatus(state, id, "installable")[id]).toEqual({ status: "installable", requestedAt: null });
+    expect(setExternalSkillPackStatus(state, id, "installable")[id]).toEqual({ status: "installable", requestedAt: null, version: null });
 
     const installed = [{ id, name: EXTERNAL_SKILL_PACKAGES[0].name, content: "x", enabled: true }];
     expect(reconcileExternalSkillPacks(installed, state).packs[id].status).toBe("installable");
@@ -589,7 +591,7 @@ describe("external pack pending state machine", () => {
   it("cancel leaves no half-finished state and a re-install starts fresh", () => {
     const pending = setExternalSkillPackStatus(undefined, id, "pending");
     const cancelled = setExternalSkillPackStatus(pending, id, "installable");
-    expect(cancelled).toEqual({ [id]: { status: "installable", requestedAt: null } });
+    expect(cancelled).toEqual({ [id]: { status: "installable", requestedAt: null, version: null } });
     expect(Object.keys(cancelled)).toEqual([id]);
     expect(resolveExternalSkillPacks(cancelled)).toEqual(cancelled);
 
@@ -608,6 +610,7 @@ describe("external pack pending state machine", () => {
     expect(resolveExternalSkillPacks({ [id]: { status: "pending", requestedAt: "nope" } })[id]).toEqual({
       status: "pending",
       requestedAt: null,
+      version: null,
     });
   });
 });
@@ -626,7 +629,7 @@ describe("external pack display and cleanup", () => {
   it("clears the pack state when its skill is removed", () => {
     const pending = setExternalSkillPackStatus(undefined, pack.id, "pending");
     const cleared = clearExternalPackForSkill(pending, installed);
-    expect(cleared[pack.id]).toEqual({ status: "installable", requestedAt: null });
+    expect(cleared[pack.id]).toEqual({ status: "installable", requestedAt: null, version: null });
     expect(classifyAgentSkills([], cleared).find((entry) => entry.id === pack.id)?.source).toBe("installable");
   });
 
@@ -649,15 +652,21 @@ describe("external pack update status", () => {
   // Gap: there is no remote version check, no "update available" state and no
   // manual update action yet. This test pins the current shape so adding one is
   // a deliberate change.
-  it("has no update state yet", () => {
+  it("compares the installed version with the catalog", () => {
     const pack = EXTERNAL_SKILL_PACKAGES[0];
-    expect(resolveExternalSkillPacks(undefined)[pack.id]).toEqual({ status: "installable", requestedAt: null });
-    expect(() => setExternalSkillPackStatus(undefined, pack.id, "outdated")).toThrow("agent.skills.invalid");
-    expect(() => setExternalSkillPackStatus(undefined, pack.id, "updating")).toThrow("agent.skills.invalid");
-    for (const entry of EXTERNAL_SKILL_PACKAGES) {
-      expect(entry).not.toHaveProperty("version");
-      expect(entry).not.toHaveProperty("latestVersion");
-    }
+    expect(pack.version).toBeTruthy();
+    expect(packUpdateInfo(pack, undefined)).toEqual({ state: "unknown", installed: null, latest: pack.version });
+    expect(packUpdateInfo(pack, setExternalSkillPackVersion(undefined, pack.id, "1.0.0"))).toEqual({
+      state: "outdated",
+      installed: "1.0.0",
+      latest: pack.version,
+    });
+    expect(packUpdateInfo(pack, setExternalSkillPackVersion(undefined, pack.id, pack.version)).state).toBe("current");
+    expect(resolveExternalSkillPacks({ [pack.id]: { status: "pending", requestedAt: 1, version: " 2.0.0 " } })[pack.id]).toEqual({
+      status: "pending",
+      requestedAt: 1,
+      version: "2.0.0",
+    });
   });
 });
 

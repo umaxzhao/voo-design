@@ -13,6 +13,7 @@ export const EXTERNAL_SKILL_PACKAGES = Object.freeze([
     name: "Appllama Skills",
     author: "Appllama",
     sourceUrl: "https://appllama.io/r/x9k7vb",
+    version: "2.0.0",
     installCommand: "npx skills add appllama/appllama-skills",
     descriptionKey: "agent.skills.external.appllama",
   }),
@@ -23,12 +24,16 @@ const EXTERNAL_PACK_STATUSES = Object.freeze(["installable", "pending"]);
 /** Normalises the persisted external-pack state ({ [id]: { status } }). */
 export function resolveExternalSkillPacks(stored) {
   const out = {};
-  for (const pack of EXTERNAL_SKILL_PACKAGES) out[pack.id] = { status: "installable", requestedAt: null };
+  for (const pack of EXTERNAL_SKILL_PACKAGES) out[pack.id] = { status: "installable", requestedAt: null, version: null };
   if (!stored || typeof stored !== "object" || Array.isArray(stored)) return out;
   for (const pack of EXTERNAL_SKILL_PACKAGES) {
     const entry = stored[pack.id];
     const status = entry && EXTERNAL_PACK_STATUSES.includes(entry.status) ? entry.status : "installable";
-    out[pack.id] = { status, requestedAt: status === "pending" ? Number(entry.requestedAt) || null : null };
+    out[pack.id] = {
+      status,
+      requestedAt: status === "pending" ? Number(entry.requestedAt) || null : null,
+      version: entry && typeof entry.version === "string" && entry.version.trim() ? entry.version.trim() : null,
+    };
   }
   return out;
 }
@@ -38,8 +43,25 @@ export function setExternalSkillPackStatus(stored, id, status) {
   if (!EXTERNAL_PACK_STATUSES.includes(status)) throw new Error("agent.skills.invalid");
   const next = resolveExternalSkillPacks(stored);
   if (!next[id]) throw new Error("agent.skills.invalid");
-  next[id] = { status, requestedAt: status === "pending" ? Date.now() : null };
+  next[id] = { ...next[id], status, requestedAt: status === "pending" ? Date.now() : null };
   return next;
+}
+
+/** Records the pack version the user last confirmed as installed. */
+export function setExternalSkillPackVersion(stored, id, version) {
+  const next = resolveExternalSkillPacks(stored);
+  if (!next[id]) throw new Error("agent.skills.invalid");
+  next[id] = { ...next[id], version: version ? String(version) : null };
+  return next;
+}
+
+/** Compares the installed pack version with the catalog version. */
+export function packUpdateInfo(pack, stored) {
+  const entry = resolveExternalSkillPacks(stored)[pack?.id];
+  const latest = String(pack?.version ?? "").trim() || null;
+  const installed = entry?.version ?? null;
+  if (!latest || !installed) return { state: "unknown", installed, latest };
+  return { state: installed === latest ? "current" : "outdated", installed, latest };
 }
 
 /**
@@ -53,7 +75,7 @@ export function reconcileExternalSkillPacks(skills, storedPacks) {
   for (const pack of EXTERNAL_SKILL_PACKAGES) {
     const installed = list.some((skill) => matchExternalSkillPack(skill)?.id === pack.id);
     if (installed && packs[pack.id].status === "pending") {
-      packs[pack.id] = { status: "installable", requestedAt: null };
+      packs[pack.id] = { ...packs[pack.id], status: "installable", requestedAt: null };
       changed = true;
     }
   }
