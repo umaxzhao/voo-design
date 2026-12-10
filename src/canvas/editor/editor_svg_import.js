@@ -1142,7 +1142,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     viewport = { x: vbX, y: vbY, width: vbWidth, height: vbHeight },
   ) {
     const { tag, attrs, children, text } = element;
-    if (["defs", "clippath", "mask", "marker", "symbol", "metadata", "title", "desc"].includes(tag)) {
+    if (["defs", "clippath", "mask", "marker", "pattern", "symbol", "metadata", "title", "desc"].includes(tag)) {
       return;
     }
 

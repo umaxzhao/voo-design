@@ -773,3 +773,39 @@ describe("inline HTML svg gradient defs", () => {
     expect(String(rect.fill)).toMatch(/gradient/i);
   });
 });
+
+describe("marker orientation", () => {
+  it("rotates before the marker viewBox scale, even when it is non-uniform", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<defs><marker id="m" viewBox="0 0 10 10" markerWidth="20" markerHeight="10" refX="0" refY="0" orient="45" markerUnits="userSpaceOnUse">' +
+        '<path d="M0 0 L10 0" fill="#ff0000"/></marker></defs>' +
+        '<line x1="10" y1="10" x2="20" y2="10" stroke="#000000" marker-end="url(#m)"/></svg>',
+    );
+    const arrow = nodes.find((node) => node.kind === "path" && !node.maskBase && node.fill === "#ff0000");
+    expect(arrow).toBeTruthy();
+    // scale(2,1) then rotate(45): the endpoint is (14.14, 14.14), not (14.14, 7.07).
+    expect(arrow.width).toBeCloseTo(14.14, 1);
+    expect(arrow.height).toBeCloseTo(14.14, 1);
+  });
+});
+
+describe("inline HTML svg pattern defs", () => {
+  it("does not paint a <pattern> definition as content", () => {
+    const element = {
+      tag: "svg",
+      attrs: { xmlns: "http://www.w3.org/2000/svg", width: "100", height: "100" },
+      children: [
+        { tag: "defs", attrs: {}, children: [
+          { tag: "pattern", attrs: { id: "p", width: "10", height: "10" }, children: [
+            { tag: "rect", attrs: { width: "5", height: "5", fill: "#00ff00" }, children: [] },
+          ] },
+        ] },
+        { tag: "rect", attrs: { x: "1", y: "2", width: "3", height: "4", fill: "#ff0000" }, children: [] },
+      ],
+    };
+    const nodes = importInlineSvg(element, { x: 0, y: 0, width: 100, height: 100 }, null);
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0]).toMatchObject({ kind: "rect", x: 1, y: 2 });
+  });
+});

@@ -715,4 +715,27 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(markerUnitsEvidence.inside[0] > 180 && markerUnitsEvidence.inside[3] > 200, `inside=${markerUnitsEvidence.inside}`);
   assert.equal(markerUnitsEvidence.outside[3], 0, `outside=${markerUnitsEvidence.outside}`);
   console.log("PASS the marker scales with the stroke width");
+
+  // orient=auto under a non-uniform transform follows the stretched line.
+  const orientEvidence = await page.evaluate(async () => {
+    const engine = window.__vooEditor;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">' +
+      '<defs><marker id="a" viewBox="0 0 10 10" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto">' +
+      '<path d="M0 0 L10 5 L0 10 Z" fill="#e0483f"/></marker></defs>' +
+      '<g transform="scale(2 1)"><line x1="10" y1="50" x2="50" y2="50" stroke="#000000" marker-end="url(#a)"/></g></svg>';
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+    const arrow = voo.document.nodes.find((node) => node.fill === "#e0483f");
+    await engine.open({ savedDoc: voo.document });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return { box: { x: arrow.x, y: arrow.y, width: arrow.width, height: arrow.height }, inside: at(90, 50), outside: at(70, 40) };
+  });
+  console.log("orient pixels:", JSON.stringify(orientEvidence));
+  // The arrow points along +x, so the stretched matrix doubles only its width.
+  assert.ok(orientEvidence.box.width > orientEvidence.box.height * 1.8, `orient box=${JSON.stringify(orientEvidence.box)}`);
+  assert.ok(orientEvidence.inside[0] > 180 && orientEvidence.inside[3] > 200, `orient inside=${orientEvidence.inside}`);
+  assert.equal(orientEvidence.outside[3], 0, `orient outside=${orientEvidence.outside}`);
+  console.log("PASS orient follows a non-uniform transform");
 }, { mcpLink: true });
