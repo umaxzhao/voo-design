@@ -421,3 +421,23 @@ Each defect was fixed one at a time with a red unit test first and two consecuti
 | Shortcuts | 2 | 0 | PASS |
 
 All 7 tabs now open, show their heading and are axe-clean (0 violations). Regression suite: tests/unit/settings_a11y.test.jsx (6 tests) plus settings_compact, settings-ui-i18n and adversarial_settings_workspace_challenge - 34 tests pass.
+
+## Main-surface accessibility audit (local branch)
+
+Axe-core run on the four remaining main surfaces, then fixed with red unit tests first and two consecutive green runs.
+
+| Surface | Before | After | Result |
+|---|---:|---:|---|
+| Welcome page | axe violations=3 (color-contrast/seriousx4, landmark-main-is-top-level/moderatex1, landmark-no-duplicate-main/moderatex1) | axe violations=0 | PASS |
+| Community gallery | axe violations=1 (label-content-name-mismatch/seriousx4) | axe violations=0 | PASS |
+| Agent panel | axe violations=3 (empty-heading/minorx1, label-content-name-mismatch/seriousx2, label/criticalx1) | axe violations=0 | PASS |
+| Export dialog | axe violations=0 | axe violations=0 | PASS |
+
+### Fixes
+
+- Welcome: `welcome-main` changed from `<main>` to a `div` (it sat inside the app-level main landmark and duplicated it), and the Projects/Templates headings plus unselected template pills moved from `text-neutral-500` to `text-neutral-400`.
+- Community gallery: the like button now includes its visible count in the accessible name (`Like 12`).
+- Agent panel: the empty header heading is no longer rendered, the bot trigger names the visible bot (`Switch Design Bot: Voo`), the model pill names the visible model, and the hidden attachment file input has an aria-label.
+- Export dialog: no violations; no change.
+
+Regression test: `tests/unit/surfaces_a11y.test.jsx` (7 tests), green twice. Commit `997e0356`.
