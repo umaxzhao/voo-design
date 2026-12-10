@@ -219,6 +219,7 @@ function EditorProperties({
         data-testid="editor-properties-panel"
         {...rail.railProps}
         data-rail-label={t("editor.properties")}
+        aria-label={t("editor.properties")}
         tabIndex={0}
         className={dynamicPanelClass}
         style={panelStyle}
@@ -239,6 +240,7 @@ function EditorProperties({
         data-testid="editor-properties-panel"
         {...rail.railProps}
         data-rail-label={t("editor.properties")}
+        aria-label={t("editor.properties")}
         tabIndex={0}
         className={dynamicPanelClass}
         style={panelStyle}
@@ -278,6 +280,7 @@ function EditorProperties({
         data-testid="editor-properties-panel"
         {...rail.railProps}
         data-rail-label={t("editor.properties")}
+        aria-label={t("editor.properties")}
         tabIndex={0}
         className={dynamicPanelClass}
         style={panelStyle}
@@ -298,6 +301,7 @@ function EditorProperties({
         data-testid="editor-properties-panel"
         {...rail.railProps}
         data-rail-label={t("editor.properties")}
+        aria-label={t("editor.properties")}
         tabIndex={0}
         className={dynamicPanelClass}
         style={panelStyle}
@@ -332,6 +336,7 @@ function EditorProperties({
       data-testid="editor-properties-panel"
       {...rail.railProps}
       data-rail-label={t("editor.properties")}
+      aria-label={t("editor.properties")}
       tabIndex={0}
       className={dynamicPanelClass}
       style={panelStyle}
