@@ -14,7 +14,8 @@
  *   3. thinning      — Zhang-Suen skeletonization with an active-pixel list
  *   4. graph walk    — 8-connected skeleton -> chains between endpoints/junctions
  *   5. RDP simplify  — `detail` controls the tolerance and the minimum length
- *   6. cap / sort    — longest strokes first, maxPaths cap
+ *   6. bridge / corner — join collinear stroke halves, restore cut corners
+ *   7. cap / sort    — longest strokes first, maxPaths cap
  *
  * Output coordinates are in the original bitmap pixel space (`M`/`L`/`Z` only),
  * so the canvas tool can rescale them with `transformPathData()`. The result is
@@ -117,7 +118,7 @@ export function traceBitmapToCenterlines(input, options = {}) {
 
   const bridged = bridgeStrokes(
     strokes,
-    Math.max(6, Math.min(16, Math.max(width, height) * 0.035)),
+    Math.max(10, Math.min(20, Math.max(width, height) * 0.07)),
     tolerance,
   );
   const paths = [];
@@ -505,7 +506,7 @@ function mergeChains(chains, width) {
     const replace = new Map();
     for (const [a, b] of pairs) {
       if (replace.has(a.chainIndex) || replace.has(b.chainIndex)) continue;
-      const merged = joinChains(open[a.chainIndex], a.side, open[b.chainIndex], b.side);
+      const merged = joinChains(open[a.chainIndex], a.side, open[b.chainIndex], b.side, width);
       replace.set(a.chainIndex, merged);
       replace.set(b.chainIndex, null);
     }
@@ -555,13 +556,53 @@ function chebyshevAt(a, b, width) {
 }
 
 /** Orients both chains so their junction end meets, then concatenates them. */
-function joinChains(first, firstSide, second, secondSide) {
+function joinChains(first, firstSide, second, secondSide, width) {
   const a = firstSide === 1 ? first.indices.slice() : first.indices.slice().reverse();
   const b = secondSide === 0 ? second.indices.slice() : second.indices.slice().reverse();
+  const junction = cornerBetween(a, b, width);
+  const tail = a[a.length - 1] === b[0] ? b.slice(1) : b;
   return {
-    indices: a.concat(a[a.length - 1] === b[0] ? b.slice(1) : b),
+    indices: junction === null ? a.concat(tail) : a.concat([junction], tail),
     closed: false,
   };
+}
+
+/**
+ * The sharp corner where the two tangent lines meet. A thick corner's skeleton
+ * blob connects the branches with a diagonal shortcut; putting the geometric
+ * corner back keeps a right angle a right angle. Returns null for a smooth
+ * continuation or when the corner would sit far away from the junction.
+ */
+function cornerBetween(a, b, width) {
+  if (a.length < 2 || b.length < 2) return null;
+  const end = a[a.length - 1];
+  const before = a[a.length - 2];
+  const start = b[0];
+  const after = b[1];
+  const ax = (end % width) - (before % width);
+  const ay = Math.floor(end / width) - Math.floor(before / width);
+  const bx = (after % width) - (start % width);
+  const by = Math.floor(after / width) - Math.floor(start / width);
+  const la = Math.hypot(ax, ay);
+  const lb = Math.hypot(bx, by);
+  if (!la || !lb) return null;
+  const dot = (ax * bx + ay * by) / (la * lb);
+  if (dot > 0.7 || dot < -0.7) return null;
+  const denominator = ax * by - ay * bx;
+  if (Math.abs(denominator) < 1e-6) return null;
+  const sx = (start % width) - (end % width);
+  const sy = Math.floor(start / width) - Math.floor(end / width);
+  const t = (sx * by - sy * bx) / denominator;
+  const cx = (end % width) + t * ax;
+  const cy = Math.floor(end / width) + t * ay;
+  const d1 = Math.hypot(cx - (end % width), cy - Math.floor(end / width));
+  const d2 = Math.hypot(cx - (start % width), cy - Math.floor(start / width));
+  if (d1 > 6 || d2 > 6) return null;
+  const cxr = Math.round(cx);
+  const cyr = Math.round(cy);
+  const index = cyr * width + cxr;
+  if (index === end || index === start) return null;
+  return index;
 }
 
 /**
@@ -594,7 +635,6 @@ function bridgeStrokes(strokes, maxGap, simplifyTolerance) {
     const candidates = [];
     for (let i = 0; i < ends.length; i += 1) {
       for (let j = i + 1; j < ends.length; j += 1) {
-        if (ends[i].index === ends[j].index) continue;
         const distance = Math.hypot(
           ends[i].point[0] - ends[j].point[0],
           ends[i].point[1] - ends[j].point[1],
@@ -621,6 +661,12 @@ function bridgeStrokes(strokes, maxGap, simplifyTolerance) {
     const dead = new Set();
     const added = [];
     for (const merge of merges) {
+      if (merge.a.index === merge.b.index) {
+        if (Math.hypot(merge.a.point[0] - merge.b.point[0], merge.a.point[1] - merge.b.point[1]) >= 10) {
+          items[merge.a.index].closed = true;
+        }
+        continue;
+      }
       const first = items[merge.a.index].points.slice();
       const second = items[merge.b.index].points.slice();
       if (merge.a.side === 0) first.reverse();

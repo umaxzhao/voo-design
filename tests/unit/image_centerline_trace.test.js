@@ -109,6 +109,25 @@ describe("traceBitmapToCenterlines", () => {
     expect(result.paths[0].closed).toBe(true);
     expect(result.paths[0].d.endsWith("Z")).toBe(true);
     expectAbsolutePath(result.paths[0].d);
+    // Junction merging restores the geometric corner instead of cutting it
+    // diagonally: a right angle stays a right angle.
+    expect(result.paths[0].d).toBe("M8.5,18.5L8.5,5.5L28.5,5.5L28.5,19.5Z");
+  });
+
+  it("bridges a 15px gap between collinear stroke halves", () => {
+    const bitmap = createBitmap(300, 60);
+    paintRect(bitmap, 20, 28, 120, 32, BLACK);
+    paintRect(bitmap, 135, 28, 260, 32, BLACK);
+    const result = traceBitmapToCenterlines(bitmap, { detail: 5 });
+    expect(result.paths).toHaveLength(1);
+    expect(result.paths[0].d).toMatch(/^M22\.5,29\.5L257\.5,29\.5$/);
+  });
+
+  it("closes near-continuous loops on real fixtures", () => {
+    for (const name of ["icon", "lineart"]) {
+      const result = traceBitmapToCenterlines(readPgm(name), { detail: 5 });
+      expect(result.paths.some((path) => path.closed)).toBe(true);
+    }
   });
 
   it("keeps every coordinate inside the bitmap", () => {
