@@ -210,6 +210,22 @@ it("keeps component instance overrides", async () => {
   expect(read(second.document)).toMatchObject(expected);
 });
 
+it("warns instead of silently dropping children of an unknown node type", async () => {
+  const guid = (localID) => ({ sessionID: 0, localID });
+  const change = (localID, parent, position, props) => ({ guid: guid(localID), ...(parent == null ? {} : { parentIndex: { guid: guid(parent), position } }), ...props });
+  const box = { transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }, size: { x: 100, y: 60 } };
+  const records = [
+    change(0, null, "", { type: "DOCUMENT", name: "Doc" }),
+    change(1, 0, "!", { type: "CANVAS", name: "Page 1" }),
+    change(10, 1, "!", { type: "STAMP", name: "Future", ...box }),
+    change(11, 10, "!", { type: "RECTANGLE", name: "Inside", ...box, size: { x: 40, y: 30 } }),
+  ];
+  const bytes = await serializeFigFile({ version: 999, schema: await loadFigmaSchema(), message: { nodeChanges: records } });
+  const out = await figBytesToVooFileStreaming(new Uint8Array(bytes));
+  expect(out.vooFile.document.nodes.map((n) => n.name)).toContain("Future");
+  expect(out.warnings.map((w) => w.message)).toEqual(expect.arrayContaining(["approximated:STAMP", "unsupported-children:STAMP"]));
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },

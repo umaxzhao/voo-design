@@ -306,6 +306,9 @@ function emitNode(node, originX, originY, parentId, out, ctx) {
     return;
   }
 
+  // A type this copy predates may still carry children; keep the node and say
+  // they were dropped instead of losing them silently.
+  if (node.children.length > 0) note(ctx, `unsupported-children:${node.type}`);
   const regions = figmaVectorRegions(node, box, ctx);
   if (regions) {
     if (regions.length === 1) {
