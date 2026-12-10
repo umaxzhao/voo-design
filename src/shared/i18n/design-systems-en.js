@@ -112,6 +112,8 @@ export default {
   "agent.skills.packUpdated": "Marked as updated.",
   "agent.skills.packUpdateFailed": "Update check failed.",
   "agent.skills.resultCountUnit": "Skills",
+  "agent.skills.moveGroupUp": "Move group up",
+  "agent.skills.moveGroupDown": "Move group down",
   "agent.skills.group.builtin": "Built-in",
   "agent.skills.group.installed": "Installed",
   "agent.skills.group.external": "External packs",

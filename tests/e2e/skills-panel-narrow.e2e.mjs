@@ -98,7 +98,7 @@ await withEditorBrowser(
     const tabOrder = [];
     const focusStyles = [];
     await page.getByTestId("agent-skills-search").focus();
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 8; i += 1) {
       await page.keyboard.press("Tab");
       const stop = await page.evaluate(() => {
         const el = document.activeElement;
@@ -131,9 +131,11 @@ await withEditorBrowser(
     assert.equal(new Set(tabOrder).size, tabOrder.length, "Tab must not revisit the same control");
     assert.equal(tabOrder[0], "agent-skills-groups-toggle-all", "the first Tab stop is the collapse-all button");
     assert.equal(tabOrder[1], "agent-skills-group-builtin", "then the built-in group header");
-    assert.match(tabOrder[2], /^agent-skill-preset-link-preset-/, "then the preset source link");
-    assert.match(tabOrder[3], /^agent-skill-details-preset-/, "then the details button");
-    assert.match(tabOrder[4], /^agent-skill-preset-toggle-preset-/, "then the preset toggle");
+    // The first group's move-up is disabled, so Tab goes straight to move-down.
+    assert.equal(tabOrder[2], "agent-skills-move-down-builtin", "then the move-down button");
+    assert.match(tabOrder[3], /^agent-skill-preset-link-preset-/, "then the preset source link");
+    assert.match(tabOrder[4], /^agent-skill-details-preset-/, "then the details button");
+    assert.match(tabOrder[5], /^agent-skill-preset-toggle-preset-/, "then the preset toggle");
     for (const stop of focusStyles) {
       const outlineVisible =
         stop.outlineWidth !== "0px" && stop.outlineStyle !== "none" && !/rgba\(0, 0, 0, 0\)|transparent/.test(stop.outlineColor);
@@ -595,6 +597,30 @@ await withEditorBrowser(
     await search.fill("海报");
     assert.equal(await presetCards(), imeCount, "commit and direct typing agree");
     await search.fill("");
+
+    // The group order is persisted.
+    const headerOrder = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('button[data-testid^="agent-skills-group-"]')].map((el) =>
+          el.getAttribute("data-testid").replace("agent-skills-group-", ""),
+        ),
+      );
+    for (let step = 0; step < 2; step += 1) {
+      const moveUp = page.getByTestId("agent-skills-move-up-external");
+      if (await moveUp.isEnabled()) await moveUp.click();
+    }
+    await page.waitForTimeout(150);
+    assert.deepEqual(await headerOrder(), ["external", "builtin", "installed"], "moving up reorders the visible groups");
+    await page.reload();
+    await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Settings" }).first().click();
+    await page.waitForTimeout(300);
+    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
+    await page.waitForTimeout(300);
+    await page.getByTestId("mcp-skills-tab-skills").focus();
+    await page.keyboard.press("Enter");
+    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 20_000 });
+    assert.deepEqual(await headerOrder(), ["external", "builtin", "installed"], "the group order survives a reload");
 
     console.log(`skills panel e2e passed at ${width}px`);
   },

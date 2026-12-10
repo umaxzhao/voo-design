@@ -184,6 +184,23 @@ export const SKILL_SOURCE_COLORS = Object.freeze({
   external: "#7dd3fc",
 });
 
+/** Keeps a stored group order, dropping unknown ids and appending missing ones. */
+export function resolveGroupOrder(stored) {
+  const known = Array.isArray(stored) ? stored.filter((id) => SKILL_GROUP_IDS.includes(id)) : [];
+  return [...new Set([...known, ...SKILL_GROUP_IDS])];
+}
+
+/** Moves one group up (-1) or down (1); edges keep the order unchanged. */
+export function moveGroup(order, id, direction) {
+  const list = resolveGroupOrder(order);
+  const index = list.indexOf(id);
+  const target = index + direction;
+  if (index < 0 || target < 0 || target >= list.length) return list;
+  const next = [...list];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
 export const SKILL_GROUP_IDS = Object.freeze(["builtin", "installed", "external"]);
 
 /** Keeps only known group ids from a stored value. */

@@ -112,6 +112,8 @@ export default {
   "agent.skills.packUpdated": "已标记为最新版本。",
   "agent.skills.packUpdateFailed": "更新检查失败。",
   "agent.skills.resultCountUnit": "个 Skill",
+  "agent.skills.moveGroupUp": "上移分组",
+  "agent.skills.moveGroupDown": "下移分组",
   "agent.skills.group.builtin": "内置",
   "agent.skills.group.installed": "已安装",
   "agent.skills.group.external": "外部包",

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Accessibility,
   BarChart3,
@@ -40,6 +40,7 @@ import {
   installSkill,
   isSkillGroupExpanded,
   matchExternalSkillPack,
+  moveGroup,
   namedAction,
   announcementText,
   normalizeStoredSkills,
@@ -54,6 +55,7 @@ import {
   removeConfirmLabel,
   resultCountLabel,
   resolveCollapsedGroups,
+  resolveGroupOrder,
   SKILL_GROUP_IDS,
   removeConfirmKeyAction,
   resolveAgentSkills,
@@ -108,6 +110,7 @@ const PRESET_SKILL_ICONS = {
 function SkillBrandGlyph({ icon, name = "" }) {
   const Icon = PRESET_SKILL_ICONS[icon] ?? Sparkle;
   const brand = resolveTheSvgUrl(icon) ? icon : name || icon;
+
   return (
     <TheSvgIcon
       brand={brand}
@@ -251,31 +254,62 @@ function HighlightedText({ text, query }) {
   );
 }
 
-function SkillGroupHeader({ id, title, count, expanded, onToggle }) {
+function SkillGroupHeader({ id, title, count, expanded, onToggle, onMove, canMoveUp, canMoveDown }) {
+  const { t } = useI18n();
+  const moveClass =
+    "rounded-md px-1.5 py-1 text-[11px] text-neutral-500 outline-none hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 disabled:opacity-30";
   return (
-    <button
-      type="button"
-      data-testid={`agent-skills-group-${id}`}
-      aria-expanded={expanded}
-      aria-controls={`agent-skills-group-body-${id}`}
-      aria-label={groupHeaderLabel(title, count)}
-      onClick={onToggle}
-      onKeyDown={(event) => {
-        const edge = groupHeaderEdgeKey(event.key);
-        if (!edge) return;
-        event.preventDefault();
-        const container = event.currentTarget.closest('[data-testid="agent-skills-unified"]');
-        const headers = [...(container?.querySelectorAll('button[data-testid^="agent-skills-group-"]') ?? [])];
-        (edge === "first" ? headers[0] : headers.at(-1))?.focus();
-      }}
-      className="sticky top-0 z-10 -mx-1 flex w-full items-center justify-between rounded-lg bg-[#161616] px-1 py-1 text-[11px] font-medium uppercase tracking-wide text-neutral-400 outline-none hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-    >
-      <span className="flex items-center gap-1.5">
-        {title}
-        <span aria-hidden="true" data-testid={`agent-skills-group-count-${id}`} className="rounded-full bg-white/10 px-1.5 text-[10px] tabular-nums text-neutral-300">{count}</span>
-      </span>
-      <span aria-hidden="true">{expanded ? "−" : "+"}</span>
-    </button>
+    <div className="sticky top-0 z-10 -mx-1 flex w-full items-center gap-1 rounded-lg bg-[#161616] px-1 py-1">
+      <button
+        type="button"
+        data-testid={`agent-skills-group-${id}`}
+        aria-expanded={expanded}
+        aria-controls={`agent-skills-group-body-${id}`}
+        aria-label={groupHeaderLabel(title, count)}
+        onClick={onToggle}
+        onKeyDown={(event) => {
+          const edge = groupHeaderEdgeKey(event.key);
+          if (!edge) return;
+          event.preventDefault();
+          const container = event.currentTarget.closest('[data-testid="agent-skills-unified"]');
+          const headers = [...(container?.querySelectorAll('button[data-testid^="agent-skills-group-"]') ?? [])];
+          (edge === "first" ? headers[0] : headers.at(-1))?.focus();
+        }}
+        className="flex min-w-0 flex-1 items-center justify-between rounded-lg px-1 py-1 text-[11px] font-medium uppercase tracking-wide text-neutral-400 outline-none hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+      >
+        <span className="flex items-center gap-1.5">
+          {title}
+          <span
+            aria-hidden="true"
+            data-testid={`agent-skills-group-count-${id}`}
+            className="rounded-full bg-white/10 px-1.5 text-[10px] tabular-nums text-neutral-300"
+          >
+            {count}
+          </span>
+        </span>
+        <span aria-hidden="true">{expanded ? "−" : "+"}</span>
+      </button>
+      <button
+        type="button"
+        data-testid={`agent-skills-move-up-${id}`}
+        aria-label={`${t("agent.skills.moveGroupUp")} ${title}`}
+        disabled={!canMoveUp}
+        onClick={() => onMove(-1)}
+        className={moveClass}
+      >
+        ↑
+      </button>
+      <button
+        type="button"
+        data-testid={`agent-skills-move-down-${id}`}
+        aria-label={`${t("agent.skills.moveGroupDown")} ${title}`}
+        disabled={!canMoveDown}
+        onClick={() => onMove(1)}
+        className={moveClass}
+      >
+        ↓
+      </button>
+    </div>
   );
 }
 
@@ -449,6 +483,7 @@ export default function AgentSkillsSettings() {
   const [collapsedGroups, setCollapsedGroups] = useState(() =>
     resolveCollapsedGroups(getSetting("agent.skillGroupCollapsed")),
   );
+  const [groupOrder, setGroupOrder] = useState(() => resolveGroupOrder(getSetting("agent.skillGroupOrder")));
   const groupExpanded = (id) => isSkillGroupExpanded(collapsedGroups, id, query);
   // A new search or a different group/source starts from the first page again.
   useEffect(() => {
@@ -541,6 +576,12 @@ export default function AgentSkillsSettings() {
     apply(value);
     setFailedWrite(null);
     persist(key, value, previous, apply);
+  };
+  const moveGroupBy = (id, direction) => {
+    const next = moveGroup(groupOrder, id, direction);
+    if (next.join() === groupOrder.join()) return;
+    setGroupOrder(next);
+    persist("agent.skillGroupOrder", next);
   };
   const toggleGroup = (id) => {
     const next = collapsedGroups.includes(id)
@@ -874,63 +915,11 @@ export default function AgentSkillsSettings() {
     }
   };
 
-  return (
-    <SettingsSection title={t("agent.skills.title")} hint={t("agent.skills.hint")} flush>
-      <div className="relative">
-        <input
-          ref={searchRef}
-          data-testid="agent-skills-search"
-          aria-describedby={resultCountId}
-          className={SETTINGS_INPUT_CLASS}
-          value={query}
-          onChange={(event) => {
-            if (shouldApplySearchChange(composingRef.current)) setQuery(event.target.value);
-          }}
-          onCompositionStart={() => {
-            composingRef.current = true;
-          }}
-          onCompositionEnd={(event) => {
-            composingRef.current = false;
-            setQuery(event.target.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              setQuery("");
-            }
-          }}
-          placeholder={t("agent.skills.searchPlaceholder")}
-        />
-        {query && (
-          <button
-            type="button"
-            data-testid="agent-skills-search-clear"
-            aria-label={t("agent.skills.clearSearch")}
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-1 text-xs text-neutral-400 outline-none hover:text-neutral-100 focus-visible:ring-1 focus-visible:ring-white/30"
-            onClick={() => setQuery("")}
-          >
-            ×
-          </button>
-        )}
-      </div>
-      <div className="flex flex-col gap-2.5" data-testid="agent-skills-unified" tabIndex={-1}>
-        <span id={resultCountId} className="sr-only" data-testid="agent-skills-result-count">
-          {resultCountLabel(visiblePresets.length + visibleCustomSkills.length + visiblePacks.length, t)}
-        </span>
-        <span className="sr-only" role="status" aria-live="polite" data-testid="agent-skills-announcer">{announcementText(announcement, t)}</span>
-        <div className="flex justify-end">
-          <button
-            type="button"
-            data-testid="agent-skills-groups-toggle-all"
-            className={LINK_BUTTON_CLASS}
-            onClick={toggleAllGroups}
-          >
-            {t(allGroupsCollapsed ? "agent.skills.expandAll" : "agent.skills.collapseAll")}
-          </button>
-        </div>
-      {visiblePresets.length > 0 && (
+  const groupBlocks = {
+    builtin: (
+      visiblePresets.length > 0 && (
         <>
-          <SkillGroupHeader id="builtin" title={t("agent.skills.group.builtin")} count={groupCounts.builtin} expanded={groupExpanded("builtin")} onToggle={() => toggleGroup("builtin")} />
+          <SkillGroupHeader id="builtin" title={t("agent.skills.group.builtin")} count={groupCounts.builtin} expanded={groupExpanded("builtin")} onToggle={() => toggleGroup("builtin")} onMove={(direction) => moveGroupBy("builtin", direction)} canMoveUp={groupOrder.indexOf("builtin") > 0} canMoveDown={groupOrder.indexOf("builtin") < groupOrder.length - 1} />
           {groupExpanded("builtin") && (
       <div
         id="agent-skills-group-body-builtin"
@@ -1015,11 +1004,13 @@ export default function AgentSkillsSettings() {
       </div>
           )}
         </>
-      )}
+      )
 
-      {visibleCustomSkills.length > 0 && (
+    ),
+    installed: (
+      visibleCustomSkills.length > 0 && (
         <>
-          <SkillGroupHeader id="installed" title={t("agent.skills.group.installed")} count={groupCounts.installed} expanded={groupExpanded("installed")} onToggle={() => toggleGroup("installed")} />
+          <SkillGroupHeader id="installed" title={t("agent.skills.group.installed")} count={groupCounts.installed} expanded={groupExpanded("installed")} onToggle={() => toggleGroup("installed")} onMove={(direction) => moveGroupBy("installed", direction)} canMoveUp={groupOrder.indexOf("installed") > 0} canMoveDown={groupOrder.indexOf("installed") < groupOrder.length - 1} />
           {groupExpanded("installed") && (
         <div
           id="agent-skills-group-body-installed"
@@ -1134,11 +1125,13 @@ export default function AgentSkillsSettings() {
             </button>
           )}
         </>
-      )}
+      )
 
-      {visiblePacks.length > 0 && (
+    ),
+    external: (
+      visiblePacks.length > 0 && (
         <>
-          <SkillGroupHeader id="external" title={t("agent.skills.group.external")} count={groupCounts.external} expanded={groupExpanded("external")} onToggle={() => toggleGroup("external")} />
+          <SkillGroupHeader id="external" title={t("agent.skills.group.external")} count={groupCounts.external} expanded={groupExpanded("external")} onToggle={() => toggleGroup("external")} onMove={(direction) => moveGroupBy("external", direction)} canMoveUp={groupOrder.indexOf("external") > 0} canMoveDown={groupOrder.indexOf("external") < groupOrder.length - 1} />
           {groupExpanded("external") && (
       <div id="agent-skills-group-body-external" className="flex flex-col gap-2.5">
       {visiblePacks.map((pack) => {
@@ -1276,7 +1269,67 @@ export default function AgentSkillsSettings() {
       </div>
           )}
         </>
-      )}
+      )
+    ),
+  };
+
+  return (
+    <SettingsSection title={t("agent.skills.title")} hint={t("agent.skills.hint")} flush>
+      <div className="relative">
+        <input
+          ref={searchRef}
+          data-testid="agent-skills-search"
+          aria-describedby={resultCountId}
+          className={SETTINGS_INPUT_CLASS}
+          value={query}
+          onChange={(event) => {
+            if (shouldApplySearchChange(composingRef.current)) setQuery(event.target.value);
+          }}
+          onCompositionStart={() => {
+            composingRef.current = true;
+          }}
+          onCompositionEnd={(event) => {
+            composingRef.current = false;
+            setQuery(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              setQuery("");
+            }
+          }}
+          placeholder={t("agent.skills.searchPlaceholder")}
+        />
+        {query && (
+          <button
+            type="button"
+            data-testid="agent-skills-search-clear"
+            aria-label={t("agent.skills.clearSearch")}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-1 text-xs text-neutral-400 outline-none hover:text-neutral-100 focus-visible:ring-1 focus-visible:ring-white/30"
+            onClick={() => setQuery("")}
+          >
+            ×
+          </button>
+        )}
+      </div>
+      <div className="flex flex-col gap-2.5" data-testid="agent-skills-unified" tabIndex={-1}>
+        <span id={resultCountId} className="sr-only" data-testid="agent-skills-result-count">
+          {resultCountLabel(visiblePresets.length + visibleCustomSkills.length + visiblePacks.length, t)}
+        </span>
+        <span className="sr-only" role="status" aria-live="polite" data-testid="agent-skills-announcer">{announcementText(announcement, t)}</span>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            data-testid="agent-skills-groups-toggle-all"
+            className={LINK_BUTTON_CLASS}
+            onClick={toggleAllGroups}
+          >
+            {t(allGroupsCollapsed ? "agent.skills.expandAll" : "agent.skills.collapseAll")}
+          </button>
+        </div>
+      {groupOrder.map((id) => (
+        <Fragment key={id}>{groupBlocks[id]}</Fragment>
+      ))}
       {skillsListEmpty && (
         <div
           data-testid="agent-skills-empty"

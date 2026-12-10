@@ -20,6 +20,7 @@ import {
   isSkillGroupExpanded,
   migrateSkillFile,
   namedAction,
+  moveGroup,
   nextAnnouncement,
   nextCustomLimit,
   normalizeStoredSkills,
@@ -49,6 +50,7 @@ import {
   skillGroupCounts,
   resolveAgentSkills,
   resolveExternalSkillPacks,
+  resolveGroupOrder,
   setExternalSkillPackStatus,
   setExternalSkillPackVersion,
   SKILL_FILE_VERSION,
@@ -887,6 +889,7 @@ describe("settings restoration after restart", () => {
       const settings = await import("../../src/shared/settings.js");
       await settings.setSetting("agent.skills", [{ id: "kept", name: "Kept", content: "x", enabled: false }]);
       await settings.setSetting("agent.skillGroupCollapsed", ["builtin", "external"]);
+      await settings.setSetting("agent.skillGroupOrder", ["external", "builtin"]);
 
       // Restart: a fresh settings module seeds its cache from the stored mirror.
       vi.resetModules();
@@ -895,6 +898,7 @@ describe("settings restoration after restart", () => {
       const skills = resolveAgentSkills(restarted.getSetting("agent.skills"));
       expect(skills.find((skill) => skill.id === "kept")?.enabled).toBe(false);
       expect(resolveCollapsedGroups(restarted.getSetting("agent.skillGroupCollapsed"))).toEqual(["builtin", "external"]);
+      expect(resolveGroupOrder(restarted.getSetting("agent.skillGroupOrder"))).toEqual(["external", "builtin", "installed"]);
     } finally {
       vi.unstubAllGlobals();
       vi.resetModules();
@@ -1539,5 +1543,21 @@ describe("namedAction", () => {
     expect(namedAction("Edit", "Poster")).toBe("Edit Poster");
     expect(namedAction(" 移除 ", " 海报 ")).toBe("移除 海报");
     expect(namedAction("Edit", "")).toBe("Edit");
+  });
+});
+
+describe("group order", () => {
+  it("resolves a stored order", () => {
+    expect(resolveGroupOrder(undefined)).toEqual(["builtin", "installed", "external"]);
+    expect(resolveGroupOrder(["external", "builtin"])).toEqual(["external", "builtin", "installed"]);
+    expect(resolveGroupOrder(["nope", "external"])).toEqual(["external", "builtin", "installed"]);
+  });
+
+  it("moves a group and stops at the edges", () => {
+    const order = ["builtin", "installed", "external"];
+    expect(moveGroup(order, "external", -1)).toEqual(["builtin", "external", "installed"]);
+    expect(moveGroup(order, "builtin", -1)).toEqual(order);
+    expect(moveGroup(order, "external", 1)).toEqual(order);
+    expect(moveGroup(order, "nope", -1)).toEqual(order);
   });
 });
