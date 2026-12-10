@@ -26,12 +26,12 @@ text objects: `jpegPageToPdf` embeds one image XObject.
 
 | Sample | Canvas lines | SVG lines | Ordering | Left anchor x | Canvas baseline y | SVG y | Fallback width vs shaped | Font stack |
 | --- | ---: | ---: | --- | --- | ---: | ---: | ---: | --- |
-| Latin | 1 | 1 | same | same | 34.8 | 36 | 79.2 / 79.2 | same |
-| CJK | 1 | 1 | same | same | 34.8 | 36 | 80.0 / 80.0 | same |
-| Emoji | 1 | 1 | same | same | 34.8 | 36 | 121.6 / 121.6 | same |
-| Combining | 1 | 1 | same | same | 34.8 | 36 | 44.0 / 44.0 | same |
-| Arabic | 1 | 1 | same | same | 34.8 | 36 | 104.8 / 104.8 | same |
-| Devanagari | 1 | 1 | same | same | 34.8 | 36 | 56.8 / 56.8 | same |
+| Latin | 1 | 1 | same | same | 34.8 | 34.8 | 79.2 / 79.2 | same |
+| CJK | 1 | 1 | same | same | 34.8 | 34.8 | 80.0 / 80.0 | same |
+| Emoji | 1 | 1 | same | same | 34.8 | 34.8 | 121.6 / 121.6 | same |
+| Combining | 1 | 1 | same | same | 34.8 | 34.8 | 44.0 / 44.0 | same |
+| Arabic | 1 | 1 | same | same | 34.8 | 34.8 | 104.8 / 104.8 | same |
+| Devanagari | 1 | 1 | same | same | 34.8 | 34.8 | 56.8 / 56.8 | same |
 
 "Same" means the exported string and the painted string are identical
 (logical code-point order); neither side reorders the text itself.
@@ -40,7 +40,7 @@ text objects: `jpegPageToPdf` embeds one image XObject.
 
 | # | Mismatch | Evidence before | After | Status |
 | --- | --- | --- | --- | --- |
-| 1 | SVG baseline is `node.y + fontSize`; canvas uses the font-metric baseline | 34.8 vs 36 for every 16 px sample (1.2 px) | unchanged | known, `it.fails` |
+| 1 | SVG baseline is `node.y + fontSize`; canvas uses the font-metric baseline | 34.8 vs 36 at 16 px (1.2 px) | 34.8 = 34.8 | fixed |
 | 2 | SVG export does not wrap a fixed-width box when no `measureCtx` is passed | 4 canvas lines vs 1 SVG line for a 90 px box | same lines | fixed |
 | 3 | Fallback width counts emoji code points instead of grapheme clusters | `👋🏽` 17.6 | 16 | fixed |
 | 4 | Fallback width counts combining marks as Latin glyphs | `é` 17.6 | 8.8 | fixed |
@@ -48,8 +48,14 @@ text objects: `jpegPageToPdf` embeds one image XObject.
 | 6 | Fallback width counts Arabic code points, not clusters | `مرحبا` 44 | 40 | fixed |
 | 7 | `isWideChar` does not classify emoji as wide | false for `👋` | true | fixed |
 
-`it.fails` marks a known mismatch: the test passes while the bug exists and
-starts failing (as a reminder to remove the marker) once it is fixed.
+Baseline delta before the fix (canvas baseline is authoritative):
+
+| Font size | Old SVG y | Canvas baseline | Delta |
+| ---: | ---: | ---: | ---: |
+| 12 | 12 | 11.1 | +0.9 |
+| 16 | 16 | 14.8 | +1.2 |
+| 24 | 24 | 22.2 | +1.8 |
+| 48 | 48 | 44.4 | +3.6 |
 
 ## Matches
 
@@ -60,6 +66,7 @@ starts failing (as a reminder to remove the marker) once it is fixed.
   and without it: the exporter now falls back to the same heuristic.
 - Heuristic fallback widths match the shaping baseline for all six samples.
 - The explicit font fallback stack is preserved verbatim in both renderers.
+- Canvas and SVG baselines match at 12, 16, 24 and 48 px.
 - PDF export is raster-only: the test finds `/DCTDecode` and `/Im0` and no
   `/Font`. Character positions and ordering in a PDF are therefore exactly the
   canvas raster that was embedded; PDF adds no second shaping pass.
@@ -75,11 +82,12 @@ starts failing (as a reminder to remove the marker) once it is fixed.
   the same `layoutTextLines` code as the canvas with a heuristic measurement
   context.
 
-The baseline mismatch (#1) is deliberately left. A correct fix has to change
-both the exporter (`node.y + fontSize`) and the importer (`y - fontSize`), use
-real font metrics on the canvas side, and update the existing round-trip
-expectations. That is a coordinated layout change, not a trivial mapping bug.
-PDF remains image-only and is not a shaping pass at all.
+The baseline is now computed by `src/canvas/editor/text_baseline.js`, shared by
+the canvas layout, SVG export, and both SVG importers. The exporter uses real
+font metrics when a measurement context is present and the same 0.8em/0.2em
+estimate otherwise; the importers invert that estimate, so save/reopen keeps
+the text top at 12/16/24/48 px. PDF remains image-only and is not a shaping
+pass at all.
 
 ## Limitations
 

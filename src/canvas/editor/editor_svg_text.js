@@ -3,7 +3,8 @@
  * wrapped or typed line so the export breaks lines where the canvas does.
  */
 import { textLines } from "./scene_model.js";
-import { layoutTextLines, textLineHeight } from "./text_metrics.js";
+import { getTextLayout, layoutTextLines, textLineHeight } from "./text_metrics.js";
+import { estimatedBaselineOffset } from "./text_baseline.js";
 import { escapeXml, number, svgNodeTransform } from "./editor_svg_xml.js";
 import { textOnPathToSvg } from "./text_on_path.js";
 import { estimateTextSize } from "./text_fidelity.js";
@@ -188,9 +189,14 @@ export function textElement(node, measureCtx, idOf = () => null) {
 
   const transformAttr = textTransformAttr(node);
   const textTransform = node.highlight ? "" : transformAttr;
+  // Same baseline as the canvas painter: real metrics when a context is
+  // available, the shared 0.8em/0.2em estimate otherwise.
+  const baselineY = node.y + (measureCtx
+    ? getTextLayout(measureCtx, node).baseline
+    : estimatedBaselineOffset(node.fontSize, textLineHeight(node) / node.fontSize));
 
   const head =
-    `<text x="${number(x)}" y="${number(node.y + node.fontSize)}" font-family="${escapeXml(
+    `<text x="${number(x)}" y="${number(baselineY)}" font-family="${escapeXml(
       node.fontFamily ?? "sans-serif",
     )}" font-size="${number(node.fontSize)}" font-weight="${node.fontWeight ?? "normal"}" fill="${escapeXml(
       fill,
@@ -199,7 +205,7 @@ export function textElement(node, measureCtx, idOf = () => null) {
   const textBody =
     lines.length === 1
       ? `${head}${escapeXml(lines[0])}</text>`
-      : `${head}${escapeXml(lines[0])}${wrappedTail(node, lines, x, node.y + node.fontSize)}</text>`;
+      : `${head}${escapeXml(lines[0])}${wrappedTail(node, lines, x, baselineY)}</text>`;
 
   if (node.highlight) {
     const highlightRect = `<rect x="${number(node.x)}" y="${number(node.y)}" width="${number(node.width)}" height="${number(node.height)}" fill="${escapeXml(node.highlight)}"/>`;

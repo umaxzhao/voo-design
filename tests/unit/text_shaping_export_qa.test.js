@@ -33,7 +33,7 @@ function shapedWidth(text, fontSize) {
   return width;
 }
 
-function mockCanvasContext() {
+function mockCanvasContext(fontSize = FONT_SIZE) {
   const calls = [];
   return {
     calls,
@@ -53,9 +53,9 @@ function mockCanvasContext() {
     restore() {},
     measureText(text) {
       return {
-        width: shapedWidth(text, FONT_SIZE),
-        fontBoundingBoxAscent: FONT_SIZE * 0.8,
-        fontBoundingBoxDescent: FONT_SIZE * 0.2,
+        width: shapedWidth(text, fontSize),
+        fontBoundingBoxAscent: fontSize * 0.8,
+        fontBoundingBoxDescent: fontSize * 0.2,
       };
     },
     fillText(text, x, y) { calls.push({ text, x, y }); },
@@ -150,16 +150,16 @@ describe("text shaping QA: canvas vs SVG export", () => {
     expect(svgTextInfo(textElement(node, ctx)).attrs["font-family"]).toBe(family);
   });
 
-  it.fails("KNOWN MISMATCH: canvas baseline equals the SVG text baseline", () => {
-    for (const [name, text] of Object.entries(SCRIPTS)) {
-      const ctx = mockCanvasContext();
-      const node = measuredNode(ctx, text);
+  for (const fontSize of [12, 16, 24, 48]) {
+    it(`matches the canvas baseline in SVG export at ${fontSize}px`, () => {
+      const text = "Hello 你好 مرحبا नमस्ते";
+      const ctx = mockCanvasContext(fontSize);
+      const node = measuredNode(ctx, text, { fontSize });
       drawTextNode(ctx, node);
       const svg = svgTextInfo(textElement(node, ctx));
-      // Canvas paints on the font baseline; SVG export uses y = node.y + fontSize.
-      expect(ctx.calls.map((call) => call.y), name).toEqual([Number(svg.attrs.y)]);
-    }
-  });
+      expect(ctx.calls.map((call) => call.y)).toEqual([Number(svg.attrs.y)]);
+    });
+  }
 
   it("wraps a fixed-width box without a measurement context using the canvas estimate", () => {
     const text = "Hello 你好 مرحبا नमस्ते 👋🏽";

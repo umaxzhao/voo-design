@@ -20,6 +20,7 @@ import {
   measureSvgTextWidth,
   calculateSvgTextAnchorOffset,
 } from "./editor_svg_text.js";
+import { estimatedBaselineOffset } from "./text_baseline.js";
 
 /** Checks if a string contains valid SVG markup. */
 export function isSvgString(str) {
@@ -923,7 +924,11 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           const textWidth = measureSvgTextWidth(tContent, tFontSize, cleanTFontFamily, tFontWeight, tLetterSpacing);
           const anchorOffsetX = calculateSvgTextAnchorOffset(textAnchor, textWidth);
 
-          const tpt = applyTransformToPoint(tx + anchorOffsetX, ty - tFontSize, matrix);
+          const tpt = applyTransformToPoint(
+            tx + anchorOffsetX,
+            ty - estimatedBaselineOffset(tFontSize),
+            matrix,
+          );
           const textNode = createTextNode({
             x: tpt.x,
             y: tpt.y,
@@ -971,7 +976,11 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       const anchorOffsetX = calculateSvgTextAnchorOffset(textAnchor, textWidth);
 
       // SVG y is a baseline; editor text positions are the top of the box.
-      const pt = applyTransformToPoint(x + anchorOffsetX, y - fontSize, matrix);
+      const pt = applyTransformToPoint(
+        x + anchorOffsetX,
+        y - estimatedBaselineOffset(fontSize),
+        matrix,
+      );
       const textNode = createTextNode({
         x: pt.x,
         y: pt.y,

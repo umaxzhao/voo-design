@@ -17,6 +17,7 @@ import { textLines } from "./scene_model_groups.js";
 import { TextLayoutCache } from "./text_layout_cache.js";
 import { activePsdTextCoverage } from "./psd-text-coverage.js";
 import { importedTextCache } from "./imported-text-cache.js";
+import { baselineOffsetForMetrics } from "./text_baseline.js";
 
 /** The canvas font string for a text node: style and weight precede size. */
 export function textFont(node) {
@@ -272,7 +273,12 @@ export function getTextLayout(ctx, node) {
       lines,
       widths,
       lineOffsets: Object.freeze(lineOffsets),
-      baseline: (lineHeightValue - ascent - descent) / 2 + ascent,
+      baseline: baselineOffsetForMetrics({
+        fontSize: node.fontSize,
+        lineHeight: lineHeightValue,
+        ascent,
+        descent,
+      }),
     });
     layouts.set(key, value);
     return value;
