@@ -449,3 +449,29 @@ describe("rounded clip under skew", () => {
     expect(mask.shear).toBeCloseTo(20, 5);
   });
 });
+
+describe("<image> import", () => {
+  const dataUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  it("imports an image with its placement, transform and clip", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+        '<defs><clipPath id="c"><rect x="0" y="0" width="10" height="10"/></clipPath></defs>' +
+        `<g transform="translate(10 20) skewX(20)"><image href="${dataUrl}" x="5" y="5" width="40" height="30" clip-path="url(#c)"/></g></svg>`,
+    );
+    const image = nodes.find((node) => node.kind === "image");
+    expect(image).toBeTruthy();
+    expect(image.src).toBe(dataUrl);
+    expect(image.clipTo).toBeTruthy();
+    // transform applied: translate then skew, so x is shifted by tan(20)*y.
+    expect(image.width).toBeGreaterThan(40);
+    expect(image.x).toBeGreaterThan(10);
+    expect(image.y).toBeGreaterThan(20);
+  });
+
+  it("skips an image with no usable size", () => {
+    const { nodes } = parseSvgStringToNodes(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><image href="${dataUrl}" width="0" height="10"/></svg>`,
+    );
+    expect(nodes.filter((node) => node.kind === "image")).toHaveLength(0);
+  });
+});

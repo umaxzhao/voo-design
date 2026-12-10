@@ -536,4 +536,30 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(roundedSkewEvidence.corner[3], 0, `corner=${roundedSkewEvidence.corner}`);
   assert.ok(roundedSkewEvidence.center[3] > 200, `center=${roundedSkewEvidence.center}`);
   console.log("PASS a rounded clip stays rounded under skew");
+
+  // <image> import: structure only. The engine cannot resolve a data URL
+  // synchronously here, so the pixels stay transparent and are not asserted.
+  const imageEvidence = await page.evaluate(async () => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const source = document.createElement("canvas");
+    source.width = source.height = 8;
+    const sourceContext = source.getContext("2d");
+    sourceContext.fillStyle = "#e0483f";
+    sourceContext.fillRect(0, 0, 8, 8);
+    const dataUrl = source.toDataURL("image/png");
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+      '<defs><clipPath id="c"><rect x="0" y="0" width="60" height="200"/></clipPath></defs>' +
+      `<g transform="skewX(20)"><image href="${dataUrl}" x="0" y="0" width="100" height="100" clip-path="url(#c)"/></g></svg>`;
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+    const image = voo.document.nodes.find((node) => node.kind === "image");
+    return { kind: image?.kind, hasSrc: image?.src === dataUrl, width: image?.width, height: image?.height, clip: image?.clipTo ?? null };
+  });
+  console.log("image import:", JSON.stringify(imageEvidence));
+  assert.equal(imageEvidence.kind, "image");
+  assert.equal(imageEvidence.hasSrc, true);
+  assert.equal(imageEvidence.height, 100);
+  // skewX widens the box; translate is zero here so x stays at the origin.
+  assert.ok(imageEvidence.width > 100, `skewed image width=${imageEvidence.width}`);
+  assert.ok(imageEvidence.clip, "the skewed clip is attached to the image");
+  console.log("PASS <image> imports with its transform and clip (pixels not asserted)");
 }, { mcpLink: true });

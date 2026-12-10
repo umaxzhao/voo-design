@@ -15,6 +15,7 @@ import {
   createTextNode,
   NODE_KIND,
 } from "./scene_model.js";
+import { createImageNode } from "./scene_doc_factory.js";
 import { parseSvgPath } from "./editor_svg_parse.js";
 import {
   measureSvgTextWidth,
@@ -1187,6 +1188,32 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       for (const child of children) {
         walk(child, paint, matrix, groupId, childClipId, hidden);
       }
+      return;
+    }
+
+    if (tag === "image") {
+      // Minimal <image>: placement, transform and any clip/mask. The href stays
+      // the source; asset resolution happens where the document is opened.
+      const href = attrs.href || attrs["xlink:href"];
+      if (!href || hidden) return;
+      const x = parseNum(attrs.x, 0);
+      const y = parseNum(attrs.y, 0);
+      const width = parseNum(attrs.width, 0);
+      const height = parseNum(attrs.height, 0);
+      if (!(width > 0) || !(height > 0)) return;
+      const topLeft = applyTransformToPoint(x, y, matrix);
+      const bottomRight = applyTransformToPoint(x + width, y + height, matrix);
+      const image = createImageNode({
+        x: Math.min(topLeft.x, bottomRight.x),
+        y: Math.min(topLeft.y, bottomRight.y),
+        width: Math.abs(bottomRight.x - topLeft.x),
+        height: Math.abs(bottomRight.y - topLeft.y),
+        src: href,
+      });
+      image.opacity = paint.opacity;
+      if (parentGroupId) image.parentId = parentGroupId;
+      if (effectiveClipId) image.clipTo = effectiveClipId;
+      nodes.push(image);
       return;
     }
 
