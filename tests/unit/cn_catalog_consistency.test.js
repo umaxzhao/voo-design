@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { CN_STYLES } from "../../src/canvas/cn_styles_index.js";
 import { CATALOG_DESIGN_SYSTEMS, CN_DESIGN_SYSTEMS } from "../../src/canvas/design_systems.js";
 import { filterDesignSystems } from "../../src/canvas/components/settings_design_systems.jsx";
+import { STRINGERS_APP_TYPES } from "../../src/canvas/stringers_styles_index.js";
 
 const PUBLIC = resolve(__dirname, "../../public");
 const fileFor = (path) => resolve(PUBLIC, path);
@@ -85,6 +86,33 @@ describe("cn style catalog consistency", () => {
     for (let i = 0; i < 100; i++) filterDesignSystems(systems, { query: "520" });
     const perCall = (performance.now() - started) / 100;
     expect(perCall).toBeLessThan(10);
+  });
+
+  it("returns exactly the systems that match each mode and category", () => {
+    const systems = Object.values(CATALOG_DESIGN_SYSTEMS);
+    const ids = (list) => list.map((system) => system.id).sort();
+    for (const mode of ["light", "dark"]) {
+      expect(ids(filterDesignSystems(systems, { mode })), mode).toEqual(ids(systems.filter((system) => system.mode === mode)));
+    }
+    for (const { slug } of STRINGERS_APP_TYPES) {
+      expect(ids(filterDesignSystems(systems, { category: slug })), slug).toEqual(ids(systems.filter((system) => system.appTypes?.includes(slug))));
+    }
+    for (const mode of ["light", "dark"]) {
+      for (const { slug } of STRINGERS_APP_TYPES.slice(0, 6)) {
+        expect(ids(filterDesignSystems(systems, { mode, category: slug })), `${mode}/${slug}`)
+          .toEqual(ids(systems.filter((system) => system.mode === mode && system.appTypes?.includes(slug))));
+      }
+    }
+  });
+
+  it("only returns search hits whose searchable fields contain the query", () => {
+    const systems = Object.values(CATALOG_DESIGN_SYSTEMS);
+    for (const query of ["520", "电竞", "会员", "wallet", "festival"]) {
+      for (const hit of filterDesignSystems(systems, { query })) {
+        const haystack = [hit.id, hit.name, hit.nameZh, hit.tagline, hit.taglineZh, hit.fits, hit.sourceName].filter(Boolean).join(" ").toLowerCase();
+        expect(haystack, `${query} -> ${hit.id}`).toContain(query.toLowerCase());
+      }
+    }
   });
 
   it("maps every referenced reference image to exactly one style", () => {
