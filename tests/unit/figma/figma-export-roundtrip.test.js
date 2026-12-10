@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { figBytesToVooFileStreaming } from "../../../src/canvas/figma/figma-to-voo.js";
 import { buildFigContainer } from "../../../src/canvas/figma/voo-to-fig.js";
 import { createFigmaExportTemplate } from "../../../src/canvas/figma/figma-schema.js";
-import { serializeFigFile } from "../../../src/canvas/figma/fig-file.js";
+import { serializeFigArchive, serializeFigFile } from "../../../src/canvas/figma/fig-file.js";
 
 const summary = (doc) => (doc.nodes ?? []).map((n) => `${n.name}:${n.kind}:${n.blendMode ?? "source-over"}`).sort();
 
@@ -44,4 +44,19 @@ it("keeps blend modes through export", async () => {
   const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
   const blends = (back.document.nodes ?? []).filter((n) => ["Accent", "Badge"].includes(n.name)).map((n) => [n.name, n.blendMode]);
   expect(blends).toEqual([["Accent", "multiply"], ["Badge", "screen"]]);
+});
+
+it("keeps an image fill scale mode and tile scale", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const hashHex = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
+  const image = { hash, hashHex, bytes, name: "cover" };
+  const doc = { backgroundColor: "#ffffff", nodes: [
+    { id: "img", kind: "image", imageId: "cover", name: "Cover", x: 0, y: 0, width: 80, height: 60, visible: true, imageScaleMode: "tile", imageTileScale: 2 },
+  ] };
+  const container = buildFigContainer(doc, await createFigmaExportTemplate(), { imageAssets: new Map([["cover", image]]) });
+  expect(container.message.nodeChanges.at(-1).fillPaints[0].imageScaleMode).toBe("TILE");
+  const archive = await serializeFigArchive(container, { name: "Cover", images: new Map([["cover", image]]) });
+  const back = (await figBytesToVooFileStreaming(archive)).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ imageScaleMode: "tile", imageTileScale: 2 });
 });

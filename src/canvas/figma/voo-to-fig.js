@@ -70,6 +70,8 @@ function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", i
       transform: matrix ? nativeImagePaintTransform(matrix) : IDENTITY,
       image: { hash: imageAsset.hash, name: imageAsset.name ?? "Image" },
       imageScaleMode: ({fill:"FILL",fit:"FIT",tile:"TILE",crop:"STRETCH"})[imageStyle?.imageScaleMode] ?? "FILL",
+      // Tiled fills repeat the image at its scale; Figma stores it on the paint.
+      ...(imageStyle?.imageScaleMode === "tile" ? { scale: imageStyle.imageTileScale > 0 ? imageStyle.imageTileScale : 1 } : {}),
       imageShouldColorManage: true,
       originalImageWidth: imageAsset.width ?? 0,
       originalImageHeight: imageAsset.height ?? 0,
