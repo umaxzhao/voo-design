@@ -673,9 +673,6 @@ export default {
   "editor.exportRange.slices": "全部切片",
   "editor.exportSlicesAction": "导出全部切片 ({count})",
   "editor.exportSlicesCount": "个切片",
-  "editor.importWarningReason.use-missing-target": "有一个 <use> 指向了不存在的元素。",
-  "editor.importWarningReason.use-external-href": "已跳过一个外部 <use> 引用。",
-  "editor.importWarning": "导入时有 {count} 项 SVG 内容被跳过。",
   "editor.exportWarning.html-export-three-runtime-required":
     "3D场景需要Three.js运行库；导出的页面可能无法实时渲染3D",
   "editor.exportWarning.html-export-three-effects-unavailable":
@@ -1065,7 +1062,8 @@ export default {
   "editor.props.sepia": "泛黄",
   "editor.props.emboss": "浮雕",
   "editor.props.reset": "重置",
-  "editor.props.invalidNumber": "请输入有效数字",
+  "editor.props.searchProperties": "搜索属性",
+  "editor.props.noSearchResults": "没有匹配的属性",
   "editor.props.mixedValuesEditable": "多选值不同 — 输入一个值可统一应用到所有选中图层",
   "editor.props.mixedValues": "选中所选图层的属性值不一致",
   "editor.filters.category.colour": "调色",

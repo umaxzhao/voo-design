@@ -1,5 +1,5 @@
 /** Section list rendering for node properties: transform, warp, text, shape, colour, and effects. */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { resolvePanelForContext } from "./resolve_panel_context.js";
 import PropTypes from "prop-types";
 import TypeSpecificSections from "./type_specific_sections.jsx";
@@ -29,6 +29,7 @@ import FrameSlotSection from "./frame_slot_section.jsx";
 import { normalizeStyles } from "../../editor/scene_styles.js";
 import { resolveExtras } from "./panel_extras.js";
 import { buildPanelAddItems } from "./panel-add-items.js";
+import { filterPropertySections } from "./properties_search.js";
 import {
   isRegionNode,
   supportsColour,
@@ -104,6 +105,31 @@ export default function PropertiesPanelSections({
   const revealed = (key) => current.keys.includes(key);
   const reveal = (key) => setRevealState({ ...current, keys: [...current.keys, key] });
   const setEffectsPicker = (open) => setRevealState({ ...current, effectsPicker: open });
+  const [propertyQuery, setPropertyQuery] = useState("");
+  const [searchEmpty, setSearchEmpty] = useState(false);
+  const sectionsRef = useRef(null);
+  // Filter after paint so every section keeps its own render conditions: the
+  // search only hides sections whose rendered labels do not match.
+  useEffect(() => {
+    const root = sectionsRef.current;
+    if (!root) return;
+    const elements = [...root.querySelectorAll("[data-inspector-section]")];
+    const descriptors = elements.map((element, index) => ({
+      key: index,
+      title: element.querySelector("button")?.innerText ?? "",
+      text: [
+        element.innerText,
+        ...[...element.querySelectorAll("input, select, textarea, button")].map(
+          (control) => `${control.getAttribute("aria-label") ?? ""} ${control.getAttribute("title") ?? ""} ${control.value ?? ""}`,
+        ),
+      ].join(" "),
+    }));
+    const { hiddenKeys, empty } = filterPropertySections(descriptors, propertyQuery);
+    elements.forEach((element, index) => {
+      element.hidden = hiddenKeys.has(index);
+    });
+    setSearchEmpty(Boolean(propertyQuery.trim()) && empty);
+  });
   const { eligible, hasContent } = resolveExtras({
     object, allowed, isWarpTool, isMedia, selectionCount: selectionCount ?? 1,
     parentLayout, parentIsFrame, parentNode, colorVariableActions, styleActions, engine,
@@ -144,6 +170,29 @@ export default function PropertiesPanelSections({
   });
   return (
     <>
+      <div className="relative mb-2 flex items-center" data-testid="properties-search-row">
+        <input
+          type="search"
+          value={propertyQuery}
+          onChange={(event) => setPropertyQuery(event.target.value)}
+          placeholder={t("editor.props.searchProperties")}
+          aria-label={t("editor.props.searchProperties")}
+          data-testid="properties-search"
+          className="h-7 w-full rounded-xl bg-neutral-800 px-2.5 text-[11px] font-mono text-neutral-200 outline-none transition-colors placeholder:text-neutral-500 hover:bg-neutral-800/80 focus:bg-neutral-700"
+        />
+        {propertyQuery ? (
+          <button
+            type="button"
+            onClick={() => setPropertyQuery("")}
+            aria-label={t("common.clear")}
+            title={t("common.clear")}
+            className="absolute right-1 flex h-5 w-5 items-center justify-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white"
+          >
+            ×
+          </button>
+        ) : null}
+      </div>
+      <div ref={sectionsRef} className="contents">
       {isWarpTool && tool === TOOL.PUPPET_WARP ? (
         <PuppetPinSection
           pins={puppetPins}
@@ -353,6 +402,12 @@ export default function PropertiesPanelSections({
         <ExportSection object={object} selectedNodes={selectedNodes} engine={engine} />
       ) : null}
       {showRepeatArray ? <ModifiersSection object={object} engine={engine} t={t} revealed={revealed("modifiers")} /> : null}
+      </div>
+      {searchEmpty ? (
+        <p data-testid="properties-search-empty" role="status" className="px-1 py-3 text-[11px] text-neutral-500">
+          {t("editor.props.noSearchResults")}
+        </p>
+      ) : null}
     </>
   );
 }

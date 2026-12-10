@@ -687,9 +687,6 @@ export default {
   "editor.exportRange.slices": "All slices",
   "editor.exportSlicesAction": "Export {count} slices",
   "editor.exportSlicesCount": "slices",
-  "editor.importWarningReason.use-missing-target": "A <use> pointed at a missing element.",
-  "editor.importWarningReason.use-external-href": "An external <use> reference was skipped.",
-  "editor.importWarning": "Some SVG content was skipped while importing ({count}).",
   "editor.exportWarning.html-export-three-runtime-required":
     "3D scene requires Three.js runtime; exported page may not render live 3D",
   "editor.exportWarning.html-export-three-effects-unavailable":
@@ -1080,7 +1077,8 @@ export default {
   "editor.props.sepia": "Sepia",
   "editor.props.emboss": "Emboss",
   "editor.props.reset": "Reset",
-  "editor.props.invalidNumber": "Enter a valid number",
+  "editor.props.searchProperties": "Search properties",
+  "editor.props.noSearchResults": "No properties match",
   "editor.props.mixedValuesEditable": "Mixed — type a value to apply it to every selected layer",
   "editor.props.mixedValues": "Selected layers have different values",
   "editor.filters.category.colour": "Colour grading",
