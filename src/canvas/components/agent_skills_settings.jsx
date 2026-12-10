@@ -220,6 +220,13 @@ export default function AgentSkillsSettings() {
   const [description, setDescription] = useState("");
   const [content, setContent] = useState("");
   const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const [externalPacks, setExternalPacks] = useState(
     () => reconcileExternalSkillPacks(skills, getSetting(EXTERNAL_SKILL_PACKS_KEY)).packs,
   );
@@ -323,6 +330,7 @@ export default function AgentSkillsSettings() {
       setDescription("");
       setContent("");
       setError(null);
+      setNotice(existing ? existing.name : null);
       setFormOpen(false);
     } catch {
       setError("agent.skills.invalid");
@@ -350,6 +358,7 @@ export default function AgentSkillsSettings() {
             ],
       );
       setError(null);
+      setNotice(existing ? existing.name : null);
     } catch {
       setError("agent.skills.invalid");
     }
@@ -711,6 +720,11 @@ export default function AgentSkillsSettings() {
       {error && (
         <p role="alert" data-testid="agent-skills-error" className="text-xs text-rose-400">
           {t(error)}
+        </p>
+      )}
+      {notice && (
+        <p data-testid="agent-skills-notice" className="text-xs text-neutral-400">
+          {t("agent.skills.updatedExisting")} {notice}
         </p>
       )}
 

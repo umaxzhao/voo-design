@@ -31,6 +31,7 @@ export default {
   "agent.skills.confirmRemove": "确认移除",
   "agent.skills.cancelRemove": "取消",
   "agent.skills.storageFailed": "保存 Skill 失败：存储已满或不可用。",
+  "agent.skills.updatedExisting": "已更新同名 Skill：",
   "agent.skills.preset.frontendDesign": "Anthropic 前端视觉与排版审美，拒绝千篇一律的模板感",
   "agent.skills.preset.emilDesignEng": "Emil 设计工程打磨：光学对齐、圆角嵌套与细腻微交互",
   "agent.skills.preset.vercelGuidelines": "Vercel Web 界面规范：排版、对比度、键盘交互与零抖动",
