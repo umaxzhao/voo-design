@@ -77,6 +77,77 @@ describe("disk change watcher", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it("uses the directory watch instead of the poll and reports promptly", async () => {
+    let fire;
+    let resolvePrompt;
+    const prompted = new Promise((resolve) => {
+      resolvePrompt = resolve;
+    });
+    const unwatch = vi.fn();
+    const watch = vi.fn(({ onChange }) => {
+      fire = onChange;
+      return unwatch;
+    });
+    const schedule = vi.fn();
+    const watcher = createDiskChangeWatcher({
+      getState: baseState,
+      onExternalChange: () => resolvePrompt(),
+      watch,
+      setInterval: schedule,
+      readStamp: async () => "2000:120",
+      readFingerprint: async () => "sha256:new:120",
+    });
+
+    watcher.start();
+    expect(watch).toHaveBeenCalledOnce();
+    expect(schedule).not.toHaveBeenCalled();
+
+    const started = performance.now();
+    fire();
+    await prompted;
+    const elapsedMs = performance.now() - started;
+    console.log(
+      `disk-watch latency: event -> detected ${elapsedMs.toFixed(2)}ms (poll fallback 3000ms)`,
+    );
+    expect(elapsedMs).toBeLessThan(500);
+
+    watcher.stop();
+    expect(unwatch).toHaveBeenCalledOnce();
+  });
+
+  it("falls back to the 3s poll when no watch is available or it throws", async () => {
+    for (const watch of [() => null, () => { throw new Error("no watch"); }]) {
+      const schedule = vi.fn(() => 42);
+      const cancel = vi.fn();
+      const watcher = createDiskChangeWatcher({
+        getState: baseState,
+        watch,
+        setInterval: schedule,
+        clearInterval: cancel,
+      });
+      watcher.start();
+      expect(schedule).toHaveBeenCalledWith(expect.any(Function), 3000);
+      watcher.stop();
+      expect(cancel).toHaveBeenCalledWith(42);
+    }
+  });
+
+  it("wires the default watch through the electronAPI bridge", () => {
+    const unwatch = vi.fn();
+    vi.stubGlobal("window", {
+      electronAPI: { watchFile: vi.fn(() => unwatch) },
+    });
+    const watcher = createDiskChangeWatcher({ getState: baseState });
+
+    watcher.start();
+    expect(window.electronAPI.watchFile).toHaveBeenCalledWith(
+      "/shared/open.voo",
+      expect.any(Function),
+    );
+    watcher.stop();
+    expect(unwatch).toHaveBeenCalledOnce();
+  });
+
   it("prompts once per external fingerprint until the file changes again", async () => {
     const onChange = vi.fn();
     const watcher = createDiskChangeWatcher({

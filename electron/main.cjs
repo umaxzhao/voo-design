@@ -216,6 +216,50 @@ ipcMain.handle("fs:readdir", async (_, dirPath) => {
   return await fs.promises.readdir(dirPath);
 });
 
+/** Directory watches for open documents, keyed by sender + file path. */
+const documentWatchers = new Map();
+function stopDocumentWatch(key) {
+  const entry = documentWatchers.get(key);
+  if (!entry) return;
+  documentWatchers.delete(key);
+  try {
+    entry.watcher.close();
+  } catch {
+    // Already gone.
+  }
+}
+
+ipcMain.handle("fs:watch", async (event, filePath) => {
+  if (typeof filePath !== "string" || !filePath) return false;
+  const key = `${event.sender.id}:${filePath}`;
+  if (documentWatchers.has(key)) return true;
+  try {
+    const watcher = fs.watch(
+      path.dirname(filePath),
+      { persistent: false },
+      (eventType, filename) => {
+        const name = filename?.toString();
+        // Some platforms omit the name; let the renderer re-check either way.
+        if (name && name !== path.basename(filePath)) return;
+        if (!event.sender.isDestroyed()) {
+          event.sender.send("fs:watched", { filePath, eventType, fileName: name ?? null });
+        }
+      },
+    );
+    watcher.on("error", () => stopDocumentWatch(key));
+    documentWatchers.set(key, { watcher });
+    event.sender.once("destroyed", () => stopDocumentWatch(key));
+    return true;
+  } catch {
+    return false;
+  }
+});
+
+ipcMain.handle("fs:unwatch", async (event, filePath) => {
+  stopDocumentWatch(`${event.sender.id}:${filePath}`);
+  return true;
+});
+
 // A save whose file changed on disk must ask before replacing the other copy.
 ipcMain.handle("dialog:saveConflict", async (event, { fileName } = {}) => {
   const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;

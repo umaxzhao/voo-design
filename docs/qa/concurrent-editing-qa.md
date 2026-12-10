@@ -157,26 +157,34 @@ RUN 2: ✓ tests/unit/concurrent_editing_qa.test.js (11 tests) 3902ms
 仓库已有工作区级 `fs.watch`（`workspace_manager` → `workspace:changed`），但打开中的编辑器文档
 并不响应它，也没有针对当前文件的 watcher。本次新增：
 
-- `createDiskChangeWatcher()`：每 3 秒轮询当前文档的来源文件。先用 mtime+size 预检，戳未变则
-  完全跳过读取；戳变化才计算内容指纹。读完后再次读取 store，若期间自己的保存已完成则丢弃这次
-  观察（避免误报）；同一外部指纹只提示一次；本进程有活动临时写入时跳过。
+- `createDiskChangeWatcher()`：优先用目录级 `fs.watch`（Electron `fs:watch` / `fs:unwatch`
+  IPC，preload 暴露 `watchFile(path, handler)`），事件到达即检查；watch 不可用或抛错时回退到
+  每 3 秒轮询。检查仍先用 mtime+size 预检，戳未变则完全跳过读取；戳变化才计算内容指纹。
+  读完后再次读取 store，若期间自己的保存已完成则丢弃这次观察（避免误报）；同一外部指纹只提示
+  一次；本进程有活动临时写入时跳过。
 - `useDiskChangeWatch()`：挂在 `image_editor` 上，文件路径/句柄存在时启动。
 - `reloadDocumentFromDisk()`：出现外部变更时提示。选择 reload 会从磁盘读取字节并经
   `openVooProject()` 重新打开，然后强制关闭旧标签页（真正丢弃本地编辑）；选择 keep 则保留。
 
-测试 `tests/unit/disk_change_watch_qa.test.js`（7 个用例）：
+延迟对比：修复前最坏 3000 ms（轮询间隔）；使用 `fs.watch` 后事件驱动，单元测试中从事件到
+检测完成实测 **0.02 ms**（不含操作系统投递事件的时间）；watch 不可用时仍是最坏 3000 ms。
 
+测试 `tests/unit/disk_change_watch_qa.test.js`（10 个用例）：
+
+- 有 watch → 不启动轮询，事件到达即提示，stop 时调用 unsubscribe；
+- watch 返回 null 或抛错 → 回退到 3000 ms 轮询，stop 时清理定时器；
+- 默认 watch 通过 `window.electronAPI.watchFile(path, handler)` 接线；
 - 外部变更 → 带新指纹回调一次；
 - mtime+size 未变 → 不读取文件、不提示；
 - 读取期间自己的保存落地 → 不误报；
-- 同一指纹重复轮询 → 只提示一次；
+- 同一指纹重复事件 → 只提示一次；
 - 选择 reload → 从磁盘重开并关闭旧标签（confirm 回调返回 true）；
 - 选择 keep → 不重开、不关闭；
 - 只有 FSA handle 时 → 通过 `getFile()` 读取并重开。
 
 ```
-RUN 1: ✓ tests/unit/disk_change_watch_qa.test.js (7 tests) 4ms | Duration 945ms
-RUN 2: ✓ tests/unit/disk_change_watch_qa.test.js (7 tests) 4ms | Duration 1.05s
+RUN 1: ✓ tests/unit/disk_change_watch_qa.test.js (10 tests) 6ms | Duration 1.75s
+RUN 2: ✓ tests/unit/disk_change_watch_qa.test.js (10 tests) 5ms | Duration 1.35s
 ```
 
 ## 剩余风险
@@ -185,7 +193,9 @@ RUN 2: ✓ tests/unit/disk_change_watch_qa.test.js (7 tests) 4ms | Duration 1.05
 - File System Access 路径没有原子 rename，只能在写完后重读校验；发现并发修改时返回
   `{success:false, conflict:true, uncertain:true}`，无法阻止已经发生的覆盖。
 - FSA 的冲突副本重名检查依赖目录句柄；目录句柄不可用时仍由系统文件选择器的覆盖确认兜底。
-- 打开期间的检测是 3 秒轮询，最多有 3 秒延迟；浏览器回退使用 `window.confirm`，不是原生三按钮。
+- 有 `fs.watch` 时最坏延迟取决于操作系统投递事件（通常远小于 3 秒，但无法在 Node 单元测试中测量）；
+  watch 不可用时仍有最多 3 秒延迟。部分平台可能丢事件或省略文件名，主进程会转发 null 文件名并让
+  渲染进程重新检查。浏览器回退提示使用 `window.confirm`，不是原生三按钮。
 - React hook 本身未做渲染测试；轮询与重载逻辑（`createDiskChangeWatcher` / `reloadDocumentFromDisk`）
   由 7 个单元用例直接覆盖。
 - 原生三按钮对话框只有单元级注入测试，未做 Electron GUI 端到端点击验证。

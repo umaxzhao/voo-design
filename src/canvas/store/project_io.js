@@ -292,6 +292,18 @@ function truncateToUtf8Bytes(value, maxBytes) {
 /** How often an open document checks whether its file changed on disk. */
 export const DISK_CHANGE_POLL_MS = 3000;
 
+/** Directory watch for the open document, when the host supports one. */
+function watchDocumentFile({ filePath, onChange }) {
+  if (
+    !filePath ||
+    typeof window === "undefined" ||
+    !window.electronAPI?.watchFile
+  ) {
+    return null;
+  }
+  return window.electronAPI.watchFile(filePath, onChange);
+}
+
 /**
  * Polls the source file of the open document. A change is only reported when
  * the content fingerprint differs from the one the document was loaded from;
@@ -304,10 +316,12 @@ export function createDiskChangeWatcher({
   intervalMs = DISK_CHANGE_POLL_MS,
   setInterval: schedule = setInterval,
   clearInterval: cancel = clearInterval,
+  watch = watchDocumentFile,
   readStamp = readFileStamp,
   readFingerprint = readFileFingerprint,
 } = {}) {
   let timer = null;
+  let unwatch = null;
   let checking = false;
   let stopped = false;
   let lastReported = null;
@@ -357,7 +371,23 @@ export function createDiskChangeWatcher({
   return {
     check,
     start() {
-      if (timer !== null || stopped) return;
+      if (timer !== null || unwatch || stopped) return;
+      const state = getState();
+      if (state?.filePath || state?.fileHandle) {
+        try {
+          const watched = watch({
+            filePath: state.filePath,
+            fileHandle: state.fileHandle,
+            onChange: () => {
+              void check();
+            },
+          });
+          if (typeof watched === "function") unwatch = watched;
+        } catch {
+          // No watch support: fall back to the poll below.
+        }
+      }
+      if (unwatch) return;
       timer = schedule(() => {
         void check();
       }, intervalMs);
@@ -366,6 +396,8 @@ export function createDiskChangeWatcher({
       stopped = true;
       if (timer !== null) cancel(timer);
       timer = null;
+      if (unwatch) unwatch();
+      unwatch = null;
     },
   };
 }

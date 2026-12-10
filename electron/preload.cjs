@@ -141,6 +141,17 @@ contextBridge.exposeInMainWorld("electronAPI", {
   renameFile: (fromPath, toPath) => ipcRenderer.invoke("fs:rename", fromPath, toPath),
   deleteFile: (filePath) => ipcRenderer.invoke("fs:unlink", filePath),
   readdir: (dirPath) => ipcRenderer.invoke("fs:readdir", dirPath),
+  watchFile: (filePath, handler) => {
+    const listener = (_event, payload) => {
+      if (payload?.filePath === filePath) handler(payload);
+    };
+    ipcRenderer.on("fs:watched", listener);
+    void ipcRenderer.invoke("fs:watch", filePath);
+    return () => {
+      ipcRenderer.removeListener("fs:watched", listener);
+      void ipcRenderer.invoke("fs:unwatch", filePath);
+    };
+  },
   confirmSaveConflict: (options) => ipcRenderer.invoke("dialog:saveConflict", options),
   isModelBundled: (modelName) => ipcRenderer.invoke("model:isBundled", modelName),
   loadModelBytes: (modelName) => ipcRenderer.invoke("model:loadBytes", modelName),
