@@ -115,6 +115,66 @@ describe("disk change watcher", () => {
     expect(unwatch).toHaveBeenCalledOnce();
   });
 
+  it("releases the file watch on close and when switching documents", () => {
+    let active = 0;
+    const watch = vi.fn(() => {
+      active++;
+      return () => {
+        active--;
+      };
+    });
+
+    // Ten open/close cycles must not accumulate watchers.
+    for (let cycle = 0; cycle < 10; cycle++) {
+      const watcher = createDiskChangeWatcher({ getState: baseState, watch });
+      watcher.start();
+      expect(active).toBe(1);
+      watcher.stop();
+      expect(active).toBe(0);
+    }
+    expect(watch).toHaveBeenCalledTimes(10);
+
+    // Opening another document stops the previous watcher before starting one.
+    const first = createDiskChangeWatcher({ getState: baseState, watch });
+    first.start();
+    expect(active).toBe(1);
+    first.stop();
+    const second = createDiskChangeWatcher({ getState: baseState, watch });
+    second.start();
+    expect(active).toBe(1);
+    second.stop();
+    expect(active).toBe(0);
+
+    // Stopping twice must not release the same watch twice.
+    const last = createDiskChangeWatcher({ getState: baseState, watch });
+    last.start();
+    last.stop();
+    last.stop();
+    expect(active).toBe(0);
+    expect(watch).toHaveBeenCalledTimes(13);
+  });
+
+  it("clears the poll fallback on close for ten cycles", () => {
+    const cancel = vi.fn();
+    let nextTimer = 0;
+    const schedule = vi.fn(() => ++nextTimer);
+    for (let cycle = 1; cycle <= 10; cycle++) {
+      const watcher = createDiskChangeWatcher({
+        getState: baseState,
+        watch: () => null,
+        setInterval: schedule,
+        clearInterval: cancel,
+      });
+      watcher.start();
+      expect(schedule).toHaveBeenCalledTimes(cycle);
+      watcher.stop();
+      expect(cancel).toHaveBeenCalledTimes(cycle);
+      // A second stop does not cancel an already-cleared timer.
+      watcher.stop();
+      expect(cancel).toHaveBeenCalledTimes(cycle);
+    }
+  });
+
   it("falls back to the 3s poll when no watch is available or it throws", async () => {
     for (const watch of [() => null, () => { throw new Error("no watch"); }]) {
       const schedule = vi.fn(() => 42);

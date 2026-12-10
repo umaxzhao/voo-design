@@ -169,11 +169,15 @@ RUN 2: ✓ tests/unit/concurrent_editing_qa.test.js (11 tests) 3902ms
 延迟对比：修复前最坏 3000 ms（轮询间隔）；使用 `fs.watch` 后事件驱动，单元测试中从事件到
 检测完成实测 **0.02 ms**（不含操作系统投递事件的时间）；watch 不可用时仍是最坏 3000 ms。
 
-测试 `tests/unit/disk_change_watch_qa.test.js`（10 个用例）：
+测试 `tests/unit/disk_change_watch_qa.test.js`（12 个用例）：
 
 - 有 watch → 不启动轮询，事件到达即提示，stop 时调用 unsubscribe；
+- 生命周期：10 次打开/关闭后活动 watcher 始终回到 0（watch 启动 10 次、释放 10 次）；
+- 切换文档：先 stop 旧 watcher 再 start 新 watcher，活动数始终为 1，不会累积；
+- 重复 stop 不会重复释放同一个 watcher；
+- 轮询回退：10 次打开/关闭各调度一次、取消一次，第二次 stop 不会重复取消；
 - watch 返回 null 或抛错 → 回退到 3000 ms 轮询，stop 时清理定时器；
-- 默认 watch 通过 `window.electronAPI.watchFile(path, handler)` 接线；
+- 默认 watch 通过 `window.electronAPI.watchFile(path, handler)` 接线，stop 调用其返回的 unsubscribe（preload 内部即 `fs:unwatch`）；
 - 外部变更 → 带新指纹回调一次；
 - mtime+size 未变 → 不读取文件、不提示；
 - 读取期间自己的保存落地 → 不误报；
@@ -183,8 +187,8 @@ RUN 2: ✓ tests/unit/concurrent_editing_qa.test.js (11 tests) 3902ms
 - 只有 FSA handle 时 → 通过 `getFile()` 读取并重开。
 
 ```
-RUN 1: ✓ tests/unit/disk_change_watch_qa.test.js (10 tests) 6ms | Duration 1.75s
-RUN 2: ✓ tests/unit/disk_change_watch_qa.test.js (10 tests) 5ms | Duration 1.35s
+RUN 1: ✓ tests/unit/disk_change_watch_qa.test.js (12 tests) 5ms | Duration 874ms
+RUN 2: ✓ tests/unit/disk_change_watch_qa.test.js (12 tests) 5ms | Duration 817ms
 ```
 
 ## 剩余风险
