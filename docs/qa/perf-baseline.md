@@ -226,22 +226,82 @@ PM 报告的真实 56k 图层 `.fig` 为 0.5–1.3 FPS。本机用同一个 FPS 
 | `encodeVooBinary` | 33.7 | 0.8% | 自动保存 |
 | `drawSections` | 43.6 | 1.0% | 每帧扫描全部节点 |
 
-- **额外发现（本次未修复）**：`editor-pages` 的高度会随 canvas backing store
+- **额外发现（已在 5.4 修复）**：`editor-pages` 的高度会随 canvas backing store
   反馈增长。500 图层时实测 `editor-pages` 可达 1,552,500 px、chrome canvas
   1,230,950 px；继续运行会触到 Chromium 的 2^25 像素上限。原因链是画布以
   `stage.clientHeight` 设置自身高度，而 stage 的高度又由内容驱动的（绝对定位 +
-  `h-full` 在 auto 高度下回退到内在尺寸），因此互相撑大。这比任何 JS 微优化都
-  更可能解释真实大文档的 FPS 崩溃，建议作为下一个 P0。
+  `h-full` 在 auto 高度下回退到内在尺寸），因此互相撑大。
 
 ### 5.3 验证记录
 
-- FIG/画布相关单测：`npx vitest run tests/unit/figma tests/unit/figma_worker_subscription.test.js tests/unit/adversarial_figma_streaming_corruption.test.js tests/unit/voo_to_fig.test.js tests/unit/voo_file_save.test.js`
-  跑两次，均为 **27 文件 / 222 项通过**。
+- FIG/画布相关单测（figma 全套、worker 订阅、损坏输入、`voo_to_fig`、`voo_file_save`、
+  `default-value-matcher`、`live_filter_stack`、`canvas_backing_store`、`free-canvas-surface`）
+  跑两次，均为 **247 项通过**。
 - `node tests/e2e/figma-import-fidelity.e2e.js` 跑两次均通过；`node tests/e2e/canvas-large-document.e2e.mjs`
   跑两次均通过（5000 图层拖拽，后一次帧间隔 p95 33.4 ms、最长长任务 61 ms）。
-- FPS harness：多次运行 exit 0，包括一次默认 30 FPS 门限的 500 图层 pan/zoom/drag。
+- FPS harness：多次运行 exit 0。backing store 修复后又跑两次默认 30 FPS 门限的
+  500 图层 pan/zoom/drag/select，两次都通过，且 `previewPixelsMatch`、
+  `gpuPreviewPixelsMatch`、`cameraPixelsMatch`、`samplePixelsMatch` 全为 true；
+  50k 复测运行同样 exit 0。
 - 全量单测：10 项失败（4 个文件，缺失 `dist/` 构建产物的环境问题），在未应用本次改动的 HEAD 上复跑得到完全相同的 10 项失败，与本次改动无关。
 - `npm run build` 通过。
+
+### 5.4 修复：canvas backing store 与 `editor-pages` 高度反馈循环
+
+- 根因：多个工作区画布用 `stage.clientHeight` 设置自身尺寸，而 stage 的高度又是
+  内容驱动的（绝对定位 + `h-full` 在 auto 高度下回退到内在尺寸），于是画布越大、
+  stage 越高、画布更大。
+- 修复：`resizeCanvas()` 现在把所有实时编辑器表面限制在**视口 × DPR** 内，并统一
+  经过 `canvas_backing_store.js` 的硬上限（单边 8192、总像素 2^24，即 2^25 的一半）；
+  `skia_host.resize()` 与自由画布的 `freeCanvasSurface` 使用同一上限。文件导出不
+  走这条路径。
+- 修复前后尺寸（500 图层，1440×1000 视口）：
+
+| 表面 | BEFORE | AFTER |
+| --- | ---: | ---: |
+| `editor-pages` clientHeight | 1,552,500 px（另一次 13,515,900 px） | **3,400 px** |
+| `workspace-chrome-canvas` | 1436 × 1,230,950 | **1436 × 1,000** |
+| `workspace-skia-canvas` | 1436 × 329,750 | **1436 × 1,000** |
+| backing store 上限 | 无 | 单边 ≤ 8192，总像素 ≤ 2^24 |
+
+- `tests/unit/canvas_backing_store.test.js` 断言：普通 1440×1000 在 DPR 1/2 下不缩放；
+  1436×33,554,432 @2 被限制到远低于 2^25；像素上限生效时保持宽高比；非法输入回退 1×1。
+- 像素对照：可见区域内 Skia 表面的 SHA-256 修复前后完全一致（两次运行都是
+  `a97f1630…58d0`）。chrome 表面修复前在可见区域是**全透明**（超尺寸画布没有画出
+  内容），修复后出现 1,202 个不透明像素的选中手柄；整页 1440×1000 截图 PSNR 为
+  **25.1 dB**，差异主要来自原本被挤到视口外的底部 UI 回到视口内。因此这里
+  **不能声称整页像素完全一致**：这是把被撑坏的布局修回视口，像素变化是修复的
+  一部分；能确认的是画布可见内容（Skia 表面）一致，chrome 从缺失变为正确绘制。
+
+### 5.5 50,000 图层复测与 profile 前后对照
+
+| 场景 | BEFORE（修复前多次运行） | AFTER（修复后多次运行） | p95 帧间隔 |
+| --- | --- | --- | ---: |
+| 50k 混合 · 平移 | 29.84 / 31.16 / 32.16 / 48.07 FPS | 45.75 / 46.08 / 46.41 / 49.73 / 50.39 FPS | 16.7–16.8 ms（前后相同） |
+| 50k 混合 · 缩放 | 51.71 / 52.05 / 52.38 FPS | 51.71 FPS | 16.8 ms |
+
+- p95 帧间隔前后都是 16.8 ms；均值仍被偶发自动保存停顿支配，单次运行波动
+  29.8–50.4 FPS。AFTER 的样本整体更高，但 BEFORE 也出现过 48.07，因此
+  **不把均值差当成已证明的 FPS 提升**。
+- 逐项修复时，每个强制布局热点都从 profile 顶部消失（self time）：
+
+| 热点 | 修复前 | 修复后 |
+| --- | ---: | ---: |
+| `workspace-free-artwork.paint` 内 `getBoundingClientRect` | 528.9 ms (14.5%) | 0 |
+| `use_skia_page.paint` 内 `getComputedStyle` | 494.0 ms (11.6%) | 0 |
+| `use_workspace_chrome.paint` 每帧读 `clientWidth/clientHeight` | 448.7 ms (10.4%) | 0 |
+
+  这些数字来自连续的几次 profile，而不是同一张快照；修复方式是缓存尺寸/主题色，
+  由 `ResizeObserver`、主题事件和画布 resize 使缓存失效。
+
+### 5.6 自动保存 `isDefaultAdjustments` 深比较
+
+- `DEFAULT_ADJUSTMENTS` 现在就是 FIG 导入共享的冻结中性记录，
+  `isDefaultAdjustments` 的身份快路径对导入图层直接命中。
+- 微基准（10,000 个 FIG 导入图层，7 轮中位数）：新建中性对象的深比较
+  **50.09 ms** → 共享记录身份判断 **0.07 ms**（约 714×）。
+- 对 56k 真实文件，每次序列化预计省约 280 ms（按 10k=50 ms 线性外推，未在真实文件上验证）；
+  50k 合成 harness 的节点来自工厂新建对象，不共享该记录，所以 harness FPS 不受影响。
 
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
@@ -311,8 +371,8 @@ Profile：Node `--cpu-prof`，10,000 节点，导入 10 轮 + 导出 10 轮，�
 
 | 优先级 | 目标 | 依据 | 预期收益 | 验证 |
 | --- | --- | --- | --- | --- |
-| P0 | 断开 canvas ↔ stage 尺寸反馈循环（确定高度 / 限制 backing store） | 50k chrome canvas 触到 2^25 上限；500 层已 1.2M px 高 | 大文档 FPS 与内存 | 记录 canvas/pages 尺寸；FPS 复测 |
-| P0 | 自动保存去重：未变化的页不重复序列化，并加速 `isDefaultAdjustments` | 50k 平移 profile 里 537 ms（13%） | 长停顿与平均 FPS | autosave 单测；50k FPS 分布 |
+| P0（已完成） | 限制 canvas backing store 到视口 × DPR（单边 8192、总像素 2^24） | 500 层 chrome canvas 1.2M px 高，逼近 2^25 | editor-pages 1.55M → 3.4k px | `canvas_backing_store` 单测；尺寸实测 |
+| P0 | 自动保存去重：未变化的页不重复序列化 | 50k 平移 profile 里自动保存仍占约 12% | 长停顿与平均 FPS | autosave 单测；50k FPS 分布 |
 | P0 | 重写 Kiwi writer（预编译字段计划、Uint8Array 缓冲） | 导出 75% 采样，10k 约 139 ms | 导出的主要 CPU 时间 | 字节级 round-trip；10k 导出复测 |
 | P0（已完成） | 消除导入完成时的整页 `structuredClone`（共享中性 adjustments） | 10k 254 ms，> 映射 3.5 倍 | clone 254.1 → 13.5 ms，峰值 RSS −46% | 序列化哈希一致；figma 单测与 e2e |
 | P1 | 降低导入逐节点分配（共享默认 adjustments、惰性字段） | GC 19.1%，默认对象 6.1% | GC 与峰值 RSS | 10k 导入中位数/RSS |
@@ -338,7 +398,8 @@ Profile：Node `--cpu-prof`，10,000 节点，导入 10 轮 + 导出 10 轮，�
 - 只有一台主机（M4 Pro），没有跨平台复测。
 - 50k 合成夹具不能复现 PM 的真实 56k `.fig` 0.5–1.3 FPS；需要真实文件才能定位
   剩余差距。50k 平移单次运行波动 29.8–48.1 FPS，任何小于该范围的“提升”都不可信。
-- canvas ↔ stage 尺寸反馈循环、自动保存重复序列化仍待修复（第 5.2、8 节）。
+- 自动保存仍会对未变化的页重复序列化（第 5.6、8 节）；canvas ↔ stage 尺寸反馈
+  循环已修复（第 5.4 节）。
 
 ## 10. 复现
 

@@ -18,6 +18,7 @@ import { documentsToScene } from "./skia_scene_adapter.js";
 import { visibleWorldRect } from "./viewport_culling.js";
 import { WORKSPACE_BACKGROUND } from "./render_canvas_base.js";
 import { createSkiaRectPreview } from "./skia-rect-preview.js";
+import { boundedCanvasSize, viewportSize } from "./canvas_backing_store.js";
 
 /** How long a frame waits on pictures before painting without them. */
 const RESOURCE_TIMEOUT_MS = 3000;
@@ -107,15 +108,23 @@ export async function createSkiaHost(canvas) {
      */
     resize(width, height, devicePixelRatio) {
       const dpr = devicePixelRatio || 1;
-      const pw = Math.max(1, Math.round(width * dpr));
-      const ph = Math.max(1, Math.round(height * dpr));
-      // CSS size must always track the stage, even when the backing store is
+      // Cover the visible viewport, not the content-driven stage height, and
+      // hard-cap the backing store (see canvas_backing_store.js).
+      const viewport = viewportSize();
+      const size = boundedCanvasSize(
+        Math.min(Number(width) || 1, viewport.width),
+        Math.min(Number(height) || 1, viewport.height),
+        dpr,
+      );
+      const pw = size.width;
+      const ph = size.height;
+      // CSS size must always track the surface, even when the backing store is
       // unchanged (see syncCanvasCssSize).
-      syncCanvasCssSize(canvas, width, height);
+      syncCanvasCssSize(canvas, size.cssWidth, size.cssHeight);
       if (pw === lastPixelWidth && ph === lastPixelHeight) return;
       lastPixelWidth = pw;
       lastPixelHeight = ph;
-      instance.resize(width, height, dpr);
+      instance.resize(size.cssWidth, size.cssHeight, dpr);
     },
 
     /**
