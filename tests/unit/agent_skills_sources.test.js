@@ -434,5 +434,45 @@ describe("skills i18n", () => {
     expect(enKeys.every((key) => en[key] && zh[key])).toBe(true);
     expect(en["agent.skills.duplicateId"]).toBeTruthy();
     expect(zh["agent.skills.duplicateId"]).toBeTruthy();
+    for (const key of ["agent.skills.searchEmpty", "agent.skills.copying", "agent.skills.installPending", "agent.skills.retry", "agent.skills.storageFailed"]) {
+      expect(en[key], key).toBeTruthy();
+      expect(zh[key], key).toBeTruthy();
+    }
+  });
+});
+
+describe("external pack pending state machine", () => {
+  const id = EXTERNAL_SKILL_PACKAGES[0].id;
+
+  it("recovers to installable after cancel, install or removal", () => {
+    let state = resolveExternalSkillPacks(undefined);
+    expect(state[id]).toEqual({ status: "installable", requestedAt: null });
+
+    state = setExternalSkillPackStatus(state, id, "pending");
+    expect(state[id].status).toBe("pending");
+    expect(state[id].requestedAt).toBeTypeOf("number");
+
+    expect(setExternalSkillPackStatus(state, id, "installable")[id]).toEqual({ status: "installable", requestedAt: null });
+
+    const installed = [{ id, name: EXTERNAL_SKILL_PACKAGES[0].name, content: "x", enabled: true }];
+    expect(reconcileExternalSkillPacks(installed, state).packs[id].status).toBe("installable");
+
+    const other = [{ id: "other", name: "Other", content: "x", enabled: true }];
+    expect(reconcileExternalSkillPacks(other, state).packs[id].status).toBe("pending");
+
+    expect(clearExternalPackForSkill(state, installed[0])[id].status).toBe("installable");
+  });
+
+  it("rejects unknown statuses and packs", () => {
+    expect(() => setExternalSkillPackStatus(undefined, id, "installed")).toThrow("agent.skills.invalid");
+    expect(() => setExternalSkillPackStatus(undefined, "no-such-pack", "pending")).toThrow("agent.skills.invalid");
+  });
+
+  it("normalises malformed stored state back to installable", () => {
+    expect(resolveExternalSkillPacks({ [id]: { status: "weird" } })[id].status).toBe("installable");
+    expect(resolveExternalSkillPacks({ [id]: { status: "pending", requestedAt: "nope" } })[id]).toEqual({
+      status: "pending",
+      requestedAt: null,
+    });
   });
 });
