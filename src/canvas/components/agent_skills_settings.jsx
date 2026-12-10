@@ -47,6 +47,7 @@ import {
   setExternalSkillPackStatus,
   skillGroupCounts,
   skillErrorMessage,
+  skillWriteResult,
   skillPreviewMeta,
   validateAgentSkills,
 } from "../../shared/agent_skills.js";
@@ -410,19 +411,27 @@ export default function AgentSkillsSettings() {
   // optimistic state is kept and the error is surfaced from the rejection.
   // The failed write is kept so the user can retry it once storage recovers.
   const [failedWrite, setFailedWrite] = useState(null);
-  const persist = (key, value) => {
+  const persist = (key, value, previous, apply) => {
     persistSkillSetting(setSetting, key, value).then((ok) => {
-      if (ok) {
-        setFailedWrite(null);
-        setError(null);
-      } else {
+      const result = skillWriteResult(ok, { previous, next: value });
+      if (!ok) {
+        // Roll the optimistic UI state back so it matches what was stored.
+        apply(result.value);
         setFailedWrite({ key, value });
-        setError("agent.skills.storageFailed");
+      } else {
+        setFailedWrite(null);
       }
+      setError(result.errorKey);
     });
   };
   const retryPersist = () => {
-    if (failedWrite) persist(failedWrite.key, failedWrite.value);
+    if (!failedWrite) return;
+    const { key, value } = failedWrite;
+    const previous = key === AGENT_SKILLS_KEY ? skills : externalPacks;
+    const apply = key === AGENT_SKILLS_KEY ? setSkills : setExternalPacks;
+    apply(value);
+    setFailedWrite(null);
+    persist(key, value, previous, apply);
   };
   const toggleGroup = (id) => {
     const next = collapsedGroups.includes(id)
@@ -439,8 +448,9 @@ export default function AgentSkillsSettings() {
   };
 
   const saveExternalPacks = (next) => {
+    const previous = externalPacks;
     setExternalPacks(next);
-    persist(EXTERNAL_SKILL_PACKS_KEY, next);
+    persist(EXTERNAL_SKILL_PACKS_KEY, next, previous, setExternalPacks);
   };
 
   // Reconcile a stale pending entry when the installed list changes, for
@@ -481,8 +491,9 @@ export default function AgentSkillsSettings() {
 
   const save = (next) => {
     const validated = validateAgentSkills(next);
+    const previous = skills;
     setSkills(validated);
-    persist(AGENT_SKILLS_KEY, validated);
+    persist(AGENT_SKILLS_KEY, validated, previous, setSkills);
   };
 
   const handleAdd = (event) => {

@@ -250,6 +250,53 @@ await withEditorBrowser(
         `expand all expands ${group}`,
       );
     }
+    // A toggle survives a restart; a failed write rolls the UI back and retries.
+    const rowSwitch = page.locator(`[data-testid="agent-skill-item-${id}"] [role="switch"]`);
+    const checkedBeforeReload = await rowSwitch.getAttribute("aria-checked");
+    await rowSwitch.click();
+    const checkedAfterClick = await rowSwitch.getAttribute("aria-checked");
+    assert.notEqual(checkedAfterClick, checkedBeforeReload, "the row switch toggles");
+    await page.reload();
+    await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Settings" }).first().click();
+    await page.waitForTimeout(300);
+    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
+    await page.waitForTimeout(300);
+    await page.getByTestId("mcp-skills-tab-skills").focus();
+    await page.keyboard.press("Enter");
+    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    const reopenedSwitch = page.locator(`[data-testid="agent-skill-item-${id}"] [role="switch"]`);
+    assert.equal(
+      await reopenedSwitch.getAttribute("aria-checked"),
+      checkedAfterClick,
+      "the toggle survives a reload",
+    );
+
+    await page.evaluate(() => {
+      window.__originalSetItem = localStorage.setItem;
+      localStorage.setItem = () => {
+        throw new DOMException("quota", "QuotaExceededError");
+      };
+    });
+    const beforeFailure = await reopenedSwitch.getAttribute("aria-checked");
+    await reopenedSwitch.click();
+    await page.getByTestId("agent-skills-error").waitFor({ timeout: 5_000 });
+    assert.equal(
+      await reopenedSwitch.getAttribute("aria-checked"),
+      beforeFailure,
+      "a failed write rolls the UI back",
+    );
+    await page.evaluate(() => {
+      localStorage.setItem = window.__originalSetItem;
+    });
+    await page.getByTestId("agent-skills-retry").click();
+    await page.getByTestId("agent-skills-error").waitFor({ state: "detached", timeout: 5_000 });
+    assert.notEqual(
+      await reopenedSwitch.getAttribute("aria-checked"),
+      beforeFailure,
+      "retry applies the write",
+    );
+
     console.log(`skills panel e2e passed at ${width}px`);
   },
   { mcpLink: false, openDocument: false, viewport: { width, height } },

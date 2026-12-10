@@ -17,6 +17,7 @@ import {
   removeConfirmKeyAction,
   resolveCollapsedGroups,
   skillPreviewMeta,
+  skillWriteResult,
   skillGroupCounts,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
@@ -708,5 +709,15 @@ describe("skillPreviewMeta", () => {
       "installable",
       "external",
     ]);
+  });
+});
+
+describe("skillWriteResult", () => {
+  it("keeps the new value on success and rolls back on failure", () => {
+    expect(skillWriteResult(true, { previous: ["old"], next: ["new"] })).toEqual({ value: ["new"], errorKey: null });
+    expect(skillWriteResult(false, { previous: ["old"], next: ["new"] })).toEqual({
+      value: ["old"],
+      errorKey: "agent.skills.storageFailed",
+    });
   });
 });

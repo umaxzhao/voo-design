@@ -158,6 +158,11 @@ export function skillErrorMessage(error) {
   return message.startsWith("agent.skills.") ? message : "agent.skills.invalid";
 }
 
+/** Resolves one optimistic skill write: keep it on success, roll back on failure. */
+export function skillWriteResult(ok, { previous, next } = {}) {
+  return ok ? { value: next, errorKey: null } : { value: previous, errorKey: "agent.skills.storageFailed" };
+}
+
 /** Facts the preview panel can show about one entry. */
 export function skillPreviewMeta(entry) {
   const pack = matchExternalSkillPack(entry);
