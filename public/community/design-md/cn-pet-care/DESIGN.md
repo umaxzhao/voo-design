@@ -16,7 +16,7 @@ type:
   body: "PingFang SC · 15pt · 400"
   caption: "PingFang SC · 12pt · 400（不小于 11pt）"
   numeral: "系统数字 · 年龄与体重"
-radius: { chip: 999, card: 22, button: 999 }
+radius: { chip: 999, card: 22, button: 999, panel: 24}
 spacing: { gutter: 16, row-v: 12, group-gap: 18 }
 content:
   headline: "毛孩子的日常"

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { CN_STYLES } from "../../src/canvas/cn_styles_index.js";
-import { CN_DESIGN_SYSTEMS } from "../../src/canvas/design_systems.js";
+import { CN_DESIGN_SYSTEMS, buildCatalogDesignSystems } from "../../src/canvas/design_systems.js";
+import { STRINGERS_STYLES } from "../../src/canvas/stringers_styles_index.js";
 import { STRINGERS_APP_TYPES } from "../../src/canvas/stringers_styles_index.js";
 
 const ROOT = resolve(__dirname, "../..");
@@ -76,12 +77,24 @@ describe("cn DESIGN.md and index agree", () => {
       const style = CN_STYLES.find((entry) => entry.slug === slug);
       const fm = frontmatter(spec(slug));
       const card = Number(fm.match(/radius:\s*\{[^}]*card:\s*(\d+)/)[1]);
+      const panel = Number(fm.match(/radius:\s*\{[^}]*panel:\s*(\d+)/)[1]);
       const body = Math.round((Number(fm.match(/body:\s*"[^"]*?([\d.]+)pt/)[1]) * 4) / 3);
       const tokens = CN_DESIGN_SYSTEMS[style.id].tokens.primitive;
       expect(tokens.radius.card, slug).toBe(card);
+      expect(tokens.radius.panel, slug).toBe(panel);
       expect(tokens.type.mobile.body, slug).toBe(body);
       expect(tokens.type.desktop.body, slug).toBe(body);
     }
+  });
+
+  it("uses spec radius and type for a non-cn catalog style too", () => {
+    const base = Object.values(STRINGERS_STYLES)[0];
+    const style = { ...base, radius: { card: 18, chip: 999, button: 12, panel: 26 }, typeScale: { hero: 44, title: 30, body: 17, caption: 13 } };
+    const systems = buildCatalogDesignSystems([style], "Test");
+    const tokens = systems[style.id].tokens.primitive;
+    expect(tokens.radius).toMatchObject({ card: 18, pill: 999, control: 12, panel: 26 });
+    expect(tokens.type.mobile).toMatchObject({ display: 44, title: 30, body: 17, caption: 13 });
+    expect(tokens.type.desktop).toMatchObject({ display: 44, body: 17 });
   });
 
   it("uses a declared gallery family for every style", () => {

@@ -17,7 +17,7 @@ type:
   body: "PingFang SC · 15pt · 400"
   caption: "PingFang SC · 12pt · 400（不小于 11pt）"
   numeral: "系统数字 · 等级与积分"
-radius: { chip: 999, card: 18, button: 12 }
+radius: { chip: 999, card: 18, button: 12, panel: 24}
 spacing: { gutter: 16, row-v: 12, group-gap: 18 }
 content:
   headline: "尊享会员"

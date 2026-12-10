@@ -17,7 +17,7 @@ type:
   body: "PingFang SC · 15pt · 400"
   caption: "PingFang SC · 12pt · 400（不小于 11pt）"
   numeral: "等宽数字 · 比分与人数"
-radius: { chip: 6, card: 14, button: 8 }
+radius: { chip: 6, card: 14, button: 8, panel: 24}
 spacing: { gutter: 16, row-v: 12, group-gap: 18 }
 content:
   headline: "今晚开黑"

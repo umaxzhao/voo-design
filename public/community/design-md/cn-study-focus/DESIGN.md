@@ -16,7 +16,7 @@ type:
   body: "PingFang SC · 15pt · 400"
   caption: "PingFang SC · 12pt · 400（不小于 11pt）"
   numeral: "等宽数字 · 倒计时"
-radius: { chip: 12, card: 18, button: 14 }
+radius: { chip: 12, card: 18, button: 14, panel: 24}
 spacing: { gutter: 16, row-v: 12, group-gap: 18 }
 content:
   headline: "专注 25 分钟"

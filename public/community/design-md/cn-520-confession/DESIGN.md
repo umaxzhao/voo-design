@@ -17,7 +17,7 @@ type:
   body: "PingFang SC · 15pt · 400"
   caption: "PingFang SC · 12pt · 400（不小于 11pt）"
   hand: "手写体或系统斜体 · 告白短句"
-radius: { chip: 999, card: 20, button: 999 }
+radius: { chip: 999, card: 20, button: 999, panel: 24}
 spacing: { gutter: 16, row-v: 12, group-gap: 18 }
 content:
   headline: "520 想对你说"

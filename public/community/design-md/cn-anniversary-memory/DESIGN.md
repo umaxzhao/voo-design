@@ -19,7 +19,7 @@ type:
   body: "PingFang SC · 15pt · 400 · 行距 1.7"
   caption: "PingFang SC · 12pt · 400（不小于 11pt）"
   numeral: "宋体数字 · 年份"
-radius: { chip: 4, card: 8, button: 999 }
+radius: { chip: 4, card: 8, button: 999, panel: 24}
 spacing: { gutter: 20, row-v: 16, group-gap: 28 }
 content:
   anniversary: "5 周年"

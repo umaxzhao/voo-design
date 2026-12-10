@@ -18,7 +18,7 @@ type:
   body: "PingFang SC · 15pt · 400"
   caption: "PingFang SC · 12pt · 400（不小于 11pt）"
   numeral: "宋体数字 · 金额"
-radius: { chip: 999, card: 16, button: 999 }
+radius: { chip: 999, card: 16, button: 999, panel: 24}
 spacing: { gutter: 16, row-v: 12, group-gap: 20 }
 content:
   headline: "春节红包"

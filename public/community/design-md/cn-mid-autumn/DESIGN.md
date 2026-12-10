@@ -17,7 +17,7 @@ type:
   body: "PingFang SC · 15pt · 400"
   caption: "PingFang SC · 12pt · 400（不小于 11pt）"
   numeral: "系统数字 · 价格"
-radius: { chip: 999, card: 18, button: 12 }
+radius: { chip: 999, card: 18, button: 12, panel: 24}
 spacing: { gutter: 16, row-v: 12, group-gap: 20 }
 content:
   headline: "月圆人团圆"

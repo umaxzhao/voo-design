@@ -19,7 +19,7 @@ type:
   body: "PingFang SC · 15pt · 400"
   caption: "PingFang SC · 12pt · 500（不小于 11pt）"
   numeral: "系统数字 · 抽取次数"
-radius: { chip: 999, card: 22, button: 999 }
+radius: { chip: 999, card: 22, button: 999, panel: 24}
 spacing: { gutter: 16, row-v: 12, group-gap: 20 }
 content:
   headline: "盲盒抽抽"

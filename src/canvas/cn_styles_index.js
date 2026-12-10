@@ -18,7 +18,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 20,
-      "button": 999
+      "button": 999,
+      "panel": 24
     },
     "typeScale": {
       "hero": 40,
@@ -60,7 +61,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 20,
-      "button": 999
+      "button": 999,
+      "panel": 24
     },
     "typeScale": {
       "hero": 48,
@@ -102,7 +104,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 4,
       "card": 8,
-      "button": 999
+      "button": 999,
+      "panel": 24
     },
     "typeScale": {
       "hero": 64,
@@ -144,7 +147,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 22,
-      "button": 999
+      "button": 999,
+      "panel": 24
     },
     "typeScale": {
       "hero": 43,
@@ -186,7 +190,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 18,
-      "button": 999
+      "button": 999,
+      "panel": 24
     },
     "typeScale": {
       "hero": 45,
@@ -228,7 +233,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 16,
-      "button": 999
+      "button": 999,
+      "panel": 24
     },
     "typeScale": {
       "hero": 53,
@@ -270,7 +276,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 8,
       "card": 14,
-      "button": 10
+      "button": 10,
+      "panel": 24
     },
     "typeScale": {
       "hero": 43,
@@ -312,7 +319,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 6,
       "card": 14,
-      "button": 8
+      "button": 8,
+      "panel": 24
     },
     "typeScale": {
       "hero": 48,
@@ -354,7 +362,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 18,
-      "button": 999
+      "button": 999,
+      "panel": 24
     },
     "typeScale": {
       "hero": 43,
@@ -396,7 +405,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 14,
-      "button": 999
+      "button": 999,
+      "panel": 24
     },
     "typeScale": {
       "hero": 53,
@@ -438,7 +448,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 16,
-      "button": 999
+      "button": 999,
+      "panel": 24
     },
     "typeScale": {
       "hero": 37,
@@ -480,7 +491,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 16,
-      "button": 999
+      "button": 999,
+      "panel": 24
     },
     "typeScale": {
       "hero": 40,
@@ -522,7 +534,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 16,
-      "button": 999
+      "button": 999,
+      "panel": 24
     },
     "typeScale": {
       "hero": 43,
@@ -564,7 +577,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 18,
-      "button": 12
+      "button": 12,
+      "panel": 24
     },
     "typeScale": {
       "hero": 40,
@@ -606,7 +620,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 18,
-      "button": 12
+      "button": 12,
+      "panel": 24
     },
     "typeScale": {
       "hero": 45,
@@ -648,7 +663,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 14,
-      "button": 999
+      "button": 999,
+      "panel": 24
     },
     "typeScale": {
       "hero": 53,
@@ -691,7 +707,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 22,
-      "button": 999
+      "button": 999,
+      "panel": 24
     },
     "typeScale": {
       "hero": 37,
@@ -733,7 +750,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 18,
-      "button": 999
+      "button": 999,
+      "panel": 24
     },
     "typeScale": {
       "hero": 40,
@@ -775,7 +793,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 14,
-      "button": 14
+      "button": 14,
+      "panel": 24
     },
     "typeScale": {
       "hero": 45,
@@ -817,7 +836,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 16,
-      "button": 999
+      "button": 999,
+      "panel": 24
     },
     "typeScale": {
       "hero": 48,
@@ -859,7 +879,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 12,
       "card": 18,
-      "button": 14
+      "button": 14,
+      "panel": 24
     },
     "typeScale": {
       "hero": 37,
@@ -901,7 +922,8 @@ export const CN_STYLES = Object.freeze([
     "radius": {
       "chip": 999,
       "card": 16,
-      "button": 12
+      "button": 12,
+      "panel": 24
     },
     "typeScale": {
       "hero": 35,

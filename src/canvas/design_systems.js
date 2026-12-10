@@ -106,6 +106,7 @@ function specRadius(style) {
   if (Number.isFinite(style.radius.card)) out.card = style.radius.card;
   if (Number.isFinite(style.radius.chip)) out.pill = style.radius.chip;
   if (Number.isFinite(style.radius.button)) out.control = style.radius.button;
+  if (Number.isFinite(style.radius.panel)) out.panel = style.radius.panel;
   return Object.freeze(out);
 }
 
@@ -122,7 +123,7 @@ function specType(style) {
   return Object.freeze({ desktop: apply(DEFAULT_TYPE.desktop), mobile: apply(DEFAULT_TYPE.mobile) });
 }
 
-function buildCatalogDesignSystems(styles, defaultSourceName) {
+export function buildCatalogDesignSystems(styles, defaultSourceName) {
   return Object.fromEntries(
     styles.map((style) => [
       style.id,
