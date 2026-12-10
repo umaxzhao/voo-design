@@ -220,7 +220,6 @@ export default function AgentSkillsSettings() {
   const [description, setDescription] = useState("");
   const [content, setContent] = useState("");
   const [error, setError] = useState(null);
-  const errorKey = (cause) => (cause?.message === "agent.skills.storageFailed" ? "agent.skills.storageFailed" : "agent.skills.invalid");
   const [externalPacks, setExternalPacks] = useState(
     () => reconcileExternalSkillPacks(skills, getSetting(EXTERNAL_SKILL_PACKS_KEY)).packs,
   );
@@ -244,15 +243,15 @@ export default function AgentSkillsSettings() {
     return () => clearTimeout(timer);
   }, [copiedPack]);
 
+  // setSetting is async: a failed write rejects instead of throwing, so the
+  // optimistic state is kept and the error is surfaced from the rejection.
+  const persist = (key, value) => {
+    Promise.resolve(setSetting(key, value)).catch(() => setError("agent.skills.storageFailed"));
+  };
+
   const saveExternalPacks = (next) => {
-    try {
-      setSetting(EXTERNAL_SKILL_PACKS_KEY, next);
-    } catch {
-      setError("agent.skills.storageFailed");
-      return false;
-    }
     setExternalPacks(next);
-    return true;
+    persist(EXTERNAL_SKILL_PACKS_KEY, next);
   };
 
   // Reconcile a stale pending entry when the installed list changes, for
@@ -260,22 +259,19 @@ export default function AgentSkillsSettings() {
   useEffect(() => {
     const reconciled = reconcileExternalSkillPacks(skills, getSetting(EXTERNAL_SKILL_PACKS_KEY));
     if (!reconciled.changed) return;
-    try {
-      setSetting(EXTERNAL_SKILL_PACKS_KEY, reconciled.packs);
-    } catch {
-      setError("agent.skills.storageFailed");
-      return;
-    }
     setExternalPacks(reconciled.packs);
+    persist(EXTERNAL_SKILL_PACKS_KEY, reconciled.packs);
   }, [skills]);
 
   const handleInstallPack = (pack) => {
     if (externalPacks[pack.id]?.status === "pending") return;
-    if (saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "pending"))) setError(null);
+    saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "pending"));
+    setError(null);
   };
 
   const handleCancelPack = (pack) => {
-    if (saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "installable"))) setError(null);
+    saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "installable"));
+    setError(null);
   };
 
   const handleCopyCommand = async (pack) => {
@@ -296,12 +292,8 @@ export default function AgentSkillsSettings() {
 
   const save = (next) => {
     const validated = validateAgentSkills(next);
-    try {
-      setSetting(AGENT_SKILLS_KEY, validated);
-    } catch {
-      throw new Error("agent.skills.storageFailed");
-    }
     setSkills(validated);
+    persist(AGENT_SKILLS_KEY, validated);
   };
 
   const handleAdd = (event) => {
@@ -332,8 +324,8 @@ export default function AgentSkillsSettings() {
       setContent("");
       setError(null);
       setFormOpen(false);
-    } catch (cause) {
-      setError(errorKey(cause));
+    } catch {
+      setError("agent.skills.invalid");
     }
   };
 
@@ -358,8 +350,8 @@ export default function AgentSkillsSettings() {
             ],
       );
       setError(null);
-    } catch (cause) {
-      setError(errorKey(cause));
+    } catch {
+      setError("agent.skills.invalid");
     }
   };
 
@@ -367,8 +359,8 @@ export default function AgentSkillsSettings() {
     try {
       save(skills.map((item) => (item.id === id ? { ...item, enabled } : item)));
       setError(null);
-    } catch (cause) {
-      setError(errorKey(cause));
+    } catch {
+      setError("agent.skills.invalid");
     }
   };
 
@@ -377,8 +369,8 @@ export default function AgentSkillsSettings() {
     try {
       save(skills.filter((item) => item.id !== id));
       if (removed) saveExternalPacks(clearExternalPackForSkill(externalPacks, removed));
-    } catch (cause) {
-      setError(errorKey(cause));
+    } catch {
+      setError("agent.skills.invalid");
     }
   };
 
@@ -421,8 +413,8 @@ export default function AgentSkillsSettings() {
         },
       ]);
       setError(null);
-    } catch (cause) {
-      setError(errorKey(cause));
+    } catch {
+      setError("agent.skills.invalid");
     }
   };
 
