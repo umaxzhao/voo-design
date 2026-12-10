@@ -155,6 +155,11 @@ describe("durability under a kill", () => {
           files.delete(path);
           stats.delete(path);
         }),
+        readdir: vi.fn(async (dir) =>
+          [...files.keys()]
+            .filter((path) => path.startsWith(`${dir}/`))
+            .map((path) => path.slice(dir.length + 1)),
+        ),
       },
     });
     vi.resetModules();
@@ -273,5 +278,49 @@ describe("durability under a kill", () => {
     const recovered = await saveFrom(fresh, reopened.pageId, recoveredDoc);
     expect(recovered.success).toBe(true);
     expect(storedText(files.get(SHARED_PATH))).toBe("recovered A");
+  });
+
+  it("removes a stale orphan temp on open but keeps the in-flight save", async () => {
+    const storeModule = await import("../../src/store/design_store.js");
+    const projectIo = await import("../../src/canvas/store/project_io.js");
+    const instance = { storeModule, projectIo };
+    storeModule.useDesignStore.setState(
+      storeModule.useDesignStore.getInitialState(),
+      true,
+    );
+    const opened = await openIn(instance, files.get(SHARED_PATH));
+    expect(
+      (await saveFrom(instance, opened.pageId, editText(opened.doc, "baseline A")))
+        .success,
+    ).toBe(true);
+
+    // An in-flight save stages its temp file and then never commits.
+    const write = window.electronAPI.writeFileBytes;
+    const baseWrite = write.getMockImplementation();
+    let stagedPath = null;
+    write.mockImplementationOnce(async (path, data) => {
+      putFile(path, data);
+      stagedPath = path;
+      return new Promise(() => {});
+    });
+    void saveFrom(instance, opened.pageId, editText(opened.doc, "uncommitted A"));
+    await vi.waitFor(() => expect(stagedPath).toBeTruthy());
+
+    // One orphan from a killed process, one fresh temp, both not active.
+    const orphan = `${SHARED_PATH}.old-orphan.tmp`;
+    const freshTemp = `${SHARED_PATH}.fresh.tmp`;
+    putFile(orphan, seedDocumentBytes("orphan"), Date.now() - 2 * 60 * 60 * 1000);
+    putFile(freshTemp, seedDocumentBytes("fresh"), Date.now() - 1000);
+
+    // Opening the project runs the cleanup.
+    await openIn(instance, files.get(SHARED_PATH));
+
+    expect(files.has(orphan)).toBe(false);
+    expect(files.has(stagedPath)).toBe(true);
+    expect(files.has(freshTemp)).toBe(true);
+    expect(window.electronAPI.deleteFile).toHaveBeenCalledWith(orphan);
+    expect(window.electronAPI.deleteFile).not.toHaveBeenCalledWith(stagedPath);
+    expect(window.electronAPI.deleteFile).not.toHaveBeenCalledWith(freshTemp);
+    write.mockImplementation(baseWrite);
   });
 });

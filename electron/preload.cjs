@@ -140,6 +140,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   statFile: (filePath) => ipcRenderer.invoke("fs:stat", filePath),
   renameFile: (fromPath, toPath) => ipcRenderer.invoke("fs:rename", fromPath, toPath),
   deleteFile: (filePath) => ipcRenderer.invoke("fs:unlink", filePath),
+  readdir: (dirPath) => ipcRenderer.invoke("fs:readdir", dirPath),
   confirmSaveConflict: (options) => ipcRenderer.invoke("dialog:saveConflict", options),
   isModelBundled: (modelName) => ipcRenderer.invoke("model:isBundled", modelName),
   loadModelBytes: (modelName) => ipcRenderer.invoke("model:loadBytes", modelName),

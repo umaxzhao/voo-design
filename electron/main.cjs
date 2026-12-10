@@ -212,6 +212,10 @@ ipcMain.handle("fs:unlink", async (_, filePath) => {
   return true;
 });
 
+ipcMain.handle("fs:readdir", async (_, dirPath) => {
+  return await fs.promises.readdir(dirPath);
+});
+
 // A save whose file changed on disk must ask before replacing the other copy.
 ipcMain.handle("dialog:saveConflict", async (event, { fileName } = {}) => {
   const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;

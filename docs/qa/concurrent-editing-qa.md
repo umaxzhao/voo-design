@@ -1,4 +1,4 @@
-# 并发编辑 QA 报告（冲突提示 + 剩余风险修复）
+# 并发编辑 QA 报告（冲突提示 + 保存竞态/持久性）
 
 范围：同一文档在两个编辑器实例中同时打开、分别编辑并保存时的持久化行为，以及保存冲突修复留下的三个风险。未涉及导入导出、迁移、崩溃恢复。
 
@@ -111,7 +111,11 @@ RUN 2: ✓ tests/unit/concurrent_editing_qa.test.js (8 tests) 1554ms
   `uncommitted A`。
 - 恢复：`vi.resetModules()` 模拟重启，新实例打开原文件得到 `baseline A`，随后继续编辑并保存成功
   （最终为 `recovered A`）。
-- 残余：孤儿临时文件不会被自动清理（当前没有启动时清理逻辑）。
+- 打开项目时会清理遗留的孤儿临时文件：`cleanupStaleSaveTemps()` 只处理同目录下
+  `<目标文件>.*.tmp`，跳过本进程正在写入的临时文件和 1 小时内的新文件；清理失败不阻塞打开。
+- 测试：一个 2 小时前的孤儿、一个 1 秒前的新临时文件、一个正在挂起写入的活动临时文件，
+  再次打开项目后只有孤儿被删除（`deleteFile` 仅收到孤儿路径），活动文件与新文件保留。
+- 残余：被杀到下次打开之间的孤儿仍会短暂存在；清理只针对同一目标文件前缀。
 
 **自动保存草稿（crash recovery）**
 
@@ -123,8 +127,8 @@ RUN 2: ✓ tests/unit/concurrent_editing_qa.test.js (8 tests) 1554ms
 - localStorage 单键写入本身是原子的：被杀只会留下旧值或新值，不会半写；本用例验证旧值仍可恢复。
 
 ```
-RUN 1: ✓ tests/unit/kill_during_save_qa.test.js (2 tests) 1031ms
-RUN 2: ✓ tests/unit/kill_during_save_qa.test.js (2 tests) 1147ms
+RUN 1: ✓ tests/unit/kill_during_save_qa.test.js (3 tests) 1131ms
+RUN 2: ✓ tests/unit/kill_during_save_qa.test.js (3 tests) 903ms
 ```
 
 ## 剩余风险
@@ -134,8 +138,10 @@ RUN 2: ✓ tests/unit/kill_during_save_qa.test.js (2 tests) 1147ms
   `{success:false, conflict:true, uncertain:true}`，无法阻止已经发生的覆盖。
 - 原生三按钮对话框只有单元级注入测试，未做 Electron GUI 端到端点击验证。
 - 首次保存到“已变化”的文件时仍需要一次完整哈希；无 stat 支持的主机也只能回退到哈希。
-- 保存中途被杀会留下 `.tmp` 孤儿文件，目前没有启动清理；原文件不受影响。
-- 草稿存储的 IndexedDB 事务原子性未在 Node 中直接执行；本次覆盖的是崩溃草稿的 localStorage 路径。
+- 保存中途被杀仍会留下 `.tmp` 孤儿文件，直到下次打开同一项目时才清理；原文件不受影响。
+- **IndexedDB 事务原子性（文档化限制）**：草稿 store 的写入依赖 IndexedDB 事务“整体提交或整体回滚”，
+  因此进程被杀不会留下半条草稿记录。本次 Node 环境没有 IndexedDB，无法直接执行该路径；
+  中断测试覆盖的是崩溃草稿的 localStorage 路径（单键写入同样是原子的）。
 
 ## 改动文件
 

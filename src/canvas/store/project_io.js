@@ -144,6 +144,9 @@ async function detectDiskChange({ targetPath, handle, fingerprint, stamp }) {
   };
 }
 
+/** Temp paths with a write in progress in this process; never cleaned up. */
+const activeSaveTempPaths = new Set();
+
 /**
  * Writes through a temp file and re-checks the target before renaming it into
  * place, so a change that lands during our write is not silently replaced.
@@ -162,8 +165,9 @@ async function writeWithRecheck({
     return { targetPath, conflictCopy: false };
   }
   const tempPath = `${targetPath}.${Date.now()}-${Math.random().toString(36).slice(2)}.tmp`;
-  await api.writeFileBytes(tempPath, fileBytes);
+  activeSaveTempPaths.add(tempPath);
   try {
+    await api.writeFileBytes(tempPath, fileBytes);
     const recheckStamp = await readFileStamp(targetPath, handle);
     let recheckFingerprint = expectedFingerprint;
     if (!recheckStamp || !expectedStamp || recheckStamp !== expectedStamp) {
@@ -198,7 +202,62 @@ async function writeWithRecheck({
       // Best effort cleanup; the original error is the useful one.
     }
     throw error;
+  } finally {
+    activeSaveTempPaths.delete(tempPath);
   }
+}
+
+/** Temp saves older than this are orphans from a process that died mid-save. */
+export const STALE_SAVE_TEMP_MS = 60 * 60 * 1000;
+
+/**
+ * Removes temp files left beside `targetPath` by a killed save. Only files
+ * named `<target>.<timestamp>-<random>.tmp` are considered; in-flight writes
+ * and files younger than `olderThanMs` are kept. Best effort: never throws.
+ */
+export async function cleanupStaleSaveTemps({
+  targetPath,
+  now = Date.now(),
+  olderThanMs = STALE_SAVE_TEMP_MS,
+  active = activeSaveTempPaths,
+  listDir = (dir) => window.electronAPI.readdir(dir),
+  statFile = (path) => window.electronAPI.statFile(path),
+  deleteFile = (path) => window.electronAPI.deleteFile(path),
+} = {}) {
+  if (!targetPath) return [];
+  const slash = Math.max(
+    targetPath.lastIndexOf("/"),
+    targetPath.lastIndexOf("\\"),
+  );
+  const dirPrefix = slash >= 0 ? targetPath.slice(0, slash + 1) : "";
+  const baseName = targetPath.slice(slash + 1);
+  let entries;
+  try {
+    entries = await listDir(slash >= 0 ? targetPath.slice(0, slash) : ".");
+  } catch {
+    return [];
+  }
+  const removed = [];
+  for (const name of entries ?? []) {
+    if (typeof name !== "string") continue;
+    if (!name.startsWith(`${baseName}.`) || !name.endsWith(".tmp")) continue;
+    const fullPath = dirPrefix + name;
+    if (active.has(fullPath)) continue;
+    let stat = null;
+    try {
+      stat = await statFile(fullPath);
+    } catch {
+      continue;
+    }
+    if (!stat || now - Number(stat.mtimeMs || 0) < olderThanMs) continue;
+    try {
+      await deleteFile(fullPath);
+      removed.push(fullPath);
+    } catch {
+      // Another process may own it; leaving it is safer than failing the open.
+    }
+  }
+  return removed;
 }
 
 /** Name for the user's version when the original must not be overwritten. */
@@ -1111,6 +1170,16 @@ async function openVooSource({ store, bytes, name, path, handle }) {
   // to the source file can detect changes made by another window.
   const fileFingerprint = await bytesFingerprint(bytes);
   const fileStamp = await readFileStamp(path, handle);
+  if (
+    path &&
+    typeof window !== "undefined" &&
+    window.electronAPI?.readdir &&
+    window.electronAPI?.statFile &&
+    window.electronAPI?.deleteFile
+  ) {
+    // Best effort: a cleanup failure must never block opening the document.
+    await cleanupStaleSaveTemps({ targetPath: path }).catch(() => {});
+  }
   if (isSvgFileName(name)) {
     return openSvgSource({ store, bytes, name, path, handle, fileFingerprint, fileStamp });
   }
