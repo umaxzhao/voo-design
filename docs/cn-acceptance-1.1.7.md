@@ -29,6 +29,12 @@
 | 编辑器主界面（临时文档） | 仅无头 WebGL 性能消息；zustand 弃用警告已清理 |
 | 网络失败 | 仅在请求失败时出现浏览器消息 |
 
+## 迁移工具
+
+`tmp/candidates/promote.mjs` 的 dry run 正常（默认不写入，`--apply` 才写，带回滚点）。
+但 `double11` 候选的 DESIGN.md 有 12 个颜色却**缺少 `canvas` token**，迁移后 `paper`
+角色会是 undefined；候选包的官网预览也复用了手机图（单屏候选）。迁移前需先补这两项。
+
 ## 首次运行与导出
 
 | 表面 | 结果 |

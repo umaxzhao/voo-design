@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { CN_STYLES } from "../../src/canvas/cn_styles_index.js";
+import { CN_DESIGN_SYSTEMS } from "../../src/canvas/design_systems.js";
 import { STRINGERS_APP_TYPES } from "../../src/canvas/stringers_styles_index.js";
 
 const ROOT = resolve(__dirname, "../..");
@@ -37,6 +38,18 @@ describe("cn DESIGN.md and index agree", () => {
       const accent = [...fm.matchAll(/^\s+([\w-]+):\s*"(#[0-9A-Fa-f]{6})"/gm)].find((m) => !roleNames.has(m[1]))?.[2]?.toUpperCase();
       expect(style.colors.brand, style.slug).toBe(accent);
       expect(style.mode, style.slug).toBe(luminance(style.colors.paper) > 0.5 ? "light" : "dark");
+    }
+  });
+
+  it("keeps the registered design system equal to the index entry", () => {
+    for (const style of CN_STYLES) {
+      const system = CN_DESIGN_SYSTEMS[style.id];
+      expect(system, style.slug).toBeTruthy();
+      expect(system.nameZh, style.slug).toBe(style.nameZh);
+      expect(system.mode, style.slug).toBe(style.mode);
+      expect(system.taglineZh, style.slug).toBe(style.taglineZh);
+      const brand = system.tokens?.primitive?.colors?.brand ?? system.tokens?.colors?.brand;
+      if (brand) expect(brand.toUpperCase(), style.slug).toBe(style.colors.brand.toUpperCase());
     }
   });
 
