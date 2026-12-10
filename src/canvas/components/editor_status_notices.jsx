@@ -50,19 +50,20 @@ export default function EditorStatusNotices({
           </div>
         ) : null}
 
-        {importNotice?.reasons?.length ? (
+        {importNotice?.items?.length ? (
           <details
             role="status"
             data-testid="editor-import-notice"
             className="absolute top-28 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-surface-raised px-3 py-2 text-[11px] text-amber-300 shadow-pop"
           >
             <summary className="cursor-pointer">
-              {t("editor.importWarning", { count: importNotice.reasons.length + (importNotice.extra ?? 0) })}
+              {t("editor.importWarning", { count: importNotice.items.length + (importNotice.extra ?? 0) })}
             </summary>
             <ul className="mt-1 flex flex-col gap-0.5 text-[10px] text-amber-200/80">
-              {importNotice.reasons.map((reason) => (
-                <li key={reason}>
-                  {t(`editor.importWarningReason.${reason}`)}
+              {importNotice.items.map((item) => (
+                <li key={`${item.reason}|${item.fileName}`}>
+                  {t(`editor.importWarningReason.${item.reason}`)}
+                  {item.fileName ? <span className="ml-1 opacity-60">{item.fileName}</span> : null}
                 </li>
               ))}
               {importNotice.extra > 0 ? (
@@ -211,6 +212,6 @@ EditorStatusNotices.propTypes = {
   regionHint: PropTypes.string,
   regionHintTone: PropTypes.string,
   regionHintFading: PropTypes.bool,
-  importNotice: PropTypes.shape({ reasons: PropTypes.arrayOf(PropTypes.string), extra: PropTypes.number }),
+  importNotice: PropTypes.shape({ items: PropTypes.arrayOf(PropTypes.shape({ reason: PropTypes.string, fileName: PropTypes.string })), extra: PropTypes.number }),
   t: PropTypes.func.isRequired,
 };

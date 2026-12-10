@@ -17,13 +17,20 @@ const emit = () => {
 /** Beyond this the notice summarises instead of listing every reason. */
 const MAX_REASONS = 10;
 
-function show(warnings) {
+function show(warnings, fileName = "") {
   if (!warnings?.length) return;
   // Several imports may land before the notice expires: merge them, keeping
-  // the first order and counting whatever does not fit.
-  const merged = [...new Set([...(current?.reasons ?? []), ...warnings])];
+  // the first order, the source of each reason, and counting what does not fit.
+  const seen = new Set();
+  const merged = [];
+  for (const item of [...(current?.items ?? []), ...warnings.map((reason) => ({ reason, fileName }))]) {
+    const key = `${item.reason}|${item.fileName}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(item);
+  }
   current = {
-    reasons: merged.slice(0, MAX_REASONS),
+    items: merged.slice(0, MAX_REASONS),
     extra: Math.max(0, merged.length - MAX_REASONS),
   };
   if (timer) clearTimeout(timer);
@@ -42,7 +49,7 @@ function show(warnings) {
 export function subscribeImportWarnings(listener) {
   if (!installed && typeof window !== "undefined") {
     installed = true;
-    window.addEventListener("voo:import-warnings", (event) => show(event.detail?.warnings));
+    window.addEventListener("voo:import-warnings", (event) => show(event.detail?.warnings, event.detail?.fileName));
   }
   listeners.add(listener);
   return () => listeners.delete(listener);
