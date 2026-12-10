@@ -99,6 +99,29 @@ const DEFAULT_TYPE = Object.freeze({
   mobile: { display: 36, title: 28, body: 16, caption: 14 },
 });
 
+/** The spec's radius and type scale win over the shared defaults when present. */
+function specRadius(style) {
+  if (!style.radius) return undefined;
+  const out = { ...RADIUS };
+  if (Number.isFinite(style.radius.card)) out.card = style.radius.card;
+  if (Number.isFinite(style.radius.chip)) out.pill = style.radius.chip;
+  if (Number.isFinite(style.radius.button)) out.control = style.radius.button;
+  return Object.freeze(out);
+}
+
+function specType(style) {
+  const scale = style.typeScale;
+  if (!scale) return DEFAULT_TYPE;
+  const apply = (base) => ({
+    ...base,
+    ...(Number.isFinite(scale.hero) ? { display: scale.hero } : {}),
+    ...(Number.isFinite(scale.title) ? { title: scale.title } : {}),
+    ...(Number.isFinite(scale.body) ? { body: scale.body } : {}),
+    ...(Number.isFinite(scale.caption) ? { caption: scale.caption } : {}),
+  });
+  return Object.freeze({ desktop: apply(DEFAULT_TYPE.desktop), mobile: apply(DEFAULT_TYPE.mobile) });
+}
+
 function buildCatalogDesignSystems(styles, defaultSourceName) {
   return Object.fromEntries(
     styles.map((style) => [
@@ -109,7 +132,7 @@ function buildCatalogDesignSystems(styles, defaultSourceName) {
         null,
         style.colors,
         { heading: style.font || "Inter", body: style.font || "Inter" },
-        DEFAULT_TYPE,
+        specType(style),
         [style.id, style.name, ...(style.nameZh ? [style.nameZh] : []), ...(style.appTypes ?? [])],
         {
           name: style.name,
@@ -119,6 +142,7 @@ function buildCatalogDesignSystems(styles, defaultSourceName) {
           fits: style.fits,
           mode: style.mode,
           appTypes: style.appTypes,
+          ...(specRadius(style) ? { radius: specRadius(style) } : {}),
           coverImage: style.coverImage,
           ...(style.cardPreview ? { cardPreview: style.cardPreview } : {}),
           ...(Array.isArray(style.previews) ? { previews: style.previews } : {}),

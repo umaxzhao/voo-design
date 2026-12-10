@@ -71,6 +71,19 @@ describe("cn DESIGN.md and index agree", () => {
     }
   });
 
+  it("builds the design system tokens from the spec radius and type", () => {
+    for (const slug of ["cn-520-confession", "cn-618-party", "cn-anniversary-memory", "cn-blind-box"]) {
+      const style = CN_STYLES.find((entry) => entry.slug === slug);
+      const fm = frontmatter(spec(slug));
+      const card = Number(fm.match(/radius:\s*\{[^}]*card:\s*(\d+)/)[1]);
+      const body = Math.round((Number(fm.match(/body:\s*"[^"]*?([\d.]+)pt/)[1]) * 4) / 3);
+      const tokens = CN_DESIGN_SYSTEMS[style.id].tokens.primitive;
+      expect(tokens.radius.card, slug).toBe(card);
+      expect(tokens.type.mobile.body, slug).toBe(body);
+      expect(tokens.type.desktop.body, slug).toBe(body);
+    }
+  });
+
   it("uses a declared gallery family for every style", () => {
     const families = new Set(STRINGERS_APP_TYPES.map((item) => item.slug));
     for (const style of CN_STYLES) expect(families, style.slug).toContain(style.appTypes[0]);
