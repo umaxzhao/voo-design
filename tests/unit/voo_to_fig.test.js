@@ -105,6 +105,20 @@ describe("VOO to Figma writer", () => {
     expect(parsed.images.get(image.hashHex)).toEqual(image.bytes);
   });
 
+  it("writes a cropped image's native sampling matrix", async () => {
+    const image = { hash: new Uint8Array(20).fill(7), hashHex: "07".repeat(20), bytes: new Uint8Array([1, 2, 3]), name: "cover" };
+    const scene = {
+      nodes: [{ id: "image", kind: NODE_KIND.IMAGE, imageId: "cover", name: "Cover", x: 0, y: 0, width: 80, height: 60, visible: true,
+        imageScaleMode: "crop", imageTransform: [.5, 0, 0, .5, .25, .25] }],
+    };
+    const container = buildFigContainer(scene, await createFigmaExportTemplate(), {
+      imageAssets: new Map([["cover", image]]),
+    });
+    const paint = container.message.nodeChanges.at(-1).fillPaints[0];
+    expect(paint.imageScaleMode).toBe("STRETCH");
+    expect(paint.transform).toEqual({ m00: .5, m01: 0, m02: .25, m10: 0, m11: .5, m12: .25 });
+  });
+
   it("writes editable vector geometry and a matching vector network blob", async () => {
     const scene = {
       nodes: [{

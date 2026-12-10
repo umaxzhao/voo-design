@@ -15,6 +15,7 @@ import { importedTextCache } from "../editor/imported-text-cache.js";
 import { canReuseNativePath, figmaTextCurve, nativeTextCurveFields, nativeStraightTextFields } from "./figma-text-path.js";
 import { exportFontFace } from "./figma-text.js";
 import { parseFigmaPathContours } from "./figma-path-nodes.js";
+import { nativeImagePaintTransform } from "./figma-image-paint.js";
 
 /** Layers written here live in their own session; the file's DOCUMENT and CANVAS use session 0. */
 const LAYER_SESSION_ID = 1;
@@ -58,12 +59,15 @@ function figmaBlendMode(blendMode = "source-over") {
 function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", imageAsset = null, imageStyle = null) {
   const blend = figmaBlendMode(blendMode);
   if (imageAsset) {
+    // A manual crop keeps its normalized sampling matrix (six finite numbers).
+    const sampling = imageStyle?.imageTransform;
+    const matrix = Array.isArray(sampling) && sampling.length === 6 && sampling.every(Number.isFinite) ? sampling : null;
     return [{
       type: "IMAGE",
       opacity,
       visible,
       blendMode: blend,
-      transform: matrix ? { m00: matrix[0], m01: matrix[1], m02: matrix[2], m10: matrix[3], m11: matrix[4], m12: matrix[5] } : IDENTITY,
+      transform: matrix ? nativeImagePaintTransform(matrix) : IDENTITY,
       image: { hash: imageAsset.hash, name: imageAsset.name ?? "Image" },
       imageScaleMode: ({fill:"FILL",fit:"FIT",tile:"TILE",crop:"STRETCH"})[imageStyle?.imageScaleMode] ?? "FILL",
       imageShouldColorManage: true,
