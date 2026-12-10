@@ -453,7 +453,7 @@ describe("skills i18n", () => {
     const zhKeys = keys(zh);
     expect(enKeys.filter((key) => !zhKeys.includes(key))).toEqual([]);
     expect(zhKeys.filter((key) => !enKeys.includes(key))).toEqual([]);
-    expect(enKeys.every((key) => en[key] && zh[key])).toBe(true);
+    expect(enKeys.every((key) => String(en[key] ?? "").trim() && String(zh[key] ?? "").trim())).toBe(true);
     expect(en["agent.skills.duplicateId"]).toBeTruthy();
     expect(zh["agent.skills.duplicateId"]).toBeTruthy();
     for (const key of ["agent.skills.searchEmpty", "agent.skills.copying", "agent.skills.installPending", "agent.skills.retry", "agent.skills.storageFailed"]) {

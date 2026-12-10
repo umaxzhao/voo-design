@@ -206,6 +206,12 @@ check(
   parityMissing.length === 0,
   `${enSkillKeys.length} keys${parityMissing.length ? `, missing: ${parityMissing.join(", ")}` : ""}`,
 );
+const emptyValues = enSkillKeys.filter((key) => !String(en[key] ?? "").trim() || !String(zh[key] ?? "").trim());
+check(
+  "agent.skills i18n values are non-empty in both languages",
+  emptyValues.length === 0,
+  emptyValues.length ? `empty: ${emptyValues.join(", ")}` : `${enSkillKeys.length} keys`,
+);
 
 const failures = checks.filter((entry) => !entry.ok);
 if (asDiff) {
