@@ -13,6 +13,9 @@ this page is the repeatable flow.
   `build-essential`, `pkg-config`.
 - Acceptance tools: `xvfb`, `xdotool`, `imagemagick` (`import`, `convert`),
   `tesseract-ocr`, `desktop-file-utils`, `rpm`, `cpio`, `file`.
+- Native open/save dialogs on Linux are backed by `zenity`; without it the
+  Tauri dialog commands return `None` silently. `fluxbox` (optional) lets the
+  dialog take focus so Escape closes it.
 - GUI runs headless under Xvfb (WSLg can start the window, but `import` cannot
   capture it). AppImages run without FUSE through self-extraction.
 - Model assets are Git LFS objects (`vendor/client-models/*.onnx`). A plain
@@ -111,9 +114,11 @@ xvfb-run -a -s "-screen 0 1440x900x24" \
 - Drag-and-drop and file-input import: `node tests/e2e/video-file-import.e2e.mjs`.
 - Export matrix (PPTX/PDF/SVG/PNG): `node tests/e2e/presentation-export-full-matrix.e2e.mjs`.
 - Chinese text input (committed string) and a Chinese file name.
-- Native file chooser: `scripts/linux-native-dialog-smoke.sh <AppImage>` opens the
+- Native open chooser: `scripts/linux-native-dialog-smoke.sh <AppImage>` opens the
   Import dialog and closes it with Escape (needs Xvfb, xdotool, ImageMagick,
   tesseract).
+- Native save dialog: `VOO_DOCUMENT=<file.voo> scripts/linux-native-save-dialog-smoke.sh <AppImage>`
+  exercises Ctrl+Shift+S through the Tauri File menu and closes the dialog.
 - Full unit suite: `npm test` (last recorded at `3bac94cc`: 799 files / 6372 tests).
 
 ## Measured GUI matrix (WSL, AppImage)

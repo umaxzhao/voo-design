@@ -363,6 +363,20 @@ export function installTauriDesktopBridge() {
       },
       onMenuAction: () => () => {},
     };
+    // The native File menu is hidden on Linux/Windows, so its accelerators are
+    // not reliable. Deliver the same Save / Save As shortcuts from the WebView.
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+        if (String(event.key || "").toLowerCase() !== "s") return;
+        event.preventDefault();
+        window.dispatchEvent(
+          new CustomEvent(event.shiftKey ? "voo:file-save-as" : "voo:file-save"),
+        );
+      },
+      true,
+    );
   }
 
   return true;

@@ -924,6 +924,13 @@ mod bridge_supervisor_tests {
     }
 
     #[test]
+    fn menu_ids_map_to_frontend_events() {
+        assert_eq!(menu_event_for("file:save"), Some("voo:file-save"));
+        assert_eq!(menu_event_for("file:saveAs"), Some("voo:file-save-as"));
+        assert_eq!(menu_event_for("help:about"), None);
+    }
+
+    #[test]
     fn bridge_restart_delay_is_bounded_exponential() {
         assert_eq!(bridge_restart_delay(0), None);
         assert_eq!(bridge_restart_delay(1).unwrap().as_secs(), 1);
@@ -967,6 +974,34 @@ where
         .collect()
 }
 
+/// Native File menu with Save/Save As accelerators. The menu bar stays hidden
+/// on Linux/Windows, but its accelerators keep working like the Electron menu.
+fn install_file_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+    let save = MenuItemBuilder::with_id("file:save", "Save")
+        .accelerator("CmdOrCtrl+S")
+        .build(app)?;
+    let save_as = MenuItemBuilder::with_id("file:saveAs", "Save As…")
+        .accelerator("CmdOrCtrl+Shift+S")
+        .build(app)?;
+    let file = SubmenuBuilder::new(app, "File")
+        .item(&save)
+        .item(&save_as)
+        .build()?;
+    let menu = MenuBuilder::new(app).item(&file).build()?;
+    app.set_menu(menu)?;
+    Ok(())
+}
+
+/// Frontend event dispatched for a menu item id.
+fn menu_event_for(id: &str) -> Option<&'static str> {
+    match id {
+        "file:save" => Some("voo:file-save"),
+        "file:saveAs" => Some("voo:file-save-as"),
+        _ => None,
+    }
+}
+
 fn launch_native_editor(app: &tauri::AppHandle) -> Result<Child, String> {
     let binary = native_editor_binary(app).ok_or_else(|| "native editor binary not found".to_string())?;
     let mut command = Command::new(&binary);
@@ -1002,6 +1037,21 @@ fn main() {
                 }
             }
             let legacy = env::var("VOO_LEGACY_EDITOR").ok().as_deref() == Some("1");
+            if let Err(error) = install_file_menu(app.handle()) {
+                eprintln!("Native file menu unavailable: {error}");
+            }
+            app.handle().on_menu_event(|app, event| {
+                let Some(name) = menu_event_for(event.id().0.as_str()) else { return };
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.eval(&format!(
+                        "window.dispatchEvent(new CustomEvent('{name}'))"
+                    ));
+                }
+            });
+            #[cfg(any(windows, target_os = "linux"))]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.hide_menu();
+            }
             if !legacy {
                 match launch_native_editor(app.handle()) {
                     Ok(mut child) => {
