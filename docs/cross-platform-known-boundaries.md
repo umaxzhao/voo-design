@@ -107,3 +107,18 @@ Recorded so they are not mistaken for verified behavior:
 - hardware GPU rendering and real (non-software) FPS
 - AppImage installation via a desktop environment (desktop entry, icon cache)
 
+## Hardware GPU in WSL
+
+Measured 2026-12-10 (WSL2, Windows host with an NVIDIA RTX 3090):
+
+- WSL exposes `/dev/dxg` and the NVIDIA user-mode libraries in `/usr/lib/wsl/lib`.
+- Headless Chromium launched with
+  `--enable-gpu --use-gl=angle --use-angle=gl --ignore-gpu-blocklist` reports
+  WebGL renderer `ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 3090),
+  OpenGL ES 3.1)` and ~60.3 rAF FPS at 1440x900.
+- Without those flags headless Chromium uses SwiftShader
+  (`ANGLE (Google, Vulkan 1.3.0 (SwiftShader ...))`); that is what
+  `tests/e2e/canvas_fps.e2e.mjs` measures by default.
+- `glxinfo -B` on the WSLg display produced no output in this shell, so GLX
+  itself is unverified; the WebGL evidence above comes from Chromium's ANGLE
+  path.
