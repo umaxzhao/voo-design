@@ -1061,6 +1061,51 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
   }
 
   /**
+   * Minimal pattern fill: the shape becomes a mask and the pattern content is
+   * tiled over it. Only axis-aligned tiling is attempted, with a tile cap.
+   */
+  function paintPatternFill(node, matrix, groupId, hidden, viewport) {
+    const match = /^url\(\s*["']?#([^"')]+)["']?\s*\)$/i.exec(String(node.fill ?? "").trim());
+    const pattern = match ? defsMap.get(match[1]) : null;
+    if (!pattern || pattern.tag !== "pattern" || !pattern.children?.length) return false;
+    const attrs = pattern.attrs ?? {};
+    const userSpace = String(attrs.patternUnits ?? "objectBoundingBox").trim() === "userSpaceOnUse";
+    const scaleX = userSpace ? 1 : node.width;
+    const scaleY = userSpace ? 1 : node.height;
+    const tileWidth = parseNum(attrs.width, 0) * scaleX;
+    const tileHeight = parseNum(attrs.height, 0) * scaleY;
+    if (!(tileWidth > 0.5) || !(tileHeight > 0.5)) return false;
+    const originX = (userSpace ? parseNum(attrs.x, 0) : node.x + parseNum(attrs.x, 0) * scaleX);
+    const originY = (userSpace ? parseNum(attrs.y, 0) : node.y + parseNum(attrs.y, 0) * scaleY);
+    const patternMatrix = resolveTransformMatrix(parseTransform(attrs.patternTransform));
+    const left = userSpace ? node.x : node.x;
+    const top = userSpace ? node.y : node.y;
+    const firstX = originX + Math.floor((left - originX) / tileWidth) * tileWidth;
+    const firstY = originY + Math.floor((top - originY) / tileHeight) * tileHeight;
+    const columns = Math.ceil((node.x + node.width - firstX) / tileWidth);
+    const rows = Math.ceil((node.y + node.height - firstY) / tileHeight);
+    if (columns * rows > 256) return false;
+    // The shape's own paint becomes the clip; the tiles draw the pattern.
+    node.maskBase = true;
+    node.fill = "#ffffff";
+    node.stroke = null;
+    node.strokeWidth = 0;
+    nodes.push(node);
+    const patternPaint = parsePaintProps(attrs, {}, defsMap);
+    for (let row = 0; row < rows; row += 1) {
+      for (let column = 0; column < columns; column += 1) {
+        const tile = [1, 0, 0, 1, firstX + column * tileWidth, firstY + row * tileHeight];
+        const placed = patternMatrix ? multiplyMatrix(tile, patternMatrix) : tile;
+        const combined = matrix ? multiplyMatrix(matrix, placed) : placed;
+        for (const child of pattern.children) {
+          walk(child, patternPaint, combined, groupId, node.id, hidden, viewport);
+        }
+      }
+    }
+    return true;
+  }
+
+  /**
    * Minimal marker painting for marker-start/mid/end: orient=auto (or an
    * angle), the marker viewBox mapped into markerWidth x markerHeight and
    * refX/refY aligned to the vertex. markerUnits=strokeWidth is not applied.
@@ -1385,7 +1430,9 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       const node = parseShapeNode(element, matrix, paint, effectiveClipId, parentGroupId);
       if (node) {
         if (filterBlur > 0) node.layerBlur = filterBlur;
-        nodes.push(node);
+        if (!paintPatternFill(node, matrix, parentGroupId, hidden, viewport)) {
+          nodes.push(node);
+        }
       }
       paintMarkers(element, matrix, parentGroupId, hidden, viewport, paint);
       return;

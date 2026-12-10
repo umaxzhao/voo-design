@@ -809,3 +809,21 @@ describe("inline HTML svg pattern defs", () => {
     expect(nodes[0]).toMatchObject({ kind: "rect", x: 1, y: 2 });
   });
 });
+
+describe("pattern fill", () => {
+  it("tiles a pattern over a rect", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<defs><pattern id="p" patternUnits="userSpaceOnUse" width="10" height="10">' +
+        '<rect width="5" height="5" fill="#ff0000"/></pattern></defs>' +
+        '<rect x="0" y="0" width="20" height="20" fill="url(#p)"/></svg>',
+    );
+    const red = nodes.filter((node) => node.fill === "#ff0000" && !node.maskBase);
+    expect(red).toHaveLength(4);
+    expect(red.map((node) => [node.x, node.y]).sort()).toEqual([[0, 0], [0, 10], [10, 0], [10, 10]]);
+    // The tiles are clipped to the shape.
+    const mask = nodes.find((node) => node.maskBase);
+    expect(mask).toMatchObject({ x: 0, y: 0, width: 20, height: 20 });
+    expect(red.every((node) => node.clipTo === mask.id)).toBe(true);
+  });
+});

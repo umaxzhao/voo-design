@@ -738,4 +738,34 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(orientEvidence.inside[0] > 180 && orientEvidence.inside[3] > 200, `orient inside=${orientEvidence.inside}`);
   assert.equal(orientEvidence.outside[3], 0, `orient outside=${orientEvidence.outside}`);
   console.log("PASS orient follows a non-uniform transform");
+
+  // Pattern fill: the tile paints inside the shape and repeats.
+  const patternEvidence = await page.evaluate(async () => {
+    const engine = window.__vooEditor;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+      '<defs><pattern id="p" patternUnits="userSpaceOnUse" width="10" height="10">' +
+      '<rect width="5" height="5" fill="#e0483f"/></pattern></defs>' +
+      '<rect x="10" y="10" width="20" height="20" fill="url(#p)"/></svg>';
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+    const tiles = voo.document.nodes.filter((node) => node.fill === "#e0483f");
+    await engine.open({ savedDoc: voo.document });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return {
+      tiles: tiles.length,
+      firstTile: at(12, 12),
+      gap: at(17, 17),
+      secondTile: at(22, 12),
+      outside: at(5, 5),
+    };
+  });
+  console.log("pattern pixels:", JSON.stringify(patternEvidence));
+  assert.equal(patternEvidence.tiles, 4, "four 10x10 tiles cover a 20x20 rect");
+  assert.ok(patternEvidence.firstTile[0] > 180 && patternEvidence.firstTile[3] > 200, `first=${patternEvidence.firstTile}`);
+  assert.equal(patternEvidence.gap[3], 0, `gap=${patternEvidence.gap}`);
+  assert.ok(patternEvidence.secondTile[0] > 180, `second=${patternEvidence.secondTile}`);
+  assert.equal(patternEvidence.outside[3], 0, `outside=${patternEvidence.outside}`);
+  console.log("PASS a pattern fill tiles inside the shape only");
 }, { mcpLink: true });

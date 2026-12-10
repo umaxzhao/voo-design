@@ -1744,3 +1744,11 @@ marker 现在遵循 `markerUnits`：默认 `strokeWidth` 按引用元素的描�
 本轮未发现该路径的缺陷，只补了回归断言（此前已被 861a33e0 的矩阵实现覆盖）。
 白名单补充 `<pattern>`，并在跳过列表中忽略其内容：定义不会被当作内容绘制，引用它的 rect 仍正常导入。
 相关 5 个 SVG 文件 134 项通过。
+
+### pattern 填充
+
+`fill="url(#p)"` 引用 `<pattern>` 时，形状本身转为遮罩，pattern 内容按其 `x/y/width/height`（支持
+`patternUnits` 的 userSpaceOnUse 与 objectBoundingBox）及 `patternTransform` 平铺，并裁到形状内；上限 256 个瓦片。
+像素证据：10×10 瓦片（5×5 红色方块）铺满 20×20 矩形时共 4 个瓦片，`(12,12)` 与 `(22,12)` 为红色，
+瓦片间隙 `(17,17)` 与形状外 `(5,5)` 为透明。
+已知限制：pattern 内容未裁剪到单个瓦片；非矩形形状的瓦片裁切依赖形状遮罩。
