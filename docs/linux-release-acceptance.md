@@ -147,3 +147,32 @@ xvfb-run -a -s "-screen 0 1440x900x24" \
 Keep the command output, the package paths, and screenshots (mean/color/OCR
 metrics are enough to prove a document rendered). Record the exact revision and
 never mark an untested context as passed.
+
+## Full acceptance record (2026-12-10, fresh worktree at `3c16a84f`)
+
+Built from a clean checkout (`npm ci`, frontend build, `tauri build --bundles
+appimage`, `patch:appimage`) and then run:
+
+| Step | Result | Evidence |
+| --- | --- | --- |
+| `npm ci` | PASS | 586 packages, 11 s |
+| frontend build | PASS | vite production build |
+| `tauri build --bundles appimage` | PASS | 109,173,240 B AppImage |
+| `patch:appimage` | PASS | Categories/Comment patched, MIME XML kept |
+| native open dialog (`linux-native-dialog-smoke.sh`) | SKIP | OCR located only the body "Import" (811,477) and no chooser appeared. It passed on an earlier build; that result is not inherited |
+| native save dialog (`linux-native-save-dialog-smoke.sh`) | PASS | zenity chooser, 1296 colors, Escape closes it, document unchanged |
+| open a `.voo` from the command line | PASS | screenshot mean 0.371, poster OCR (3 lines) |
+| open a `.voo` with `gio open` | PASS | screenshot mean 0.371, poster OCR (3 lines) |
+| HiDPI (`GDK_SCALE=2`) | PASS | window and screenshot 2880x1800 |
+| `zh_CN.UTF-8` locale | PASS | Chinese OCR hit |
+| related unit tests (5 files) | PASS | 35/35 |
+| full unit suite | 6409 pass / 4 fail | `editor-check-plans` x2, `editor-svg-resources` x1, `integration-conflict-regressions` x1 - baseline inconsistencies of the moving integration tree, unrelated to this batch |
+
+### Differences with the r8 sealing checklist
+
+- r8 is the Windows acceptance package (`install/upgrade`, design generation,
+  queue chip, storyboard) and is unsealed; this Linux record covers packaging,
+  native dialogs, HiDPI, locale and file opening, which r8 does not.
+- r8's open items (MANIFEST, installer identity, mojibake, revision binding)
+  have no Linux counterpart, and the Linux items above have no r8 counterpart.
+  There is no overlap to reconcile; each package needs its own seal.

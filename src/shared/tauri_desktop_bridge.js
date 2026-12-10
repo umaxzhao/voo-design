@@ -365,6 +365,7 @@ export function installTauriDesktopBridge() {
     };
     // The native File menu is hidden on Linux/Windows, so its accelerators are
     // not reliable. Deliver the same Save / Save As shortcuts from the WebView.
+    if (typeof window.addEventListener !== "function") return true;
     window.addEventListener(
       "keydown",
       (event) => {

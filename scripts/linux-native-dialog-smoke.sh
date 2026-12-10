@@ -53,7 +53,7 @@ tesseract --list-langs 2>/dev/null | grep -q chi_sim && OCR_LANG=eng+chi_sim
 TARGET=""
 for psm in 3 6; do
   TARGET=$(tesseract "$WORK/main.png" stdout -l "$OCR_LANG" --psm "$psm" tsv 2>/dev/null \
-    | awk -F'\t' '!found && tolower($12)=="import" && $11+0 > 40 {print $7+$9/2, $8+$10/2; found=1}' || true)
+    | awk -F'\t' 'tolower($12)=="import" && $11+0 > 40 && ($8+0 < best || best=="") {best=$8; line=$7+$9/2" "$8+$10/2} END {print line}' || true)
   [ -n "$TARGET" ] && break
 done
 if [ -z "$TARGET" ]; then
