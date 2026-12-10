@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Accessibility,
   BarChart3,
@@ -744,22 +744,28 @@ export default function AgentSkillsSettings() {
     }
   };
 
-  const presetIds = new Set(DESIGN_SKILL_PRESETS.map((preset) => preset.id));
+  const presetIds = useMemo(() => new Set(DESIGN_SKILL_PRESETS.map((preset) => preset.id)), []);
   const enabledPresetIds = new Set(
     skills
       .filter((item) => presetIds.has(item.id) && item.enabled !== false)
       .map((item) => item.id),
   );
-  const customSkills = skills.filter((item) => !presetIds.has(item.id) && !matchExternalSkillPack(item));
-  const classifiedById = new Map(
-    classifyAgentSkills(skills, externalPacks).map((entry) => [entry.id, entry]),
+  // These derivations run on every keystroke; memoise them so 100+ skills do
+  // not re-filter and re-classify on unrelated renders.
+  const customSkills = useMemo(
+    () => skills.filter((item) => !presetIds.has(item.id) && !matchExternalSkillPack(item)),
+    [skills, presetIds],
+  );
+  const classifiedById = useMemo(
+    () => new Map(classifyAgentSkills(skills, externalPacks).map((entry) => [entry.id, entry])),
+    [skills, externalPacks],
   );
   const {
     visiblePresets,
     visibleCustomSkills,
     visiblePacks,
     empty: skillsListEmpty,
-  } = filterSkillsList({ query, customSkills, translate: t });
+  } = useMemo(() => filterSkillsList({ query, customSkills, translate: t }), [query, customSkills]);
   const groupCounts = skillGroupCounts({ visiblePresets, visibleCustomSkills, visiblePacks });
 
 

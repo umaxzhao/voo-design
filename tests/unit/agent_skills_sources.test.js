@@ -637,6 +637,23 @@ describe("skills list performance", () => {
     expect(all.visiblePresets.length + all.visibleCustomSkills.length + all.visiblePacks.length).toBe(334);
     expect(perOp).toBeLessThan(5);
   });
+
+  it("filters 1000 skills within budget", () => {
+    const huge = Array.from({ length: 1000 }, (_, i) => ({
+      id: `huge-${i}`,
+      name: `Skill ${i} design`,
+      description: `hand crafted layout ${i}`,
+      content: "x",
+      enabled: true,
+    }));
+    const started = performance.now();
+    let result = null;
+    for (let i = 0; i < 50; i += 1) result = filterSkillsList({ query: "hand layout", customSkills: huge });
+    const perOp = (performance.now() - started) / 50;
+    console.log(`filterSkillsList: ${perOp.toFixed(3)} ms/op for 1000 skills`);
+    expect(result.visibleCustomSkills).toHaveLength(1000);
+    expect(perOp).toBeLessThan(10);
+  });
 });
 
 describe("groupSkillsBySource", () => {
