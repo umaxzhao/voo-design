@@ -328,7 +328,7 @@ export default function CommunityPostComposer({ initialKind = COMMUNITY_POST_KIN
         </div>
         )}
 
-        {error ? <p className="text-[11px] text-rose-400">{error}</p> : null}
+        {error ? <p role="alert" className="text-[11px] text-rose-400">{error}</p> : null}
 
         <div className="flex items-center justify-end gap-2 pt-1">
           <button
