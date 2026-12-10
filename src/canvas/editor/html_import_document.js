@@ -203,18 +203,27 @@ export function walkElement(
       const explicitSize =
         el.attrs?.width != null || el.attrs?.height != null || style.width || style.height;
       const isDataUrl = /^data:/i.test(src);
+      const probed = explicitSize || isDataUrl ? null : (ctx.imageSizeResolver?.(src) ?? null);
       const intrinsic = explicitSize
         ? null
         : isDataUrl
           ? dataUrlImageSize(src)
-          : (ctx.imageSizeResolver?.(src) ?? null);
+          : probed && !probed.error && !probed.headOnly
+            ? probed
+            : null;
       let width = intrinsic?.width ?? resolved.width;
       let height = intrinsic?.height ?? resolved.height;
       if (!explicitSize && !intrinsic && !isDataUrl) {
         // An external picture cannot be fetched synchronously at import time;
-        // 16:9 is a neutral placeholder and the hint says the size is a guess.
+        // 16:9 is a neutral placeholder and the hint says why it is one.
         height = Math.round(width * (9 / 16));
-        warnings.push("img-size-unknown");
+        warnings.push(
+          probed?.error
+            ? `img-fetch-${probed.error}`
+            : probed?.headOnly
+              ? "img-size-head-only"
+              : "img-size-unknown",
+        );
       }
       const node = createImageNode({
         x: resolved.x,

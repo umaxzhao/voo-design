@@ -1633,3 +1633,12 @@ WebP 打开后中心 `(50,50)` 为红色，左上 `(5,5)` 透明。
 导入时无法同步请求外链图片，因此：可注入 `imageSizeResolver(src)` 供测试或调用方提供尺寸；未知时按 16:9
 占位（宽度沿用布局宽度）并记录 `img-size-unknown` 提示；显式 CSS/属性尺寸始终优先。
 测试证据：注入解析器得到 `120×80` 且无提示；未注入时 `200×113` 且含提示；CSS `40×30` 保持不变。
+
+### 外链图片尺寸探测
+
+默认 HTML 导入流程先 `HEAD` 外链 `<img>`（`html_import_probe.js`）：只处理 http/https 且去重，
+成功记录 `content-type`/`content-length`，失败记录状态码或 `network`/`not-image`。
+HEAD 不含像素尺寸，因此成功时仍用 16:9 占位并提示 `img-size-head-only`；失败时提示 `img-fetch-<原因>`；
+注入的 `imageSizeResolver` 返回真实尺寸时直接使用。
+测试证据：HEAD 只请求外链一次且带 `method: "HEAD"`；404 → `img-fetch-404`，网络异常 → `img-fetch-network`；
+可解析尺寸 → `120×80` 且无提示；占位保持 `200×113`。
