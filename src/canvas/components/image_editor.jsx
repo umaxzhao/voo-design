@@ -1594,6 +1594,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           <div
             ref={freeStageRef}
             data-testid="editor-pages"
+            tabIndex={-1}
             className="absolute inset-0 overflow-clip"
             onPointerDownCapture={onFreePointerDown}
             onPointerMove={onFreePointerMove}
