@@ -417,7 +417,7 @@ export default function AgentSkillsSettings() {
                     </button>
                   </>
                 ) : (
-                  <button type="button" className={LINK_BUTTON_CLASS} data-testid={`agent-skill-remove-${skill.id}`} onClick={() => setConfirmingId(skill.id)}>
+                  <button type="button" className={LINK_BUTTON_CLASS} data-testid={`agent-skill-remove-${skill.id}`} onClick={() => { pendingFocusRef.current = `[data-testid="agent-skill-remove-cancel-${skill.id}"]`; setConfirmingId(skill.id); }}>
                     {t("agent.mcp.remove")}
                   </button>
                 )}
