@@ -23,6 +23,7 @@ import {
   skillWriteResult,
   uninstallSkill,
   updateSkill,
+  validateSkillFields,
   skillGroupCounts,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
@@ -893,5 +894,36 @@ describe("updateSkill", () => {
     ]);
     expect(updateSkill(list, "zzz", { name: "X" })).toBe(list);
     expect(list[1].name).toBe("B");
+  });
+});
+
+describe("validateSkillFields", () => {
+  const skills = [
+    { id: "a", name: "Alpha" },
+    { id: "b", name: "Beta" },
+  ];
+
+  it("rejects empty fields", () => {
+    expect(validateSkillFields({ name: "", content: "x" })).toBe("agent.skills.invalid");
+    expect(validateSkillFields({ name: "A", content: "  " })).toBe("agent.skills.invalid");
+  });
+
+  it("rejects an over-long name or description", () => {
+    expect(validateSkillFields({ name: "n".repeat(61), content: "x" })).toBe("agent.skills.nameTooLong");
+    expect(validateSkillFields({ name: "ok", description: "d".repeat(161), content: "x" })).toBe(
+      "agent.skills.descriptionTooLong",
+    );
+    expect(validateSkillFields({ name: "n".repeat(60), description: "d".repeat(160), content: "x" })).toBeNull();
+  });
+
+  it("rejects a duplicate name only while editing another skill", () => {
+    expect(validateSkillFields({ name: "Alpha", content: "x" }, { skills, editingId: "b" })).toBe(
+      "agent.skills.duplicateName",
+    );
+    expect(validateSkillFields({ name: "alpha", content: "x" }, { skills, editingId: "b" })).toBe(
+      "agent.skills.duplicateName",
+    );
+    expect(validateSkillFields({ name: "Alpha", content: "x" }, { skills, editingId: "a" })).toBeNull();
+    expect(validateSkillFields({ name: "Alpha", content: "x" }, { skills })).toBeNull();
   });
 });

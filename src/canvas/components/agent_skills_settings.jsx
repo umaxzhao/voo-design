@@ -47,6 +47,7 @@ import {
   resolveAgentSkills,
   uninstallSkill,
   updateSkill,
+  validateSkillFields,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
   skillGroupCounts,
@@ -546,6 +547,11 @@ export default function AgentSkillsSettings() {
     event.preventDefault();
     try {
       const trimmedName = name.trim();
+      const fieldError = validateSkillFields(
+        { name: trimmedName, description, content },
+        { skills: skillsRef.current, editingId },
+      );
+      if (fieldError) throw new Error(fieldError);
       if (editingId) {
         save((current) =>
           updateSkill(current, editingId, {
@@ -587,6 +593,12 @@ export default function AgentSkillsSettings() {
       setError(null);
       setNotice(existing ? existing.name : null);
       setFormOpen(false);
+      // A new entry must be visible even if the installed group was collapsed.
+      if (collapsedGroups.includes("installed")) {
+        const next = collapsedGroups.filter((item) => item !== "installed");
+        setCollapsedGroups(next);
+        persist("agent.skillGroupCollapsed", next);
+      }
     } catch (err) {
       setError(skillErrorMessage(err));
     }

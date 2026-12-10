@@ -208,6 +208,23 @@ export function installSkill(skills, entry) {
   );
 }
 
+/** Field-level validation shared by the add and edit forms. Returns an i18n key or null. */
+export function validateSkillFields({ name = "", description = "", content = "" } = {}, { skills = [], editingId = null } = {}) {
+  const trimmedName = String(name).trim();
+  if (!trimmedName || !String(content).trim()) return "agent.skills.invalid";
+  if (trimmedName.length > MAX_SKILL_NAME) return "agent.skills.nameTooLong";
+  if (String(description).trim().length > MAX_SKILL_DESC) return "agent.skills.descriptionTooLong";
+  if (
+    editingId &&
+    (Array.isArray(skills) ? skills : []).some(
+      (skill) => skill.id !== editingId && String(skill.name).toLowerCase() === trimmedName.toLowerCase(),
+    )
+  ) {
+    return "agent.skills.duplicateName";
+  }
+  return null;
+}
+
 /** Applies a patch to one skill; the id stays and an unknown id is a no-op. */
 export function updateSkill(skills, id, patch) {
   const list = Array.isArray(skills) ? skills : [];

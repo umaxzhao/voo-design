@@ -119,7 +119,7 @@ await withEditorBrowser(
     await page.getByTestId("agent-skills-form-toggle").click();
     const form = page.getByRole("button", { name: /Save Skill|保存 Skill/ }).locator("xpath=ancestor::form");
     await form.locator("input").nth(0).fill("Narrow Skill");
-    const longDescription = "A deliberately long skill description that must wrap and clamp in the preview panel. ".repeat(5);
+    const longDescription = "A deliberately long skill description that wraps across several lines in the narrow preview panel and is clamped to two lines. ".slice(0, 150);
     await form.locator("input").nth(1).fill(longDescription);
     await form.locator("textarea").fill("# Narrow\nkeyboard flow");
     await form.locator('button[type="submit"]').click();
@@ -285,6 +285,11 @@ await withEditorBrowser(
     await editForm.locator('button[type="submit"]').click();
     await page.getByTestId("agent-skills-error").waitFor({ timeout: 5_000 });
     assert.match(await page.getByTestId(`agent-skill-item-${id}`).textContent(), /Renamed Skill/, "an invalid edit keeps the old name");
+    await nameInput.fill("x".repeat(61));
+    await editForm.locator('button[type="submit"]').click();
+    await page.getByTestId("agent-skills-error").waitFor({ timeout: 5_000 });
+    assert.match(await page.getByTestId("agent-skills-error").textContent(), /60/);
+    assert.match(await page.getByTestId(`agent-skill-item-${id}`).textContent(), /Renamed Skill/, "an over-long name keeps the old name");
     await page.getByTestId("agent-skills-form-toggle").click();
 
     // A toggle survives a restart; a failed write rolls the UI back and retries.
