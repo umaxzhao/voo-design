@@ -12,6 +12,18 @@ function px(value) {
   return `${Math.round(Number(value) || 0)}px`;
 }
 
+/**
+ * A CSS-ready numeric weight. Text nodes store the keywords "normal"/"bold"
+ * (see TEXT_FONT_WEIGHTS), which `Number()` would turn into NaN.
+ */
+function numericFontWeight(value) {
+  if (value == null || value === "") return null;
+  if (value === "normal") return 400;
+  if (value === "bold") return 700;
+  const weight = Number(value);
+  return Number.isFinite(weight) ? weight : null;
+}
+
 function fillValue(node) {
   const paint =
     Array.isArray(node?.fills) && node.fills.length ? node.fills[0] : null;
@@ -58,7 +70,8 @@ export function inspectCss(node) {
   if (node.kind === "text") {
     if (node.fontFamily) lines.push(`font-family: "${node.fontFamily}";`);
     if (node.fontSize) lines.push(`font-size: ${px(node.fontSize)};`);
-    if (node.fontWeight) lines.push(`font-weight: ${Number(node.fontWeight)};`);
+    const fontWeight = numericFontWeight(node.fontWeight);
+    if (fontWeight) lines.push(`font-weight: ${fontWeight};`);
     if (node.lineHeight) lines.push(`line-height: ${Number(node.lineHeight)};`);
     if (node.letterSpacing)
       lines.push(`letter-spacing: ${px(node.letterSpacing)};`);
@@ -107,7 +120,8 @@ export function inspectTailwind(node, { important = "" } = {}) {
   if (node.opacity != null && node.opacity !== 1) classes.push(`opacity-[${node.opacity}]`);
   if (node.kind === "text") {
     if (node.fontSize) classes.push(`text-[${Math.round(node.fontSize)}px]`);
-    if (node.fontWeight) classes.push(`font-[${Math.round(node.fontWeight)}]`);
+    const fontWeight = numericFontWeight(node.fontWeight);
+    if (fontWeight) classes.push(`font-[${fontWeight}]`);
     if (node.fontFamily)
       classes.push(`font-['${String(node.fontFamily).replace(/\s+/g, "_")}']`);
     if (node.letterSpacing) classes.push(`tracking-[${Math.round(node.letterSpacing)}px]`);
