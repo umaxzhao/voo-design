@@ -521,6 +521,7 @@ export const EDITOR_MODULES = [
       "platform.dsh-plugin-market",
     ],
     suites: [
+      "top-bar-menu-isolation",
       "presentation-page-menu-roving",
       "presentation-page-menu-aria",
       "page-delete-confirm",
