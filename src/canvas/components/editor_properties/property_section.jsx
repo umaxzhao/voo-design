@@ -153,7 +153,7 @@ export function CollapsibleSection({
   const compact = !open || isEmpty;
   return (
     <div data-inspector-section className={compact ? emptySectionRhythmClass : sectionRhythmClass} data-testid={testId}>
-      <div className={compact ? emptySectionHeaderClass : sectionHeaderClass}>
+      <div className={`${compact ? emptySectionHeaderClass : sectionHeaderClass} sticky top-0 z-10 bg-neutral-950/95 backdrop-blur-sm`}>
         {isEmpty ? (
           <span className={`flex min-w-0 items-center ${sectionTitleClass}`}>
             <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{title}</span>
