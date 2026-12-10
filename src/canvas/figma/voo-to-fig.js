@@ -61,9 +61,15 @@ function solidPaints(value) {
 const FIGMA_BLEND_MODES = new Set(["NORMAL", "DARKEN", "MULTIPLY", "LINEAR_BURN", "COLOR_BURN", "LIGHTEN", "SCREEN", "LINEAR_DODGE", "COLOR_DODGE", "OVERLAY", "SOFT_LIGHT", "HARD_LIGHT", "DIFFERENCE", "EXCLUSION", "HUE", "SATURATION", "COLOR", "LUMINOSITY"]);
 
 /** An editor blend mode as a Figma BlendMode name; unknown and PSD-only modes become NORMAL. */
+const blendNameCache = new Map();
 function figmaBlendMode(blendMode = "source-over") {
-  const name = String(blendMode).replaceAll("-", "_").toUpperCase();
-  return FIGMA_BLEND_MODES.has(name) ? name : "NORMAL";
+  let name = blendNameCache.get(blendMode);
+  if (name === undefined) {
+    const upper = String(blendMode).replaceAll("-", "_").toUpperCase();
+    name = FIGMA_BLEND_MODES.has(upper) ? upper : "NORMAL";
+    blendNameCache.set(blendMode, name);
+  }
+  return name;
 }
 
 function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", imageAsset = null, imageStyle = null) {
