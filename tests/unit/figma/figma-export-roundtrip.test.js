@@ -648,17 +648,20 @@ it("keeps ruler guides and warns about layout grids", async () => {
 });
 
 it("keeps a layer's export presets", async () => {
-  const presets = [{ id: "p1", type: "image/png", scale: 2, suffix: "@2x" }, { id: "p2", type: "image/jpeg", scale: 1, quality: "0.8" }];
+  const presets = [{ id: "p1", type: "image/png", scale: 2, suffix: "@2x" }, { id: "p2", type: "image/jpeg", scale: 1, quality: "0.8" },
+    { id: "p3", type: "image/png", scale: 3, suffix: "-opaque", transparent: false }];
   const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000", exportPresets: presets }];
   const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
   expect(container.message.nodeChanges.at(-1).exportSettings).toEqual([
     { suffix: "@2x", imageType: "PNG", constraint: { type: "CONTENT_SCALE", value: 2 } },
     { suffix: "", imageType: "JPEG", constraint: { type: "CONTENT_SCALE", value: 1 }, quality: 0.8 },
+    { suffix: "-opaque", imageType: "PNG", constraint: { type: "CONTENT_SCALE", value: 3 }, backgroundType: "SOLID" },
   ]);
   const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
   expect(back.document.nodes[0].exportPresets).toMatchObject([
     { type: "image/png", scale: 2, suffix: "@2x" },
     { type: "image/jpeg", scale: 1, quality: "0.8" },
+    { type: "image/png", scale: 3, suffix: "-opaque", transparent: false },
   ]);
 });
 

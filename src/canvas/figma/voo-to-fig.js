@@ -91,6 +91,7 @@ function exportSettingOf(preset) {
   const quality = Number(preset.quality);
   return { suffix: typeof preset.suffix === "string" ? preset.suffix : "", imageType,
     constraint: { type: "CONTENT_SCALE", value: Number.isFinite(preset.scale) ? preset.scale : 1 },
+    ...(preset.transparent === false ? { backgroundType: "SOLID" } : {}),
     ...(imageType === "JPEG" && preset.quality != null && Number.isFinite(quality) ? { quality } : {}) };
 }
 

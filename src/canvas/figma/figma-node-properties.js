@@ -74,6 +74,7 @@ function exportPresetOf(setting) {
   const quality = Number(setting.quality);
   return { id: crypto.randomUUID(), type, scale: EXPORT_SCALES.includes(scale) ? scale : 1,
     suffix: typeof setting.suffix === "string" ? setting.suffix.slice(0, 32) : "",
+    ...(setting.backgroundType === "SOLID" || setting.backgroundType === 0 ? { transparent: false } : {}),
     ...(type === "image/jpeg" && Number.isFinite(quality) ? { quality: String(Math.round(quality * 100) / 100) } : {}) };
 }
 
