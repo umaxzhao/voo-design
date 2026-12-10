@@ -6,6 +6,10 @@ import {
   localModelFitText,
 } from "../../src/canvas/components/agent-panel/local_model_fit.js";
 import { LOCAL_ENGINE_MODEL_GROUP } from "../../src/canvas/components/agent-panel/model_catalog.js";
+import {
+  estimateKvCacheBytes,
+  estimateLocalLlmMemoryBytes,
+} from "../../src/shared/local_engine_contract.js";
 
 const GB = 1e9;
 
@@ -19,7 +23,7 @@ describe("local model fit calculation", () => {
   it("marks a model that fits in this machine's memory", () => {
     expect(
       computeLocalModelFit({ sizeBytes: 2.5 * GB, totalMemoryBytes: 24 * GB }),
-    ).toMatchObject({ fits: true, requiredBytes: 5_050_000_000, totalMemoryBytes: 24 * GB });
+    ).toMatchObject({ fits: true, requiredBytes: 2_650_000_000, totalMemoryBytes: 24 * GB });
   });
 
   it("marks a model too large once weights plus headroom exceed memory", () => {
@@ -50,7 +54,7 @@ describe("local model fit labels", () => {
       plannedModelLabel: "Qwen3 4B (Compact)",
     });
     expect(text).toContain("30.7 GB · Too large");
-    expect(text).toContain("needs 33.8 GB");
+    expect(text).toContain("needs 30.9 GB");
     expect(text).toContain("machine 24.0 GB");
     expect(text).toContain("Will use Qwen3 4B (Compact)");
   });
@@ -88,8 +92,8 @@ describe("local model fit labels", () => {
     });
     expect(rows).toEqual([
       ["qwen3-4b-q4", "2.5 GB · Fits"],
-      ["qwen4-35b-a3b-iq4xs", "30.7 GB · Too large (needs 33.8 GB, machine 24.0 GB) · Will use Qwen3 4B (Compact)"],
-      ["qwen4-35b-a3b-q4km", "33.6 GB · Too large (needs 36.8 GB, machine 24.0 GB) · Will use Qwen3 4B (Compact)"],
+      ["qwen4-35b-a3b-iq4xs", "30.7 GB · Too large (needs 30.9 GB, machine 24.0 GB) · Will use Qwen3 4B (Compact)"],
+      ["qwen4-35b-a3b-q4km", "33.6 GB · Too large (needs 33.8 GB, machine 24.0 GB) · Will use Qwen3 4B (Compact)"],
     ]);
   });
 });
@@ -134,5 +138,35 @@ describe("static picker metadata", () => {
     for (const model of LOCAL_ENGINE_MODEL_GROUP.models) {
       expect(model.sizeBytes, model.id).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("KV-cache calibration", () => {
+  it("predicts the measured Qwen3-4B peak within 0.01 GB", () => {
+    const kvCacheBytes = estimateKvCacheBytes({
+      layers: 36,
+      kvHeads: 8,
+      keyLength: 128,
+      valueLength: 128,
+      contextLength: 32768,
+    });
+    expect(kvCacheBytes).toBe(2_415_919_104);
+    const predicted = estimateLocalLlmMemoryBytes(2_497_281_312, { kvCacheBytes });
+    expect(predicted).toBe(5_063_200_416);
+    // Measured llama-server peak RSS on this machine: 5.06 GB.
+    expect(Math.abs(predicted / 1e9 - 5.06)).toBeLessThan(0.01);
+  });
+
+  it("predicts the 35B KV cache at 32k context from its GGUF shape", () => {
+    const kvCacheBytes = estimateKvCacheBytes({
+      layers: 41,
+      kvHeads: 2,
+      keyLength: 256,
+      valueLength: 256,
+      contextLength: 32768,
+    });
+    expect(kvCacheBytes).toBe(1_375_731_712);
+    const predicted = estimateLocalLlmMemoryBytes(32_935_823_904, { kvCacheBytes });
+    expect(+(predicted / 1e9).toFixed(2)).toBe(34.46);
   });
 });

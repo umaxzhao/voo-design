@@ -112,32 +112,56 @@ export const VOO_LOCAL_ENGINE_SETTING_KEY = Object.freeze({
   DEFAULT_MODELS_BY_CAPABILITY: "voo.localEngineDefaultModels",
 });
 
-/**
- * Runtime memory beyond the mapped GGUF weights: the 32k-context KV cache,
- * compute buffers and allocator slack. Calibrated on 2026-12-11 by loading
- * Qwen3-4B through llama-server (`--ctx-size 32768 --cache-type-k/v q8_0`):
- * 2.497 GB of weights peaked at 5.06 GB RSS, so a fixed ~2.5 GB fits far
- * better than a multiplier (a 2x multiplier would wrongly reject a 35B model
- * on a 64 GB machine).
- */
-export const LOCAL_LLM_RUNTIME_OVERHEAD_BYTES = 2_500_000_000;
-/** Weights are memory-mapped; this covers rounding and allocator slack. */
-export const LOCAL_LLM_WEIGHT_FACTOR = 1.02;
+/** Context the local engine runs llama-server with (`--ctx-size`). */
+export const LOCAL_LLM_CONTEXT_SIZE = 32768;
 
 /**
- * Estimated resident memory for a local LLM, shared by the engine (selection)
- * and the picker (fit labels) so both agree on the numbers.
+ * Effective bytes per KV element for q8_0 caches. q8_0 stores 32 values in
+ * 34 bytes (1.0625), but the measured Qwen3-4B idle RSS matches 1 byte per
+ * element; the scale overhead is absorbed by the runtime constant below.
+ */
+export const LOCAL_LLM_KV_BYTES_PER_ELEMENT = 1;
+
+/**
+ * Compute buffers and allocator slack, measured around one short generation.
+ * Calibration (2026-12-11, llama-server, 32k context, q8_0 K/V):
+ * Qwen3-4B = 2.497 GB weights + 2.416 GB KV + 0.150 GB = 5.063 GB predicted,
+ * 5.06 GB peak RSS measured. Qwen 4 35B A3B (41 layers, 2 KV heads, 256/256)
+ * predicts 1.376 GB of KV at the same context.
+ */
+export const LOCAL_LLM_RUNTIME_OVERHEAD_BYTES = 150_000_000;
+
+/** KV-cache bytes from GGUF shape metadata (layers, KV heads, head dims, context). */
+export function estimateKvCacheBytes({
+  layers,
+  kvHeads,
+  keyLength,
+  valueLength = keyLength,
+  contextLength = LOCAL_LLM_CONTEXT_SIZE,
+  bytesPerElement = LOCAL_LLM_KV_BYTES_PER_ELEMENT,
+} = {}) {
+  const count = Number(layers) || 0;
+  const heads = Number(kvHeads) || 0;
+  const key = Number(keyLength) || 0;
+  const value = Number(valueLength) || key;
+  const context = Number(contextLength) || 0;
+  const elementBytes = Number(bytesPerElement) || 0;
+  if (!count || !heads || !context || (!key && !value)) return 0;
+  return Math.round(count * heads * (key + value) * context * elementBytes);
+}
+
+/**
+ * Estimated resident memory for a local LLM: mapped weights, the KV cache
+ * derived from GGUF metadata, and a small measured runtime constant. Shared by
+ * the engine (selection) and the picker (fit labels).
  */
 export function estimateLocalLlmMemoryBytes(
   sizeBytes,
-  {
-    weightFactor = LOCAL_LLM_WEIGHT_FACTOR,
-    runtimeOverheadBytes = LOCAL_LLM_RUNTIME_OVERHEAD_BYTES,
-  } = {},
+  { kvCacheBytes = 0, runtimeOverheadBytes = LOCAL_LLM_RUNTIME_OVERHEAD_BYTES } = {},
 ) {
   const bytes = Number(sizeBytes) || 0;
   if (!bytes) return 0;
-  return Math.round(bytes * weightFactor + runtimeOverheadBytes);
+  return Math.round(bytes + (Number(kvCacheBytes) || 0) + (Number(runtimeOverheadBytes) || 0));
 }
 
 export function readLocalDefaultModels(storage = globalThis.localStorage) {

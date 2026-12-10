@@ -112,17 +112,17 @@ describe("installed LLM discovery", () => {
       fs.mkdirSync(companion, { recursive: true });
       fs.writeFileSync(path.join(companion, "Qwen3-4B-Q4_K_M.gguf"), Buffer.alloc(20));
 
-      // 160 bytes of 35B weights + the 2.5 GB runtime overhead does not fit a
-      // 2,500,000,100-byte budget, so the request must fall back.
+      // 160 bytes of 35B weights + the 150 MB runtime overhead does not fit a
+      // 150,000,100-byte budget, so the request must fall back.
       const chosen = findInstalledLlmModelFile(root, "qwen4-35b-a3b-iq4xs", {
-        totalMemoryBytes: 2_500_000_100,
+        totalMemoryBytes: 150_000_100,
       });
       expect(chosen.modelId).toBe("qwen3-4b-q4");
       expect(chosen.substitutedFrom).toBe("qwen4-35b-a3b-iq4xs");
 
       // With enough memory the explicit request is honoured and its size is the sum of shards.
       const honoured = findInstalledLlmModelFile(root, "qwen4-35b-a3b-iq4xs", {
-        totalMemoryBytes: 2_500_000_200,
+        totalMemoryBytes: 150_000_200,
       });
       expect(honoured.modelId).toBe("qwen4-35b-a3b-iq4xs");
       expect(honoured.sizeBytes).toBe(160);
@@ -187,7 +187,7 @@ describe("model directory scan cache", () => {
       clearLlmModelDirCache();
 
       const before = findInstalledLlmModelFile(root, "qwen4-35b-a3b-iq4xs", {
-        totalMemoryBytes: 2_500_000_150,
+        totalMemoryBytes: 150_000_150,
       });
       expect(before.modelId).toBe("qwen4-35b-a3b-iq4xs");
       expect(before.sizeBytes).toBe(100);
@@ -196,7 +196,7 @@ describe("model directory scan cache", () => {
       // dropped, and the 35B no longer fits the budget.
       fs.writeFileSync(path.join(big, "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"), Buffer.alloc(2_000_000));
       const after = findInstalledLlmModelFile(root, "qwen4-35b-a3b-iq4xs", {
-        totalMemoryBytes: 2_500_000_150,
+        totalMemoryBytes: 150_000_150,
       });
       expect(after.modelId).toBe("qwen3-4b-q4");
       expect(after.substitutedFrom).toBe("qwen4-35b-a3b-iq4xs");

@@ -23,6 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createHy3dSwiftManager } from "./hy3d_swift_manager.js";
+import { llmShapeFromGgufMetadata, readGgufMetadata } from "./gguf_metadata.js";
 import { createGpuLeaseScheduler } from "./gpu_lease.js";
 import { createGpuMemoryMonitor, gpuOutOfMemoryError, shouldWaitForGpuMemory } from "./gpu_memory.js";
 import { createRemoteServerManager } from "./remote_server_manager.js";
@@ -44,7 +45,9 @@ import {
   VOO_LOCAL_ENGINE_SERVICE,
   VOO_LOCAL_ENGINE_VERSION,
   VOO_LOCAL_RUNTIMES,
+  LOCAL_LLM_CONTEXT_SIZE,
   classifyHardwareForLocalModels,
+  estimateKvCacheBytes,
   estimateLocalLlmMemoryBytes,
   getCatalogModelById,
   getLocalRuntimeById,
@@ -552,6 +555,30 @@ export function llamaServerStartTimeoutMs(env = process.env) {
   );
 }
 
+/** GGUF shape per model file, keyed by path + mtime/size. */
+const llmGgufShapeCache = new Map();
+
+function llmShapeForFile(filePath) {
+  try {
+    const stat = fs.statSync(filePath);
+    const cached = llmGgufShapeCache.get(filePath);
+    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+      return cached.shape;
+    }
+    const metadata = readGgufMetadata(filePath);
+    const shape = llmShapeFromGgufMetadata(metadata);
+    llmGgufShapeCache.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, shape });
+    return shape;
+  } catch {
+    return null;
+  }
+}
+
+/** Test hook: drop cached GGUF shapes. */
+export function clearLlmGgufShapeCache() {
+  llmGgufShapeCache.clear();
+}
+
 /**
  * Picks the installed LLM to run. An explicit request wins only when it fits in
  * memory; otherwise the smallest installed model that fits is used, so a 31 GB
@@ -572,8 +599,11 @@ export function selectInstalledLlmCandidate(
       String(left.modelId).localeCompare(String(right.modelId)),
   );
   const budget = Number(totalMemoryBytes) || 0;
-  const fits = (candidate) =>
-    !budget || estimateLocalLlmMemoryBytes(sizeOf(candidate)) <= budget;
+  const requiredMemoryOf = (candidate) =>
+    estimateLocalLlmMemoryBytes(sizeOf(candidate), {
+      kvCacheBytes: candidate.kvCacheBytes,
+    });
+  const fits = (candidate) => !budget || requiredMemoryOf(candidate) <= budget;
   const requested = requestedModelId
     ? bySize.find((candidate) => candidate.modelId === requestedModelId)
     : null;
@@ -665,11 +695,15 @@ export function listInstalledLlmCandidates(modelsRoot) {
     // Sum every shard (and the mmproj) so a multi-file model is not mistaken
     // for its first shard when deciding whether it fits in memory.
     const sizeBytes = scan.entries.reduce((sum, item) => sum + item.size, 0);
+    const shape = llmShapeForFile(modelPath);
     candidates.push({
       modelId: entry.id,
       modelPath,
       mmprojPath: mmproj ? path.join(dir, mmproj) : null,
       sizeBytes,
+      kvCacheBytes: shape
+        ? estimateKvCacheBytes({ ...shape, contextLength: LOCAL_LLM_CONTEXT_SIZE })
+        : 0,
     });
   }
   // Companion Qwen3-4B shipped with FLUX.2 Klein: a real compact chat LLM.
@@ -683,11 +717,15 @@ export function listInstalledLlmCandidates(modelsRoot) {
     (item) => item.name === path.basename(qwenCompanion),
   );
   if (companionFile) {
+    const companionShape = llmShapeForFile(qwenCompanion);
     candidates.push({
       modelId: VOO_COMPANION_LLM.id,
       modelPath: qwenCompanion,
       mmprojPath: null,
       sizeBytes: companionFile.size,
+      kvCacheBytes: companionShape
+        ? estimateKvCacheBytes({ ...companionShape, contextLength: LOCAL_LLM_CONTEXT_SIZE })
+        : 0,
     });
   }
   return candidates;
@@ -1973,7 +2011,7 @@ export function createLocalEngineServer({
         "--fit",
         "on",
         "--ctx-size",
-        "32768",
+        String(LOCAL_LLM_CONTEXT_SIZE),
         "--flash-attn",
         "on",
         "--cache-type-k",
@@ -2100,7 +2138,7 @@ export function createLocalEngineServer({
         "-ngl",
         "99",
         "--ctx-size",
-        "32768",
+        String(LOCAL_LLM_CONTEXT_SIZE),
       ];
       if (files.mmprojPath) {
         args.push("--mmproj", files.mmprojPath);
@@ -3164,10 +3202,13 @@ export function createLocalEngineServer({
             ...installed.map((candidate) => ({ ...candidate, installed: true })),
             ...catalogOnly,
           ].map((candidate) => {
-            const requiredBytes = estimateLocalLlmMemoryBytes(candidate.sizeBytes);
+            const requiredBytes = estimateLocalLlmMemoryBytes(candidate.sizeBytes, {
+              kvCacheBytes: candidate.kvCacheBytes,
+            });
             return {
               modelId: candidate.modelId,
               sizeBytes: candidate.sizeBytes,
+              kvCacheBytes: candidate.kvCacheBytes ?? 0,
               requiredBytes,
               installed: candidate.installed,
               fits: !totalMemoryBytes || !candidate.sizeBytes || requiredBytes <= totalMemoryBytes,
