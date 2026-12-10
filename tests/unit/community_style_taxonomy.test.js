@@ -129,6 +129,29 @@ describe("community style taxonomy", () => {
     );
   });
 
+  it("reports no entry that contradicts its preview assets", () => {
+    // The rules validated by the kind sampling: a phone-only style must not
+    // carry a desktop image, and a design system needs both desktop and phone.
+    const issues = COMMUNITY_STYLE_PRESETS.flatMap((style) => {
+      const labels = (style.previews ?? []).map((preview) => preview.label);
+      const hasDesktop = labels.some((label) => /desktop/i.test(label));
+      const hasPhone = labels.some((label) => /phone/i.test(label));
+      const kind = classifyCommunityStyle(style);
+      const problems = [];
+      if (kind === COMMUNITY_STYLE_KINDS.DESIGN_STYLE && hasDesktop) {
+        problems.push("phone-only style has a desktop image");
+      }
+      if (kind === COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM && !hasDesktop) {
+        problems.push("design system lacks a desktop image");
+      }
+      if (kind === COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM && !hasPhone) {
+        problems.push("design system lacks a phone image");
+      }
+      return problems.map((problem) => `${style.id}: ${problem}`);
+    });
+    expect(issues).toEqual([]);
+  });
+
   it("moves the kind selection with arrow keys, Home and End", () => {
     expect(nextCommunityStyleKind("all", "ArrowRight")).toBe("design-style");
     expect(nextCommunityStyleKind("design-style", "ArrowRight")).toBe("design-system");
