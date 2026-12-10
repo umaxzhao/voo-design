@@ -358,6 +358,22 @@ function SkillPreview({ entry, onClose }) {
       aria-modal="true"
       aria-label={entry.title}
       data-testid="agent-skill-preview"
+      onKeyDown={(event) => {
+        if (event.key !== "Tab") return;
+        const focusable = [
+          ...event.currentTarget.querySelectorAll('button, [href], input, [tabindex]:not([tabindex="-1"])'),
+        ].filter((element) => !element.disabled);
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }}
     >
       <div className="flex max-h-[80vh] w-full max-w-2xl flex-col rounded-2xl bg-neutral-900 p-4 shadow-pop">
         <div className="flex items-start justify-between gap-3">

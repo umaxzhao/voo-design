@@ -66,6 +66,16 @@ await withEditorBrowser(
       /—/,
       "a missing version renders a placeholder",
     );
+    const inDialog = () =>
+      page.evaluate(() =>
+        Boolean(document.querySelector('[data-testid="agent-skill-preview"]')?.contains(document.activeElement)),
+      );
+    for (let step = 0; step < 6; step += 1) {
+      await page.keyboard.press("Tab");
+      assert.equal(await inDialog(), true, `Tab ${step} stays inside the dialog`);
+    }
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await inDialog(), true, "Shift+Tab stays inside the dialog");
     await page.keyboard.press("Escape");
     await page.getByTestId("agent-skill-preview").waitFor({ state: "detached", timeout: 5_000 });
     assert.equal(await active(), "agent-skill-details-preset-frontend-design", "closing restores focus to the trigger");
