@@ -107,6 +107,10 @@ function ensureCriticalLocale(locale) {
 function activateLocale(locale, requestId) {
   if (requestId !== state.requestId || state.activeLocale === locale) return;
   state.activeLocale = locale;
+  // Keep the document language in step so screen readers pick the right voice.
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = htmlLang(locale);
+  }
   notifyListeners();
 }
 
@@ -153,6 +157,11 @@ export function t(key, params) {
       )
     : template;
   return state.activeLocale === "zh" ? normalizeZhSpacing(result) : result;
+}
+
+/** BCP-47 tag for a supported locale (the html lang attribute). */
+export function htmlLang(locale) {
+  return locale === "zh" ? "zh-CN" : "en";
 }
 
 export function getLocale() {
