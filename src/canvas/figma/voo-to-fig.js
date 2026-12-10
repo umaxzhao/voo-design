@@ -16,6 +16,7 @@ import { canReuseNativePath, figmaTextCurve, nativeTextCurveFields, nativeStraig
 import { exportFontFace } from "./figma-text.js";
 import { parseFigmaPathContours } from "./figma-path-nodes.js";
 import { nativeImagePaintTransform } from "./figma-image-paint.js";
+import { booleanOutlineNode } from "../editor/boolean-outline.js";
 
 /** Layers written here live in their own session; the file's DOCUMENT and CANVAS use session 0. */
 const LAYER_SESSION_ID = 1;
@@ -26,7 +27,12 @@ const HEX_COLOR = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i;
 /** Fractional positions are two printable characters, so this is the most siblings one parent can hold. */
 const MAX_SIBLINGS = 94 * 94;
 
-const WRITABLE_KINDS = new Set([NODE_KIND.GROUP, NODE_KIND.RECT, NODE_KIND.ELLIPSE, NODE_KIND.TEXT, NODE_KIND.IMAGE, NODE_KIND.PATH]);
+const WRITABLE_KINDS = new Set([NODE_KIND.GROUP, NODE_KIND.RECT, NODE_KIND.ELLIPSE, NODE_KIND.TEXT, NODE_KIND.IMAGE, NODE_KIND.PATH, NODE_KIND.BOOLEAN]);
+
+/** Figma has no Boolean layer here, so a Boolean writes its merged outline as one editable path. */
+function exportNode(node) {
+  return node.kind === NODE_KIND.BOOLEAN ? booleanOutlineNode(node) : node;
+}
 /** Region nodes are slice markers for export, not design content. They are not reported as losses. */
 const SILENT_KINDS = new Set([NODE_KIND.REGION]);
 
@@ -214,7 +220,8 @@ function effectsOf(node) {
   return effects;
 }
 
-function layerRecord({ guid, parentGuid, position, node, frame, imageAssets, blobs }) {
+function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAssets, blobs }) {
+  const node = exportNode(rawNode);
   const isText = node.kind === NODE_KIND.TEXT;
   const effects = effectsOf(node);
   const fontName = isText ? exportFontFace(node) : null;

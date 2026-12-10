@@ -77,3 +77,15 @@ it("keeps each paint's scale mode in a stacked image fill", async () => {
   const back = (await figBytesToVooFileStreaming(archive)).vooFile;
   expect(back.document.nodes[0].fills.map((p) => [p.imageScaleMode, p.imageTileScale])).toEqual([["fit", undefined], ["tile", 2]]);
 });
+
+it.each(["union", "subtract", "intersect", "exclude"])("exports the %s Boolean result as path geometry", async (operation) => {
+  const square = (x, y, w = 100, h = 100) => ({ type: "rect", x, y, w, h });
+  const node = { id: "combined", kind: "boolean", name: "Combined", operation,
+    x: 0, y: 0, width: 150, height: 140, fill: "#ffffff", sources: [square(0, 0), square(50, 40)] };
+  const container = buildFigContainer({ nodes: [node] }, await createFigmaExportTemplate());
+  const layer = container.message.nodeChanges.find((n) => n.name === "Combined");
+  expect(layer).toMatchObject({ type: "VECTOR" });
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ kind: "path", pen: true, fill: "#ffffff", fillRule: "evenodd" });
+  expect(back.document.nodes[0].points.length).toBeGreaterThan(3);
+});
