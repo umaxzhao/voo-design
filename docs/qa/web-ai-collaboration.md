@@ -1,0 +1,114 @@
+# Web AI 协作 QA：Gemini / ChatGPT / 本地模型 / VOO Cloud
+
+- 日期：2026-12-11
+- 环境：macOS（Apple M4 Pro，24 GB），Chrome 159.0.8154.58，Playwright `channel: "chrome"`（headless）
+- 站点：https://voo.run/editor/
+- 登录态：把 Chrome 用户数据目录复制到临时目录后使用；原目录未修改，测试结束删除副本。未记录任何密码、cookie 或 token。
+- 统一提示词：`设计一张极简咖啡海报，给图层`（协作测试使用更小的任务，见下文）
+- 证据：`docs/qa-evidence/web-ai-collab/`
+
+## 结论摘要
+
+| 能力 | 结论 |
+| --- | --- |
+| VOO Cloud Agent（DeepSeek V4 Pro） | **可用**：139.8 s 生成 59 个可编辑图层，质量好 |
+| VOO Cloud Gemini 模型 | **不可用**：3.1 Pro 连续两次 504；4 Neon 402（积分不足） |
+| VOO Cloud ChatGPT 模型 | **不可用**：GPT-6.2 Sol 403 `modelNotPriced`；GPT-6 Luna 402（积分不足） |
+| ChatGPT Web / Gemini Web | **不可用**：网页会话未安装 VOO Chrome 扩展，提交后弹出安装引导 |
+| 本地模型 | **不可用**：Web 端没有 VOO Local Engine，模型菜单只有 VOO Cloud 一组 |
+| 多 Bot 协作 | 共享画布和同一个会话；模型是全局设置；跨 Bot 的图层读取失败（见第 5 节） |
+
+测试期间账号积分从 70 降到 14（4 Neon 的提示显示“余额 70，需预留 146”；后续请求显示“余额 14，需预留 19”）。未充值。
+
+## 1. 测试方法
+
+1. 复制 Chrome 用户数据目录到临时目录，用 Playwright `launchPersistentContext` + `channel: "chrome"` 启动。
+2. 打开 `/editor/` → “新建”进入编辑器 → 点右下角 VOO Agent 头像打开右侧 Agent 面板。
+3. 每个模型先“新建对话”，在模型选择器中显式选择，再发送同一提示词。
+4. 计时从点击“发送”开始，到“取消”按钮消失且发送按钮恢复可用为止。界面出现“重试上一条提示词”时重试一次。
+5. 记录 Agent 回复、图层数、页面错误、HTTP 4xx/5xx 和截图。
+
+## 2. 模型矩阵
+
+| 模型 | 入口 | 结果 | 耗时 | 问题 | 截图 |
+| --- | --- | --- | --- | --- | --- |
+| 3.1 Pro（Gemini，`gemini-3.1-pro-preview`） | Agent 面板 → 模型选择 | 失败（重试 2 次） | 307.7 s（171.9 + 135.8） | `504 Gateway Time-out`（nginx），POST `v1/ai/google/.../gemini-3.1-pro-preview:streamGenerateContent` | `docs/qa-evidence/web-ai-collab/gemini-3.1-pro.png` |
+| 4 Neon（Gemini，`gemini-4-neon`） | Agent 面板 → 模型选择 | 失败 | 5.5 s | `402`：VOO 积分不足，余额 70，本次需预留 146 | `docs/qa-evidence/web-ai-collab/gemini-4-neon.png` |
+| GPT-6.2 Sol（ChatGPT） | Agent 面板 → 模型选择 | 失败（重试 2 次） | 11.0 s | `403 {"error":"modelNotPriced"}`，POST `v1/ai/openai/v1/chat/completions` | `docs/qa-evidence/web-ai-collab/gpt-6.2-sol.png` |
+| GPT-6 Luna（ChatGPT） | Agent 面板 → 模型选择 | 失败 | 5.5 s | `402`：VOO 积分不足 | `docs/qa-evidence/web-ai-collab/gpt-6-luna.png` |
+| DeepSeek V4 Pro | Agent 面板 → 模型选择 | **成功** | 139.8 s | 无；生成 59 个可编辑图层 | `docs/qa-evidence/web-ai-collab/deepseek-v4-pro.png` |
+| Qwen4 Max（第一次） | Agent 面板 → 模型选择 | 未完成 | 210.9 s 时仍在执行 | 仍显示“正在检查整体设计…”，已有 39 个可见图层行 | `docs/qa-evidence/web-ai-collab/qwen4-max.png` |
+| Qwen4 Max（长等待重试） | Agent 面板 → 模型选择 | 失败 | 167.1 s | `402`：VOO 积分不足 | `docs/qa-evidence/web-ai-collab/qwen4-max-long.png` |
+| Test Model（`voo-trial`，免费） | Agent 面板 → 模型选择 | 简单任务可用 | 21.5 s | 画一个圆形可完成；同样的模型做整张海报时 > 301 s 仍未完成 | `docs/qa-evidence/web-ai-collab/collab-1-voo-poster.png` |
+| ChatGPT Web | 选中图层 → 浮动工具栏 → ChatGPT 网页生图 | 不可用 | - | 未安装 VOO Chrome 扩展，提交后弹出安装引导 | `docs/qa-evidence/web-ai-collab/web-ai-chatgpt-extension-guide.png` |
+| Gemini Web | 选中图层 → 浮动工具栏 → Gemini 网页生图 | 不可用 | - | 同上 | `docs/qa-evidence/web-ai-collab/web-ai-gemini-extension-guide.png` |
+| 本地模型 | Agent 面板 → 模型选择 / 设置 | 不可用 | - | 模型菜单只有 `VOO Cloud` 组；Web 端无 Local Engine | `docs/qa-evidence/web-ai-collab/agent-model-menu.png` |
+
+## 3. 输出质量
+
+### DeepSeek V4 Pro（唯一完整成功）
+
+- Agent 回复：“已在画布中生成可编辑页面（共 59 个图层）。”
+- 结构：`Generated page` → `poster-root` → `central-art`（`cup-wrap`、`vector-cup` 等矢量杯子）、`hero-type-block`（标题与竖排文字）、`bottom-colophon`（三栏版本/日期信息）、`bean-photo` 等。
+- 文本：`COFFEE` 大标题、竖排副标题、底部版权栏；图层命名可读（`col-brew`、`col-edition`、`col-dates`）。
+- 样式：奶油底色、深色文字、橙色点缀，是完整的极简海报而不是一张位图。
+- 问题：无功能性错误；生成后页面显示“未保存”。
+
+### Qwen4 Max
+
+- 210 s 时已有 `title-block`、`title-coffee`、`colophon`、`reg-mark` 等 39 个可见图层，但仍在“检查整体设计”，无法确认最终图层总数和质量；重试被 402 拦截。
+
+### Gemini / ChatGPT 模型
+
+- 没有产生任何图层或文本输出；失败发生在流式请求阶段（504）或服务端定价/积分校验阶段（403/402）。
+
+### Test Model（voo-trial）
+
+- 简单任务（画圆）21.5 s 完成，但 Agent 自述 `find_layers` / `inspect_layer_tree` 返回空，无法读回图层 ID。
+- 同一模型做整张海报时 301 s 仍在“正在逐步放置可编辑元素…”，取消按钮未消失。
+
+## 4. Web AI 入口（ChatGPT Web / Gemini Web）
+
+两个按钮都在“选中图层后的浮动工具栏”里。点击按钮只打开提示词输入框；提交提示词时才去解析扩展桥接：
+
+- 未安装 VOO Chrome 扩展 → 弹出“安装或更新Voo Create”引导（下载 zip、`chrome://extensions`、开发者模式、加载已解压扩展）。
+- AI 工具菜单证据：`docs/qa-evidence/web-ai-collab/web-ai-tools-menu.png`。
+- 本轮无法验证真实网页生图链路；只能验证上述降级行为。
+- ChatGPT 证据：`web-ai-chatgpt-extension-guide.png`；Gemini 证据：`web-ai-gemini-extension-guide.png`。
+
+## 5. 协作模式（多 Bot 同画布）
+
+UI 入口：编辑器右下角的 Design Bot 编队（Voo、Hex、Milo、Mono、Pip、Blue、Mint）。可以把多个 Bot 固定到 dock；点击某个 Bot 会切换 Agent 面板的人格。
+
+实现层面的实测结论：
+
+- **共享**：同一个画布文档、同一套工具、同一个活动会话列表。不新建对话直接切换 Bot 时，后一个 Bot 能看到前一个 Bot 的提示词和回复（实测 Voo → Hex → Voo，两个提示词都在同一会话里）。
+- **不共享**：每个 Bot 没有独立会话；“新建对话”是面板级操作，会把当前会话换掉，旧会话只能从“对话记录”找回。
+- **模型是全局设置**：在 Hex 面板把模型从 `voo-trial` 切到 `deepseek-v4-flash` 后，切回 Voo，Voo 的模型 pill 也显示 `deepseek-v4-flash`。每个 Bot 没有独立模型。
+- **跨 Bot 画布上下文丢失**：Voo 在画布上创建了 `QA-dot`（160×160 红色圆形）后，Hex 在新会话里被问到“画布上现在有哪些图层”，回答“画布上目前没有任何图层，是空的”。Hex 的 `inspect_layer_tree` 同样返回空；Voo 自己也报告 `find_layers` / `inspect_layer_tree` 返回空。因此这不是单纯的人格隔离，而是图层读回工具在本次会话中不可用。
+
+| 步骤 | Bot（模型） | 结果 | 证据 |
+| --- | --- | --- | --- |
+| 1 | Voo（`voo-trial`） | 21.5 s 创建 `QA-dot`；自述图层读回工具返回空 | `collab-1-voo-poster.png` |
+| 2 | Hex（`voo-trial`），新建对话 | 回答“画布上没有任何图层”，未看到 `QA-dot` | `collab-2-hex-context.png` |
+| 3 | Hex（切换为 `deepseek-v4-flash`） | 请求被 402 拦截（余额 14，需 19），修改未执行 | `collab-3-hex-edit.png` |
+| 4 | 切回 Voo | 模型 pill 仍为 `deepseek-v4-flash`（全局）；原会话因“新建对话”已不在当前面板 | - |
+| 5 | Voo → Hex（不新建对话） | 两个提示词在同一会话中可见，人格切换不切换会话；两轮均被 402 拦截 | `collab-4-hex-same-session.png` |
+
+## 6. 失败的最小复现
+
+1. **Gemini 3.1 Pro 504**：Agent 面板 → 新建对话 → 选择“3.1 Pro” → 发送提示词 → 约 2–3 分钟后 `504 Gateway Time-out`；点“重试上一条提示词”再次 504。
+2. **GPT-6.2 Sol 403**：选择“GPT-6.2 Sol” → 发送 → 约 5 s 后 `403 {"error":"modelNotPriced"}`。
+3. **402 积分不足**：余额不足时选择 4 Neon / GPT-6 Luna / Qwen4 Max → 发送 → 提示“VOO积分不足。当前余额 N 积分，本次请求需预留 M 积分”。
+4. **ChatGPT Web / Gemini Web 不可用**：选中图层 → 浮动工具栏点网页生图 → 输入提示词并提交 → 弹出 Chrome 扩展安装引导。
+5. **本地模型缺失**：Agent 面板模型菜单只有 `VOO Cloud` 分组；`window.vooDesktop` 不存在，`localStorage["voo.localEngineEndpoint"]` 为 `null`。
+6. **跨 Bot 图层读回为空**：Voo 创建一个图层 → 不新建对话切到 Hex → 问“画布上有哪些图层” → Hex 回答“没有任何图层”。（同时 Voo 自己的 `find_layers` / `inspect_layer_tree` 也返回空。）
+7. **免费 Test Model 做复杂任务卡住**：选择“Test Model” → 发送海报提示词 → 301 s 后仍显示“正在逐步放置可编辑元素…”，取消按钮仍在。
+
+## 7. 未决问题与限制
+
+- `DeepSeek V4.1 Flash` 有一次在模型菜单中选中后，模型 pill 仍显示 `voo-trial`；`DeepSeek V4 Flash` 的切换则正常。只有一次观察，需在积分充足时复测，暂不作为确认 bug。
+- 没有可用的 VOO Chrome 扩展，ChatGPT Web / Gemini Web 的真实生图链路未验证。
+- Web 端没有 Local Engine；桌面端的本地 ONNX/GGUF 模型不在本轮 Web QA 范围。
+- 账号仅剩 14 积分，未充值。Hex 的实际修改、以及“同一会话中用不同模型完成协作”的多轮测试因此被 402 阻断。
+- Qwen4 Max 与 Test Model 的首轮都在等待上限内未完成，最终质量未知。
