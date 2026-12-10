@@ -32,21 +32,29 @@ await withEditorBrowser(
     });
 
     const tabOrder = [];
+    const focusStyles = [];
     await page.getByTestId("agent-skills-search").focus();
     for (let i = 0; i < 6; i += 1) {
       await page.keyboard.press("Tab");
-      tabOrder.push(
-        await page.evaluate(() => {
-          const el = document.activeElement;
-          return el?.getAttribute("data-testid") || el?.getAttribute("aria-label") || el?.tagName || "NONE";
-        }),
-      );
+      const stop = await page.evaluate(() => {
+        const el = document.activeElement;
+        const style = getComputedStyle(el);
+        return {
+          label: el?.getAttribute("data-testid") || el?.getAttribute("aria-label") || el?.tagName || "NONE",
+          outlineStyle: style.outlineStyle,
+          outlineWidth: style.outlineWidth,
+          outlineColor: style.outlineColor,
+          boxShadow: style.boxShadow,
+        };
+      });
+      tabOrder.push(stop.label);
+      focusStyles.push(stop);
     }
 
     const under44 = report.controls.filter((control) => control.box.w < 44 || control.box.h < 44);
     console.log(
       JSON.stringify(
-        { viewport: report.viewport, overflowX: report.overflowX, controls: report.controls.length, under44, tabOrder },
+        { viewport: report.viewport, overflowX: report.overflowX, controls: report.controls.length, under44, tabOrder, focusStyles },
         null,
         2,
       ),
@@ -58,6 +66,15 @@ await withEditorBrowser(
     assert.match(tabOrder[0], /^agent-skill-preset-link-preset-/, "the first Tab stop is the preset source link");
     assert.match(tabOrder[1], /^agent-skill-details-preset-/, "the second Tab stop is the details button");
     assert.match(tabOrder[2], /^agent-skill-preset-toggle-preset-/, "the third Tab stop is the preset toggle");
+    for (const stop of focusStyles) {
+      const outlineVisible =
+        stop.outlineWidth !== "0px" && stop.outlineStyle !== "none" && !/rgba\(0, 0, 0, 0\)|transparent/.test(stop.outlineColor);
+      assert.equal(
+        stop.boxShadow !== "none" || outlineVisible,
+        true,
+        `${stop.label} must show a focus indicator (outline ${stop.outlineWidth} ${stop.outlineColor}, shadow ${stop.boxShadow})`,
+      );
+    }
     console.log("skills narrow-panel e2e passed");
   },
   { mcpLink: false, openDocument: false, viewport: { width: 390, height: 844 } },
