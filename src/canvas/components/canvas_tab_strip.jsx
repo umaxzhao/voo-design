@@ -83,7 +83,7 @@ export default function CanvasTabStrip({
                 <span
                   role="img"
                   aria-label={t("canvasTabs.unsaved")}
-                  className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
+                  className="inline-block h-1.5 w-1.5 shrink-0 rounded-full border border-amber-400"
                   title={t("canvasTabs.unsaved")}
                 />
               ) : null}
