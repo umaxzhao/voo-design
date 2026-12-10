@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebIdbWorkspaceDriver } from "../../src/services/workspace_storage.js";
 import trash from "../../electron/workspace-trash.cjs";
+import { restoreFsaFile } from "../../src/services/drivers/fsa-file-operations.js";
 import {
   decodeVooBinary,
   encodeVooBinary,
@@ -191,6 +192,39 @@ describe("trash and restore integrity", () => {
     );
   });
 
+  it("refuses to restore over a recreated file and keeps both copies", async () => {
+    const original = bytesFor(pageDoc);
+    const recreated = bytesFor(projectDoc);
+    await driver.writeFileBytes("Collision.voo", original);
+    expect(await driver.moveToTrash("Collision.voo")).toMatchObject({ ok: true });
+    await driver.writeFileBytes("Collision.voo", recreated);
+
+    const result = await driver.restoreFromTrash("Collision.voo");
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatch(/already exists/i);
+    // The recreated file is untouched and the trashed copy is still listed.
+    expect(
+      new Uint8Array(await driver.readFileBytes("Collision.voo")),
+    ).toEqual(new Uint8Array(recreated));
+    expect(
+      (await driver.scanFiles({ trashOnly: true })).map((file) => file.name),
+    ).toEqual(["Collision.voo"]);
+
+    // Once the name is free the old copy restores with its original bytes.
+    expect(await driver.renameFile("Collision.voo", "Recreated.voo")).toMatchObject({
+      ok: true,
+    });
+    expect(await driver.restoreFromTrash("Collision.voo")).toMatchObject({
+      ok: true,
+    });
+    expect(
+      new Uint8Array(await driver.readFileBytes("Collision.voo")),
+    ).toEqual(new Uint8Array(original));
+    expect(
+      new Uint8Array(await driver.readFileBytes("Recreated.voo")),
+    ).toEqual(new Uint8Array(recreated));
+  });
+
   it("permanently deletes active and trashed files", async () => {
     await driver.writeFileBytes("Active.voo", bytesFor(pageDoc));
     await driver.writeFileBytes("Trashed.voo", bytesFor(projectDoc));
@@ -273,5 +307,72 @@ describe("desktop workspace trash", () => {
     });
     expect(fs.existsSync(projectPath)).toBe(false);
     expect(fs.existsSync(pagePath)).toBe(true);
+  });
+
+  it("refuses to restore over a recreated file", async () => {
+    const file = path.join(root, "Collision.voo");
+    const original = bytesFor(pageDoc);
+    const recreated = bytesFor(projectDoc);
+    fs.writeFileSync(file, original);
+    expect(await trash.moveToTrash(file, root)).toMatchObject({ ok: true });
+    fs.writeFileSync(file, recreated);
+
+    const result = await trash.restoreFromTrash(file, root);
+
+    expect(result).toMatchObject({ ok: false, error: "already_exists" });
+    expect(new Uint8Array(fs.readFileSync(file))).toEqual(
+      new Uint8Array(recreated),
+    );
+    expect(trash.listTrash(root)).toHaveLength(1);
+  });
+});
+
+describe("FSA restore collision", () => {
+  it("refuses to restore over a recreated file", async () => {
+    const active = new Map([
+      ["Doc.voo", new Uint8Array(bytesFor(pageDoc))],
+    ]);
+    const trashed = new Map([
+      ["Doc.voo", new Uint8Array(bytesFor(projectDoc))],
+    ]);
+    const handleFor = (map, name) => ({
+      getFile: async () => ({
+        arrayBuffer: async () => map.get(name).slice().buffer,
+      }),
+      createWritable: async () => ({
+        write: async (bytes) => {
+          map.set(name, new Uint8Array(bytes));
+        },
+        close: async () => {},
+      }),
+    });
+    const driver = {
+      dirHandle: {
+        getFileHandle: async (name, options = {}) => {
+          if (active.has(name)) return handleFor(active, name);
+          if (options.create) {
+            active.set(name, new Uint8Array());
+            return handleFor(active, name);
+          }
+          throw Object.assign(new Error("not found"), {
+            name: "NotFoundError",
+          });
+        },
+      },
+      _verifyPermission: async () => true,
+      _getTrashDir: async () => ({
+        getFileHandle: async (name) => handleFor(trashed, name),
+        removeEntry: async (name) => trashed.delete(name),
+      }),
+      _setMeta: () => {},
+      _emitChange: () => {},
+    };
+    const activeBefore = new Uint8Array(active.get("Doc.voo"));
+
+    const result = await restoreFsaFile(driver, "Doc.voo");
+
+    expect(result).toMatchObject({ ok: false, error: "already_exists" });
+    expect(new Uint8Array(active.get("Doc.voo"))).toEqual(activeBefore);
+    expect(trashed.has("Doc.voo")).toBe(true);
   });
 });
