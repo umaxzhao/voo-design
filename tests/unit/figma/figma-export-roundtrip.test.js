@@ -103,7 +103,8 @@ it("keeps auto-layout container and child sizing", async () => {
   ];
   const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
   const [frame, child] = back.document.nodes;
-  expect(frame.autoLayout).toMatchObject({ direction: "horizontal", gap: 12, crossGap: 8, widthMode: "hug", heightMode: "fixed", wrap: true });
+  expect(frame.autoLayout).toMatchObject({ direction: "horizontal", gap: 12, crossGap: 8, padding: { left: 10, top: 20, right: 30, bottom: 40 },
+    justifyContent: "space-between", alignItems: "center", widthMode: "hug", heightMode: "fixed", wrap: true });
   expect(child).toMatchObject({ layoutGrow: 1, layoutAlign: "stretch" });
 });
 
@@ -614,6 +615,21 @@ it("warns when text truncation cannot be kept", () => {
   // The fixed box and the text survive; the truncation mode does not.
   expect(out.pages[0].nodes[0]).toMatchObject({ text: "Hi", boxWidth: 80 });
   expect(out.warnings.map((w) => w.message)).toContain("text-truncation-dropped");
+});
+
+it("keeps space-around and stretch when the schema knows them", async () => {
+  const schema = structuredClone(await loadFigmaSchema());
+  schema.definitions.find((d) => d.name === "StackJustify").fields.push({ name: "SPACE_AROUND", type: 0, isArray: false, value: 6 });
+  schema.definitions.find((d) => d.name === "StackAlign").fields.push({ name: "STRETCH", type: 0, isArray: false, value: 4 });
+  const nodes = [{ id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200,
+    autoLayout: { direction: "horizontal", gap: 4, padding: 8, justifyContent: "space-around", alignItems: "stretch", widthMode: "fixed", heightMode: "fixed" } }];
+  const template = await createFigmaExportTemplate({ version: 106, schema, message: {} });
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, template))))).vooFile;
+  expect(back.document.nodes[0].autoLayout).toMatchObject({ justifyContent: "space-around", alignItems: "stretch" });
+  // With the bundled (older) schema the nearest values are written instead of failing.
+  const raw = buildFigContainer({ nodes }, await createFigmaExportTemplate()).message.nodeChanges.find((n) => n.name === "Frame");
+  expect(raw.stackPrimaryAlignItems).toBe("SPACE_EVENLY");
+  expect(raw.stackCounterAlignItems).toBe("MIN");
 });
 
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {

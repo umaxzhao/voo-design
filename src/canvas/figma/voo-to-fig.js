@@ -302,7 +302,7 @@ function clipEntries(list) {
   return entries;
 }
 
-function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAssets, blobs }) {
+function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAssets, blobs, schema }) {
   const node = exportNode(rawNode);
   const isText = node.kind === NODE_KIND.TEXT;
   const effects = effectsOf(node);
@@ -409,7 +409,7 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
     const isFrame = node.isFrame === true || node.frame === true || node.containerType === "frame";
     base.type = isFrame ? "FRAME" : "GROUP";
     if (isFrame) Object.assign(base, { frameMaskDisabled: node.clipContent === false }, nativeCornerFields(node));
-    return Object.assign(base, autoLayoutFields(isFrame ? node.autoLayout : null));
+    return Object.assign(base, autoLayoutFields(isFrame ? node.autoLayout : null, schema));
   }
   if (node.kind === NODE_KIND.ELLIPSE) {
     base.type = "ELLIPSE";
@@ -486,14 +486,36 @@ function encodeVectorNetwork(contours, textStartSegment = -1) {
   return bytes;
 }
 
-function autoLayoutFields(layout) {
+/** Enum values a schema definition declares, cached per schema. */
+const enumNamesCache = new WeakMap();
+function enumNames(schema, definitionName) {
+  let perSchema = enumNamesCache.get(schema);
+  if (!perSchema) {
+    perSchema = new Map();
+    enumNamesCache.set(schema, perSchema);
+  }
+  let names = perSchema.get(definitionName);
+  if (!names) {
+    names = new Set((schema?.definitions?.find((d) => d.name === definitionName)?.fields ?? []).map((field) => field.name));
+    perSchema.set(definitionName, names);
+  }
+  return names;
+}
+
+function autoLayoutFields(layout, schema) {
   if (!layout) return {};
   const direction = layout.direction === "horizontal" ? "HORIZONTAL" : "VERTICAL";
   const padding = typeof layout.padding === "number"
     ? { top: layout.padding, right: layout.padding, bottom: layout.padding, left: layout.padding }
     : (layout.padding ?? {});
-  const justify = ({ start: "MIN", center: "CENTER", end: "MAX", "space-between": "SPACE_BETWEEN", "space-evenly": "SPACE_EVENLY" })[layout.justifyContent] ?? "MIN";
-  const align = ({ start: "MIN", center: "CENTER", end: "MAX", baseline: "BASELINE" })[layout.alignItems] ?? "MIN";
+  // Older schemas lack SPACE_AROUND and STRETCH; fall back to the nearest value.
+  const justifications = enumNames(schema, "StackJustify");
+  const wantedJustify = ({ start: "MIN", center: "CENTER", end: "MAX", "space-between": "SPACE_BETWEEN", "space-evenly": "SPACE_EVENLY", "space-around": "SPACE_AROUND" })[layout.justifyContent] ?? "MIN";
+  const justify = justifications.size === 0 || justifications.has(wantedJustify) ? wantedJustify
+    : wantedJustify === "SPACE_AROUND" ? "SPACE_EVENLY" : "MIN";
+  const alignments = enumNames(schema, "StackAlign");
+  const wantedAlign = ({ start: "MIN", center: "CENTER", end: "MAX", stretch: "STRETCH", baseline: "BASELINE" })[layout.alignItems] ?? "MIN";
+  const align = alignments.size === 0 || alignments.has(wantedAlign) ? wantedAlign : "MIN";
   const primaryMode = direction === "HORIZONTAL" ? layout.widthMode : layout.heightMode;
   const counterMode = direction === "HORIZONTAL" ? layout.heightMode : layout.widthMode;
   const sizing = (mode) => mode === "hug" ? "RESIZE_TO_FIT" : "FIXED";
@@ -557,7 +579,7 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
   };
   const emitLayer = (node, parentGuid, position, frame) => {
     const guid = nextGuid();
-    const layer = layerRecord({ guid, parentGuid, position, node, frame, imageAssets, blobs });
+    const layer = layerRecord({ guid, parentGuid, position, node, frame, imageAssets, blobs, schema: template.schema });
     layers.push(layer);
     if (node.kind === NODE_KIND.GROUP) emitChildren(node.id, guid, layer.type === "FRAME" ? node : frame);
     return guid;
@@ -571,7 +593,7 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
       const groupGuid = nextGuid();
       const groupNode = { id: `clip-${entry.group.id}`, name: "Clip", kind: NODE_KIND.GROUP,
         x: entry.group.x ?? 0, y: entry.group.y ?? 0, width: entry.group.width ?? 1, height: entry.group.height ?? 1 };
-      layers.push(layerRecord({ guid: groupGuid, parentGuid, position: positionKey(index), node: groupNode, frame, imageAssets, blobs }));
+      layers.push(layerRecord({ guid: groupGuid, parentGuid, position: positionKey(index), node: groupNode, frame, imageAssets, blobs, schema: template.schema }));
       [entry.group, ...entry.members].forEach((member, memberIndex) => {
         emitLayer(member, groupGuid, positionKey(memberIndex), frame);
       });
