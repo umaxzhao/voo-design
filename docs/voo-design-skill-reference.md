@@ -67,3 +67,7 @@ Recommendation: A until the compaction retry is understood or fixed. B is the le
 attractive: it loses guidance without fixing the underlying retry behaviour, and the only
 measured effect is a regression. C becomes reasonable once the retry boundary is fixed and
 the test can express the real contract (a smaller prompt on retry) instead of a fixed size.
+
+Reproduce the numbers: `node scripts/check-skills-list.mjs --context-size` prints the current
+size and gap; `node scripts/check-skills-list.mjs --diff` prints what changed since the last
+run (state in `node_modules/.cache/skills-check-last.json`, override with `SKILLS_CHECK_STATE`).
