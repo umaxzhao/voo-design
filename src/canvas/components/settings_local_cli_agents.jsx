@@ -142,7 +142,7 @@ export default function SettingsLocalCliAgents() {
           <RefreshCw
             size={12}
             strokeWidth={1.6}
-            className={refreshing ? "animate-spin" : undefined}
+            aria-hidden="true" className={refreshing ? "animate-spin" : undefined}
             aria-hidden="true"
           />
           <span>{t("settings.cliAgents.refresh")}</span>

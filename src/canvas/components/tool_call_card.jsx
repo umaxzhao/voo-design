@@ -71,7 +71,7 @@ export default function ToolCallCard({ call }) {
         className="flex w-full items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5B2FF]/50"
       >
         <span className={`flex size-4 shrink-0 items-center justify-center ${STATUS_CLASS[call.status] ?? "text-neutral-500"}`} aria-hidden="true">
-          <StatusIcon size={13} className={call.status === "in_progress" ? "animate-spin" : undefined} />
+          <StatusIcon size={13} aria-hidden="true" className={call.status === "in_progress" ? "animate-spin" : undefined} />
         </span>
         <span className="flex-1 truncate">{call.name}</span>
         {expanded ? <ChevronDown size={13} className="shrink-0 text-neutral-500" aria-hidden="true" /> : <ChevronRight size={13} className="shrink-0 text-neutral-500" aria-hidden="true" />}
