@@ -1320,6 +1320,7 @@ export default {
   "editor.menu.insertIcon": "Insert Vector Icon…",
   "editor.svgModal.title": "Edit SVG",
   "editor.svgModal.copy": "Copy",
+  "editor.svgModal.copyFailed": "Copy failed",
   "editor.svgModal.copied": "Copied",
   "editor.svgModal.cancel": "Cancel",
   "editor.svgModal.apply": "Apply",

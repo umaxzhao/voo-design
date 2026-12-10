@@ -1297,6 +1297,7 @@ export default {
   "editor.menu.insertIcon": "插入矢量图标…",
   "editor.svgModal.title": "编辑SVG源码",
   "editor.svgModal.copy": "复制",
+  "editor.svgModal.copyFailed": "复制失败",
   "editor.svgModal.copied": "已复制",
   "editor.svgModal.cancel": "取消",
   "editor.svgModal.apply": "应用",
