@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Camera, Code2, Download, Film, Languages, LayoutTemplate, Palette, PenLine, Rotate3d, Sparkle, Timer, Volume2, VolumeX } from "lucide-react";
 import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconFrame, IconImage, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconPaint, IconPlay, IconSection, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconChevronUp, IconChevronDown, IconCrop } from "../icons.jsx";
 import { isSectionNode } from "../editor/frame-selection-unit.js";
-import { AI_ACTION, AI_CONTEXT, AI_CONTEXT_LABEL_KEYS, aiActionGroupsForContexts, resolveAiContexts } from "../editor/ai_toolbar_catalog.js";
+import { AI_ACTION, AI_CONTEXT, AI_CONTEXT_LABEL_KEYS, aiActionGroupsForContexts, isMixedSelection, resolveAiContexts } from "../editor/ai_toolbar_catalog.js";
 import { exportModel3dNodeGlb, snapshotModel3dNodeToImage } from "../editor/model3d_export.js";
 import { OperationIcon } from "./editor_properties/combine_section.jsx";
 import { BOOLEAN_OPERATIONS } from "../editor/scene_model.js";
@@ -415,7 +415,7 @@ function EditorContextualTaskBar({
   const selectionTool = tool === TOOL.MARQUEE || tool === TOOL.LASSO;
   const active = Boolean(node || count || hasSelection || transforming || pen || selectionTool);
   const mobilePortal = useMobileQuickbarPortal(barRef, active, docked);
-  const type = count > 1 ? "multi" : isSectionNode(node) ? "section" : node?.isFrame || ["frame", "artboard"].includes(node?.kind) || node?.type === "imageEditor" ? "frame" : node?.kind === "group" ? "group" : node?.kind === "image" ? "image" : node?.kind === "video" ? "video" : node?.kind === "model3d" ? "model3d" : node?.kind === "text" ? "text" : "shape";
+  const type = count > 1 ? "multi" : isSectionNode(node) ? "section" : node?.isFrame || ["frame", "artboard"].includes(node?.kind) || node?.type === "imageEditor" ? "frame" : node?.kind === "group" ? "group" : node?.kind === "image" ? "image" : node?.kind === "video" ? "video" : node?.kind === "model3d" ? "model3d" : node?.kind === "text" ? "text" : node?.kind === "canvasInstance" ? "instance" : node?.kind === "adjustment" ? "adjustment" : "shape";
   const { run: runUnlimitedSvg, running: unlimitedSvgBusy } = useUnlimitedSvgCommand(
     engine,
     type === "image" ? node?.id : null,
@@ -1040,9 +1040,12 @@ function EditorContextualTaskBar({
     },
     ...extra,
   });
+  const selectedNodes =
+    engine?.getSelectedNodes?.() ?? (node ? [node] : []);
   const aiContexts = resolveAiContexts({
     node,
     count,
+    mixed: isMixedSelection(selectedNodes),
     pixelSelection: hasSelection && typeof onRepaint === "function",
     maskEditing: Boolean(engine?.getMaskEdit?.()?.nodeId),
   });
@@ -1800,6 +1803,12 @@ function EditorContextualTaskBar({
     <Film size={12} strokeWidth={1.5} />
   ) : aiContext === AI_CONTEXT.MODEL3D ? (
     <IconBox3 size={12} strokeWidth={1.5} />
+  ) : aiContext === AI_CONTEXT.INSTANCE ? (
+    <IconDiamond size={12} strokeWidth={1.5} />
+  ) : aiContext === AI_CONTEXT.ADJUSTMENT ? (
+    <IconAdjust size={12} strokeWidth={1.5} />
+  ) : aiContext === AI_CONTEXT.MIXED ? (
+    <IconLayers size={12} strokeWidth={1.5} />
   ) : (
     <IconSparkles size={12} strokeWidth={1.5} />
   );

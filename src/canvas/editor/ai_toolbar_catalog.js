@@ -25,7 +25,10 @@ export const AI_CONTEXT = Object.freeze({
   IMAGE: "image",
   GROUP: "group",
   MULTI: "multi",
+  MIXED: "mixed",
   MASK: "mask",
+  INSTANCE: "instance",
+  ADJUSTMENT: "adjustment",
   FRAME: "frame",
   SECTION: "section",
   VIDEO: "video",
@@ -70,7 +73,10 @@ export const AI_CONTEXT_LABEL_KEYS = Object.freeze({
   [AI_CONTEXT.IMAGE]: "editor.taskbar.aiContext.image",
   [AI_CONTEXT.GROUP]: "editor.taskbar.aiContext.group",
   [AI_CONTEXT.MULTI]: "editor.taskbar.aiContext.multi",
+  [AI_CONTEXT.MIXED]: "editor.taskbar.aiContext.mixed",
   [AI_CONTEXT.MASK]: "editor.taskbar.aiContext.mask",
+  [AI_CONTEXT.INSTANCE]: "editor.taskbar.aiContext.instance",
+  [AI_CONTEXT.ADJUSTMENT]: "editor.taskbar.aiContext.adjustment",
   [AI_CONTEXT.FRAME]: "editor.taskbar.aiContext.frame",
   [AI_CONTEXT.SECTION]: "editor.taskbar.aiContext.section",
   [AI_CONTEXT.VIDEO]: "editor.taskbar.aiContext.video",
@@ -137,6 +143,17 @@ export const AI_ACTION_IDS_BY_CONTEXT = Object.freeze({
     AI_ACTION.GEN_HTML,
     AI_ACTION.GEN_3D,
   ),
+  [AI_CONTEXT.MIXED]: ids(
+    AI_ACTION.REDESIGN,
+    AI_ACTION.LAYOUT,
+    AI_ACTION.RESTYLE,
+    AI_ACTION.GEN_IMAGE,
+    AI_ACTION.GEN_VIDEO,
+    AI_ACTION.GEN_HTML,
+    AI_ACTION.GEN_3D,
+  ),
+  [AI_CONTEXT.INSTANCE]: ids(AI_ACTION.RESTYLE),
+  [AI_CONTEXT.ADJUSTMENT]: ids(AI_ACTION.RESTYLE),
   [AI_CONTEXT.MASK]: ids(
     AI_ACTION.REMOVE_BG,
     AI_ACTION.REPAINT,
@@ -186,9 +203,10 @@ export function resolveAiContext({
   node = null,
   count = 0,
   pixelSelection = false,
+  mixed = false,
 } = {}) {
   if (pixelSelection) return AI_CONTEXT.PIXEL;
-  if (count > 1) return AI_CONTEXT.MULTI;
+  if (count > 1) return mixed ? AI_CONTEXT.MIXED : AI_CONTEXT.MULTI;
   if (!node) return AI_CONTEXT.NONE;
   if (isSectionNode(node)) return AI_CONTEXT.SECTION;
   if (
@@ -200,6 +218,10 @@ export function resolveAiContext({
     return AI_CONTEXT.FRAME;
   }
   if (node.kind === NODE_KIND.GROUP) return AI_CONTEXT.GROUP;
+  if (node.kind === NODE_KIND.CANVAS_INSTANCE || node.kind === "instance") {
+    return AI_CONTEXT.INSTANCE;
+  }
+  if (node.kind === NODE_KIND.ADJUSTMENT) return AI_CONTEXT.ADJUSTMENT;
   if (node.kind === NODE_KIND.IMAGE) return AI_CONTEXT.IMAGE;
   if (node.kind === NODE_KIND.VIDEO) return AI_CONTEXT.VIDEO;
   if (node.kind === NODE_KIND.MODEL_3D) return AI_CONTEXT.MODEL3D;
@@ -208,6 +230,15 @@ export function resolveAiContext({
     return AI_CONTEXT.PATH;
   }
   return AI_CONTEXT.SHAPE;
+}
+
+/** A multi-selection is mixed when its members normalise to different kinds. */
+export function isMixedSelection(nodes = []) {
+  if (!Array.isArray(nodes) || nodes.length < 2) return false;
+  return (
+    new Set(nodes.filter(Boolean).map((node) => resolveAiContext({ node })))
+      .size > 1
+  );
 }
 
 /**

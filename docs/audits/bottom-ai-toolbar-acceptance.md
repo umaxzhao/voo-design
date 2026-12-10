@@ -10,7 +10,7 @@ Worktree: `umaxzhao/voo-bottom-ai-toolbar`.
 | 1 | One BAT instance in the DOM at any time | Done (legacy testid) | `image_editor.jsx` mounts one `EditorContextualTaskBarSlot`; pages no longer mount it (`bottom_ai_toolbar_single_dock.test.jsx`). The element keeps `data-testid="editor-contextual-taskbar"`; the new `editor-bottom-ai-toolbar` alias is not adopted yet. |
 | 2 | Docked above the zoom bar, no overlap and no viewport escape at 320x640 | Done | Docked style `bottom: 3.25rem`; narrow CSS clears the zoom/panel stack. `taskbar-mobile-reachability.e2e.mjs` checks the dock box inside 390x844 and 320x640 and no page overflow. |
 | 3 | Zoom bar More renamed View options | Remaining | The zoom bar still uses `editor.taskbar.more`. |
-| 4 | S0-S16 state matrix snapshot tests; `canvasInstance` is Instance, not Shape | Remaining | Selection-context tests cover none/pixel/shape/path/text/image/group/multi/frame/section/video/3D/mask, but not the full S0-S16 matrix or instance/adjustment kinds. |
+| 4 | S0-S16 state matrix snapshot tests; `canvasInstance` is Instance, not Shape | Done (matrix assertions) | `bottom_ai_toolbar_state_matrix.test.jsx` covers 16 states (none, shape, path, text, image, group, multi, mask, frame, video, 3D, pixel, canvasInstance, adjustment, section, mixed); instance and adjustment now have their own contexts and no shape-only actions. The matrix asserts exact contexts and action sets rather than rendered snapshots. |
 | 5 | The same AI action never appears in both AI menu and More | Done | The image AI group was removed from More; `selection_quickbar.test.jsx` asserts AI actions render in the AI menu and not in More. |
 | 6 | Web AI ChatGPT/Gemini are not in the main action row | Done | Both now live in the AI menu's Web AI group. |
 | 7 | Every disabled button has a title or tooltip explaining why | Partial | Busy/unsupported items with a known reason carry a title; several disabled AI actions still only have their label. |
@@ -24,7 +24,6 @@ Worktree: `umaxzhao/voo-bottom-ai-toolbar`.
 ## Remaining Work
 
 1. Rename the zoom bar's More trigger to View options and give it a distinct icon.
-2. Add the S0-S16 snapshot matrix, including Instance and Adjustment identity.
 3. Give every disabled action a reason tooltip.
 4. Honour `prefers-reduced-motion`.
 5. Migrate the testid to `editor-bottom-ai-toolbar` with the legacy alias during the transition.
