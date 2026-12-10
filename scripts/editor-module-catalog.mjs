@@ -30,7 +30,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "project-picker", "titlebar-file-actions", "welcome-model-menu", "welcome-draft-trash", "ui-home-settings", "welcome-covers",
-      "editor-resources", "editor-resources-built", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-import-references", "tab-close-shortcut", "qa_flows",
+      "editor-resources", "editor-resources-built", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-recent-prune", "welcome-import-references", "tab-close-shortcut", "qa_flows",
     ],
     remaining: [
       "Native OS picker behavior and physical touch devices require separate evidence.",
