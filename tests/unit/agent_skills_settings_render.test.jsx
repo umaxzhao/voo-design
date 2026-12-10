@@ -2,8 +2,9 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 
-const renderWithStoredSkills = async (count) => {
+const renderWithStoredSkills = async (count, extra = {}) => {
   const store = new Map();
+  for (const [key, value] of Object.entries(extra)) store.set(key, JSON.stringify(value));
   store.set(
     "agent.skills",
     JSON.stringify(
@@ -66,6 +67,19 @@ it("shows the version comparison and refresh for an outdated pack", async () => 
     vi.unstubAllGlobals();
     vi.resetModules();
   }
+});
+
+it("renders only collapsed headers when every group is collapsed", async () => {
+  const html = await renderWithStoredSkills(0, {
+    "agent.skillGroupCollapsed": ["builtin", "installed", "external"],
+  });
+  expect(html).not.toContain('data-testid="agent-skills-presets"');
+  expect(html).not.toContain('data-testid="agent-skills-empty"');
+  expect(html).toContain('data-testid="agent-skills-group-builtin"');
+  expect(html).toContain('data-testid="agent-skills-group-external"');
+  expect((html.match(/aria-expanded="false"/g) || []).length).toBeGreaterThanOrEqual(2);
+  // No big blank area: the collapsed panel is a fraction of the expanded one.
+  expect(html.length).toBeLessThan(60_000);
 });
 
 it("does not show the expand button for a short list", async () => {
