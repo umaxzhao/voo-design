@@ -36,8 +36,14 @@ export function newId() {
   return crypto.randomUUID();
 }
 
+const NEUTRAL_ADJUSTMENTS_MARK = Symbol("voo.neutralAdjustments");
+
+/**
+ * The neutral adjustment record. Its mark is non-enumerable, so JSON, object
+ * spread and structured clone never carry it into a real document value.
+ */
 export function createDefaultAdjustments() {
-  return {
+  const adjustments = {
     brightness: { enabled: true, value: 0 },
     contrast: { enabled: true, value: 0 },
     hue: { enabled: true, value: 0, colorize: false, bands: null },
@@ -157,6 +163,41 @@ export function createDefaultAdjustments() {
     // Non-destructive live filter stack (Affinity Live Filters); empty = none.
     liveFilters: [],
   };
+  Object.defineProperty(adjustments, NEUTRAL_ADJUSTMENTS_MARK, { value: true });
+  return adjustments;
+}
+
+/** True only for a record built by `createDefaultAdjustments` and not rebuilt. */
+export function isNeutralAdjustments(value) {
+  return value?.[NEUTRAL_ADJUSTMENTS_MARK] === true;
+}
+
+function deepFreeze(value) {
+  if (!value || typeof value !== "object" || Object.isFrozen(value)) return value;
+  for (const key of Object.keys(value)) deepFreeze(value[key]);
+  return Object.freeze(value);
+}
+
+/**
+ * The one neutral adjustment record FIG imports share instead of materializing
+ * a 45-key object per layer. Frozen so an in-place edit fails loudly instead of
+ * changing every layer. Structured clone does not preserve frozenness, so
+ * `freezeSharedAdjustments` re-freezes the shared copy after a worker transfer.
+ */
+export const NEUTRAL_ADJUSTMENTS = deepFreeze(createDefaultAdjustments());
+
+/** Re-freeze adjustment records that several nodes share after a structured clone. */
+export function freezeSharedAdjustments(document) {
+  const seen = new Map();
+  for (const page of document?.pages ?? []) {
+    for (const node of page?.sceneDoc?.nodes ?? []) {
+      const adjustments = node?.adjustments;
+      if (!adjustments || typeof adjustments !== "object") continue;
+      const count = (seen.get(adjustments) ?? 0) + 1;
+      seen.set(adjustments, count);
+      if (count === 2) deepFreeze(adjustments);
+    }
+  }
 }
 
 export function getBaseDefaults() {

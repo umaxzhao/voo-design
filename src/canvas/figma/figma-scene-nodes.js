@@ -1,7 +1,7 @@
 import { applyFigmaNodeProperties } from "./figma-node-properties.js";
 import { applyFigmaGeometry, figmaRootBounds } from "./figma-node-transform.js";
 import { figmaObject as asObject, figmaArray as asArray, figmaNumber as asNumber, figmaString as asString, figmaHashHex as hashHex } from "./figma-value.js";
-import { createImageNode } from "../editor/scene_doc_factory.js";
+import { createImageNode, NEUTRAL_ADJUSTMENTS, isNeutralAdjustments } from "../editor/scene_doc_factory.js";
 import { createEllipseNode, createRectNode } from "../editor/scene_model_node_builders.js";
 import { createGroupNode } from "../editor/scene_model_groups.js";
 import { NODE_KIND } from "../editor/scene_model_core.js";
@@ -45,6 +45,9 @@ function applyCommon(node, ctx, layer) {
   if (layerBlur > 0) layer.layerBlur = layerBlur;
   if (backgroundBlur > 0) layer.backgroundBlur = backgroundBlur;
   if (noise) layer.noise = noise;
+  // Reuse one frozen neutral record. Per-layer copies were 85% of the FIG
+  // scene JSON and dominated the worker -> editor structured clone.
+  if (isNeutralAdjustments(layer.adjustments)) layer.adjustments = NEUTRAL_ADJUSTMENTS;
   return layer;
 }
 
