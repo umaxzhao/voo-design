@@ -246,6 +246,14 @@ function effectsOf(node) {
   };
   shadows(node.effects?.shadow, node.effects?.shadows, "DROP_SHADOW");
   shadows(node.effects?.innerShadow, node.effects?.innerShadows, "INNER_SHADOW");
+  if (node.noise) {
+    const rgb = (hex) => ({ ...(parseHexColor(hex) ?? { r: 0, g: 0, b: 0 }), a: 1 });
+    effects.push({ type: "NOISE", visible: true, opacity: node.noise.opacity ?? 1,
+      noiseSize: { x: node.noise.size ?? 1, y: node.noise.size ?? 1 }, density: node.noise.density ?? 0.5, seed: node.noise.seed ?? 0,
+      color: rgb(node.noise.color),
+      ...(node.noise.secondaryColor ? { noiseType: "MULTITONE", secondaryColor: rgb(node.noise.secondaryColor) } : { noiseType: "MONOTONE" }),
+      blendMode: figmaBlendMode(node.noise.blendMode) });
+  }
   if (node.layerBlur > 0) effects.push({ type: "FOREGROUND_BLUR", visible: true, radius: node.layerBlur * 2 });
   if (node.backgroundBlur > 0) effects.push({ type: "BACKGROUND_BLUR", visible: true, radius: node.backgroundBlur });
   return effects;

@@ -518,6 +518,13 @@ it("keeps a Boolean result's id stable and its references intact", async () => {
   expect(back.nodes.find((n) => n.name === "Photo").clipTo).toBe(combined.id);
 });
 
+it("keeps a noise effect and the blur fields", async () => {
+  const noise = { opacity: 0.5, size: 6, density: 0.25, seed: 7, color: "#112233", secondaryColor: "#445566", blendMode: "multiply" };
+  const nodes = [{ id: "n", name: "Noise", kind: "rect", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000", noise, layerBlur: 4, backgroundBlur: 3 }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ noise, layerBlur: 4, backgroundBlur: 3 });
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },

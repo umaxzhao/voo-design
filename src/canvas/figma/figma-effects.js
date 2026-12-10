@@ -90,7 +90,8 @@ function grainOf(effect) {
   const multitone = effect.noiseType === "MULTITONE" && effect.secondaryColor;
   return {
     opacity: Math.min(1, Math.max(0, Number(effect.opacity ?? 1))),
-    size: Math.max(1, Number(effect.noiseSize) || 1),
+    // Native noise size is a Vector; older records may carry a scalar.
+    size: Math.max(1, Number(effect.noiseSize?.x ?? effect.noiseSize) || 1),
     density: Math.min(1, Math.max(0, Number(effect.density ?? 0.5))),
     seed: Number(effect.seed) || 0,
     color,
