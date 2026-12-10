@@ -116,6 +116,7 @@ export default function CanvasAgentPanel({ onClose }) {
   const [error, setError] = useState(null);
   const [configError, setConfigError] = useState(false);
   const [creditsError, setCreditsError] = useState(false);
+  const [staleNotice, setStaleNotice] = useState(null);
   const [cancelled, setCancelled] = useState(false);
   const [lastRequest, setLastRequest] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -167,6 +168,16 @@ export default function CanvasAgentPanel({ onClose }) {
       setSelectedModel(VOO_CLOUD_DEFAULT_AGENT_MODEL);
     }
   }, [activeBot.id, isVooCloudSignedIn, modelGroups, selectedModel]);
+  useEffect(() => {
+    const onStaleDocument = (event) => setStaleNotice(event.detail ?? {});
+    window.addEventListener("voo:agent-stale-document", onStaleDocument);
+    return () => window.removeEventListener("voo:agent-stale-document", onStaleDocument);
+  }, []);
+  useEffect(() => {
+    if (!staleNotice) return undefined;
+    const timer = window.setTimeout(() => setStaleNotice(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [staleNotice]);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [activeContext, setActiveContext] = useSelectionContext();
   const turnRef = useRef(null);
@@ -581,7 +592,9 @@ export default function CanvasAgentPanel({ onClose }) {
     isEmpty, setInput, transcript, directions, directionChoice, busy,
     pipelineProgress, streamingText, candidates, keepCandidate,
     activeContext, setActiveContext, cancelled, lastRequest, send,
-    error, configError, creditsError, onSubmit, input, onKeyDown, turnRef, references
+    error, configError, creditsError, staleNotice,
+    onDismissStaleNotice: () => setStaleNotice(null),
+    onSubmit, input, onKeyDown, turnRef, references
   }} />;
 }
 CanvasAgentPanel.propTypes = { onClose: PropTypes.func };

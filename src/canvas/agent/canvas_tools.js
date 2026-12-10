@@ -1300,6 +1300,13 @@ function assertFreshDocument(editor, context = {}) {
   const actual = readDocumentRevision(editor);
   if (actual === null || actual === expected) return;
   if (context) context.documentRevision = actual;
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(
+      new CustomEvent("voo:agent-stale-document", {
+        detail: { expectedRevision: expected, actualRevision: actual },
+      }),
+    );
+  }
   throw Object.assign(
     new Error(`${TOOL_ERROR.STALE_DOCUMENT}: The document changed after this turn started (expected revision ${expected}, current ${actual}). Re-inspect the layer tree and apply the change again.`),
     { code: TOOL_ERROR.STALE_DOCUMENT, expectedRevision: expected, actualRevision: actual },

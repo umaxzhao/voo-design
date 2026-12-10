@@ -45,6 +45,13 @@ describe("stale agent base guard", () => {
       executeCanvasTool("mutate_layer_style", { layerId: "cta", patch: { fill: "#22c55e" } }, windowB),
     ).rejects.toMatchObject({ code: "agentStaleDocument" });
     expect(fill()).toBe("#ef4444");
+    const staleEvent = globalThis.window.dispatchEvent.mock.calls
+      .map(([event]) => event)
+      .find((event) => event?.type === "voo:agent-stale-document");
+    expect(staleEvent?.detail).toEqual({
+      expectedRevision: base,
+      actualRevision: readDocumentRevision(editor),
+    });
     // The token is refreshed, so a retry after re-inspecting can proceed.
     expect(windowB.documentRevision).toBe(readDocumentRevision(editor));
 

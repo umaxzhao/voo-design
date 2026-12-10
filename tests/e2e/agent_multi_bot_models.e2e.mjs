@@ -240,14 +240,22 @@ async function runConcurrentBotEdits(page) {
       conflict = { code: error.code, message: error.message };
     }
     const afterConflict = editor.getNode(id)?.fill;
+    const actualRevision = hexContext.documentRevision;
     await executeCanvasTool("mutate_layer_style", { layerId: id, patch: { fill: "#22c55e" } }, hexContext);
-    return { base, conflict, afterConflict, final: editor.getNode(id)?.fill };
+    return { base, conflict, afterConflict, actualRevision, final: editor.getNode(id)?.fill };
   }, targetId);
   assert.equal(guarded.conflict?.code, "agentStaleDocument", "the second bot should get a readable conflict");
   assert.match(guarded.conflict?.message ?? "", /Re-inspect the layer tree/);
   assert.equal(guarded.afterConflict, "#ef4444", "the conflicting write must not overwrite");
   assert.equal(guarded.final, "#22c55e", "the retry after the conflict should apply");
-  console.log("PASS concurrent edits: both changes present, both creates landed, stale base reported as agentStaleDocument");
+
+  const notice = page.locator('[data-testid="agent-stale-document-notice"]');
+  await notice.waitFor({ timeout: 5000 });
+  assert.equal(await notice.getAttribute("data-revision"), guarded.actualRevision);
+  assert.match(await notice.innerText(), /document changed|文档已被其他窗口修改/i);
+  await notice.getByRole("button").click();
+  await notice.waitFor({ state: "detached", timeout: 5000 });
+  console.log("PASS concurrent edits: both changes present, both creates landed, stale base reported with a dismissible notice");
 }
 
 try {

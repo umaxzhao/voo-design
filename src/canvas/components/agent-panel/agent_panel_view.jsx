@@ -14,6 +14,7 @@ import AssistantMessageCopy from "./assistant_message_copy.jsx";
 import AgentSessionHistory from "./agent_session_history.jsx";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
 import DesignBotMenu from "./design_bot_menu.jsx";
+import StaleDocumentNotice from "./stale_document_notice.jsx";
 
 /** Starter prompts shown on an empty conversation; each fills the composer. */
 const SUGGESTION_KEYS = [
@@ -62,7 +63,8 @@ export default function AgentPanelView({
   isEmpty, setInput, transcript, directions, directionChoice, busy,
   pipelineProgress, streamingText, candidates, keepCandidate,
   activeContext, setActiveContext, cancelled, lastRequest, send,
-  error, configError, creditsError, onSubmit, input, onKeyDown, turnRef, references
+  error, configError, creditsError, staleNotice, onDismissStaleNotice,
+  onSubmit, input, onKeyDown, turnRef, references
 }) {
   const composerRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -280,6 +282,7 @@ export default function AgentPanelView({
             onClick={() => send(`${lastRequest.text}\n\n${t("agent.panel.resumePrompt")}`, lastRequest.context, lastRequest, lastRequest.generation, lastRequest.attachments)}>{t("agent.panel.resume")}</button>}
         </div>
       )}
+      <StaleDocumentNotice notice={staleNotice} onDismiss={onDismissStaleNotice} t={t} />
       {error && (
         <div
           role="alert"
@@ -452,6 +455,8 @@ AgentPanelView.propTypes = {
   error: PropTypes.string,
   configError: PropTypes.bool,
   creditsError: PropTypes.bool,
+  staleNotice: PropTypes.object,
+  onDismissStaleNotice: PropTypes.func,
   onSubmit: PropTypes.func.isRequired,
   input: PropTypes.string,
   onKeyDown: PropTypes.func.isRequired,

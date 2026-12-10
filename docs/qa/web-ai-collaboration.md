@@ -236,3 +236,18 @@ agent_multi_bot_models: PASS
 - 新单测 `tests/unit/agent_stale_document_guard.test.js`（3 个用例）：同一 base revision 的第二个写请求被 `agentStaleDocument` 拒绝且没有覆盖第一个值，刷新 token 后重试成功；只读工具在 stale base 下仍可用；未提供 revision 的调用方不受影响。
 - e2e 的并发场景改为：两个 Bot 用同一个 base revision，Voo 先写 #ef4444，Hex 再写 #22c55e 时收到 `agentStaleDocument`，画布仍是 #ef4444；用刷新后的 token 重试才变成 #22c55e。
 - 相关单测套件连续运行两次：38 个文件 / 381 个用例，两次全部通过；e2e 连续运行两次均 PASS（`PASS concurrent edits: both changes present, both creates landed, stale base reported as agentStaleDocument`）。
+
+### 9.6 冲突提示（用户可见）
+
+**Before**：`agentStaleDocument` 只作为工具错误返回给模型，用户在界面上看不到任何提示。
+
+**After**：
+- 守卫在返回冲突前派发 `voo:agent-stale-document` 事件，detail 为 `{ expectedRevision, actualRevision }`。
+- Agent 面板监听该事件，显示非阻塞的琥珀色提示条（`data-testid="agent-stale-document-notice"`，带 `data-revision` 为刷新后的 revision）：中文文案“文档已被其他窗口修改，已重新读取，请重试”，英文为 “The document changed in another window. It was re-read; please retry.”。提示条可手动关闭，8 秒后也会自动消失。
+- 新增 `src/canvas/components/agent-panel/stale_document_notice.jsx`，由 `agent_panel_view.jsx` 渲染。
+
+**测试**：
+- `tests/unit/agent_stale_document_notice.test.jsx`：提示条渲染出 testid、规定的中文文案和刷新后的 revision；没有冲突时不渲染；中文词典包含规定文案。
+- `tests/unit/agent_stale_document_guard.test.js` 增加断言：冲突时派发的事件 detail 等于 `{ expectedRevision: base, actualRevision: 当前 revision }`。
+- e2e 并发场景：真实冲突后提示条出现、`data-revision` 匹配、可关闭；随后用刷新后的 token 重试成功（#22c55e）。
+- 相关单测套件连续两次 384/384 通过；e2e 连续两次 PASS（`PASS concurrent edits: ... stale base reported with a dismissible notice`）。
