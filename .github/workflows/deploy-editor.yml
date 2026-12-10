@@ -93,12 +93,14 @@ jobs:
         env:
           VOO_VISUAL_OUTPUT_DIR: ${{ runner.temp }}/visual-regression
         run: npm run test:visual
-      - name: Upload visual diffs
+      - name: Upload visual diffs and HTML report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: visual-regression-diffs
-          path: ${{ runner.temp }}/visual-regression/
+          path: |
+            ${{ runner.temp }}/visual-regression/
+            visual-report/
           if-no-files-found: ignore
 
   deploy:

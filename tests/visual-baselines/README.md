@@ -41,8 +41,10 @@ npm run test:visual:update   # accept the current look and rewrite baselines
 The gate prints the pixel difference rate and the windowed SSIM for every
 screenshot, then the total runtime (about 20–40 seconds locally). On failure it
 writes `<name>.actual.png`, `<name>.diff.png` and `report.json` to
-`$VOO_VISUAL_OUTPUT_DIR` (default: a temp directory). CI uploads that
-directory as an artifact when the PR smoke fails.
+`$VOO_VISUAL_OUTPUT_DIR` (default: a temp directory), and a self-contained
+`visual-report/index.html` with the baseline, actual and diff images side by
+side plus the metrics for each failing screenshot. CI uploads both paths as
+the `visual-regression-diffs` artifact.
 
 ## When and how to update
 

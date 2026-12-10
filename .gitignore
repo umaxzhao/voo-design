@@ -18,6 +18,9 @@ public/EULA.md
 
 analysis/
 
+# Generated visual-regression HTML report (see tests/visual-baselines/README.md)
+/visual-report/
+
 /native/voo-engine/target/
 /native/gpui-canvas/target/
 build/connector

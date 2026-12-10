@@ -63,9 +63,11 @@ state) is far above them. A missing baseline is also red: the gate never
 creates a baseline silently outside `--update`.
 
 On failure the gate writes `<name>.actual.png`, `<name>.diff.png` and
-`report.json` to `$VOO_VISUAL_OUTPUT_DIR` (default: a temp directory) and
-exits 1. CI uploads that directory as the `visual-regression-diffs` artifact.
-Open the diff before deciding anything:
+`report.json` to `$VOO_VISUAL_OUTPUT_DIR` (default: a temp directory), plus a
+self-contained HTML report at `visual-report/index.html` with the baseline,
+actual and diff images side by side and the pixel/SSIM numbers for every
+failing screenshot. CI uploads both paths as the `visual-regression-diffs`
+artifact. Open the report or the diff before deciding anything:
 
 - unexpected difference → fix the UI, do not touch the baseline;
 - intentional difference → update the baseline in the same PR and say why.

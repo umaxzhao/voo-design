@@ -21,26 +21,19 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withEditorBrowser } from "../tests/e2e/editor-browser-fixture.mjs";
 import { compareRasterPixels } from "../tests/e2e/canvas-pixel-comparison.mjs";
-import { decodePng, diffImage, encodePng } from "../tests/e2e/ui-screenshot-baseline.mjs";
+import { decodePng, encodePng } from "../tests/e2e/ui-screenshot-baseline.mjs";
+import { MAX_PIXEL_DIFF_RATIO, MIN_SSIM, compareScreenshots, writeVisualReport } from "./visual-regression-report.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const BASELINE_DIR = join(ROOT, "tests/visual-baselines");
 const OUTPUT_DIR = process.env.VOO_VISUAL_OUTPUT_DIR || join(tmpdir(), "voo-visual-regression");
+const REPORT_DIR = join(ROOT, "visual-report");
 const FIXTURE_PATH = join(ROOT, "tests/fixtures/visual-regression/document.json");
 
 const VIEWPORT = { width: 1440, height: 900 };
 const MOBILE_VIEWPORT = { width: 390, height: 844 };
 const THEMES = ["dark", "light"];
 const startedAt = process.hrtime.bigint();
-
-// The YIQ comparison already ignores per-pixel antialiasing within its 0.2
-// threshold. These limits sit on top of it: at most 0.5% of pixels may still
-// be structurally different, and windowed SSIM must stay at 0.98. Both are
-// intentionally looser than the 0.05% used by the per-platform UI audit so
-// cross-platform font rasterisation does not turn every PR red. A real layout
-// regression (a moved bar, a resized panel) changes far more than this.
-const MAX_PIXEL_DIFF_RATIO = 0.005;
-const MIN_SSIM = 0.98;
 
 const SETTLE_ATTEMPTS = 12;
 const SETTLE_DELAY_MS = 150;
@@ -134,65 +127,10 @@ async function settleScreenshot(page, capture, label) {
   throw new Error(`${label} did not settle after ${SETTLE_ATTEMPTS} frames`);
 }
 
-/** Windowed SSIM over luminance; 8x8 windows keep small text regressions visible. */
-function computeSsim(first, second, width, height, windowSize = 8) {
-  const luminance = (pixels) => {
-    const values = new Float64Array(pixels.length / 4);
-    for (let index = 0; index < values.length; index += 1) {
-      const offset = index * 4;
-      values[index] = pixels[offset] * 0.29889531
-        + pixels[offset + 1] * 0.58662247
-        + pixels[offset + 2] * 0.11448223;
-    }
-    return values;
-  };
-  const a = luminance(first);
-  const b = luminance(second);
-  const c1 = (0.01 * 255) ** 2;
-  const c2 = (0.03 * 255) ** 2;
-  let total = 0;
-  let windows = 0;
-  for (let top = 0; top < height; top += windowSize) {
-    const rows = Math.min(windowSize, height - top);
-    for (let left = 0; left < width; left += windowSize) {
-      const columns = Math.min(windowSize, width - left);
-      const count = rows * columns;
-      if (count < 4) continue;
-      let sumA = 0;
-      let sumB = 0;
-      let sumAA = 0;
-      let sumBB = 0;
-      let sumAB = 0;
-      for (let y = top; y < top + rows; y += 1) {
-        for (let x = left; x < left + columns; x += 1) {
-          const valueA = a[y * width + x];
-          const valueB = b[y * width + x];
-          sumA += valueA;
-          sumB += valueB;
-          sumAA += valueA * valueA;
-          sumBB += valueB * valueB;
-          sumAB += valueA * valueB;
-        }
-      }
-      const meanA = sumA / count;
-      const meanB = sumB / count;
-      const varianceA = sumAA / count - meanA * meanA;
-      const varianceB = sumBB / count - meanB * meanB;
-      const covariance = sumAB / count - meanA * meanB;
-      total += ((2 * meanA * meanB + c1) * (2 * covariance + c2))
-        / ((meanA * meanA + meanB * meanB + c1) * (varianceA + varianceB + c2));
-      windows += 1;
-    }
-  }
-  return windows ? total / windows : 1;
-}
-
-async function saveFailure(name, screenshot, expected, actual) {
+async function saveFailure(name, images) {
   await mkdir(OUTPUT_DIR, { recursive: true });
-  await writeFile(join(OUTPUT_DIR, `${name}.actual.png`), screenshot);
-  if (expected && actual && expected.width === actual.width && expected.height === actual.height) {
-    await writeFile(join(OUTPUT_DIR, `${name}.diff.png`), encodePng(diffImage(expected, actual)));
-  }
+  await writeFile(join(OUTPUT_DIR, `${name}.actual.png`), images.actual);
+  if (images.diff) await writeFile(join(OUTPUT_DIR, `${name}.diff.png`), images.diff);
 }
 
 async function compareShot({ name, screenshot }) {
@@ -203,33 +141,16 @@ async function compareShot({ name, screenshot }) {
     return { name, status: "updated", baselinePath };
   }
   if (!existsSync(baselinePath)) {
-    return { name, status: "missing", reason: `no baseline at ${baselinePath}; run with --update on this platform` };
-  }
-  const expected = decodePng(await readFile(baselinePath));
-  const actual = decodePng(screenshot);
-  if (expected.width !== actual.width || expected.height !== actual.height) {
-    await saveFailure(name, screenshot, expected, actual);
     return {
       name,
-      status: "changed",
-      reason: `size ${expected.width}x${expected.height} -> ${actual.width}x${actual.height}`,
+      status: "missing",
+      reason: `no baseline at ${baselinePath}; run with --update on this platform`,
+      images: { actual: screenshot },
     };
   }
-  const yiq = compareRasterPixels(expected.pixels, actual.pixels, expected.width);
-  const ratio = yiq.unmatchedPixels / (expected.width * expected.height);
-  const ssim = computeSsim(expected.pixels, actual.pixels, expected.width, expected.height);
-  if (ratio > MAX_PIXEL_DIFF_RATIO || ssim < MIN_SSIM) {
-    await saveFailure(name, screenshot, expected, actual);
-    return {
-      name,
-      status: "changed",
-      ratio,
-      ssim,
-      reason: `pixel ${(ratio * 100).toFixed(3)}% (max ${(MAX_PIXEL_DIFF_RATIO * 100).toFixed(3)}%), `
-        + `ssim ${ssim.toFixed(4)} (min ${MIN_SSIM.toFixed(2)})`,
-    };
-  }
-  return { name, status: "passed", ratio, ssim };
+  const result = compareScreenshots({ name, baseline: await readFile(baselinePath), actual: screenshot });
+  if (result.status === "changed") await saveFailure(name, result.images);
+  return result;
 }
 
 const sessionOptions = (viewport) => ({
@@ -381,10 +302,12 @@ async function main() {
     process.stdout.write(`${result.name.padEnd(30)} ${result.status.toUpperCase().padEnd(8)} ${metrics}\n`);
   }
   const failed = results.filter((result) => result.status === "changed" || result.status === "missing");
+  const reportPath = failed.length ? await writeVisualReport(results, { reportDir: REPORT_DIR }) : null;
   if (failed.length) {
     await mkdir(OUTPUT_DIR, { recursive: true });
     process.stdout.write(`\n${failed.length} of ${results.length} screenshot(s) failed.\n`
       + `Diff artifacts: ${OUTPUT_DIR}\n`
+      + (reportPath ? `HTML report: ${reportPath}\n` : "")
       + "Review them, then run `npm run test:visual:update` only for an intentional change.\n");
   } else {
     process.stdout.write(`\n${results.length} screenshot(s) ${update ? "updated" : "passed"}.\n`);
@@ -397,6 +320,7 @@ async function main() {
     themes: THEMES,
     thresholds: { maxPixelDiffRatio: MAX_PIXEL_DIFF_RATIO, minSsim: MIN_SSIM },
     runtimeSeconds: Number(runtimeSeconds.toFixed(1)),
+    reportPath,
     results,
   }, null, 2));
   if (failed.length) process.exitCode = 1;
