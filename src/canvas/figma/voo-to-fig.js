@@ -46,8 +46,17 @@ function solidPaints(value) {
   return [{ type: "SOLID", color: { r: color.r, g: color.g, b: color.b, a: 1 }, opacity: color.a, visible: true, blendMode: "NORMAL" }];
 }
 
+/** Figma's BlendMode enum, without the editor's PSD-only modes. */
+const FIGMA_BLEND_MODES = new Set(["NORMAL", "DARKEN", "MULTIPLY", "LINEAR_BURN", "COLOR_BURN", "LIGHTEN", "SCREEN", "LINEAR_DODGE", "COLOR_DODGE", "OVERLAY", "SOFT_LIGHT", "HARD_LIGHT", "DIFFERENCE", "EXCLUSION", "HUE", "SATURATION", "COLOR", "LUMINOSITY"]);
+
+/** An editor blend mode as a Figma BlendMode name; unknown and PSD-only modes become NORMAL. */
+function figmaBlendMode(blendMode = "source-over") {
+  const name = String(blendMode).replaceAll("-", "_").toUpperCase();
+  return FIGMA_BLEND_MODES.has(name) ? name : "NORMAL";
+}
+
 function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", imageAsset = null, imageStyle = null) {
-  const blend = blendMode === "source-over" ? "NORMAL" : blendMode.replaceAll("-", "_").toUpperCase();
+  const blend = figmaBlendMode(blendMode);
   if (imageAsset) {
     return [{
       type: "IMAGE",
@@ -208,6 +217,8 @@ function layerRecord({ guid, parentGuid, position, node, frame, imageAssets, blo
     parentIndex: { guid: parentGuid, position },
     name: node.name || "Layer",
     visible: node.visible !== false,
+    // A group with no blend mode passes its children through instead of isolating them.
+    blendMode: node.kind === NODE_KIND.GROUP && (node.blendMode ?? "source-over") === "source-over" ? "PASS_THROUGH" : figmaBlendMode(node.blendMode),
     opacity: Math.min(1, Math.max(0, node.opacity ?? 1)),
     size: {
       x: isText && node.boxWidth > 0 ? node.boxWidth : Math.max(1, node.width),
