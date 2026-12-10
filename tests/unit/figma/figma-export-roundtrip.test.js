@@ -442,11 +442,18 @@ it("keeps a layer's locked and hidden state", async () => {
   const nodes = [
     { id: "l", name: "Locked", kind: "rect", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000", locked: true },
     { id: "h", name: "Hidden", kind: "rect", x: 20, y: 0, width: 10, height: 10, fill: "#00ff00", visible: false },
+    { id: "g", name: "Group", kind: "group", x: 0, y: 40, width: 100, height: 100, locked: true, visible: false },
+    { id: "c1", name: "C1", kind: "rect", parentId: "g", x: 0, y: 40, width: 10, height: 10, fill: "#0000ff", locked: true },
+    { id: "c2", name: "C2", kind: "rect", parentId: "g", x: 20, y: 40, width: 10, height: 10, fill: "#ffff00", visible: false },
   ];
   const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
   const byName = Object.fromEntries(back.document.nodes.map((n) => [n.name, n]));
   expect(byName.Locked.locked).toBe(true);
   expect(byName.Hidden.visible).toBe(false);
+  // A locked, hidden group keeps both flags, and its children keep their own.
+  expect(byName.Group).toMatchObject({ locked: true, visible: false });
+  expect(byName.C1).toMatchObject({ locked: true, visible: true });
+  expect(byName.C2).toMatchObject({ visible: false });
 });
 
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
