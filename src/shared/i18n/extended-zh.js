@@ -673,10 +673,6 @@ export default {
   "editor.exportRange.slices": "全部切片",
   "editor.exportSlicesAction": "导出全部切片 ({count})",
   "editor.exportSlicesCount": "个切片",
-  "editor.importWarningReason.use-missing-target": "有一个 <use> 指向了不存在的元素。",
-  "editor.importWarningMore": "还有 {count} 条",
-  "editor.importWarningReason.use-external-href": "已跳过一个外部 <use> 引用。",
-  "editor.importWarning": "导入时有 {count} 项 SVG 内容被跳过。",
   "editor.exportWarning.html-export-three-runtime-required":
     "3D场景需要Three.js运行库；导出的页面可能无法实时渲染3D",
   "editor.exportWarning.html-export-three-effects-unavailable":
@@ -721,6 +717,7 @@ export default {
   "editor.shortcuts.group.view": "视图与画布",
   "editor.shortcuts.group.canvas": "画布",
   "editor.shortcut.copy": "复制图层",
+  "editor.shortcut.requiresImage": "需先选中图片或形状",
   "editor.shortcut.paste": "粘贴图层",
   "editor.shortcut.bringForward": "上移一层",
   "editor.shortcut.sendBackward": "下移一层",
