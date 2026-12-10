@@ -2351,7 +2351,7 @@ export default {
   "agent.error.agentNoEditor": "Open a design document before using the assistant.",
   "agent.error.agentNoImageModel": "Set an image provider and model in Settings → AI Assistant.",
   "agent.error.agentNotConfigured": "Set the assistant API key, base URL and model in Settings.",
-  "agent.error.localModelUnavailable": "The selected local model is not installed. Download it in Settings → Local models, then retry.",
+  "agent.error.localModelUnavailable": "Unavailable: the selected local model is not installed. Download it in Settings → Local models, then retry.",
   "agent.error.agentHttpError": "The model service rejected the request. Check the key and base URL.",
   "agent.error.retryAfter": "You can retry in {seconds}s.",
   "agent.error.networkInterrupted": "The connection dropped. Your draft is kept; retry when you are back online.",

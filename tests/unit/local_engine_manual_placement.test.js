@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  hasAutoInstallPlan,
   installFailureNotice,
   manualPlacementPath,
 } from "../../src/canvas/components/settings_local_engine.jsx";
+import { hasLocalModelInstallPlan } from "../../src/shared/local_model_states.js";
 
 const DICTIONARY = {
   "localEngine.panel.manualPlacementNoticeRepo":
@@ -28,9 +28,9 @@ const paintSmall = {
 
 describe("local model manual placement", () => {
   it("distinguishes entries with a concrete download plan", () => {
-    expect(hasAutoInstallPlan(paintSmall)).toBe(false);
-    expect(hasAutoInstallPlan({ sourceUrl: "https://huggingface.co/x/y" })).toBe(true);
-    expect(hasAutoInstallPlan({ repo: "x/y", files: ["model.safetensors"] })).toBe(true);
+    expect(hasLocalModelInstallPlan(paintSmall)).toBe(false);
+    expect(hasLocalModelInstallPlan({ sourceUrl: "https://huggingface.co/x/y" })).toBe(true);
+    expect(hasLocalModelInstallPlan({ repo: "x/y", files: ["model.safetensors"] })).toBe(true);
   });
 
   it("builds an actionable notice naming the repo and the manual path", () => {

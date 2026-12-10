@@ -48,6 +48,11 @@ import SettingsSection, {
   SETTINGS_INPUT_CLASS,
   SettingsField,
 } from "./settings_section.jsx";
+import {
+  LOCAL_MODEL_STATE,
+  LOCAL_MODEL_STATE_LABEL_KEY,
+  localModelStateOf,
+} from "../../shared/local_model_states.js";
 import { Button } from "./ui/button.jsx";
 
 function formatSize(bytes) {
@@ -125,14 +130,6 @@ function defaultModelList() {
     sizeBytes: 0,
     download: null,
   }));
-}
-
-/** True when the engine has a concrete source to download from. */
-export function hasAutoInstallPlan(model) {
-  return Boolean(
-    model?.sourceUrl ||
-      (model?.repo && Array.isArray(model?.files) && model.files.length > 0),
-  );
 }
 
 /** Best-known on-disk location for a model, for manual placement instructions. */
@@ -703,6 +700,11 @@ export default function SettingsLocalEngine() {
                   const isDownloading = live?.status === "downloading";
                   const pct = live?.percent ?? 0;
                   const isBundled = model.tier === "bundled";
+                  const stateId = localModelStateOf({ ...model, download: live ?? model.download });
+                  const stateLabel = t(LOCAL_MODEL_STATE_LABEL_KEY[stateId], {
+                    percent: pct,
+                    reason: live?.error || model.download?.error || "unknown",
+                  });
                   return (
                     <div
                       key={model.id}
@@ -727,15 +729,11 @@ export default function SettingsLocalEngine() {
                               ) : null}
                             </div>
                             <div className="mt-0.5 text-[11px] text-neutral-400">
-                              {isDownloading
-                                ? t("localEngine.panel.downloading", { percent: pct })
+                              {stateId === LOCAL_MODEL_STATE.DOWNLOADING
+                                ? stateLabel
                                 : model.installed
-                                  ? `${t("localEngine.panel.ready")} · ${formatSize(model.sizeBytes || model.expectedBytes)}`
-                                  : model.configurableSource
-                                    ? `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.sourceConfigurable")}`
-                                    : !hasAutoInstallPlan(model)
-                                      ? `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.manualPlacement")}`
-                                      : `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.downloadable")}`}
+                                  ? `${stateLabel} · ${formatSize(model.sizeBytes || model.expectedBytes)}`
+                                  : `${formatSize(model.expectedBytes)} · ${stateLabel}`}
                             </div>
                           </div>
                         </div>

@@ -39,6 +39,25 @@ entry is also checked for a public source and an install plan. Tests live in
 Totals: 22 catalog entries + 1 experimental entry. 18 OK, 3 FIXED
 (qwen4 x2, unlimited-svg), 2 GAP (paint x2).
 
+## State vocabulary
+
+`src/shared/local_model_states.js` is the single map used by the settings list
+and the tests. Every state has one key, present in both languages:
+
+| State | Key | EN | ZH |
+| --- | --- | --- | --- |
+| ready | `localEngine.panel.ready` | Ready | 已就绪 |
+| downloaded | `localEngine.panel.downloaded` | Downloaded | 已下载 |
+| downloadable | `localEngine.panel.downloadable` | Downloadable | 可下载 |
+| downloading | `localEngine.panel.downloading` | Downloading… {percent}% | 正在下载… {percent}% |
+| manual-placement | `localEngine.panel.manualPlacement` | Manual placement | 需手动放置 |
+| unavailable | `localEngine.panel.unavailable` | Unavailable | 不可用 |
+| failed | `localEngine.panel.installFailedReason` | Model download failed: {reason}… | 模型下载失败：{reason}… |
+| source-configurable | `localEngine.panel.sourceConfigurable` | Configurable local source | 支持自定义源 / 本地目录 |
+
+The old near-miss `localEngine.panel.installFailed` key was removed so a
+failure has one wording.
+
 ## Fixes
 
 - `resolveLocalEngineChatConfig` no longer hands back a chat config for a
