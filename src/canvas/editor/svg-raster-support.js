@@ -26,7 +26,9 @@ export function needsSvgRaster(node) {
   // reads the backdrop, which a standalone SVG cannot do. Bevel is a
   // directional alpha difference plus box blur (bevel-alpha.js), not a
   // standard lighting primitive: an SVG approximation would change the blur
-  // kernel and clamp order.
+  // kernel and clamp order. Satin is an absolute alpha difference followed
+  // by a box blur; SVG has no absolute-value primitive and its Gaussian blur
+  // would change the result.
   return sizedImagePaint || node.kind === NODE_KIND.IMAGE && (Array.isArray(node.fills) || node.imageScaleMode || node.fill && node.fill !== "transparent") ||
     Object.entries(node.effects ?? {}).some(([key, effect]) => effect?.enabled && key !== "glow") ||
     activeAdjustment ||
