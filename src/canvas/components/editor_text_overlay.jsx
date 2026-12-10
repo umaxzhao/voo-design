@@ -71,10 +71,17 @@ export default function EditorTextOverlay({
     return () => guard.unmount();
   }, []);
 
+  const overlayTop = Math.max(0, node.y * liveViewport.zoom + liveViewport.panY);
   const fontSize = node.fontSize * liveViewport.zoom;
   // textLineHeight() resolves both ratio and pixel line heights the same way
   // the canvas renderer does; CSS must receive the absolute, zoomed value.
   const lineHeight = textLineHeight(node) * liveViewport.zoom;
+  const [boxMaxHeight, setBoxMaxHeight] = useState(null);
+  useLayoutEffect(() => {
+    const stage = ref.current?.closest('[data-ui-guide="artwork"]') ?? ref.current?.parentElement;
+    const height = stage?.clientHeight ?? 0;
+    setBoxMaxHeight(height > 0 ? Math.max(lineHeight, height - overlayTop) : null);
+  }, [overlayTop, lineHeight, node.id]);
   const textTransform = node.textCase === "upper" ? "uppercase"
     : node.textCase === "lower" ? "lowercase"
     : node.textCase === "title" ? "capitalize"
@@ -135,14 +142,15 @@ export default function EditorTextOverlay({
         }}
         spellCheck={false}
         rows={1}
-        className={`absolute z-20 resize-none overflow-hidden border-none bg-transparent p-0 outline-none ${
+        className={`absolute z-20 resize-none overflow-auto border-none bg-transparent p-0 outline-none ${
           // A fixed text box wraps live like the committed canvas render;
           // auto-width point text keeps the historical single-line behaviour.
           fixedBox ? "whitespace-pre-wrap break-words" : "whitespace-pre"
         }`}
         style={{
           left: node.x * liveViewport.zoom + liveViewport.panX,
-          top: node.y * liveViewport.zoom + liveViewport.panY,
+          top: overlayTop,
+          maxHeight: boxMaxHeight ?? undefined,
           // A fixed box never widens under the caret; the canvas draws the same
           // box so editing must not reframe it.
           width: fixedBox
@@ -152,7 +160,10 @@ export default function EditorTextOverlay({
           // committed canvas render measures the same wrap, and the box starts
           // no shorter than that last measured height.
           height: "auto",
-          minHeight: Math.max(node.height * liveViewport.zoom, lineHeight),
+          minHeight: Math.min(
+            Math.max(node.height * liveViewport.zoom, lineHeight),
+            boxMaxHeight ?? Infinity,
+          ),
           margin: 0,
           padding: 0,
           border: 0,
