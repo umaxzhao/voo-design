@@ -185,7 +185,7 @@ export default function WelcomeDashboard() {
     handleCreateNew,
   });
 
-  const { handleOpenLocal: openLocalProject, handleOpenRecent, handleDrop, openNotice } = useWelcomeOpen({
+  const { handleOpenLocal: openLocalProject, handleOpenRecent, handleDrop, openNotice, dismissOpenNotice } = useWelcomeOpen({
     setWelcomeOpen,
     setIsDragOver,
   });
@@ -311,7 +311,7 @@ export default function WelcomeDashboard() {
           </header>
         )}
 
-        <WelcomeOpenNotice t={t} notice={openNotice} />
+        <WelcomeOpenNotice t={t} notice={openNotice} onDismiss={dismissOpenNotice} />
 
         {/* =================== TAB 1: RECENTS =================== */}
         {activeTab === "recents" && (
