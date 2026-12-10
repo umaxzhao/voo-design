@@ -67,6 +67,11 @@ export function clearExternalPackForSkill(storedPacks, skill) {
   return setExternalSkillPackStatus(storedPacks, pack.id, "installable");
 }
 
+/** Grows the page enough to include a just-added entry at the end of the list. */
+export function nextCustomLimit({ limit = 0, total = 0 } = {}) {
+  return Math.max(Number(limit) || 0, Number(total) || 0);
+}
+
 /** First page of a long list; `hidden` drives the "show more" affordance. */
 export function sliceSkillsForRender(skills, { limit = 100 } = {}) {
   const list = Array.isArray(skills) ? skills : [];

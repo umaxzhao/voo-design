@@ -56,6 +56,7 @@ import {
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
   skillGroupCounts,
+  nextCustomLimit,
   sliceSkillsForRender,
   skillErrorMessage,
   skillWriteResult,
@@ -656,6 +657,7 @@ export default function AgentSkillsSettings() {
       setError(null);
       setNotice(existing ? existing.name : null);
       setFormOpen(false);
+      setCustomLimit((limit) => nextCustomLimit({ limit, total: skillsRef.current.length }));
       // A new entry must be visible even if the installed group was collapsed.
       if (collapsedGroups.includes("installed")) {
         const next = collapsedGroups.filter((item) => item !== "installed");
@@ -690,6 +692,7 @@ export default function AgentSkillsSettings() {
       setError(null);
       setNotice(null);
       setHighlightId(newId);
+      setCustomLimit((limit) => nextCustomLimit({ limit, total: skillsRef.current.length }));
     } catch (err) {
       setError(err?.message === "agent.skills.migrateFailed" ? err.message : "agent.skills.importInvalid");
     }

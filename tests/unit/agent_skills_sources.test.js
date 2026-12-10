@@ -17,6 +17,7 @@ import {
   installSkill,
   isSkillGroupExpanded,
   migrateSkillFile,
+  nextCustomLimit,
   normalizeStoredSkills,
   parseSkillMarkdown,
   planSkillFileImport,
@@ -1291,5 +1292,14 @@ describe("sliceSkillsForRender", () => {
     expect(sliceSkillsForRender(undefined)).toEqual({ rendered: [], hidden: 0 });
     expect(sliceSkillsForRender(many, { limit: 0 })).toEqual({ rendered: [], hidden: 150 });
     expect(sliceSkillsForRender(many.slice(0, 3), { limit: 1000 })).toEqual({ rendered: many.slice(0, 3), hidden: 0 });
+  });
+});
+
+describe("nextCustomLimit", () => {
+  it("grows to include a new entry at the end", () => {
+    expect(nextCustomLimit({ limit: 100, total: 150 })).toBe(150);
+    expect(nextCustomLimit({ limit: 200, total: 150 })).toBe(200);
+    expect(nextCustomLimit({ limit: 100, total: 50 })).toBe(100);
+    expect(nextCustomLimit({})).toBe(0);
   });
 });
