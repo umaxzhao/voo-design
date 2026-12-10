@@ -183,3 +183,37 @@ describe("nested <svg> overflow resolution", () => {
     expect(rect.clipTo).toBeTruthy();
   });
 });
+
+describe("<use> of a <symbol>", () => {
+  it("inherits fill and stroke from <use>", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<symbol id="s"><rect x="1" y="1" width="2" height="2"/></symbol>' +
+        '<use href="#s" fill="#ff0000" stroke="#0000ff" stroke-width="2"/></svg>',
+    );
+    const rect = nodes.find((node) => node.kind === "rect");
+    expect(rect.fill).toBe("#ff0000");
+    expect(rect.stroke).toBe("#0000ff");
+    expect(rect.strokeWidth).toBe(2);
+  });
+
+  it("keeps the symbol's own style over the use's", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<symbol id="s" style="fill:#0000ff"><rect x="1" y="1" width="2" height="2"/></symbol>' +
+        '<use href="#s" fill="#ff0000"/></svg>',
+    );
+    expect(nodes.find((node) => node.kind === "rect").fill).toBe("#0000ff");
+  });
+
+  it("keeps the symbol's own clip-path", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<defs><clipPath id="c"><rect x="0" y="0" width="2" height="2"/></clipPath></defs>' +
+        '<symbol id="s" clip-path="url(#c)"><rect x="1" y="1" width="5" height="5"/></symbol>' +
+        '<use href="#s"/></svg>',
+    );
+    const rect = nodes.find((node) => node.kind === "rect" && !node.maskBase);
+    expect(rect.clipTo).toBeTruthy();
+  });
+});

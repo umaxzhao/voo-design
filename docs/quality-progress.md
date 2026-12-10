@@ -1454,3 +1454,10 @@ PDF 导出不含演讲者备注，确认为既有边界并记为明确限制：P
 
 圆角祖先 `clip-path` 与嵌套视口裁切取交集已用像素验证：祖先圆角矩形 `100x100 rx=50`、视口 `(10,10,40,40)` 时，
 角落 `(10,10)`、`(12,12)` 为透明 `[0,0,0,0]`，内部 `(20,20)` 为 `[224,72,63,255]`。本轮未发现该组合的角落泄漏。
+
+### <use> 引用 <symbol> 的继承
+
+`<use>` 的 fill/stroke/stroke-width 会继承进 symbol 内容；symbol 自身的 `style` 覆盖 use 的值；
+symbol 自身的 `clip-path`/`mask` 现在也会应用（此前被忽略，内容溢出裁切区）。
+属性证据：`use fill=#ff0000` → 内容 `fill=#ff0000`；symbol `style="fill:#0000ff"` → `#0000ff`；
+symbol `clip-path` → 内容 `clipTo=<mask id>`。
