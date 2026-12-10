@@ -67,6 +67,16 @@ export function clearExternalPackForSkill(storedPacks, skill) {
   return setExternalSkillPackStatus(storedPacks, pack.id, "installable");
 }
 
+/** Spoken label for a group header: its title and how many entries it holds. */
+export function groupHeaderLabel(title, count) {
+  return `${String(title ?? "").trim()} (${Number(count) || 0})`;
+}
+
+/** Spoken label for the inline remove confirmation. */
+export function removeConfirmLabel(name, translate = (key) => key) {
+  return `${translate("agent.mcp.remove")} ${String(name ?? "").trim()}`.trim();
+}
+
 /** One spoken label for a row: name, source and enabled state. */
 export function skillRowLabel(entry, translate = (key) => key) {
   const source = entry?.source ?? "installed";

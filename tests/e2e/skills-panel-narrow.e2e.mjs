@@ -18,6 +18,7 @@ await withEditorBrowser(
     await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
 
     const builtinGroup = page.getByTestId("agent-skills-group-builtin");
+    assert.match(await builtinGroup.getAttribute("aria-label"), /\(\d+\)/, "the group header reads its count");
     assert.equal(await builtinGroup.getAttribute("aria-expanded"), "true", "the built-in group starts expanded");
     assert.ok(await builtinGroup.getAttribute("aria-controls"), "the group header controls a body");
     assert.equal(await page.getByTestId("agent-skills-group-installed").count(), 0, "empty groups are hidden");
@@ -174,6 +175,11 @@ await withEditorBrowser(
 
     await removeControl.focus();
     await page.keyboard.press("Enter");
+    const confirmGroup = page
+      .getByTestId(`agent-skill-item-${id}`)
+      .locator('[role="group"]')
+      .filter({ has: page.getByTestId(`agent-skill-remove-confirm-${id}`) });
+    assert.match(await confirmGroup.getAttribute("aria-label"), /Remove|移除/, "the confirmation is named");
     const afterEnter = { confirm: await page.getByTestId(`agent-skill-remove-confirm-${id}`).count(), active: await active() };
     await page.keyboard.press("Escape");
     const afterEscape = { confirm: await page.getByTestId(`agent-skill-remove-confirm-${id}`).count(), active: await active() };

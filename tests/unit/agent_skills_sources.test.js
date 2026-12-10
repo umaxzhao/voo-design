@@ -12,6 +12,7 @@ import {
   filterSkillsList,
   formatSkillMarkdown,
   groupHeaderEdgeKey,
+  groupHeaderLabel,
   groupSkillsBySource,
   highlightMatches,
   installSkill,
@@ -27,6 +28,7 @@ import {
   prepareSkillPreview,
   reconcileExternalSkillPacks,
   removeConfirmKeyAction,
+  removeConfirmLabel,
   resolveCollapsedGroups,
   skillPreviewMeta,
   skillWriteResult,
@@ -1327,5 +1329,20 @@ describe("skillRowLabel", () => {
     expect(skillRowLabel({ name: "Mine", source: "installed", enabled: false }, t)).toBe("Mine · Installed · Disabled");
     expect(skillRowLabel({ name: "Pack", source: "installable", enabled: false }, t)).toBe("Pack · Installable · Disabled");
     expect(skillRowLabel({ name: "No source" }, t)).toBe("No source · Installed · Disabled");
+  });
+});
+
+describe("groupHeaderLabel / removeConfirmLabel", () => {
+  it("reads the group title with its count", () => {
+    expect(groupHeaderLabel("Built-in", 33)).toBe("Built-in (33)");
+    expect(groupHeaderLabel(" 外部包 ", 1)).toBe("外部包 (1)");
+    expect(groupHeaderLabel("Installed", 0)).toBe("Installed (0)");
+    expect(groupHeaderLabel(undefined, undefined)).toBe(" (0)");
+  });
+
+  it("names the entry in the remove confirmation", () => {
+    const t = (key) => ({ "agent.mcp.remove": "Remove" })[key] ?? key;
+    expect(removeConfirmLabel("Poster", t)).toBe("Remove Poster");
+    expect(removeConfirmLabel("  ", t)).toBe("Remove");
   });
 });

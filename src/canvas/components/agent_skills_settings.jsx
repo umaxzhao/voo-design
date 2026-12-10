@@ -35,6 +35,7 @@ import {
   filterSkillsList,
   formatSkillMarkdown,
   groupHeaderEdgeKey,
+  groupHeaderLabel,
   highlightMatches,
   installSkill,
   isSkillGroupExpanded,
@@ -46,6 +47,7 @@ import {
   persistSkillSetting,
   prepareSkillPreview,
   reconcileExternalSkillPacks,
+  removeConfirmLabel,
   resolveCollapsedGroups,
   SKILL_GROUP_IDS,
   removeConfirmKeyAction,
@@ -188,6 +190,8 @@ function SkillRemoveButton({ id, label, onRemove }) {
   }
   return (
     <span
+      role="group"
+      aria-label={removeConfirmLabel(label, t)}
       className="inline-flex items-center gap-1"
       onKeyDown={(event) => {
         if (removeConfirmKeyAction(event.key) === "cancel") {
@@ -241,6 +245,7 @@ function SkillGroupHeader({ id, title, count, expanded, onToggle }) {
       data-testid={`agent-skills-group-${id}`}
       aria-expanded={expanded}
       aria-controls={`agent-skills-group-body-${id}`}
+      aria-label={groupHeaderLabel(title, count)}
       onClick={onToggle}
       onKeyDown={(event) => {
         const edge = groupHeaderEdgeKey(event.key);
@@ -254,7 +259,7 @@ function SkillGroupHeader({ id, title, count, expanded, onToggle }) {
     >
       <span className="flex items-center gap-1.5">
         {title}
-        <span data-testid={`agent-skills-group-count-${id}`} className="rounded-full bg-white/10 px-1.5 text-[10px] tabular-nums text-neutral-300">{count}</span>
+        <span aria-hidden="true" data-testid={`agent-skills-group-count-${id}`} className="rounded-full bg-white/10 px-1.5 text-[10px] tabular-nums text-neutral-300">{count}</span>
       </span>
       <span aria-hidden="true">{expanded ? "−" : "+"}</span>
     </button>
