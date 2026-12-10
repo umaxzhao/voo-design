@@ -34,6 +34,19 @@ await withEditorBrowser(async ({ page }) => {
   }
   if (!opened) throw new Error("Menu did not open");
   if ((await expanded()) !== "true") throw new Error("aria-expanded must be true while open");
+  const isolation = await page.evaluate(() => {
+    const background = [...document.body.children].filter((node) => node.getAttribute("role") !== "menu");
+    const target = document.querySelector('[data-testid="editor-pages"] button:not([disabled])') || document.querySelector('[data-testid="editor-pages"]');
+    target?.focus?.();
+    return {
+      allInert: background.every((node) => node.inert),
+      allHidden: background.every((node) => node.getAttribute("aria-hidden") === "true"),
+      focusEscaped: !target?.contains?.(document.activeElement),
+    };
+  });
+  console.log("ISOLATION", JSON.stringify(isolation));
+  if (!isolation.allInert || !isolation.allHidden) throw new Error("Background is not isolated while the menu is open");
+  if (!isolation.focusEscaped) throw new Error("Background content is still focusable while the menu is open");
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);
   if (await page.locator('[role="menu"]').isVisible().catch(() => false)) throw new Error("Escape did not close the menu");
@@ -41,11 +54,10 @@ await withEditorBrowser(async ({ page }) => {
   const focusAfter = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") || document.activeElement?.getAttribute("data-testid") || document.activeElement?.tagName);
   console.log("FOCUS_AFTER", focusAfter);
   if (focusAfter !== "Page actions") throw new Error(`Focus did not return to Page actions: ${focusAfter}`);
-  const modal = await page.evaluate(() => ({
-    ariaModal: document.querySelector('[role="menu"]')?.getAttribute("aria-modal"),
-    backgroundInert: [...document.querySelectorAll('[data-testid="editor-pages"], [data-testid="editor-page"]')].some((node) => node.hasAttribute("inert") || node.getAttribute("aria-hidden") === "true"),
+  const restored = await page.evaluate(() => ({
+    backgroundInert: [...document.body.children].some((node) => node.inert || node.getAttribute("aria-hidden") === "true"),
   }));
-  console.log("MODAL", JSON.stringify(modal));
-  if (modal.backgroundInert) throw new Error("Menu must not inert the background: it is a non-modal menu");
+  console.log("RESTORED", JSON.stringify(restored));
+  if (restored.backgroundInert) throw new Error("Background isolation was not restored after Escape");
   console.log("presentation page menu aria e2e passed");
 }, { mcpLink: false, openDocument: false });

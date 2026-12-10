@@ -49,7 +49,30 @@ export default function TopBarMenuPopover({
   }, [position]);
 
   useEffect(() => {
+    // Isolate the background while the menu is open: everything in <body>
+    // except the portaled menu becomes inert (unfocusable) and hidden to AT.
+    const menu = menuRef.current;
+    const saved = [...document.body.children]
+      .filter((child) => child !== menu)
+      .map((el) => ({
+        el,
+        inert: el.inert,
+        ariaHidden: el.getAttribute("aria-hidden"),
+      }));
+    for (const { el } of saved) {
+      el.inert = true;
+      el.setAttribute("aria-hidden", "true");
+    }
+    const releaseBackground = () => {
+      for (const { el, inert, ariaHidden } of saved) {
+        el.inert = inert;
+        if (ariaHidden === null) el.removeAttribute("aria-hidden");
+        else el.setAttribute("aria-hidden", ariaHidden);
+      }
+    };
     const dismiss = (restoreFocus = false) => {
+      // The trigger lives in the background, so release it before focusing.
+      if (restoreFocus) releaseBackground();
       onClose();
       if (restoreFocus) anchorRef.current?.focus({ preventScroll: true });
     };
@@ -106,6 +129,7 @@ export default function TopBarMenuPopover({
       document.removeEventListener("keydown", keydown, true);
       window.removeEventListener("resize", resize);
       window.removeEventListener("scroll", scroll, true);
+      releaseBackground();
     };
   }, [anchorRef, onClose]);
 
