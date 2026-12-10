@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160" viewBox="0 0 240 160">
+  <rect x="0" y="0" width="240" height="160" fill="#f4f4f4"/>
+  <!-- An embedded diagram: its own viewport with a viewBox, as exported by design tools. -->
+  <svg x="20" y="40" width="120" height="80" viewBox="0 0 12 8">
+    <rect x="1" y="1" width="2" height="2" fill="#e0483f"/>
+    <circle cx="9" cy="4" r="2" fill="#3f7fe0"/>
+  </svg>
+  <!-- A nested svg without a viewBox only offsets its content. -->
+  <svg x="160" y="40">
+    <rect x="0" y="0" width="40" height="30" fill="#3fa35f"/>
+  </svg>
+</svg>

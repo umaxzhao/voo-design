@@ -1,0 +1,78 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { parseSvgStringToNodes } from "../../src/canvas/editor/editor_svg_import.js";
+import { svgBytesToVooFile } from "../../src/canvas/store/svg_document_io.js";
+
+const SVG_OPEN = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">';
+
+/** The first imported rect, in document coordinates. */
+function firstRect(svg) {
+  const { nodes } = parseSvgStringToNodes(svg);
+  expect(nodes.length).toBeGreaterThan(0);
+  const node = nodes[0];
+  return { x: node.x, y: node.y, width: node.width, height: node.height };
+}
+
+describe("nested <svg> viewport", () => {
+  it("keeps the content of a nested svg instead of dropping it", () => {
+    const rect = firstRect(
+      `${SVG_OPEN}<svg x="10" y="20" width="50" height="50" viewBox="0 0 10 10">` +
+        '<rect x="1" y="1" width="2" height="2"/></svg></svg>',
+    );
+    expect(rect).toEqual({ x: 15, y: 25, width: 10, height: 10 });
+  });
+
+  it("offsets a nested svg without a viewBox by its x/y only", () => {
+    const rect = firstRect(
+      `${SVG_OPEN}<svg x="10" y="20"><rect x="1" y="1" width="2" height="2"/></svg></svg>`,
+    );
+    expect(rect).toEqual({ x: 11, y: 21, width: 2, height: 2 });
+  });
+
+  it("letterboxes with the default xMidYMid meet", () => {
+    const rect = firstRect(
+      `${SVG_OPEN}<svg width="100" height="50" viewBox="0 0 10 10">` +
+        '<rect x="1" y="1" width="2" height="2"/></svg></svg>',
+    );
+    // scale = min(10, 5) = 5, content 50x50 centred: x offset 25, y offset 0.
+    expect(rect).toEqual({ x: 30, y: 5, width: 10, height: 10 });
+  });
+
+  it("stretches with preserveAspectRatio=\"none\"", () => {
+    const rect = firstRect(
+      `${SVG_OPEN}<svg width="100" height="50" viewBox="0 0 10 10" preserveAspectRatio="none">` +
+        '<rect x="1" y="1" width="2" height="2"/></svg></svg>',
+    );
+    expect(rect).toEqual({ x: 10, y: 5, width: 20, height: 10 });
+  });
+
+  it("honors a nested viewBox origin", () => {
+    const rect = firstRect(
+      `${SVG_OPEN}<svg width="10" height="10" viewBox="10 20 10 10">` +
+        '<rect x="11" y="21" width="2" height="2"/></svg></svg>',
+    );
+    expect(rect).toEqual({ x: 1, y: 1, width: 2, height: 2 });
+  });
+
+  it("imports a real nested-svg file through the editor .voo path", () => {
+    const bytes = readFileSync(
+      new URL("../fixtures/roundtrip/nested-viewport.svg", import.meta.url),
+    );
+    const voo = svgBytesToVooFile(bytes);
+    expect(voo.document.width).toBe(240);
+    expect(voo.document.height).toBe(160);
+    const rects = voo.document.nodes.filter((node) => node.kind === "rect");
+    // The embedded 12x8 viewBox is scaled by 10 inside its 120x80 viewport.
+    expect(rects.some((node) =>
+      node.x === 30 && node.y === 50 && node.width === 20 && node.height === 20,
+    )).toBe(true);
+    // The plain nested svg only offsets its rect.
+    expect(rects.some((node) =>
+      node.x === 160 && node.y === 40 && node.width === 40 && node.height === 30,
+    )).toBe(true);
+    // Nothing from either nested subtree is dropped.
+    expect(voo.document.nodes.some((node) =>
+      node.kind === "ellipse" && node.x === 90 && node.y === 60,
+    )).toBe(true);
+  });
+});
