@@ -413,4 +413,25 @@ await withEditorBrowser(async ({ page }) => {
   // not change; the region is structural fidelity for the mask content.
   assert.deepEqual(defaultRegionEvidence.beforeOutsideRegion, defaultRegionEvidence.outsideRegion);
   console.log("PASS the default mask region is imported without changing element pixels");
+
+  // userSpaceOnUse percentages are viewport-based: 25%/50% of 200 = (50,50,100,100).
+  const viewportMaskEvidence = await page.evaluate(async () => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const engine = window.__vooEditor;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+      '<defs><mask id="m" maskUnits="userSpaceOnUse" x="25%" y="25%" width="50%" height="50%">' +
+      '<rect width="200" height="200" fill="#ffffff"/></mask></defs>' +
+      '<rect width="200" height="200" fill="#e0483f" mask="url(#m)"/></svg>';
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+    engine.setDoc({ ...voo.document, isCanvasRoot: true });
+    engine.commitEditorDocument();
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return { inside: at(60, 60), outside: at(20, 20), region: voo.document.nodes.filter((node) => node.maskBase).map((node) => ({ x: node.x, y: node.y, width: node.width, height: node.height })) };
+  });
+  console.log("viewport mask pixels:", JSON.stringify(viewportMaskEvidence));
+  assert.ok(viewportMaskEvidence.region.some((node) => node.x === 50 && node.y === 50 && node.width === 100 && node.height === 100), JSON.stringify(viewportMaskEvidence.region));
+  assert.ok(viewportMaskEvidence.inside[3] > 200, `viewport mask inside=${viewportMaskEvidence.inside}`);
+  assert.equal(viewportMaskEvidence.outside[3], 0, `viewport mask outside=${viewportMaskEvidence.outside}`);
+  console.log("PASS userSpaceOnUse mask percentages follow the viewport");
 }, { mcpLink: true });

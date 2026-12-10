@@ -855,17 +855,20 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
         const units = regionAttrs.maskUnits === "userSpaceOnUse" ? "user" : "bbox";
         const resolve = (name, fallback) => {
           const raw = regionAttrs[name] ?? fallback;
-          // A percentage is a fraction of the element box in bounding-box units.
-          const value = String(raw ?? "").trim().endsWith("%")
-            ? parseNum(raw, 0) / 100
-            : parseNum(raw, 0);
+          const isPercent = String(raw ?? "").trim().endsWith("%");
+          const value = parseNum(raw, 0);
+          const horizontal = name === "x" || name === "width";
           if (units === "bbox") {
-            const horizontal = name === "x" || name === "width";
+            // Every number is a fraction of the element box here.
+            const fraction = isPercent ? value / 100 : value;
             const base = name === "x" ? elementBounds.x : name === "y" ? elementBounds.y : 0;
             const size = horizontal ? elementBounds.width : elementBounds.height;
-            return base + value * size;
+            return base + fraction * size;
           }
-          return value;
+          // userSpaceOnUse: a percentage is the viewport, a number is user units.
+          const base = name === "x" ? vbX : name === "y" ? vbY : 0;
+          const viewportSize = horizontal ? vbWidth : vbHeight;
+          return base + (isPercent ? (value / 100) * viewportSize : value);
         };
         // Per spec the default region is -10% / 120% of the element box.
         const region = createRectNode({

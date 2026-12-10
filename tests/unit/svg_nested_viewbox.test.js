@@ -389,3 +389,16 @@ describe("default mask region", () => {
     expect(nodes.find((node) => node.maskBase && node.width === 10)?.clipTo).toBe(region.id);
   });
 });
+
+describe("mask region percentages", () => {
+  it("resolves userSpaceOnUse percentages against the viewport", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+        '<defs><mask id="m" maskUnits="userSpaceOnUse" x="25%" y="25%" width="50%" height="50%">' +
+        '<rect width="10" height="10" fill="#ffffff"/></mask></defs>' +
+        '<rect x="10" y="10" width="20" height="20" mask="url(#m)"/></svg>',
+    );
+    const region = nodes.find((node) => node.maskBase && node.width === 100);
+    expect(region).toMatchObject({ x: 50, y: 50, width: 100, height: 100 });
+  });
+});
