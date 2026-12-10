@@ -62,6 +62,39 @@ export function normalizeCommunityStyleKind(value) {
     : ALL_KINDS;
 }
 
+/** Filter order, shared by the chips, the URL state and keyboard navigation. */
+export const COMMUNITY_STYLE_KIND_IDS = Object.freeze([
+  ALL_KINDS,
+  COMMUNITY_STYLE_KINDS.DESIGN_STYLE,
+  COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM,
+]);
+
+/**
+ * Roving-index helper for the kind chips: Arrow keys wrap, Home/End jump to
+ * the ends. Returns null for any other key (or an invalid index/count).
+ */
+export function nextCommunityStyleKindIndex(key, index, count) {
+  if (!Number.isInteger(index) || index < 0 || index >= count) return null;
+  if (key === "ArrowRight" || key === "ArrowDown") return (index + 1) % count;
+  if (key === "ArrowLeft" || key === "ArrowUp") return (index - 1 + count) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return null;
+}
+
+/** Kind reached from `currentKind` with a navigation key, or null to ignore the key. */
+export function nextCommunityStyleKind(
+  currentKind,
+  key,
+  kinds = COMMUNITY_STYLE_KIND_IDS,
+) {
+  const list = Array.isArray(kinds) && kinds.length ? kinds : COMMUNITY_STYLE_KIND_IDS;
+  const index = list.indexOf(currentKind);
+  if (index === -1) return null;
+  const nextIndex = nextCommunityStyleKindIndex(key, index, list.length);
+  return nextIndex === null ? null : list[nextIndex];
+}
+
 /** Counts for the filter chips, including the unfiltered total. */
 export function countCommunityStylesByKind(entries) {
   const counts = {

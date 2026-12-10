@@ -11,6 +11,7 @@ import {
   classifyCommunityStyle,
   countCommunityStylesByKind,
   filterCommunityStylesByKind,
+  nextCommunityStyleKind,
   readCommunityStyleKind,
   syncCommunityStyleKindToUrl,
 } from "../community_style_taxonomy.js";
@@ -269,6 +270,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
   const [kind, setKind] = useState(() => readCommunityStyleKind(globalThis.location?.search));
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [activeStyle, setActiveStyle] = useState(null);
+  const kindButtonsRef = useRef([]);
 
   const filtered = useMemo(
     () =>
@@ -317,6 +319,16 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
       : kind === COMMUNITY_STYLE_KINDS.DESIGN_STYLE
         ? "welcome.community.noDesignStyles"
         : "designSystems.noMatch";
+
+  const handleKindKeyDown = (event) => {
+    const ids = kindOptions.map((opt) => opt.id);
+    const nextKind = nextCommunityStyleKind(kind, event.key, ids);
+    if (nextKind === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setKind(nextKind);
+    kindButtonsRef.current[ids.indexOf(nextKind)]?.focus();
+  };
 
   const [applyError, setApplyError] = useState(false);
 
@@ -375,14 +387,19 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
             role="group"
             aria-label={t("welcome.community.styleKinds")}
           >
-            {kindOptions.map((opt) => (
+            {kindOptions.map((opt, index) => (
               <button
                 key={opt.id}
+                ref={(node) => {
+                  kindButtonsRef.current[index] = node;
+                }}
                 type="button"
                 aria-pressed={kind === opt.id}
+                tabIndex={kind === opt.id ? 0 : -1}
                 data-testid={`community-style-kind-${opt.id}`}
                 data-count={opt.count}
                 onClick={() => setKind(opt.id)}
+                onKeyDown={handleKindKeyDown}
                 className={kind === opt.id ? CHIP_ACTIVE : CHIP_IDLE}
               >
                 {opt.label} ({opt.count})

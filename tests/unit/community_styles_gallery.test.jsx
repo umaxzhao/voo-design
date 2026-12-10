@@ -58,6 +58,18 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(html).toContain('data-testid="community-style-kind-all"');
     expect(html).toContain('data-testid="community-style-kind-design-style"');
     expect(html).toContain('data-testid="community-style-kind-design-system"');
+    expect(html).toContain('role="group" aria-label="welcome.community.styleKinds"');
+    // Roving tabindex + pressed state: only the selected chip is in the tab order.
+    expect(html).toMatch(
+      /aria-pressed="true"[^>]*tabindex="0"[^>]*data-testid="community-style-kind-all"/,
+    );
+    expect(html).toMatch(
+      /aria-pressed="false"[^>]*tabindex="-1"[^>]*data-testid="community-style-kind-design-style"/,
+    );
+    expect(html).toMatch(
+      /aria-pressed="false"[^>]*tabindex="-1"[^>]*data-testid="community-style-kind-design-system"/,
+    );
+    expect(html).toMatch(/data-testid="community-style-kind-all"[^>]*focus-visible:ring-1/);
     expect(html).toContain('data-style-kind="design-style"');
     expect(html).toContain("welcome.community.styleKindDesignStyle (329)");
     expect(html).toContain("welcome.community.styleKindDesignSystem (300)");
@@ -79,6 +91,12 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
       <CommunityStylesGallery searchQuery="" />,
     );
     expect(html).toContain("300 / 629");
+    expect(html).toMatch(
+      /aria-pressed="true"[^>]*tabindex="0"[^>]*data-testid="community-style-kind-design-system"/,
+    );
+    expect(html).toMatch(
+      /aria-pressed="false"[^>]*tabindex="-1"[^>]*data-testid="community-style-kind-all"/,
+    );
     expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="community-style-kind-design-system"/);
     expect(html).toContain('data-testid="community-style-card-brand-apple"');
     expect(html).not.toContain('data-testid="community-style-card-native"');

@@ -5,6 +5,8 @@ import {
   classifyCommunityStyle,
   countCommunityStylesByKind,
   filterCommunityStylesByKind,
+  nextCommunityStyleKind,
+  nextCommunityStyleKindIndex,
   readCommunityStyleKind,
   syncCommunityStyleKindToUrl,
   withCommunityStyleKind,
@@ -125,6 +127,30 @@ describe("community style taxonomy", () => {
         (style) => style.id,
       ),
     );
+  });
+
+  it("moves the kind selection with arrow keys, Home and End", () => {
+    expect(nextCommunityStyleKind("all", "ArrowRight")).toBe("design-style");
+    expect(nextCommunityStyleKind("design-style", "ArrowRight")).toBe("design-system");
+    // Wrap in both directions.
+    expect(nextCommunityStyleKind("design-system", "ArrowRight")).toBe("all");
+    expect(nextCommunityStyleKind("all", "ArrowLeft")).toBe("design-system");
+    expect(nextCommunityStyleKind("all", "ArrowDown")).toBe("design-style");
+    expect(nextCommunityStyleKind("design-system", "ArrowUp")).toBe("design-style");
+    expect(nextCommunityStyleKind("design-system", "Home")).toBe("all");
+    expect(nextCommunityStyleKind("all", "End")).toBe("design-system");
+    // Non-navigation keys and unknown kinds are ignored.
+    expect(nextCommunityStyleKind("all", "Enter")).toBeNull();
+    expect(nextCommunityStyleKind("all", " ")).toBeNull();
+    expect(nextCommunityStyleKind("bogus", "ArrowRight")).toBeNull();
+
+    expect(nextCommunityStyleKindIndex("ArrowRight", 2, 3)).toBe(0);
+    expect(nextCommunityStyleKindIndex("ArrowLeft", 0, 3)).toBe(2);
+    expect(nextCommunityStyleKindIndex("Home", 1, 3)).toBe(0);
+    expect(nextCommunityStyleKindIndex("End", 1, 3)).toBe(2);
+    expect(nextCommunityStyleKindIndex("ArrowRight", 0, 0)).toBeNull();
+    expect(nextCommunityStyleKindIndex("ArrowRight", -1, 3)).toBeNull();
+    expect(nextCommunityStyleKindIndex("Enter", 1, 3)).toBeNull();
   });
 
   it("counts every kind for the filter chips", () => {
