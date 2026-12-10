@@ -498,6 +498,23 @@ it("applies an override through a nested instance and keeps it", async () => {
   expect(second).toEqual(first);
 });
 
+it("keeps a Boolean result's id stable and its references intact", async () => {
+  const nodes = [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 300 },
+    { id: "bool", name: "Combined", kind: "boolean", parentId: "f", operation: "subtract", x: 0, y: 0, width: 100, height: 100, fill: "#ff0000", maskBase: true, maskType: "luminance",
+      sources: [{ type: "rect", x: 0, y: 0, w: 100, h: 100 }, { type: "rect", x: 25, y: 25, w: 50, h: 50 }] },
+    { id: "photo", name: "Photo", kind: "rect", parentId: "f", x: 10, y: 10, width: 80, height: 80, fill: "#00ff00", clipTo: "bool" },
+  ];
+  const guids = async () => (await buildFigContainer({ nodes }, await createFigmaExportTemplate()))
+    .message.nodeChanges.map((n) => `${n.guid.sessionID}:${n.guid.localID}:${n.name}`);
+  // Exporting twice assigns the same ids to the same layers.
+  expect(await guids()).toEqual(await guids());
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile.document;
+  const combined = back.nodes.find((n) => n.name === "Combined");
+  expect(combined).toMatchObject({ kind: "path", maskBase: true, maskType: "luminance" });
+  expect(back.nodes.find((n) => n.name === "Photo").clipTo).toBe(combined.id);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
