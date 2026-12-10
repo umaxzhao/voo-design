@@ -434,4 +434,27 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(viewportMaskEvidence.inside[3] > 200, `viewport mask inside=${viewportMaskEvidence.inside}`);
   assert.equal(viewportMaskEvidence.outside[3], 0, `viewport mask outside=${viewportMaskEvidence.outside}`);
   console.log("PASS userSpaceOnUse mask percentages follow the viewport");
+
+  // Inside a nested svg the nearest viewport is the nested one (10x10 scaled 10x).
+  const nestedViewportEvidence = await page.evaluate(async () => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const engine = window.__vooEditor;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+      '<defs><mask id="m" maskUnits="userSpaceOnUse" x="50%" y="50%" width="50%" height="50%">' +
+      '<rect width="10" height="10" fill="#ffffff"/></mask></defs>' +
+      '<svg x="0" y="0" width="100" height="100" viewBox="0 0 10 10">' +
+      '<rect width="10" height="10" fill="#e0483f" mask="url(#m)"/></svg></svg>';
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+    engine.setDoc({ ...voo.document, isCanvasRoot: true });
+    engine.commitEditorDocument();
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return { inside: at(60, 60), outside: at(20, 20),
+      region: voo.document.nodes.filter((node) => node.maskBase).map((node) => ({ x: node.x, y: node.y, width: node.width, height: node.height })) };
+  });
+  console.log("nested viewport mask pixels:", JSON.stringify(nestedViewportEvidence));
+  assert.ok(nestedViewportEvidence.region.some((node) => node.x === 50 && node.y === 50 && node.width === 50 && node.height === 50), JSON.stringify(nestedViewportEvidence.region));
+  assert.ok(nestedViewportEvidence.inside[3] > 200, `nested inside=${nestedViewportEvidence.inside}`);
+  assert.equal(nestedViewportEvidence.outside[3], 0, `nested outside=${nestedViewportEvidence.outside}`);
+  console.log("PASS nested svg mask percentages use the nearest viewport");
 }, { mcpLink: true });

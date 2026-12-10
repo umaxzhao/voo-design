@@ -194,6 +194,12 @@ function nestedSvgViewport(attrs) {
     y,
     width: w,
     height: h,
+    // The viewport in the coordinate system its content is drawn in: the
+    // viewBox (or the plain box when there is none). Percentages inside the
+    // nested svg resolve against this, not the root viewBox.
+    content: hasBox
+      ? { x: vbx, y: vby, width: vbw, height: vbh }
+      : { x: 0, y: 0, width: w, height: h },
     matrix: [sx, 0, 0, sy, x + ox - vbx * sx, y + oy - vby * sy],
   };
 }
@@ -782,7 +788,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     return null;
   }
 
-  function resolveMaskOrClip(refAttr, matrix, parentClipId = null, ancestors = new Set(), elementBounds = null) {
+  function resolveMaskOrClip(refAttr, matrix, parentClipId = null, ancestors = new Set(), elementBounds = null, viewport = { x: vbX, y: vbY, width: vbWidth, height: vbHeight }) {
     if (!refAttr) return null;
     const match = /^url\(["']?#([^"')]+)["']?\)/i.exec(String(refAttr).trim());
     if (!match) return null;
@@ -865,19 +871,43 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             const size = horizontal ? elementBounds.width : elementBounds.height;
             return base + fraction * size;
           }
-          // userSpaceOnUse: a percentage is the viewport, a number is user units.
-          const base = name === "x" ? vbX : name === "y" ? vbY : 0;
-          const viewportSize = horizontal ? vbWidth : vbHeight;
+          // userSpaceOnUse: a percentage is the nearest viewport, a number is user units.
+          const base = name === "x" ? viewport.x : name === "y" ? viewport.y : 0;
+          const viewportSize = horizontal ? viewport.width : viewport.height;
           return base + (isPercent ? (value / 100) * viewportSize : value);
         };
         // Per spec the default region is -10% / 120% of the element box.
-        const region = createRectNode({
-          x: resolve("x", "-10%"),
-          y: resolve("y", "-10%"),
-          width: Math.max(0, resolve("width", "120%")),
-          height: Math.max(0, resolve("height", "120%")),
-          fill: "#ffffff",
-        });
+        const regionX = resolve("x", "-10%");
+        const regionY = resolve("y", "-10%");
+        const regionWidth = Math.max(0, resolve("width", "120%"));
+        const regionHeight = Math.max(0, resolve("height", "120%"));
+        // The region is computed in the element's user space; the mask nodes
+        // live in document space, so it must follow the same matrix.
+        const skew = matrix && (Math.abs(matrix[1]) > 1e-9 || Math.abs(matrix[2]) > 1e-9);
+        let region;
+        if (skew) {
+          const corners = [
+            applyTransformToPoint(regionX, regionY, matrix),
+            applyTransformToPoint(regionX + regionWidth, regionY, matrix),
+            applyTransformToPoint(regionX + regionWidth, regionY + regionHeight, matrix),
+            applyTransformToPoint(regionX, regionY + regionHeight, matrix),
+          ].map((point) => ({ x: point.x, y: point.y }));
+          corners[corners.length - 1].close = true;
+          region = createPenNode(corners, null, 0);
+          region.fill = "#ffffff";
+          region.stroke = null;
+          region.strokeWidth = 0;
+        } else {
+          const topLeft = applyTransformToPoint(regionX, regionY, matrix);
+          const bottomRight = applyTransformToPoint(regionX + regionWidth, regionY + regionHeight, matrix);
+          region = createRectNode({
+            x: Math.min(topLeft.x, bottomRight.x),
+            y: Math.min(topLeft.y, bottomRight.y),
+            width: Math.abs(bottomRight.x - topLeft.x),
+            height: Math.abs(bottomRight.y - topLeft.y),
+            fill: "#ffffff",
+          });
+        }
         region.maskBase = true;
         nodes.push(region);
         regionNode = region;
@@ -987,6 +1017,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     parentGroupId = null,
     currentClipId = null,
     inheritedHidden = false,
+    viewport = { x: vbX, y: vbY, width: vbWidth, height: vbHeight },
   ) {
     const { tag, attrs, children, text } = element;
     if (["defs", "clippath", "mask", "symbol", "metadata"].includes(tag)) {
@@ -1018,8 +1049,8 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     const filterAttr = attrs.filter || style.filter;
     const filterBlur = preserveGaussianBlur ? resolveFilterBlur(filterAttr, defsMap) : 0;
     const bounds = elementUserBounds(tag, attrs);
-    const elemClipId = resolveMaskOrClip(clipAttr, matrix, currentClipId, new Set(), bounds);
-    const elemMaskId = resolveMaskOrClip(maskAttr, matrix, elemClipId || currentClipId, new Set(), bounds);
+    const elemClipId = resolveMaskOrClip(clipAttr, matrix, currentClipId, new Set(), bounds, viewport);
+    const elemMaskId = resolveMaskOrClip(maskAttr, matrix, elemClipId || currentClipId, new Set(), bounds, viewport);
     const effectiveClipId = elemMaskId || elemClipId || currentClipId;
 
     if (tag === "use") {
@@ -1121,7 +1152,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       );
       if (hidden) return;
       for (const child of children) {
-        walk(child, paint, nextMatrix, parentGroupId, nextClip);
+        walk(child, paint, nextMatrix, parentGroupId, nextClip, hidden, viewport.content);
       }
       return;
     }

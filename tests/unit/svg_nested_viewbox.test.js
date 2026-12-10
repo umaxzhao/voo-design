@@ -402,3 +402,18 @@ describe("mask region percentages", () => {
     expect(region).toMatchObject({ x: 50, y: 50, width: 100, height: 100 });
   });
 });
+
+describe("mask region inside a nested svg", () => {
+  it("resolves percentages against the nearest viewport", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+        '<defs><mask id="m" maskUnits="userSpaceOnUse" x="50%" y="50%" width="50%" height="50%">' +
+        '<rect width="10" height="10" fill="#ffffff"/></mask></defs>' +
+        '<svg x="0" y="0" width="100" height="100" viewBox="0 0 10 10">' +
+        '<rect x="0" y="0" width="4" height="4" mask="url(#m)"/></svg></svg>',
+    );
+    const region = nodes.find((node) => node.maskBase && node.width === 50);
+    // 50% of the 10x10 nested viewBox is (5,5,5,5), scaled 10x into document space.
+    expect(region).toMatchObject({ x: 50, y: 50, width: 50, height: 50 });
+  });
+});
