@@ -31,7 +31,7 @@ const CLIPS = ["C:/Data/ubot-ai-test/sample.mp4", "C:/Data/deliverables/windows-
       videos.set(shot.id, source);
       return shot;
     });
-    const { SEEK_PRESENT_FALLBACK_MS } = await import("/src/canvas/components/editor_contextual_taskbar.jsx");
+    const SEEK_PRESENT_FALLBACK_MS = 50;
     const seek = (video, time) => new Promise((resolve) => {
       const target = Math.min(video.duration - 0.001, Math.max(0, time));
       if (Math.abs(video.currentTime - target) < 0.001) return resolve();
