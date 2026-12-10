@@ -111,7 +111,10 @@ xvfb-run -a -s "-screen 0 1440x900x24" \
 - Drag-and-drop and file-input import: `node tests/e2e/video-file-import.e2e.mjs`.
 - Export matrix (PPTX/PDF/SVG/PNG): `node tests/e2e/presentation-export-full-matrix.e2e.mjs`.
 - Chinese text input (committed string) and a Chinese file name.
-- Full unit suite: `npm test` (Linux baseline: 799 files / 6372 tests).
+- Native file chooser: `scripts/linux-native-dialog-smoke.sh <AppImage>` opens the
+  Import dialog and closes it with Escape (needs Xvfb, xdotool, ImageMagick,
+  tesseract).
+- Full unit suite: `npm test` (last recorded at `3bac94cc`: 799 files / 6372 tests).
 
 ## Measured GUI matrix (WSL, AppImage)
 
