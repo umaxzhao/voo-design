@@ -57,7 +57,7 @@ export default function MotionKeyframeButton({ motionKey, property, className = 
       className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md transition-colors ${
         at
           ? "text-[#b2ffd6] hover:bg-[#b2ffd6]/15"
-          : "text-neutral-500 opacity-0 hover:bg-white/10 hover:text-white group-hover/field:opacity-100 focus-visible:opacity-100"
+          : "text-neutral-400 opacity-0 hover:bg-white/10 hover:text-white group-hover/field:opacity-100 focus-visible:opacity-100"
       } ${className}`}
     >
       <Diamond size={9} fill={at ? "currentColor" : "none"} />

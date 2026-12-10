@@ -115,6 +115,22 @@ const FIXED = [
     "ify-center rounded-lg text-neutral-500 hover:bg-white/10 hove",
     "ify-center rounded-lg text-neutral-400 hover:bg-white/10 hove",
   ],
+  // Batch 4: layers, motion timeline and the keyframe action.
+  [
+    "src/canvas/components/editor_canvas_inactive_layers.jsx",
+    "ify-center rounded-lg text-neutral-500 hover:text-neutral-200",
+    "ify-center rounded-lg text-neutral-400 hover:text-neutral-200",
+  ],
+  [
+    "src/canvas/components/editor_motion_timeline.jsx",
+    'r:bg-[#b2ffd6]/15" : "text-neutral-500 hover:bg-white/10 hove',
+    'r:bg-[#b2ffd6]/15" : "text-neutral-400 hover:bg-white/10 hove',
+  ],
+  [
+    "src/canvas/components/editor_properties/motion_keyframe_button.jsx",
+    '          : "text-neutral-500 opacity-0 hover:bg-whi',
+    '          : "text-neutral-400 opacity-0 hover:bg-whi',
+  ],
 ];
 
 const source = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");

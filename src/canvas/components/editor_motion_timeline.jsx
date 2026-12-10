@@ -794,7 +794,7 @@ export default function EditorMotionTimeline({
                         data-testid={`motion-row-keyframe-${node.id}-${key}`}
                         aria-label={t(hasKeyAtPlayhead ? "editor.motion.removeKeyframe" : "editor.motion.addKeyframe")}
                         onClick={() => toggleRowKeyframe({ node, property: key, keyframes })}
-                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors ${hasKeyAtPlayhead ? "text-[#b2ffd6] hover:bg-[#b2ffd6]/15" : "text-neutral-500 hover:bg-white/10 hover:text-white"}`}
+                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors ${hasKeyAtPlayhead ? "text-[#b2ffd6] hover:bg-[#b2ffd6]/15" : "text-neutral-400 hover:bg-white/10 hover:text-white"}`}
                       >
                         <Diamond size={9} fill={hasKeyAtPlayhead ? "currentColor" : "none"} />
                       </button>

@@ -117,7 +117,7 @@ export default function EditorCanvasInactiveLayers({
                       event.stopPropagation();
                     }
                   }}
-                  className="flex h-4 w-4 shrink-0 items-center justify-center rounded-lg text-neutral-500 hover:text-neutral-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]"
+                  className="flex h-4 w-4 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:text-neutral-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]"
                 >
                   {isCollapsed ? (
                     <IconChevronRight
