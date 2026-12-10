@@ -49,6 +49,7 @@ const STORAGE_KEYS = [
   "voo.agent.activePersonaId",
   "voo.agent.customPersonas",
   "voo.modelRoutes",
+  "voo.vector.qwenSvg.enabled",
   // The performance tier decides which default a new node gets, so both halves
   // are read synchronously while a node is built (contract §1.2): the user's
   // override and the cache the probe writes at startup.
