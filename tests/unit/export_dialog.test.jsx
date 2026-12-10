@@ -36,6 +36,21 @@ describe("export dialog transparency default", () => {
     expect(html).toMatch(/<fieldset[^>]*>\s*<legend/);
   });
 
+  it("exposes the video export progress as a progressbar", () => {
+    vi.stubGlobal("document", { body: {} });
+    const html = renderToStaticMarkup(
+      <EditorExportDialog
+        doc={{ nodes: [] }} format="mp4" quality={1} scale={1}
+        documentWidth={100} documentHeight={100} busy exportProgress={0.42}
+        onFormat={() => {}} onQuality={() => {}} onScale={() => {}}
+        onExport={() => {}} onClose={() => {}}
+      />,
+    );
+    expect(html).toMatch(/role="progressbar"/);
+    expect(html).toMatch(/aria-valuenow="42"/);
+    expect(html).toMatch(/aria-valuemax="100"/);
+  });
+
   it("does not dim the editor to a blank window behind the export panel", () => {
     vi.stubGlobal("document", { body: {} });
     const html = renderToStaticMarkup(

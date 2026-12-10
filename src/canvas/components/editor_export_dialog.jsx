@@ -329,7 +329,14 @@ export default function EditorExportDialog({
           <p className="text-[11px] text-neutral-400">{t("svg.save.rasterized")}</p>
         )}
         {video && busy && Number.isFinite(exportProgress) && (
-          <p role="status" className="text-[11px] text-neutral-300">
+          <p
+            role="progressbar"
+            aria-label={t("editor.export")}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(exportProgress * 100)}
+            className="text-[11px] text-neutral-300"
+          >
             {t("editor.motion.exportProgress", { percent: Math.round(exportProgress * 100) })}
           </p>
         )}
