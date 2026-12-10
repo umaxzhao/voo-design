@@ -79,7 +79,12 @@ function buildLeaf(node, box, ctx) {
   const fills = node.raw.fillPaints;
   const strokes = node.raw.strokePaints;
   if (node.type === "TEXT" || node.type === "TEXT_PATH") {
-    const text = asString(asObject(node.raw.textData)?.characters);
+    const textData = asObject(node.raw.textData);
+    const text = asString(textData?.characters);
+    // The editor's text has one fill and no per-character runs.
+    if (asArray(textData?.characterStyleIDs).length > 0 || asArray(textData?.styleOverrideTable).length > 0) {
+      note(ctx, "text-styles-dropped");
+    }
     if (!text) {
       note(ctx, "text-content-missing");
       return null;

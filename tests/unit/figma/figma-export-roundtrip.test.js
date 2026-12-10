@@ -541,6 +541,14 @@ it("keeps background blur with layer opacity", async () => {
   expect(back.document.nodes[0]).toMatchObject({ opacity: 0.5, backgroundBlur: 3, layerBlur: 2 });
 });
 
+it("warns when per-character text styles cannot be kept", () => {
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT",
+    textData: { characters: "AB", characterStyleIDs: [0, 1], styleOverrideTable: [{}, {}] } })] }, new Map());
+  // The characters and the first style survive; the mixed styles do not.
+  expect(out.pages[0].nodes[0].text).toBe("AB");
+  expect(out.warnings.map((w) => w.message)).toContain("text-styles-dropped");
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
