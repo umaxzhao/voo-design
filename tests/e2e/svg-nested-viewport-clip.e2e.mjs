@@ -157,4 +157,30 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(opacityEvidence.nested[3] > 50 && opacityEvidence.nested[3] < 80, `nested alpha=${opacityEvidence.nested[3]}`);
   assert.equal(opacityEvidence.hiddenSymbol[3], 0, `hidden symbol=${opacityEvidence.hiddenSymbol}`);
   console.log("PASS nested opacity multiplies and display:none paints nothing");
+
+  // visibility is inherited but a child may override it; display:none never paints.
+  const visibilitySvg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+    '<g visibility="hidden">' +
+    '<rect x="10" y="10" width="20" height="20" fill="#e0483f" visibility="visible"/>' +
+    '<rect x="40" y="10" width="20" height="20" fill="#00ff00"/>' +
+    '</g>' +
+    '<g display="none"><rect x="60" y="60" width="20" height="20" fill="#0000ff"/></g>' +
+    '<rect x="10" y="60" width="20" height="20" fill="#ffaa00" display="none"/>' +
+    '</svg>';
+  const visibilityEvidence = await page.evaluate(async (svgText) => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svgText));
+    const engine = window.__vooEditor;
+    engine.setDoc({ ...voo.document, isCanvasRoot: true });
+    engine.commitEditorDocument();
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return { visibleChild: at(15, 15), inheritedHidden: at(45, 15), hiddenGroup: at(65, 65), hiddenShape: at(15, 65), count: voo.document.nodes.length };
+  }, visibilitySvg);
+  console.log("visibility pixels:", JSON.stringify(visibilityEvidence));
+  assert.ok(visibilityEvidence.visibleChild[0] > 180 && visibilityEvidence.visibleChild[3] > 200, `visible child=${visibilityEvidence.visibleChild}`);
+  assert.equal(visibilityEvidence.inheritedHidden[3], 0, `inherited hidden=${visibilityEvidence.inheritedHidden}`);
+  assert.equal(visibilityEvidence.hiddenGroup[3], 0, `display:none group=${visibilityEvidence.hiddenGroup}`);
+  assert.equal(visibilityEvidence.hiddenShape[3], 0, `display:none shape=${visibilityEvidence.hiddenShape}`);
+  console.log("PASS visibility overrides and display:none match the SVG rules");
 }, { mcpLink: true });

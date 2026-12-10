@@ -1475,3 +1475,9 @@ symbol `clip-path` 10×10、`transform="translate(5 5)"`、`opacity="0.5"`、内
 在 `(15,15)` 为 `[223,72,64,64]`（alpha 64 ≈ 0.25×255）。`<symbol display="none">` 与
 `<symbol visibility="hidden">` 不再绘制内容：`(65,65)` 为 `[0,0,0,0]`，文档只有一个遮罩节点。
 已知未覆盖：子节点显式 `visibility="visible"` 覆盖祖先 `hidden` 的规则。
+
+### SVG visibility 与 display
+
+`visibility` 按 SVG 规则继承，且子节点可用 `visibility="visible"` 覆盖祖先的 `hidden`；`display:none` 直接移除整个子树（不可被子节点覆盖），普通 `<g>`、图形与 `<symbol>` 均统一处理。
+像素证据：祖先 `hidden` 中 `visibility="visible"` 的子矩形 `(15,15)=[224,72,63,255]`；同组未覆盖的矩形 `(45,15)`、
+`display:none` 分组 `(65,65)`、`display:none` 图形 `(15,65)` 均为 `[0,0,0,0]`。

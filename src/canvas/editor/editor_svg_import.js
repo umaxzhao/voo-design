@@ -906,6 +906,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     parentMatrix = null,
     parentGroupId = null,
     currentClipId = null,
+    inheritedHidden = false,
   ) {
     const { tag, attrs, children, text } = element;
     if (["defs", "clippath", "mask", "symbol", "metadata"].includes(tag)) {
@@ -922,6 +923,16 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
 
     const paint = parsePaintProps(attrs, inheritedStyle, defsMap);
     const style = parseInlineStyle(attrs.style);
+    // display:none removes the subtree outright; visibility is inherited but a
+    // descendant may override it (SVG's visibility is not "remove from tree").
+    if (String(style.display ?? attrs.display ?? "").trim() === "none") return;
+    const ownVisibility = String(style.visibility ?? attrs.visibility ?? "").trim();
+    const hidden =
+      ownVisibility === "hidden"
+        ? true
+        : ownVisibility === "visible"
+          ? false
+          : inheritedHidden;
     const clipAttr = attrs["clip-path"] || style["clip-path"];
     const maskAttr = attrs["mask"] || style["mask"];
     const filterAttr = attrs.filter || style.filter;
@@ -971,7 +982,9 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
               // display:none removes the subtree; a hidden symbol paints nothing.
               const targetDisplay = String(targetStyle.display ?? target.attrs?.display ?? "").trim();
               const targetVisibility = String(targetStyle.visibility ?? target.attrs?.visibility ?? "").trim();
-              if (targetDisplay === "none" || targetVisibility === "hidden") return;
+              if (targetDisplay === "none") return;
+              const targetHidden =
+                targetVisibility === "hidden" ? true : targetVisibility === "visible" ? false : hidden;
               const targetClip =
                 resolveMaskOrClip(
                   target.attrs?.["clip-path"] || targetStyle["clip-path"],
@@ -985,7 +998,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
                   targetClip,
                 ) ?? targetClip;
               for (const child of target.children) {
-                walk(child, targetPaint, targetMatrix, parentGroupId, targetMask);
+                walk(child, targetPaint, targetMatrix, parentGroupId, targetMask, targetHidden);
               }
             } finally {
               activeUseTargets.delete(target);
@@ -1025,6 +1038,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
         style.overflow ?? attrs.overflow,
         effectiveClipId,
       );
+      if (hidden) return;
       for (const child of children) {
         walk(child, paint, nextMatrix, parentGroupId, nextClip);
       }
@@ -1049,12 +1063,13 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
         groupId = group.id;
       }
       for (const child of children) {
-        walk(child, paint, matrix, groupId, childClipId);
+        walk(child, paint, matrix, groupId, childClipId, hidden);
       }
       return;
     }
 
     if (tag === "path" || tag === "rect" || tag === "circle" || tag === "ellipse" || tag === "line" || tag === "polyline" || tag === "polygon") {
+      if (hidden) return;
       const node = parseShapeNode(element, matrix, paint, effectiveClipId, parentGroupId);
       if (node) {
         if (filterBlur > 0) node.layerBlur = filterBlur;

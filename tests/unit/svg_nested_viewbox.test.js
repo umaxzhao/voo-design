@@ -268,3 +268,35 @@ describe("container opacity composition", () => {
     expect(nodes.filter((node) => node.kind === "rect" && !node.maskBase)).toHaveLength(0);
   });
 });
+
+describe("SVG visibility and display", () => {
+  const kinds = (svg) => parseSvgStringToNodes(svg).nodes.filter((node) => node.kind === "rect" && !node.maskBase);
+
+  it("lets a child override an ancestor's visibility:hidden", () => {
+    expect(kinds(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<g visibility="hidden"><rect x="1" y="1" width="2" height="2" visibility="visible"/></g></svg>',
+    )).toHaveLength(1);
+  });
+
+  it("inherits visibility:hidden into children", () => {
+    expect(kinds(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<g visibility="hidden"><rect x="1" y="1" width="2" height="2"/></g></svg>',
+    )).toHaveLength(0);
+  });
+
+  it("drops a group with display:none", () => {
+    expect(kinds(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<g display="none"><rect x="1" y="1" width="2" height="2"/></g></svg>',
+    )).toHaveLength(0);
+  });
+
+  it("drops a shape with display:none", () => {
+    expect(kinds(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<rect x="1" y="1" width="2" height="2" display="none"/></svg>',
+    )).toHaveLength(0);
+  });
+});
