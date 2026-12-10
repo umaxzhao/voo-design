@@ -23,6 +23,7 @@ import { isCliAgentModel } from "./cli_agent_step.js";
 import { supportsVision } from "../../shared/providers.js";
 import { getSetting } from "../../shared/settings.js";
 import { t } from "../../shared/i18n.js";
+import { logAgentTool } from "./llm_turn_diagnostics.js";
 import { AGENT_SKILLS_KEY, formatEnabledSkillsPrompt, resolveAgentSkills } from "../../shared/agent_skills.js";
 import { detectOutOfScopeRequest, formatOutOfScopeRefusal } from "./request_guard.js";
 
@@ -176,6 +177,29 @@ function documentFingerprint(editor) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Tools whose receipt must be backed by a real document change. State-only
+ * tools (set_active_mode, bind_variable, …) are excluded: they can succeed
+ * without touching the serialised document.
+ */
+const WRITE_RECEIPT_RE =
+  /^(?:build_layout|create_|mutate_|batch_mutate|group_layers|ungroup_layers|reorder_layer|delete_|duplicate_|place_|generate_|align_layers|distribute_layers|boolean_combine)/;
+
+/**
+ * A write is only trusted when it either changed the document or returned a
+ * receipt. An empty result with an unchanged document is the silent no-op
+ * that made multi-step sessions look successful while writing nothing.
+ */
+export function classifyToolOutcome({ isWrite, before, after, result } = {}) {
+  if (!isWrite) return "ok";
+  if (before != null && after != null && before !== after) return "ok";
+  const empty =
+    result == null ||
+    result === "" ||
+    (typeof result === "object" && !Array.isArray(result) && Object.keys(result).length === 0);
+  return empty ? "noEffect" : "ok";
 }
 
 /** Temporarily silences per-call commit entry points (older test/engine hosts). */
@@ -553,10 +577,19 @@ export async function runAgentTurn({
           args = { raw: call.arguments };
         }
         onToolEvent?.({ id: call.id, name: call.name, arguments: args, status: "in_progress" });
+        const verifiesWrite = WRITE_RECEIPT_RE.test(call.name);
+        const beforeDoc = verifiesWrite ? documentFingerprint(editor) : null;
+        const toolStartedAt = Date.now();
         try {
           const result = await abortable(() => executeTool(call.name, args, toolContext), turnSignal);
           turnSignal.throwIfAborted();
           if (result?.isError || result?.error) throw new Error(JSON.stringify(result));
+          const afterDoc = verifiesWrite ? documentFingerprint(editor) : null;
+          const outcome = classifyToolOutcome({ isWrite: verifiesWrite, before: beforeDoc, after: afterDoc, result });
+          let resultChars = 0;
+          try { resultChars = JSON.stringify(result ?? null)?.length ?? 0; } catch {}
+          logAgentTool({ tool: call.name, outcome, durationMs: Date.now() - toolStartedAt, resultChars, changed: beforeDoc != null && afterDoc != null ? beforeDoc !== afterDoc : null });
+          if (outcome === "noEffect") throw Object.assign(new Error("toolNoEffect"), { code: "toolNoEffect" });
           if (!READ_ONLY_TOOLS.has(call.name) && activeDesignSystem && editor) {
             const doc = editor.getDocument?.() ?? editor.getDoc?.();
             if (doc && !getActiveDesignSystem(doc)) setActiveDesignSystem(editor, activeDesignSystem);
