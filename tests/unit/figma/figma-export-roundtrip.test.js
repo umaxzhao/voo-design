@@ -297,6 +297,13 @@ it("warns when a vector has no blobs and a text node has no content", () => {
   expect(text.warnings.map((w) => w.message)).toContain("text-content-missing");
 });
 
+it("keeps text font, line height, letter and paragraph spacing", async () => {
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 120, height: 20, text: "Hi", fontSize: 16, fill: "#000000",
+    fontFamily: "Inter", fontWeight: "700", italic: true, lineHeight: 1.5, letterSpacing: 2, paragraphSpacing: 12, underline: true }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ fontWeight: "700", italic: true, lineHeight: 1.5, letterSpacing: 2, paragraphSpacing: 12, underline: true });
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },

@@ -83,6 +83,9 @@ export function textStyleOf(raw, fontSize) {
     align: ALIGNMENTS[raw.textAlignHorizontal] ?? "left",
     lineHeight: lineHeightRatio(raw.lineHeight, fontSize),
     letterSpacing: letterSpacingPx(raw.letterSpacing, fontSize),
+    ...(Number.isFinite(raw.paragraphSpacing) && raw.paragraphSpacing > 0
+      // The editor's paragraph spacing range is 0-200.
+      ? { paragraphSpacing: Math.min(200, raw.paragraphSpacing) } : {}),
     // Fixed-width text wraps at its frame; auto-width text sizes to its lines.
     boxWidth: autoResize === "WIDTH_AND_HEIGHT" || autoResize === undefined ? 0 : Math.max(1, Number(raw.size?.x) || 0),
     figmaFont: { family, style, ...(fontName.postscript ? { postscript: fontName.postscript } : {}),
