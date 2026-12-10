@@ -112,3 +112,63 @@ UI 入口：编辑器右下角的 Design Bot 编队（Voo、Hex、Milo、Mono、
 - Web 端没有 Local Engine；桌面端的本地 ONNX/GGUF 模型不在本轮 Web QA 范围。
 - 账号仅剩 14 积分，未充值。Hex 的实际修改、以及“同一会话中用不同模型完成协作”的多轮测试因此被 402 阻断。
 - Qwen4 Max 与 Test Model 的首轮都在等待上限内未完成，最终质量未知。
+
+## 8. 协作缺陷调查（无付费调用）
+
+### 8.1 模型是全局设置，而不是每个 Bot 独立
+
+**当前行为（代码）**
+
+- 模型只有一个设置键：`AGENT_SETTING.MODEL = "agent.model"`（`src/canvas/agent/agent-settings.js:5`，同步镜像在 `src/shared/settings.js:22`）。
+- Agent 面板从该键初始化并订阅它：`src/canvas/components/canvas_agent_panel.jsx:121-129`；`handleSelectModel` 直接写该键（`:224-228`）；`currentModel` 也读它（`:563`）。
+- 切换 Bot 只改人格：`setActiveDesignBot` 只保存 `voo.agent.activePersonaId` 并派发事件（`src/shared/agent_persona.js:512-530`），没有任何模型随 Bot 切换。
+- 会话对象没有模型字段（`src/canvas/agent/session_history.js` 的 `createEmptySession`），重新打开历史会话无法恢复当时使用的模型。
+- 同一个全局键还被欢迎页、onboarding、设置页、`unlimited-svg-client`、本地 CLI Agent 设置读取（`welcome_dashboard.jsx:64/134/162`、`first_run_onboarding.jsx:130/218`、`agent_models_settings.jsx:80-84/139`、`unlimited-svg-client.js:21`、`settings_local_cli_agents.jsx:72/108`）。
+- 实测：Hex 面板把模型切到 `deepseek-v4-flash` 后，切回 Voo，Voo 的模型 pill 也是 `deepseek-v4-flash`。
+
+**最小 per-bot 模型设置方案**
+
+1. 新增一个键：`agent.modelByBot`（JSON：`{ [botId]: modelId }`）。
+2. 新增一个小 helper（例如 `src/canvas/agent/agent-model-selection.js`）：
+   ```js
+   export function getModelForBot(botId) {
+     const map = getSetting(AGENT_SETTING.MODEL_BY_BOT) || {};
+     return map[botId] || getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL;
+   }
+   export function setModelForBot(botId, modelId) {
+     const map = getSetting(AGENT_SETTING.MODEL_BY_BOT) || {};
+     setSetting(AGENT_SETTING.MODEL_BY_BOT, { ...map, [botId]: modelId });
+     setSetting(AGENT_SETTING.MODEL, modelId); // 保留旧键作为默认值
+   }
+   ```
+3. 面板改为：初始化/订阅 `agent.modelByBot` + `AGENT_BOT_CHANGED_EVENT`；`handleSelectModel` 调用 `setModelForBot(activeBot.id, modelId)`；`currentModel` 用 `getModelForBot(activeBot.id)`。
+4. 创建会话时把 `model` 写进 session，打开历史会话时恢复；没有值时回退到 `getModelForBot`。
+
+影响面：1 个设置键 + 1 个 helper + 约 30 行面板改动，不动 `agent_persona.js`。折中：欢迎页/onboarding/MCP 等其他消费方仍读旧默认键，彻底统一需要后续把它们的读取也换成 `getModelForBot(activeBot.id)`。
+
+### 8.2 跨 Bot 图层读取为空
+
+**原因**
+
+- `executeCanvasTool` 接受 `context.editor`（`src/canvas/agent/canvas_tools.js:1254`），但 `inspect_layer_tree`（`canvas_tools.js:643`）和 `find_layers`（`canvas_tools_layout.js:371`）都调用各自的 `requireEditor()`，后者只读全局单例 `window.__vooEditor`（`canvas_tools.js:466`、`canvas_tools_layout.js:26-29`）。
+- 多 Bot / 多画板会话里会同时存在多个 editor engine：`use_editor_engine.js` 把每个 engine 注册进 `window.__vooEditors[sourceWorkflowNodeId]`，并把 `window.__vooEditor` 指向最后创建的那个（`:137-157`），它不一定是当前 Bot 正在操作的那一个。
+- Agent 面板绑定的是 `window.__vooEditor`（`canvas_agent_panel.jsx:305`），而 `runAgentTurn` 的 `toolContext` 只有 `{ signal, llm }`（`canvas_agent.js:400`），没有把 editor 传下去；因此工具可能读到一个空的、别的画板的文档。
+- 仓库已经有 `resolveTargetEditorBridge`（`src/canvas/editor/editor_target_resolver.js`）来禁止多画板时隐式读全局单例，但 canvas 工具没有走它。
+
+**复现（无云端调用）**
+
+新增失败测试：`tests/unit/agent_multi_editor_targeting.test.js`。测试构造两个 engine（一个含 `QA-dot`，一个为空），让 `window.__vooEditor` 指向空 engine，并把含图层的 engine 作为 `context.editor` 传给工具：
+
+```
+FAIL  tests/unit/agent_multi_editor_targeting.test.js > inspect_layer_tree inspects the editor passed in the tool context
+AssertionError: expected 0 to be 1
+FAIL  tests/unit/agent_multi_editor_targeting.test.js > find_layers searches the editor passed in the tool context
+AssertionError: expected [] to deeply equal [ 'qa-dot' ]
+```
+
+对照实验：只把 `window.__vooEditor` 改成含图层的 engine，同一测试立即通过，说明结果由全局单例决定，而不是由显式传入的 editor 决定。
+
+**修复方向**
+
+1. 在 Agent 面板发起 turn 时把当前 editor 放进 tool context（`canvas_agent_panel.jsx` 的 `liveEditor` → `runAgentTurn` → `toolContext.editor`）。
+2. 每个工具执行器统一用 `context.editor ?? requireEditor()`，多 engine 时用显式 target（当前 Bot 的 `sourceWorkflowNodeId`）通过 `resolveTargetEditorBridge` 解析，禁止静默退回全局单例；单 engine 时保留现有回退。
