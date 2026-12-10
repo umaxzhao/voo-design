@@ -37,6 +37,7 @@ export const EDITOR_MODULES = [
       "community-style-sort",
       "community-style-pagination",
       "community-style-performance",
+      "community-discussions",
       "editor-resources", "editor-resources-built", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-import-references", "tab-close-shortcut", "qa_flows",
     ],
     remaining: [

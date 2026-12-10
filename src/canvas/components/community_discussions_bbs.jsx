@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import {
   ArrowLeft,
@@ -16,6 +16,11 @@ import {
   formatLikeCount,
   parseLikeMetric,
 } from "./community_posts.js";
+import {
+  nextDiscussionThreadIndex,
+  readDiscussionSort,
+  syncDiscussionSortToUrl,
+} from "../community_discussions_state.js";
 
 function formatBbsTime(ts, locale) {
   if (!ts) return "";
@@ -73,9 +78,13 @@ export default function CommunityDiscussionsBbs({
   onDeletePost,
 }) {
   const [board, setBoard] = useState("all");
-  const [sortBy, setSortBy] = useState("latest");
+  const [sortBy, setSortBy] = useState(() => readDiscussionSort(globalThis.location?.search));
   const [activeThreadId, setActiveThreadId] = useState(null);
   const [replyDraft, setReplyDraft] = useState("");
+  const [focusedThreadId, setFocusedThreadId] = useState(null);
+  const threadButtonRefs = useRef(new Map());
+  const threadTriggerIdRef = useRef(null);
+  const backButtonRef = useRef(null);
 
   const categoryLabelMap = useMemo(
     () => Object.fromEntries(DISCUSSION_CATEGORIES.map((c) => [c.id, t(c.labelKey)])),
@@ -125,6 +134,53 @@ export default function CommunityDiscussionsBbs({
     [allThreads, activeThreadId],
   );
 
+  const threadIds = useMemo(
+    () => filteredThreads.map((thread) => thread.id),
+    [filteredThreads],
+  );
+  // Roving tab stop for the thread list, reset to the first row when a filter
+  // removes the remembered one.
+  const activeThreadRowId = threadIds.includes(focusedThreadId)
+    ? focusedThreadId
+    : (threadIds[0] ?? null);
+
+  useEffect(() => {
+    if (focusedThreadId !== activeThreadRowId) setFocusedThreadId(activeThreadRowId);
+  }, [focusedThreadId, activeThreadRowId]);
+
+  useEffect(() => {
+    syncDiscussionSortToUrl(sortBy);
+  }, [sortBy]);
+
+  useEffect(() => {
+    if (activeThreadId) backButtonRef.current?.focus();
+  }, [activeThreadId]);
+
+  const openThread = (thread) => {
+    threadTriggerIdRef.current = thread.id;
+    setActiveThreadId(thread.id);
+  };
+
+  // Returning from a thread restores focus to the row that opened it. The row
+  // list was unmounted, so look the rebuilt button up by thread id.
+  const closeThread = () => {
+    const triggerId = threadTriggerIdRef.current;
+    threadTriggerIdRef.current = null;
+    setActiveThreadId(null);
+    requestAnimationFrame(() => {
+      if (triggerId) threadButtonRefs.current.get(triggerId)?.focus();
+    });
+  };
+
+  const handleThreadKeyDown = (event, index) => {
+    const next = nextDiscussionThreadIndex(event.key, index, filteredThreads.length);
+    if (next === null) return;
+    event.preventDefault();
+    const nextId = filteredThreads[next].id;
+    setFocusedThreadId(nextId);
+    threadButtonRefs.current.get(nextId)?.focus();
+  };
+
   if (activeThread) {
     const author = resolveAuthor(activeThread, t("welcome.community.commentAuthorFallback"));
     const liked = Boolean(likesByPost[activeThread.id]);
@@ -144,8 +200,9 @@ export default function CommunityDiscussionsBbs({
       <div data-testid="bbs-thread-detail" className="space-y-4">
         <button
           type="button"
+          ref={backButtonRef}
           data-testid="bbs-back-btn"
-          onClick={() => setActiveThreadId(null)}
+          onClick={closeThread}
           className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.04] px-3 py-1.5 text-xs text-neutral-300 transition-colors hover:bg-white/[0.08] hover:text-white"
         >
           <ArrowLeft size={13} strokeWidth={1.8} aria-hidden="true" />
@@ -209,6 +266,7 @@ export default function CommunityDiscussionsBbs({
             <button
               type="button"
               aria-pressed={liked}
+              aria-label={t("welcome.community.like")}
               onClick={() => onToggleLike?.(activeThread.id)}
               className={`inline-flex items-center gap-1.5 text-xs transition-colors ${
                 liked ? "text-rose-400" : "text-neutral-400 hover:text-white"
@@ -262,7 +320,7 @@ export default function CommunityDiscussionsBbs({
               </div>
             ))
           ) : (
-            <p className="px-4 py-6 text-center text-xs text-neutral-500">
+            <p className="px-4 py-6 text-center text-xs text-neutral-400">
               {t("welcome.community.commentEmpty")}
             </p>
           )}
@@ -324,7 +382,11 @@ export default function CommunityDiscussionsBbs({
           ))}
         </div>
 
-        <div className="flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5" role="group">
+        <div
+          className="flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5"
+          role="group"
+          aria-label={t("welcome.community.sort")}
+        >
           {[
             { id: "latest", labelKey: "welcome.community.discussionSortLatest" },
             { id: "hot", labelKey: "welcome.community.discussionSortHot" },
@@ -333,6 +395,7 @@ export default function CommunityDiscussionsBbs({
               key={opt.id}
               type="button"
               aria-pressed={sortBy === opt.id}
+              data-testid={`bbs-sort-${opt.id}`}
               onClick={() => setSortBy(opt.id)}
               className={`rounded-md px-2.5 py-1 text-[11px] transition-colors ${
                 sortBy === opt.id
@@ -352,7 +415,7 @@ export default function CommunityDiscussionsBbs({
           data-testid="bbs-thread-list"
           className="overflow-hidden rounded-2xl bg-white/[0.03] divide-y divide-white/[0.05]"
         >
-          {filteredThreads.map((thread) => {
+          {filteredThreads.map((thread, index) => {
             const author = resolveAuthor(thread, t("welcome.community.commentAuthorFallback"));
             const liked = Boolean(likesByPost[thread.id]);
             const likeLabel = formatLikeCount(thread.stats?.likes, liked);
@@ -367,8 +430,17 @@ export default function CommunityDiscussionsBbs({
               >
                 <button
                   type="button"
-                  onClick={() => setActiveThreadId(thread.id)}
-                  className="flex min-w-0 flex-1 items-start gap-3 text-left focus-visible:outline-none"
+                  ref={(node) => {
+                    if (node) threadButtonRefs.current.set(thread.id, node);
+                    else threadButtonRefs.current.delete(thread.id);
+                  }}
+                  tabIndex={thread.id === activeThreadRowId ? 0 : -1}
+                  data-testid="bbs-thread-open"
+                  data-thread-id={thread.id}
+                  onFocus={() => setFocusedThreadId(thread.id)}
+                  onClick={() => openThread(thread)}
+                  onKeyDown={(event) => handleThreadKeyDown(event, index)}
+                  className="flex min-w-0 flex-1 items-start gap-3 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
                 >
                   <Avatar name={author.name} />
                   <div className="min-w-0 flex-1 space-y-1">
@@ -418,7 +490,8 @@ export default function CommunityDiscussionsBbs({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setActiveThreadId(thread.id)}
+                    aria-label={`${replyCount} ${t("welcome.community.discussionReplies")}`}
+                    onClick={() => openThread(thread)}
                     className="inline-flex items-center gap-1 text-[11px] text-neutral-400 transition-colors hover:text-white"
                   >
                     <MessageSquare size={13} strokeWidth={1.7} aria-hidden="true" />

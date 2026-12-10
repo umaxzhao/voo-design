@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { withEditorBrowser } from "./editor-browser-fixture.mjs";
+
+const AXE_CDN = "https://cdn.jsdelivr.net/npm/axe-core@4.10.2/axe.min.js";
+
+async function openDiscussions(page) {
+  const sidebar = page.getByTestId("welcome-sidebar");
+  await sidebar.waitFor({ state: "attached" });
+  const sidebarToggle = page.getByTestId("welcome-sidebar-toggle");
+  if (await sidebarToggle.isVisible().catch(() => false)) await sidebarToggle.click();
+  await sidebar.getByRole("button", { name: "Community", exact: true }).click();
+  await page.getByTestId("community-tab-discussions").click();
+  await page.getByTestId("community-discussions-bbs").waitFor();
+}
+
+async function runAxe(page, selector) {
+  if (!(await page.evaluate(() => Boolean(window.axe)))) {
+    const response = await fetch(AXE_CDN);
+    assert.equal(response.ok, true, `axe-core fetch failed: ${response.status}`);
+    await page.addScriptTag({ content: await response.text() });
+  }
+  return page.evaluate(async (target) => {
+    const results = await window.axe.run(document.querySelector(target), {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+    });
+    return results.violations.map((violation) => ({
+      id: violation.id,
+      impact: violation.impact,
+      targets: violation.nodes.map((node) => node.target.join(" ")),
+    }));
+  }, selector);
+}
+
+const expectNoOverflow = (page, selector) =>
+  page.evaluate((target) => {
+    const element = document.querySelector(target);
+    return {
+      element: element.scrollWidth - element.clientWidth,
+      document: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  }, selector);
+
+await withEditorBrowser(
+  async ({ page }) => {
+    await openDiscussions(page);
+    assert.deepEqual(await expectNoOverflow(page, '[data-testid="community-discussions-bbs"]'), {
+      element: 0,
+      document: 0,
+    });
+    assert.deepEqual(await runAxe(page, '[data-testid="community-discussions-bbs"]'), []);
+
+    // Sort persists in the URL like the gallery's filters.
+    const latest = page.getByTestId("bbs-sort-latest");
+    const hot = page.getByTestId("bbs-sort-hot");
+    assert.equal(await latest.getAttribute("aria-pressed"), "true");
+    assert.equal(new URL(page.url()).searchParams.has("discussionSort"), false);
+    await hot.click({ noWaitAfter: true });
+    await page.waitForURL(/[?&]discussionSort=hot/);
+    assert.equal(await hot.getAttribute("aria-pressed"), "true");
+    await page.reload();
+    await openDiscussions(page);
+    await page.getByTestId("bbs-sort-hot").waitFor();
+    assert.equal(await page.getByTestId("bbs-sort-hot").getAttribute("aria-pressed"), "true");
+    await page.getByTestId("bbs-sort-latest").click({ noWaitAfter: true });
+    await page.waitForURL((url) => !url.search.includes("discussionSort"));
+
+    // Roving keyboard order across the thread list.
+    const rows = page.getByTestId("bbs-thread-open");
+    await rows.first().waitFor();
+    const rowCount = await rows.count();
+    assert.ok(rowCount > 2);
+    const rowId = (index) => rows.nth(index).getAttribute("data-thread-id");
+    const expectFocused = async (index) => {
+      const id = await rowId(index);
+      await page.waitForFunction(
+        (threadId) => document.activeElement?.getAttribute("data-thread-id") === threadId,
+        id,
+      );
+    };
+    await rows.nth(0).focus();
+    await page.keyboard.press("ArrowDown");
+    await expectFocused(1);
+    await page.keyboard.press("End");
+    await expectFocused(rowCount - 1);
+    await page.keyboard.press("Home");
+    await expectFocused(0);
+
+    // Enter opens the thread, the back button gets focus, and going back
+    // restores focus to the originating row.
+    const firstThreadId = await rowId(0);
+    await page.keyboard.press("Enter");
+    const detail = page.getByTestId("bbs-thread-detail");
+    await detail.waitFor();
+    await page.waitForFunction(
+      () => document.activeElement?.getAttribute("data-testid") === "bbs-back-btn",
+    );
+    assert.deepEqual(await expectNoOverflow(page, '[data-testid="bbs-thread-detail"]'), {
+      element: 0,
+      document: 0,
+    });
+    assert.deepEqual(await runAxe(page, '[data-testid="bbs-thread-detail"]'), []);
+    await page.keyboard.press("Enter");
+    await detail.waitFor({ state: "detached" });
+    await page.waitForFunction(
+      (threadId) =>
+        document.activeElement?.getAttribute("data-thread-id") === threadId,
+      firstThreadId,
+    );
+  },
+  {
+    openDocument: false,
+    mcpLink: false,
+    viewport: { width: 390, height: 844 },
+    preparePage: (page) =>
+      page.addInitScript(() => {
+        localStorage.setItem("ciw.locale", "en");
+      }),
+  },
+);
+console.log(
+  "Community discussions at 390px: URL sort persistence, roving thread keyboard order, detail focus return, overflow and axe passed.",
+);
