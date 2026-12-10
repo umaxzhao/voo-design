@@ -9,7 +9,7 @@ export default function EditorStatusNotices({
   setPersistQuota, imageActionError, aiErrorText, setAiErrorText,
   splitLayersError, aiRepairDownload, engine, mattingDownload,
   downloadMattingModel, cancelMattingModelDownload, regionHint, regionHintTone,
-  regionHintFading, imageActionPending = false, t,
+  regionHintFading, imageActionPending = false, importNotice = null, t,
 }) {
   return <>
         {imageActionPending ? <div role="status" data-testid="editor-image-action-loading"
@@ -47,6 +47,16 @@ export default function EditorStatusNotices({
               : typeof exportNotice === "string"
                 ? t(exportNotice)
                 : t("editor.exportHtml3dWarning")}
+          </div>
+        ) : null}
+
+        {importNotice?.length ? (
+          <div
+            role="status"
+            data-testid="editor-import-notice"
+            className="absolute top-28 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-surface-raised px-3 py-2 text-[11px] text-amber-300 shadow-pop"
+          >
+            {t("editor.importWarning", { count: importNotice.length })}
           </div>
         ) : null}
 
@@ -189,5 +199,6 @@ EditorStatusNotices.propTypes = {
   regionHint: PropTypes.string,
   regionHintTone: PropTypes.string,
   regionHintFading: PropTypes.bool,
+  importNotice: PropTypes.arrayOf(PropTypes.string),
   t: PropTypes.func.isRequired,
 };

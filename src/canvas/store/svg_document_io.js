@@ -32,7 +32,7 @@ export function svgBytesToVooFile(bytes) {
   const text = new TextDecoder().decode(bytes);
   if (!isSvgString(text)) throw new Error("invalid-svg-file");
   // The editor language decides <switch systemLanguage>; navigator is only a fallback.
-  const { nodes, width, height } = parseSvgWithUiLanguage(text);
+  const { nodes, width, height, warnings } = parseSvgWithUiLanguage(text);
   if (!(width > 0) || !(height > 0)) throw new Error("invalid-svg-file");
 
   const doc = createDocument(width, height, "transparent");
@@ -42,6 +42,8 @@ export function svgBytesToVooFile(bytes) {
     version: 1,
     document: doc,
     images: {},
+    // Non-fatal skips (for example an external <use>), shown by the editor.
+    warnings: warnings ?? [],
   };
 }
 

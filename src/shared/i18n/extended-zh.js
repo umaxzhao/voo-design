@@ -673,6 +673,7 @@ export default {
   "editor.exportRange.slices": "全部切片",
   "editor.exportSlicesAction": "导出全部切片 ({count})",
   "editor.exportSlicesCount": "个切片",
+  "editor.importWarning": "导入时有 {count} 项 SVG 内容被跳过。",
   "editor.exportWarning.html-export-three-runtime-required":
     "3D场景需要Three.js运行库；导出的页面可能无法实时渲染3D",
   "editor.exportWarning.html-export-three-effects-unavailable":

@@ -1857,3 +1857,11 @@ SVG 导入的路径在没有 `fill-rule` 时显式写入 `nonzero`（规范默�
 `<use href="other.svg#id">`（或 https 外链）不会崩溃也不会尝试联网：内容被忽略，并在导入结果的
 `warnings` 中记录一次 `use-external-href`（按原因去重），同文档其他元素照常导入。
 测试证据：外链 use 得到空节点与一条警告；重复外链只警告一次，旁边的 rect 仍为 `(1,2,3,4)`。
+
+### 导入警告接入界面
+
+`svgBytesToVooFile` 现在把导入器的 `warnings` 带回结果；打开 SVG 时（`openSvgSource`）派发
+`voo:import-warnings` 事件，编辑器状态栏监听并显示琥珀色提示（8 秒后消失），文案为
+`editor.importWarning`（中英文均有）。
+测试证据：`EditorStatusNotices` 有警告时渲染 `role="status"` 与 `editor.importWarning`，无警告时不渲染；
+相关 4 个测试文件 90 项、i18n 覆盖 11 项通过。

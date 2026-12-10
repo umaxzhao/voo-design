@@ -754,6 +754,9 @@ async function openVooProjectUnlocked({
  */
 async function openSvgSource({ store, bytes, name, path, handle }) {
   const vooFile = svgBytesToVooFile(bytes);
+  if (vooFile.warnings?.length && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("voo:import-warnings", { detail: { warnings: vooFile.warnings, fileName: name } }));
+  }
   store.loadVooProject?.({
     vooData: vooFile,
     filePath: path,

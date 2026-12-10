@@ -687,6 +687,7 @@ export default {
   "editor.exportRange.slices": "All slices",
   "editor.exportSlicesAction": "Export {count} slices",
   "editor.exportSlicesCount": "slices",
+  "editor.importWarning": "Some SVG content was skipped while importing ({count}).",
   "editor.exportWarning.html-export-three-runtime-required":
     "3D scene requires Three.js runtime; exported page may not render live 3D",
   "editor.exportWarning.html-export-three-effects-unavailable":

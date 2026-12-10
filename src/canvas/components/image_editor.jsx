@@ -241,6 +241,17 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   }, [originalImageIdsJson]);
 
   const [selectedInstanceChild, setSelectedInstanceChild] = useState(null);
+  useEffect(() => {
+    const show = (event) => setImportNotice(event.detail?.warnings ?? []);
+    window.addEventListener("voo:import-warnings", show);
+    return () => window.removeEventListener("voo:import-warnings", show);
+  }, []);
+  useEffect(() => {
+    if (!importNotice?.length) return undefined;
+    const timer = setTimeout(() => setImportNotice(null), 8000);
+    return () => clearTimeout(timer);
+  }, [importNotice]);
+
   const { enginesRef, snapshotsRef, pendingCanvasSelectionRef, engineVersion,
     bump, openGuard, activeIds, handleEngine, handleBeforeDispose, handleVisibility } = useEditorEngineRegistry({
     nodeIds, nodes, focusedId, selectedInstanceChild,
@@ -348,6 +359,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const [comparing, setComparing] = useState(false);
   /** Export popover state: open flag, chosen format and quality. */
   const [exportOpen, setExportOpen] = useState(false);
+  /** Non-fatal import skips, announced by the open path. */
+  const [importNotice, setImportNotice] = useState(null);
   const [exportProgress, setExportProgress] = useState(null);
   const renderInstanceAbortRef = useRef(null);
   const [exportFormat, setExportFormat] = useState("png");
@@ -3489,7 +3502,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         </div>
 
         <EditorStatusNotices
-          savedNotice={savedNotice} exportNotice={exportNotice} applyError={applyError}
+          savedNotice={savedNotice} exportNotice={exportNotice} applyError={applyError} importNotice={importNotice}
           persistQuota={persistQuota} setPersistQuota={setPersistQuota} imageActionError={imageActionError}
           imageActionPending={imageActionPending}
           aiErrorText={aiErrorText} setAiErrorText={setAiErrorText} splitLayersError={splitLayersError}
