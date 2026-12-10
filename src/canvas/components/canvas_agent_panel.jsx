@@ -117,6 +117,9 @@ export default function CanvasAgentPanel({ onClose }) {
   const [creditsError, setCreditsError] = useState(false);
   const [cancelled, setCancelled] = useState(false);
   const [lastRequest, setLastRequest] = useState(null);
+  // A run stuck on an unreachable model queue: Retry aborts it and re-sends
+  // the same request as soon as the abort settles.
+  const pendingQueueRetryRef = useRef(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [selectedModel, setSelectedModel] = useState(
     () => getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL,
@@ -501,6 +504,18 @@ export default function CanvasAgentPanel({ onClose }) {
     },
     [busy, input, activeId, activeContext, selectedModel, activeBot, locale, t, attachments, clearAttachments, references.isReading],
   );
+  const retryStuckQueue = useCallback(() => {
+    if (!lastRequest) return;
+    pendingQueueRetryRef.current = lastRequest;
+    turnRef.current?.abort();
+  }, [lastRequest]);
+  useEffect(() => {
+    if (busy) return;
+    const request = pendingQueueRetryRef.current;
+    if (!request) return;
+    pendingQueueRetryRef.current = null;
+    send(request.text, request.context, undefined, request.generation, request.attachments);
+  }, [busy, send]);
   const keepCandidate = useCallback(async (candidate) => {
     const others = candidates
       .map((item) => item.frameId)
@@ -574,7 +589,8 @@ export default function CanvasAgentPanel({ onClose }) {
     isEmpty, setInput, transcript, directions, directionChoice, busy,
     pipelineProgress, streamingText, candidates, keepCandidate,
     activeContext, setActiveContext, cancelled, lastRequest, send,
-    error, configError, creditsError, onSubmit, input, onKeyDown, turnRef, references
+    error, configError, creditsError, onSubmit, input, onKeyDown, turnRef, references,
+    onRetryStuck: retryStuckQueue,
   }} />;
 }
 CanvasAgentPanel.propTypes = { onClose: PropTypes.func };

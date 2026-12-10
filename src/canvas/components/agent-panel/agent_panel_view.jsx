@@ -62,7 +62,8 @@ export default function AgentPanelView({
   isEmpty, setInput, transcript, directions, directionChoice, busy,
   pipelineProgress, streamingText, candidates, keepCandidate,
   activeContext, setActiveContext, cancelled, lastRequest, send,
-  error, configError, creditsError, onSubmit, input, onKeyDown, turnRef, references
+  error, configError, creditsError, onSubmit, input, onKeyDown, turnRef, references,
+  onRetryStuck,
 }) {
   const composerRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -316,6 +317,23 @@ export default function AgentPanelView({
           )}
         </div>
       )}
+      {busy && !gpuQueue.known && (
+        <div
+          role="alert"
+          data-testid="agent-queue-unavailable"
+          className="mx-4 mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-rose-500/10 px-3 py-2 text-[12px] text-rose-300"
+        >
+          <span className="min-w-0 flex-1">{t("agent.queue.unavailableError")}</span>
+          {onRetryStuck && (
+            <button type="button" data-testid="agent-queue-retry" onClick={onRetryStuck} className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] hover:bg-white/20">
+              {t("agent.panel.retry")}
+            </button>
+          )}
+          <button type="button" data-testid="agent-queue-cancel" onClick={() => turnRef.current?.abort()} className="shrink-0 rounded-lg px-2.5 py-1 text-[11px] hover:bg-white/10">
+            {t("agent.plan.review.cancel")}
+          </button>
+        </div>
+      )}
       <form ref={composerRef} onSubmit={onSubmit} onPaste={references?.onPaste} className="prompt-composer agent-composer relative mx-3 shrink-0 mb-3 rounded-2xl p-3">
         {references && <PromptImageAttachments references={references} t={t} />}
         {references && <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple className="sr-only" onChange={(event) => { void references.addFiles(event.target.files); event.target.value = ""; }} />}
@@ -372,7 +390,7 @@ export default function AgentPanelView({
             onChange={onSelectReasoningEffort}
             t={t}
           />
-          {busy && (
+          {busy && gpuQueue.known && (
             <span
               data-testid="agent-gpu-queue"
               className="max-w-[160px] truncate rounded-lg px-2 py-1 text-[10px] tabular-nums text-neutral-500"
@@ -447,6 +465,7 @@ AgentPanelView.propTypes = {
   activeContext: PropTypes.object,
   setActiveContext: PropTypes.func.isRequired,
   cancelled: PropTypes.bool,
+  onRetryStuck: PropTypes.func,
   lastRequest: PropTypes.object,
   send: PropTypes.func.isRequired,
   error: PropTypes.string,

@@ -493,6 +493,7 @@ export default {
   "agent.queue.waiting": "Waiting",
   "agent.queue.queued": "queued",
   "agent.queue.unknown": "Queue unavailable",
+  "agent.queue.unavailableError": "The local model queue is unreachable, so this run cannot continue. Retry after starting the engine, or cancel it.",
   "agent.queue.vramLow": "low VRAM",
   "agent.queue.vramCritical": "VRAM full",
   "agent.plan.review.cancelled": "Plan review cancelled",

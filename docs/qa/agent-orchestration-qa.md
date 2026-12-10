@@ -246,3 +246,28 @@ patchMap.set(item.id, { ...(patchMap.get(item.id) ?? {}), ...patch });
 ### Queue unavailable
 
 本轮再次尝试时没有复现：它只是本地引擎队列端点不可达时显示的状态标签，真正的"卡死"需要模型流停住；流已由 120 s 连接超时和 180 s idle 超时兜底（见第一轮修复与 `chat_stream_connect_timeout.test.js`）。没有可附的新日志，该问题仍按未解决记录。
+
+## 修复轮（第六轮）：5 次精确参数复跑与 Queue unavailable 的 UI 恢复
+
+### 1) 精确参数矩形 ×5（本地浏览器，含 updateNodes 合并修复）
+
+同一提示词（200×120、r16、x=40/y=60、改色 #2F6FED、右移 100px）连续跑 5 次，每次直接从 `window.__vooEditor` 的文档节点读取参数：
+
+| 运行 | 耗时 | x | y | w | h | 圆角 | 填充 | 结果 |
+|------|------|---|---|---|---|------|------|------|
+| 1 | 89 s | 140 | 60 | 200 | 120 | 16 | #2F6FED | PASS |
+| 2 | 67 s | 140 | 60 | 200 | 120 | 16 | #2F6FED | PASS |
+| 3 | 59 s | 140 | 60 | 200 | 120 | 16 | #2F6FED | PASS |
+| 4 | 45 s | 140 | 60 | 200 | 120 | 16 | #2F6FED | PASS |
+| 5 | 61 s | 140 | 60 | 200 | 120 | 16 | #2F6FED | PASS |
+
+5/5 全部应用了位置与填充色，未再出现只应用其中一个字段的情况。
+
+### 2) Queue unavailable 的 UI 恢复
+
+- 问题：`Queue unavailable` 只是本地引擎队列端点不可达时的状态标签。运行卡住时用户只看到标签和一个 Cancel，没有错误说明，也没有可用的 Retry（Retry 只在运行结束且已有 error/cancelled 时出现）。
+- 修复：
+  - `agent_panel_view.jsx` 在运行中且队列状态未知（`gpuQueue.known === false`）时显示 `role="alert"` 错误条，文案说明队列不可达、运行无法继续，并提供 **Retry** 与 **Cancel**；队列正常时仍显示原来的状态 chip。
+  - `canvas_agent_panel.jsx` 的 Retry 会先中止卡住的运行，等 abort 落定（busy 变 false）后自动用同一请求重新发送，而不是让用户再点一次。
+  - 新增 i18n：`agent.queue.unavailableError`（en/zh）。
+- 测试：`tests/unit/agent_queue_unavailable.test.jsx` 用 `vi.mock` 把 `useGpuQueue` 固定为 `{ known: false }`（不可用队列），断言错误条、Retry、Cancel 都存在；无运行时不显示。先红后绿，连续两次通过；`gpu_queue_label` 与 `agent_panel_model_selector` 共 20 个相关用例也通过。

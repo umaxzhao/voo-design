@@ -1,0 +1,96 @@
+// Polyfill window for the Node test environment.
+if (typeof globalThis.window === "undefined") {
+  globalThis.window = new EventTarget();
+}
+
+import React from "react";
+import { describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+
+// The mocked unavailable queue: the local engine's /queue endpoint is down.
+vi.mock("../../src/canvas/components/agent-panel/use_gpu_queue.js", async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, useGpuQueue: () => ({ known: false, running: null, queued: [], memory: null }) };
+});
+
+import AgentPanelView from "../../src/canvas/components/agent-panel/agent_panel_view.jsx";
+
+const dict = {
+  "agent.queue.unavailableError":
+    "The local model queue is unreachable, so this run cannot continue. Retry after starting the engine, or cancel it.",
+  "agent.panel.retry": "Retry last prompt",
+  "agent.plan.review.cancel": "Cancel",
+};
+const t = (key) => dict[key] ?? key;
+
+function render(extra = {}) {
+  return renderToStaticMarkup(
+    <AgentPanelView
+      t={t}
+      busy
+      isEmpty={false}
+      transcript={[]}
+      directions={[]}
+      directionChoice={{ current: null }}
+      sessions={[]}
+      activeId="s1"
+      modelGroups={[]}
+      currentModel="claude:claude-opus-5-5"
+      reasoningEfforts={[]}
+      reasoningEffort={null}
+      onSelectReasoningEffort={() => {}}
+      input=""
+      setInput={() => {}}
+      onSubmit={() => {}}
+      onKeyDown={() => {}}
+      turnRef={{ current: null }}
+      send={() => {}}
+      lastRequest={{ text: "draw" }}
+      error={null}
+      cancelled={false}
+      candidates={[]}
+      keepCandidate={() => {}}
+      pipelineProgress={null}
+      streamingText=""
+      activeContext={null}
+      setActiveContext={() => {}}
+      activeTitle="Session"
+      botMenuOpen={false}
+      setBotMenuOpen={() => {}}
+      handleSelectBot={() => {}}
+      historyOpen={false}
+      setHistoryOpen={() => {}}
+      setModelMenuOpen={() => {}}
+      startNewSession={() => {}}
+      onClose={() => {}}
+      modelMenuOpen={false}
+      handleSelectModel={() => {}}
+      openSession={() => {}}
+      removeSession={() => {}}
+      renamingSessionId={null}
+      renameDraft=""
+      setRenameDraft={() => {}}
+      setRenamingSessionId={() => {}}
+      renameSession={() => {}}
+      configError={false}
+      creditsError={false}
+      onRetryStuck={() => {}}
+      {...extra}
+    />,
+  );
+}
+
+describe("queue unavailable notice", () => {
+  it("shows a readable error with Retry and Cancel instead of a silent stuck run", () => {
+    const html = render();
+    expect(html).toContain('data-testid="agent-queue-unavailable"');
+    expect(html).toContain("unreachable");
+    expect(html).toContain('data-testid="agent-queue-retry"');
+    expect(html).toContain('data-testid="agent-queue-cancel"');
+  });
+
+  it("does not show the notice when no run is active", () => {
+    const html = render({ busy: false });
+    expect(html).not.toContain('data-testid="agent-queue-unavailable"');
+  });
+});
