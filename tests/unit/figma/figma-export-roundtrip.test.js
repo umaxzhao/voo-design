@@ -311,6 +311,29 @@ it("keeps a fixed text box's width and horizontal align", async () => {
   expect(back.document.nodes[0]).toMatchObject({ boxWidth: 200, align: "center" });
 });
 
+it("keeps sibling order inside groups stable across round trips", async () => {
+  const nodes = [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 300, fill: "#ffffff" },
+    { id: "a", name: "A", kind: "rect", parentId: "f", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000" },
+    { id: "g", name: "G", kind: "group", parentId: "f", x: 20, y: 0, width: 100, height: 100 },
+    { id: "b", name: "B", kind: "rect", parentId: "g", x: 20, y: 0, width: 10, height: 10, fill: "#00ff00" },
+    { id: "c", name: "C", kind: "ellipse", parentId: "g", x: 40, y: 0, width: 10, height: 10, fill: "#0000ff" },
+    { id: "d", name: "D", kind: "rect", parentId: "f", x: 60, y: 0, width: 10, height: 10, fill: "#ffff00" },
+    { id: "e", name: "E", kind: "rect", parentId: "f", x: 80, y: 0, width: 10, height: 10, fill: "#ff00ff", visible: false },
+  ];
+  const read = async (doc) => (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer(doc, await createFigmaExportTemplate()))))).vooFile.document;
+  const namesUnder = (doc, parentName) => {
+    const parent = doc.nodes.find((n) => n.name === parentName);
+    return doc.nodes.filter((n) => n.parentId === parent.id).map((n) => n.name);
+  };
+  const once = await read({ nodes, width: 300, height: 300 });
+  const twice = await read(once);
+  expect(namesUnder(once, "G")).toEqual(["B", "C"]);
+  expect(namesUnder(twice, "G")).toEqual(["B", "C"]);
+  // The frame's own fill becomes one background layer and is never duplicated.
+  expect(namesUnder(twice, "Frame")).toEqual(["Frame Background", "A", "G", "D", "E"]);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
