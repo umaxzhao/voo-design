@@ -15,10 +15,14 @@ export function useEditorPaletteActions({
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const toggleCommandPalette = useCallback(() => setCommandPaletteOpen((previous) => !previous), []);
   const closeCommandPalette = useCallback(() => setCommandPaletteOpen(false), []);
-  const selected = engine?.getSelected?.();
-  const selectedImageId = selected?.kind === "image" && engine.getSelectedIds().length === 1 ? selected.id : null;
+  const selectedIds = engine?.getSelectedIds?.() ?? [];
+  const selectedImageIds = selectedIds.filter((id) => {
+    const node = engine?.getNode?.(id) ?? engine?.getDocument?.()?.nodes?.find((entry) => entry.id === id);
+    return node?.kind === "image";
+  });
+  const selectedImageId = selectedImageIds.length === 1 ? selectedImageIds[0] : null;
   const { run: vectorize, running: vectorizing } = useUnlimitedSvgCommand(engine, selectedImageId);
-  const { run: vectorizeLocal, running: vectorizingLocal } = useVectorizeImageCommand(engine, selectedImageId);
+  const { run: vectorizeLocal, running: vectorizingLocal, progress: vectorizingProgress } = useVectorizeImageCommand(engine, selectedImageIds);
 
   /**
    * Non-command-table actions the palette exposes: view toggles, zoom, panel
@@ -212,6 +216,6 @@ export function useEditorPaletteActions({
 
   return {
     commandPaletteOpen, toggleCommandPalette, closeCommandPalette, paletteActions, runPaletteCommand,
-    vectorizeLocal, vectorizingLocal,
+    vectorizeLocal, vectorizingLocal, vectorizingProgress,
   };
 }

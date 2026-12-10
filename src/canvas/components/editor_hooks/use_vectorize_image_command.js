@@ -27,14 +27,43 @@ export function runVectorizeImageCommand({ vectorizeImage, layerId, mode = "fill
 }
 
 /**
- * Runs local image-to-vector conversion on the selected image layer through the
- * same domain operation (`vectorizeImage`) the Agent uses. `run(mode)` accepts
- * the Fill/Line choice from the toolbar; omitting it keeps the historical fill
- * behavior.
+ * Runs one trace per selected image, in selection order. `onProgress` fires
+ * before each layer and the shared signal is checked between layers, so a
+ * cancel stops the queue as well as the in-flight trace.
  */
-export function useVectorizeImageCommand(engine, imageId) {
+export async function runVectorizeQueue({ layerIds, run, signal, onProgress }) {
+  const completed = [];
+  for (let index = 0; index < layerIds.length; index += 1) {
+    signal?.throwIfAborted();
+    onProgress?.({ index, total: layerIds.length, layerId: layerIds[index] });
+    await run(layerIds[index], index);
+    completed.push(layerIds[index]);
+  }
+  return completed;
+}
+
+function selectedImageIds(engine, imageIds) {
+  if (Array.isArray(imageIds)) return imageIds.filter((id) => typeof id === "string" && id);
+  if (typeof imageIds === "string") return [imageIds];
+  const ids = engine?.getSelectedIds?.() ?? [];
+  return ids.filter((id) => {
+    const node =
+      engine?.getNode?.(id) ??
+      engine?.getDocument?.()?.nodes?.find((entry) => entry.id === id);
+    return node?.kind === "image";
+  });
+}
+
+/**
+ * Runs local image-to-vector conversion on every selected image layer through
+ * the same domain operation (`vectorizeImage`) the Agent uses. `run(mode)`
+ * accepts the Fill/Line choice from the toolbar; omitting it keeps the
+ * historical fill behavior. Calling `run` while a batch is active cancels it.
+ */
+export function useVectorizeImageCommand(engine, imageIds) {
   const job = useRef(null);
   const [running, setRunning] = useState(false);
+  const [progress, setProgress] = useState(null);
   useEffect(() => () => { job.current?.abort(); }, [engine]);
 
   const run = useCallback(async (mode = "fill", options = {}) => {
@@ -43,30 +72,39 @@ export function useVectorizeImageCommand(engine, imageId) {
       engine?.setRegionHint?.("editor.vectorize.cancelled");
       return;
     }
-    const targetId = imageId ?? (engine?.getSelected?.()?.kind === "image" ? engine.getSelected().id : null);
-    if (!targetId || !engine) return;
+    const targets = selectedImageIds(engine, imageIds);
+    if (!targets.length || !engine) return;
     const controller = new AbortController();
     job.current = controller;
     setRunning(true);
-    engine.setRegionHint?.("editor.vectorize.working");
     try {
       const { vectorizeImage } = await import("../../agent/canvas-tools-image-assets.js");
       controller.signal.throwIfAborted();
-      await runVectorizeImageCommand({
-        vectorizeImage,
-        layerId: targetId,
-        mode,
-        options,
-        editor: engine,
+      await runVectorizeQueue({
+        layerIds: targets,
         signal: controller.signal,
-        onProgress: (progress) => {
+        onProgress: (entry) => {
           if (controller.signal.aborted) return;
-          if (progress?.phase === "downloading") {
-            engine.setRegionHint?.("editor.vectorize.downloading");
-          } else if (progress?.phase === "running") {
-            engine.setRegionHint?.("editor.vectorize.working");
-          }
+          setProgress(entry);
+          engine.setRegionHint?.("editor.vectorize.working");
         },
+        run: (layerId) =>
+          runVectorizeImageCommand({
+            vectorizeImage,
+            layerId,
+            mode,
+            options,
+            editor: engine,
+            signal: controller.signal,
+            onProgress: (entry) => {
+              if (controller.signal.aborted) return;
+              if (entry?.phase === "downloading") {
+                engine.setRegionHint?.("editor.vectorize.downloading");
+              } else if (entry?.phase === "running") {
+                engine.setRegionHint?.("editor.vectorize.working");
+              }
+            },
+          }),
       });
       if (!controller.signal.aborted) {
         engine.setRegionHint?.("editor.vectorize.done");
@@ -77,8 +115,9 @@ export function useVectorizeImageCommand(engine, imageId) {
     } finally {
       job.current = null;
       setRunning(false);
+      setProgress(null);
     }
-  }, [engine, imageId]);
+  }, [engine, imageIds]);
 
-  return { run, running };
+  return { run, running, progress };
 }

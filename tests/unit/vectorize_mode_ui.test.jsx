@@ -181,6 +181,64 @@ describe("Vectorize fill/line choice", () => {
     expect(html).toContain('data-testid="vectorize-mode-line"');
   });
 
+  it("offers batch vectorize when several image layers are selected", () => {
+    const first = { id: "img-1", kind: "image", x: 0, y: 0, width: 320, height: 240 };
+    const second = { id: "img-2", kind: "image", x: 340, y: 0, width: 320, height: 240 };
+    const byId = { "img-1": first, "img-2": second };
+    const html = renderToStaticMarkup(
+      <EditorContextualTaskbar
+        engine={{
+          getSelected: () => first,
+          getSelectedIds: () => ["img-1", "img-2"],
+          getNode: (id) => byId[id],
+        }}
+        selected={first}
+        selectedIds={["img-1", "img-2"]}
+        onVectorize={() => {}}
+        docked
+      />,
+    );
+    expect(html).toContain('data-testid="editor-taskbar-ai-vectorize"');
+    expect(html).toContain('data-testid="vectorize-mode"');
+  });
+
+  it("does not offer batch vectorize when the multi-selection is not all images", () => {
+    const image = { id: "img-1", kind: "image", x: 0, y: 0, width: 320, height: 240 };
+    const text = { id: "text-1", kind: "text", x: 340, y: 0, width: 120, height: 40, text: "Hi" };
+    const byId = { "img-1": image, "text-1": text };
+    const html = renderToStaticMarkup(
+      <EditorContextualTaskbar
+        engine={{
+          getSelected: () => image,
+          getSelectedIds: () => ["img-1", "text-1"],
+          getNode: (id) => byId[id],
+        }}
+        selected={image}
+        selectedIds={["img-1", "text-1"]}
+        onVectorize={() => {}}
+        docked
+      />,
+    );
+    expect(html).not.toContain('data-testid="editor-taskbar-ai-vectorize"');
+  });
+
+  it("shows batch progress while vectorizing", () => {
+    const node = { id: "img-1", kind: "image", x: 0, y: 0, width: 320, height: 240 };
+    const html = renderToStaticMarkup(
+      <EditorContextualTaskbar
+        engine={{ getSelected: () => node, getSelectedIds: () => [node.id] }}
+        selected={node}
+        selectedIds={[node.id]}
+        onVectorize={() => {}}
+        vectorizeBusy
+        vectorizeProgress={{ index: 1, total: 3, layerId: "img-1" }}
+        initialMoreOpen
+        docked
+      />,
+    );
+    expect(html).toContain("2/3");
+  });
+
   it("keeps the Vectorize action out of a text selection's AI menu", () => {
     const node = { id: "text-1", kind: "text", x: 0, y: 0, width: 320, height: 80, text: "Hi" };
     const html = renderToStaticMarkup(

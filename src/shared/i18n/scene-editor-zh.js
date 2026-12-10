@@ -377,6 +377,7 @@ export default {
   "editor.vectorize.mode.fill": "填充",
   "editor.vectorize.mode.line": "线条",
   "editor.vectorize.advanced": "高级",
+  "editor.vectorize.progress": "正在矢量化",
   "editor.vectorize.reset": "重置",
   "editor.vectorize.threshold": "阈值",
   "editor.vectorize.detail": "细节",

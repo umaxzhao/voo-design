@@ -243,6 +243,7 @@ function EditorContextualTaskBar({
   splitLayersBusy,
   onVectorize,
   vectorizeBusy,
+  vectorizeProgress = null,
   onImageTo3d,
   onImageTo3dSettings,
   imageTo3dBusy,
@@ -954,7 +955,7 @@ function EditorContextualTaskBar({
         ...(onOutpaint ? [toolItem("ai-outpaint", <IconExpand size={14} strokeWidth={1.5} />, label("outpaint"), t("editor.taskbar.aiToolHints.outpaint"), () => { void onOutpaint(); }, { disabled: repaintBusy })] : []),
         ...(onUpscale ? [toolItem("ai-upscale", <IconImageUpscale size={14} strokeWidth={1.5} />, t("editor.upscale.2x"), t("editor.taskbar.aiToolHints.upscale"), () => { void onUpscale(2); }, { disabled: upscaleBusy })] : []),
         ...(onAutoEnhance ? [toolItem("ai-enhance", <IconWand size={14} strokeWidth={1.5} />, label("autoEnhance"), t("editor.taskbar.aiToolHints.enhance"), () => { void onAutoEnhance(); })] : []),
-        ...(onVectorize ? [toolItem("ai-vectorize", <IconBend size={14} strokeWidth={1.5} />, vectorizeBusy ? t("editor.vectorize.cancel") : label("vectorize"), t("editor.taskbar.aiToolHints.vectorize"), () => {
+        ...(onVectorize ? [toolItem("ai-vectorize", <IconBend size={14} strokeWidth={1.5} />, vectorizeBusy ? t("editor.vectorize.cancel") : label("vectorize"), vectorizeProgress ? `${t("editor.vectorize.progress")} ${vectorizeProgress.index + 1}/${vectorizeProgress.total}` : t("editor.taskbar.aiToolHints.vectorize"), () => {
           setMoreOpen(false);
           setAdjustOpen(false);
           setImageTo3dOpen(false);
@@ -977,6 +978,22 @@ function EditorContextualTaskBar({
           });
         }),
       ];
+    }
+    if (type === "multi") {
+      const ids = engine?.getSelectedIds?.() ?? [];
+      const allImages = ids.length > 0 && ids.every((id) => {
+        const entry = engine?.getNode?.(id) ?? engine?.getDocument?.()?.nodes?.find((candidate) => candidate.id === id);
+        return entry?.kind === "image";
+      });
+      if (allImages && onVectorize) {
+        return [toolItem("ai-vectorize", <IconBend size={14} strokeWidth={1.5} />, vectorizeBusy ? t("editor.vectorize.cancel") : label("vectorize"), vectorizeProgress ? `${t("editor.vectorize.progress")} ${vectorizeProgress.index + 1}/${vectorizeProgress.total}` : t("editor.taskbar.aiToolHints.vectorize"), () => {
+          setMoreOpen(false);
+          setAdjustOpen(false);
+          setImageTo3dOpen(false);
+          closeAiInput();
+          void onVectorize(vectorizeMode, { threshold: vectorizeThreshold, detail: vectorizeDetail });
+        }, { disabled: vectorizeBusy })];
+      }
     }
     if (type === "text") {
       return [

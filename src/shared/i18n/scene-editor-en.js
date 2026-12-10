@@ -381,6 +381,7 @@ export default {
   "editor.vectorize.mode.fill": "Fill",
   "editor.vectorize.mode.line": "Line",
   "editor.vectorize.advanced": "Advanced",
+  "editor.vectorize.progress": "Vectorizing",
   "editor.vectorize.reset": "Reset",
   "editor.vectorize.threshold": "Threshold",
   "editor.vectorize.detail": "Detail",
