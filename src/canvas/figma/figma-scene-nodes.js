@@ -112,7 +112,9 @@ function buildLeaf(node, box, ctx) {
       ...fields,
       ...(path || textPath ? { width: box.width, height: box.height } : {}),
       ...(textPath ? { textPath } : {}),
-      ...(curved && solidPaintHex(strokes) ? { stroke: solidPaintHex(strokes), strokeWidth: asNumber(node.raw.strokeWeight) } : {}),
+      // A text stroke is painted by the text renderer for straight and curved text.
+      ...((gradientPaintFill(strokes) ?? solidPaintHex(strokes)) && asNumber(node.raw.strokeWeight) > 0
+        ? { stroke: gradientPaintFill(strokes) ?? solidPaintHex(strokes), strokeWidth: asNumber(node.raw.strokeWeight) } : {}),
       figmaFont,
       fontMissing: !isFigmaFontAvailable(figmaFont.family),
       name: node.name,

@@ -549,6 +549,15 @@ it("warns when per-character text styles cannot be kept", () => {
   expect(out.warnings.map((w) => w.message)).toContain("text-styles-dropped");
 });
 
+it("keeps a text's gradient fill and stroke", async () => {
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 100, height: 20, text: "Hi", fontSize: 16,
+    fill: "linear-gradient(90deg, #ff0000 0%, #0000ff 100%)", stroke: "#00ff00", strokeWidth: 2 }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  const node = back.document.nodes[0];
+  expect(node.fill.startsWith("linear-gradient")).toBe(true);
+  expect(node).toMatchObject({ stroke: "#00ff00", strokeWidth: 2 });
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
