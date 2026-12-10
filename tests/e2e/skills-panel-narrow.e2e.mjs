@@ -22,6 +22,22 @@ await withEditorBrowser(
     assert.equal(await builtinGroup.getAttribute("aria-expanded"), "true", "the built-in group starts expanded");
     assert.ok(await builtinGroup.getAttribute("aria-controls"), "the group header controls a body");
     assert.equal(await page.getByTestId("agent-skills-group-installed").count(), 0, "empty groups are hidden");
+    // The header sticks to the top of the settings scroll area.
+    const main = page.locator('main[role="tabpanel"]');
+    const mainBox = await main.boundingBox();
+    await main.evaluate((element) => {
+      element.scrollTop = 600;
+    });
+    await page.waitForTimeout(100);
+    const stickyBox = await builtinGroup.boundingBox();
+    assert.ok(
+      stickyBox.y >= mainBox.y - 1 && stickyBox.y < mainBox.y + 40,
+      `the group header sticks (${stickyBox.y} vs ${mainBox.y})`,
+    );
+    await main.evaluate((element) => {
+      element.scrollTop = 0;
+    });
+
     await builtinGroup.click();
     assert.equal(await builtinGroup.getAttribute("aria-expanded"), "false", "the header collapses");
     assert.equal(await page.getByTestId("agent-skills-presets").count(), 0, "the collapsed body is not rendered");

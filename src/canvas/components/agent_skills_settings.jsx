@@ -265,7 +265,7 @@ function SkillGroupHeader({ id, title, count, expanded, onToggle }) {
         const headers = [...(container?.querySelectorAll('button[data-testid^="agent-skills-group-"]') ?? [])];
         (edge === "first" ? headers[0] : headers.at(-1))?.focus();
       }}
-      className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-[11px] font-medium uppercase tracking-wide text-neutral-400 outline-none hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+      className="sticky top-0 z-10 -mx-1 flex w-full items-center justify-between rounded-lg bg-[#161616] px-1 py-1 text-[11px] font-medium uppercase tracking-wide text-neutral-400 outline-none hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
     >
       <span className="flex items-center gap-1.5">
         {title}
