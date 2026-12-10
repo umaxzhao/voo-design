@@ -208,6 +208,16 @@ export function installSkill(skills, entry) {
   );
 }
 
+/** Decides whether an imported skill is new or duplicates an existing name. */
+export function planSkillImport(skills, parsed) {
+  const list = Array.isArray(skills) ? skills : [];
+  const name = String(parsed?.name ?? "").trim().toLowerCase();
+  const existing = name ? list.find((skill) => String(skill?.name ?? "").trim().toLowerCase() === name) : null;
+  return existing
+    ? { action: "duplicate", existingId: existing.id, skill: existing }
+    : { action: "add", existingId: null, skill: null };
+}
+
 /** Serialises a skill as a SKILL.md that parseSkillMarkdown reads back. */
 export function formatSkillMarkdown(skill) {
   const oneLine = (value) => String(value ?? "").replace(/[\r\n]+/g, " ").trim();

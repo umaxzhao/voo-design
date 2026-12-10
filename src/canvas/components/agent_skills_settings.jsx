@@ -39,6 +39,7 @@ import {
   isSkillGroupExpanded,
   matchExternalSkillPack,
   parseSkillMarkdown,
+  planSkillImport,
   persistSkillSetting,
   prepareSkillPreview,
   reconcileExternalSkillPacks,
@@ -388,6 +389,8 @@ export default function AgentSkillsSettings() {
   const [skills, setSkills] = useState(() => resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)));
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [pendingImport, setPendingImport] = useState(null);
+  const [highlightId, setHighlightId] = useState(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [content, setContent] = useState("");
@@ -419,6 +422,14 @@ export default function AgentSkillsSettings() {
     if (!copyErrorPack) return;
     selectTextContent(commandRefs.current.get(copyErrorPack));
   }, [copyErrorPack]);
+
+  // The imported row is scrolled into view and highlighted briefly.
+  useEffect(() => {
+    if (!highlightId) return undefined;
+    document.querySelector(`[data-testid="agent-skill-item-${highlightId}"]`)?.scrollIntoView({ block: "nearest" });
+    const timer = setTimeout(() => setHighlightId(null), 2000);
+    return () => clearTimeout(timer);
+  }, [highlightId]);
 
   // The copy confirmation is transient.
   useEffect(() => {
@@ -624,24 +635,35 @@ export default function AgentSkillsSettings() {
     try {
       const text = await file.text();
       const parsed = parseSkillMarkdown(text, file.name);
-      const existing = skills.find((item) => item.name.toLowerCase() === parsed.name.toLowerCase());
-      save((current) =>
-        existing
-          ? current.map((item) => (item.id === existing.id ? { ...item, ...parsed } : item))
-          : [
-              ...current,
-              {
-                id: makeSkillId(parsed.name),
-                ...parsed,
-                enabled: true,
-              },
-            ],
-      );
+      const plan = planSkillImport(skillsRef.current, parsed);
+      if (plan.action === "duplicate") {
+        setPendingImport({ parsed, existingId: plan.existingId });
+        setError(null);
+        return;
+      }
+      const newId = makeSkillId(parsed.name);
+      save((current) => [...current, { id: newId, ...parsed, enabled: true }]);
       setError(null);
-      setNotice(existing ? existing.name : null);
+      setNotice(null);
+      setHighlightId(newId);
     } catch {
       setError("agent.skills.importInvalid");
     }
+  };
+
+  const confirmImportOverwrite = () => {
+    if (!pendingImport) return;
+    const { parsed, existingId } = pendingImport;
+    save((current) => current.map((item) => (item.id === existingId ? { ...item, ...parsed } : item)));
+    setNotice(parsed.name);
+    setHighlightId(existingId);
+    setPendingImport(null);
+    setError(null);
+  };
+
+  const skipImport = () => {
+    setPendingImport(null);
+    setError(null);
   };
 
   const handleToggle = (id, enabled) => {
@@ -865,7 +887,10 @@ export default function AgentSkillsSettings() {
             <div
               key={skill.id}
               data-testid={`agent-skill-item-${skill.id}`}
-              className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-neutral-200"
+              data-highlighted={highlightId === skill.id ? "true" : undefined}
+              className={`flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-neutral-200 ${
+                highlightId === skill.id ? "ring-1 ring-[#a7ffd4]/60" : ""
+              }`}
             >
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <TheSvgIcon
@@ -1100,6 +1125,22 @@ export default function AgentSkillsSettings() {
         />
       </div>
 
+      {pendingImport && (
+        <div
+          data-testid="agent-skills-import-duplicate"
+          className="flex flex-wrap items-center gap-2 rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-neutral-300"
+        >
+          <span className="min-w-0 flex-1">
+            {t("agent.skills.importDuplicate")} {pendingImport.parsed.name}
+          </span>
+          <button type="button" data-testid="agent-skills-import-overwrite" className={LINK_BUTTON_CLASS} onClick={confirmImportOverwrite}>
+            {t("agent.skills.overwrite")}
+          </button>
+          <button type="button" data-testid="agent-skills-import-skip" className={LINK_BUTTON_CLASS} onClick={skipImport}>
+            {t("agent.skills.skip")}
+          </button>
+        </div>
+      )}
       {error && (
         <p role="alert" data-testid="agent-skills-error" className="text-xs text-rose-400">
           {t(error)}

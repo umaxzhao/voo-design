@@ -300,21 +300,37 @@ await withEditorBrowser(
     const exported = fs.readFileSync(await download.path(), "utf8");
     assert.match(exported, /^---\nname: Renamed Skill\n/);
     assert.match(exported, /# Narrow/);
-    const countBeforeImport = await page
+    const fileInput = page.locator('input[type="file"][accept=".md,.markdown,.txt"]');
+    const rowCount = () => page.getByTestId("agent-skills-list").locator('[data-testid^="agent-skill-item-"]').count();
+    const countBeforeImport = await rowCount();
+
+    // A new import lands in the list and is highlighted.
+    await fileInput.setInputFiles({
+      name: "fresh.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("---\nname: Fresh Import\n---\n\nfresh body"),
+    });
+    const freshRow = page
       .getByTestId("agent-skills-list")
       .locator('[data-testid^="agent-skill-item-"]')
-      .count();
-    await page.locator('input[type="file"][accept=".md,.markdown,.txt"]').setInputFiles({
-      name: "renamed.md",
-      mimeType: "text/markdown",
-      buffer: Buffer.from(exported),
-    });
+      .filter({ hasText: "Fresh Import" });
+    await freshRow.waitFor({ timeout: 5_000 });
+    assert.equal(await freshRow.getAttribute("data-highlighted"), "true", "the imported row is highlighted");
+    assert.equal(await rowCount(), countBeforeImport + 1);
+
+    // A duplicate import asks first: skip keeps it, overwrite updates it.
+    const countWithFresh = await rowCount();
+    await fileInput.setInputFiles({ name: "renamed.md", mimeType: "text/markdown", buffer: Buffer.from(exported) });
+    await page.getByTestId("agent-skills-import-duplicate").waitFor({ timeout: 5_000 });
+    await page.getByTestId("agent-skills-import-skip").click();
+    assert.equal(await page.getByTestId("agent-skills-import-duplicate").count(), 0);
+    assert.equal(await rowCount(), countWithFresh, "skipping keeps the list");
+
+    await fileInput.setInputFiles({ name: "renamed.md", mimeType: "text/markdown", buffer: Buffer.from(exported) });
+    await page.getByTestId("agent-skills-import-duplicate").waitFor({ timeout: 5_000 });
+    await page.getByTestId("agent-skills-import-overwrite").click();
     await page.getByTestId("agent-skills-notice").waitFor({ timeout: 5_000 });
-    assert.equal(
-      await page.getByTestId("agent-skills-list").locator('[data-testid^="agent-skill-item-"]').count(),
-      countBeforeImport,
-      "a duplicate import updates in place",
-    );
+    assert.equal(await rowCount(), countWithFresh, "overwriting keeps one entry");
 
     // An invalid SKILL.md shows an import error and adds nothing.
     const countBeforeInvalid = await page

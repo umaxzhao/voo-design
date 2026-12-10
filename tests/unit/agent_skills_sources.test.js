@@ -15,6 +15,7 @@ import {
   installSkill,
   isSkillGroupExpanded,
   parseSkillMarkdown,
+  planSkillImport,
   persistSkillSetting,
   prepareSkillPreview,
   reconcileExternalSkillPacks,
@@ -944,5 +945,14 @@ describe("formatSkillMarkdown", () => {
     expect(markdown).toContain("name: A B");
     expect(markdown).not.toContain("description:");
     expect(parseSkillMarkdown(markdown)).toMatchObject({ name: "A B", description: "", content: "body" });
+  });
+});
+
+describe("planSkillImport", () => {
+  it("detects duplicates by name, case-insensitively", () => {
+    const skills = [{ id: "a", name: "Alpha" }];
+    expect(planSkillImport(skills, { name: "alpha" })).toEqual({ action: "duplicate", existingId: "a", skill: skills[0] });
+    expect(planSkillImport(skills, { name: "Beta" })).toEqual({ action: "add", existingId: null, skill: null });
+    expect(planSkillImport([], { name: "Alpha" })).toMatchObject({ action: "add" });
   });
 });
