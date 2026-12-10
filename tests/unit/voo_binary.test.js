@@ -85,6 +85,49 @@ describe("binary .voo container", () => {
     expect(binarySize).toBeLessThan(image.length + 2_000);
   });
 
+  it("stores a focused page's node array once and restores it on decode", () => {
+    const nodes = [{ id: "a", kind: "rect" }, { id: "b", kind: "rect" }];
+    const sceneDoc = { width: 100, height: 100, nodes };
+    const vooFile = {
+      format: "voo-editor", version: 2, kind: "design",
+      document: { ...sceneDoc, pages: [{ id: "page", sceneDoc }], editingNodeId: "page" },
+    };
+    const decoded = decodeVooBinary(encodeVooBinary(vooFile));
+    expect(decoded.document.pages[0].sceneDoc.nodes).toBe(decoded.document.nodes);
+    expect(decoded.document.pages[0].sceneDoc).toMatchObject({ width: 100, height: 100 });
+    expect(decoded.document).toEqual(vooFile.document);
+  });
+
+  it("writes less when the page shares the root node array", () => {
+    const nodes = Array.from({ length: 200 }, (_, index) => ({ id: `n${index}`, kind: "rect", fill: "#123456" }));
+    const make = (pageNodes) => ({
+      format: "voo-editor", version: 2, kind: "design",
+      document: { width: 100, height: 100, nodes,
+        pages: [{ id: "page", sceneDoc: { width: 100, height: 100, nodes: pageNodes } }] },
+    });
+    const headerLength = (bytes) =>
+      new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(8, true);
+    const shared = headerLength(encodeVooBinary(make(nodes)));
+    const copied = headerLength(encodeVooBinary(make(nodes.map((node) => ({ ...node })))));
+    // Exactly one node array's JSON separates the two headers.
+    expect(copied - shared).toBeGreaterThanOrEqual(JSON.stringify(nodes).length - 5);
+  });
+
+  it("keeps old files and intentional empty pages unchanged", () => {
+    const rootNodes = [{ id: "root", kind: "rect" }];
+    const ownNodes = [{ id: "own", kind: "rect" }];
+    const old = decodeVooBinary(encodeVooBinary({
+      format: "voo-editor", version: 2, kind: "design",
+      document: { nodes: rootNodes, pages: [{ id: "page", sceneDoc: { nodes: ownNodes } }] },
+    }));
+    expect(old.document.pages[0].sceneDoc.nodes).toEqual(ownNodes);
+    const empty = decodeVooBinary(encodeVooBinary({
+      format: "voo-editor", version: 2, kind: "design",
+      document: { nodes: rootNodes, pages: [{ id: "page", sceneDoc: { nodes: [] } }] },
+    }));
+    expect(empty.document.pages[0].sceneDoc.nodes).toEqual([]);
+  });
+
   it("names the MIME type from the image signature", () => {
     expect(sniffImageMime(pngBytes(16))).toBe("image/png");
     expect(sniffImageMime(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");

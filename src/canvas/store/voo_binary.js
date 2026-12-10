@@ -53,6 +53,41 @@ function assetBytes(id, value) {
   throw new Error(`voo-asset-unsupported:${id}`);
 }
 
+/**
+ * The focused page is spread into the document root, so its node array is
+ * serialized twice in the header. Write it once (at the root); decode restores
+ * the page reference. Only an identical array is dropped, never equal content.
+ */
+function withoutDuplicatedPageNodes(envelope) {
+  const document = envelope?.document;
+  if (!Array.isArray(document?.pages) || !Array.isArray(document.nodes)) return envelope;
+  let changed = false;
+  const pages = document.pages.map((page) => {
+    if (!page?.sceneDoc || page.sceneDoc.nodes !== document.nodes) return page;
+    const { nodes, ...sceneDoc } = page.sceneDoc;
+    changed = true;
+    return { ...page, sceneDoc };
+  });
+  return changed ? { ...envelope, document: { ...document, pages } } : envelope;
+}
+
+/**
+ * Restores a page whose node array was deduplicated at write time. Files that
+ * carry their own page nodes (all older files) are untouched.
+ */
+function withRestoredPageNodes(envelope) {
+  const document = envelope?.document;
+  if (!Array.isArray(document?.pages) || !Array.isArray(document.nodes)) return envelope;
+  let changed = false;
+  const pages = document.pages.map((page) => {
+    const sceneDoc = page?.sceneDoc;
+    if (!sceneDoc || typeof sceneDoc !== "object" || Object.hasOwn(sceneDoc, "nodes")) return page;
+    changed = true;
+    return { ...page, sceneDoc: { ...sceneDoc, nodes: document.nodes } };
+  });
+  return changed ? { ...envelope, document: { ...document, pages } } : envelope;
+}
+
 /** The asset map of an envelope: `assets` for v2, `images` for v1. */
 function assetMapOf(vooFile) {
   return vooFile.version === 1 ? vooFile.images ?? {} : vooFile.assets ?? {};
@@ -65,7 +100,7 @@ function assetMapOf(vooFile) {
  * @returns {Uint8Array}
  */
 export function encodeVooBinary(vooFile) {
-  const envelope = { ...vooFile };
+  const envelope = { ...withoutDuplicatedPageNodes(vooFile) };
   const { preview } = envelope;
   delete envelope.assets;
   delete envelope.images;
@@ -110,7 +145,8 @@ export function decodeVooBinary(bytes) {
   );
   const payloadStart = PAYLOAD_PREFIX_BYTES + headerLength;
   const header = JSON.parse(new TextDecoder().decode(bytes.subarray(PAYLOAD_PREFIX_BYTES, payloadStart)));
-  const { assetIndex, ...envelope } = header;
+  const { assetIndex, ...stored } = header;
+  const envelope = withRestoredPageNodes(stored);
 
   const assets = {};
   let preview = null;

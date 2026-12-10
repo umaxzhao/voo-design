@@ -531,6 +531,29 @@ Skia 重绘**，所以“缓存 Skia 渲染结果”无法解决 28 FPS 的平�
 | 平移 FPS / p95 | 3.88 / 3,616 ms | 37.67 / 16.8 ms |
 | 缩放 FPS | 29.83 | 38.45 |
 
+### 5.16 后续：header 中重复的 nodes 数组
+
+草稿形态里，focused page 的 `sceneDoc` 同时被展开到根 `document` 和 `pages`，
+所以同一份节点数组在 header 里被 JSON 序列化两次。原型（50k FIG 导入文档，
+同机同轮前后对照）：
+
+| | 今天 | 去重后 |
+| --- | ---: | ---: |
+| header JSON | 323.15 MB | **161.58 MB（−50%）** |
+| `encodeVooBinary` 中位数 | 650.8 ms | **357.5 ms（−45%）** |
+
+- 去重条件：只删除与根 `document.nodes` **同一数组**的
+  `page.sceneDoc.nodes`（按身份，不按内容比较），因此不会丢信息。
+- 解码兼容：`decodeVooBinary` 在 page 缺少 `nodes` 键时从根恢复；旧文件
+  （有 `nodes` 键，包括空数组）完全不受影响。原型验证恢复后的页面节点 ID
+  序列与今天一致（50,008 个），且恢复为共享引用，与编码前的内存形态相同。
+- 风险：新文件在旧版本应用里打开时 focused page 会为空（旧解码器没有回退）；
+  旧文件在新版本里行为不变。项目不承诺向前兼容，必要时在发布说明中标注。
+- 已实现：`encodeVooBinary` 去重、`decodeVooBinary` 恢复；新增 3 项单测
+  （共享数组 round-trip、header 字节差、旧文件与空页面不变）。
+- 注意：本次复测时主机 load average > 50（其他 agent 在跑测试），绝对耗时不可信，
+  因此引用同轮前后对照的百分比；字节数是确定值。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
