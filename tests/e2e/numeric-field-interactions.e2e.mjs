@@ -43,6 +43,43 @@ await withEditorBrowser(async ({ page }) => {
   const blurred = await x();
   assert.equal(blurred, 150, `blur commits: ${blurred}`);
 
+  await field.focus();
+  await field.fill("abc");
+  await page.waitForTimeout(100);
+  const invalid = await field.getAttribute("aria-invalid");
+  const afterInvalid = await x();
+  assert.equal(invalid, "true", "invalid draft is flagged");
+  assert.equal(afterInvalid, 150, "invalid draft does not change geometry");
+  await field.fill("200");
+  await page.waitForTimeout(100);
+  assert.equal(await field.getAttribute("aria-invalid"), null, "valid draft clears the flag");
+  await field.evaluate((el) => el.blur());
+  await page.waitForTimeout(150);
+  assert.equal(await x(), 200);
+
+  await page.evaluate(async () => {
+    const { createRectNode } = await import("/src/canvas/editor/scene_model.js");
+    const e = window.__vooEditor;
+    e.setDoc({ ...e.getDocument(), nodes: [
+      { ...createRectNode({ x: 100, y: 100, width: 40, height: 40 }), id: "mixed-a" },
+      { ...createRectNode({ x: 300, y: 200, width: 40, height: 40 }), id: "mixed-b" },
+    ] });
+    e.selectExactly(["mixed-a", "mixed-b"]);
+  });
+  await page.waitForTimeout(250);
+  const mixed = page.getByRole("spinbutton", { name: "X", exact: true }).first();
+  await mixed.waitFor();
+  assert.match(String(await mixed.getAttribute("placeholder")), /Mixed/, "multi-selection shows a mixed field");
+  await mixed.fill("50");
+  await mixed.press("Enter");
+  await page.waitForTimeout(200);
+  const batch = await page.evaluate(() => ["mixed-a", "mixed-b"].map((id) => window.__vooEditor.getNode(id).x));
+  assert.deepEqual(batch, [50, 50], `batch edit applies to every selected layer: ${batch}`);
+  await page.evaluate(() => window.__vooEditor.undo());
+  await page.waitForTimeout(150);
+  const undoneBatch = await page.evaluate(() => ["mixed-a", "mixed-b"].map((id) => window.__vooEditor.getNode(id).x));
+  assert.deepEqual(undoneBatch, [100, 300], `one undo restores the group: ${undoneBatch}`);
+
   const unitControls = await page.evaluate(() => document.querySelectorAll('[data-testid="editor-properties-panel"] select, [data-testid="editor-properties-panel"] [aria-label*="unit" i]').length);
-  console.log(JSON.stringify({ passed: ["arrow step", "shift acceleration", "escape restore", "blur commit"], arrow, shifted, escaped, blurred, unitControls }));
+  console.log(JSON.stringify({ passed: ["arrow step", "shift acceleration", "escape restore", "blur commit", "invalid flag", "mixed batch edit", "one-step undo"], arrow, shifted, escaped, blurred, unitControls }));
 });
