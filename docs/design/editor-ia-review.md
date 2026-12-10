@@ -1786,7 +1786,7 @@ Pages (N)                    [+]  [⌄]
 - 列表 `role="listbox"`、`aria-label="Pages"`、`aria-activedescendant`；行 `role="option"`、`aria-selected`。
 - 最大高度 `min(45%, 320px)`；超出滚动，active 行在 focus 变化时 `scrollIntoView({ block: "nearest" })`。
 - 搜索：页数 > 8 时显示；按名称过滤；`Esc` 清空；无结果时 `pages.noMatch`。
-- 页数 > 50 时窗口化渲染（固定 28px 行高）。
+- 页数 ≥ 50 时窗口化渲染（固定 28px 行高）。
 - 行 hover/focus 显示 `⋯` 菜单：Rename、Duplicate、Delete、Move up、Move down、Focus。触屏常显。
 - 拖拽排序；拖到顶部/底部边缘自动滚动；drop indicator 与现有页面切换器一致。
 - 删除 focused page：焦点落到下一个 page；没有 page 时落到 “Create page”。
@@ -1848,7 +1848,7 @@ Layers · Home               ⌕  ⇄
 | `Enter` / `Space` | Focus 该 page |
 | `F2` | 重命名 |
 | `⌘D` | 复制当前 page（焦点在 Pages 时捕获并 `preventDefault`；否则仍是复制图层） |
-| `⌫` / `Delete` | 删除当前 page；有内容时确认 |
+| `⌫` / `Delete` | 删除当前 page（与 PageSwitcher 一致，无确认；5c 再决定是否加确认/撤销） |
 | `⌘↑` / `⌘↓` | 上移 / 下移 page |
 | `/` | 聚焦 page 搜索（搜索可见时） |
 | `Esc` | 清空搜索 / 取消重命名 / 关闭菜单 |
@@ -2036,6 +2036,294 @@ Layers · Home               ⌕  ⇄
 - [ ] 移动端只有一个 sheet，包含 Documents / Pages / Layers。
 - [ ] 没有 schema 迁移；`nodes`、`editingNodeId(s)`、`editorPageCameras` 字段不变。
 - [ ] 每个子阶段都有 flag、rollback 步骤和测试证据。
+
+## 12. Phase 5a 实施规格：Pages in Left Panel
+
+> 范围：只做 5a。5b/5c/5d 见 11.10。不改 schema，不删 PageSwitcher，不动 Layers 的页面根行。
+
+### 12.1 目标与非目标
+
+**目标**
+
+- 在左侧面板顶部增加 `Pages` 区块，与左下角 `PageSwitcher` 共享同一份数据与同一套动作。
+- 用户可以在左侧完成页面的 add / rename / duplicate / delete / reorder / focus。
+- 提供键盘全流程、空状态、搜索、多页窗口化。
+- 整个能力在 `pagesInLeftPanel` flag 后面，关闭时 UI 与现状逐像素一致。
+
+**非目标（5b–5d 才做）**
+
+- 不把 page 根行从 Layers 删除。
+- 不删除桌面 `PageSwitcher`。
+- 不合并 Add canvas 入口。
+- 不重命名 `pageSwitcher.*` i18n key。
+- 不改 `nodes`、`editingNodeId(s)`、`editorPageCameras` 的存储结构。
+
+### 12.2 组件与文件落点
+
+| 文件 | 变更 | 内容 |
+| --- | --- | --- |
+| `src/canvas/components/editor_pages_section.jsx` | 新增 | `EditorPagesSection`（pure，`model` prop）+ 行子组件 |
+| `src/canvas/components/use_editor_pages_model.js` | 新增 | 共享数据/动作/拖拽/重命名模型 |
+| `src/canvas/components/page_switcher.jsx` | 重构 | 改用同一 hook；DOM 与行为保持不变 |
+| `src/canvas/components/editor_layers.jsx` | 小改 | 新增可选 `pagesModel` prop；有值时在 header 上方挂 `<EditorPagesSection model={pagesModel} />` |
+| `src/canvas/components/editor_panel_preferences.js` | 小改 | 新增 flag 读取与 `pages` 折叠状态 key |
+| `src/shared/i18n/extended-en.js` / `extended-zh.js` | 小改 | 只加 5a 缺的 key（搜索、无结果、展开/折叠） |
+| `tests/unit/use_editor_pages_model.test.js` | 新增 | 模型单测 |
+| `tests/unit/editor_pages_section.test.jsx` | 新增 | UI/键盘/状态单测 |
+| `tests/e2e/pages_left_panel.e2e.mjs` | 新增 | 两个入口同步与位置 |
+
+`EditorLayers` 只加一个可选 `pagesModel` prop（默认 `null`），不传时与现状完全一致，现有 EditorLayers 单测不受影响。`ImageEditor` 现有 props 不变；它在内部调 `useEditorPagesModel` 并把 model 传给 EditorLayers。
+
+### 12.3 数据流
+
+```
+design_store
+  ├ nodes: PageNode[]
+  ├ editingNodeId
+  ├ editingNodeIds
+  └ actions: focusEditorPage, addEditorPage, deleteEditorPage,
+             duplicateEditorPage, renameEditorPage, reorderEditorPage
+          │
+          ▼
+use_editor_pages_model({ listRef, t })
+  ├ pageItems: PageItem[]
+  ├ activePage
+  ├ renamingId / startRename / finishRename
+  ├ drag / beginRowDrag / cancelDrag
+  └ handlers: focusPage, addPage, renamePage, duplicatePage,
+              deletePage, movePage, dropPage
+          │
+          ├── ImageEditor → EditorLayers(pagesModel) → EditorPagesSection
+          └── PageSwitcher       （左下角，5c 前保留）
+```
+
+`PageItem` 形状：
+
+```js
+{
+  id,                 // node.id
+  index,              // 在 nodes 中的顺序
+  title,              // label || title || `${t("pageSwitcher.page")} ${index+1}`
+  type,               // node.data.canvasType || getCanvasType(editorDoc) || "design"
+  isActive,           // id === editingNodeId
+  isMounted,          // editingNodeIds.includes(id)
+  isComponent,        // editorDoc.isComponent || componentUses > 0
+  componentUses,      // countInstances(all page docs).get(canvasId) ?? 0
+}
+```
+
+实现规则：
+
+- 用 `useDesignStore(state => state.nodes)`、`editingNodeId`、`editingNodeIds` 订阅；动作用 `useDesignStore.getState()` 取，避免每次 render 重建订阅。
+- `componentUses` 用 `countInstances(nodes.map(node => node.data?.editorDoc).filter(Boolean))`，按 `nodes` 引用 memo。
+- 页面标题用一个共享 `resolvePageTitle(node, index, t)`，与 `ImageEditor.pageTitle` 保持同一规则。
+- `editingNodeIds` 是数组，订阅时用 `join(",")` 或浅比较，避免无变化时重渲。
+
+动作语义：
+
+| Handler | Store call | 说明 |
+| --- | --- | --- |
+| `focusPage(id)` | `focusEditorPage(id, { rememberCamera: true, exclusive: true })` | 与 PageSwitcher 一致；恢复相机并独占挂载 |
+| `addPage()` | `addEditorPage({ label: nextPageLabel() })` | 5a 保持 PageSwitcher 语义；不继承当前画布尺寸 |
+| `renamePage(id, name)` | `renameEditorPage(id, name.trim())` | 空白不提交 |
+| `duplicatePage(id)` | `duplicateEditorPage(id, { copySuffix: t("pageSwitcher.copySuffix"), defaultLabel: t("pageSwitcher.page") })` | 与 PageSwitcher 相同 |
+| `deletePage(id)` | `deleteEditorPage(id)` | 不用 `handleDeleteCanvas`；后者有 `nodeIds.length > 1` 的 mounted 守卫 |
+| `movePage(id, dir)` | `reorderEditorPage(id, dir)` | `dir` 只能是 -1 / 1 |
+| `dropPage(src, target, edge)` | `movePageToEdge(actions, nodes, src, target, edge)` | 复用现有插入算法 |
+
+已知语义差异（5a 保留，5c 统一）：`PageSwitcher` 的 Add 用默认尺寸，画板旁的 Add canvas 继承当前画布尺寸；`handleDeleteCanvas` 用 mounted 数量守卫，`deleteEditorPage` 允许删到 0 页。5a 选 PageSwitcher 语义，保证两个页面入口一致。
+
+### 12.4 布局与 UI 状态
+
+DOM 位置：
+
+```
+<aside data-testid="editor-layers-panel">
+  <EditorPagesSection model={pagesModel} />  // 5a 新增，位于 header 上方；pagesModel 可选
+  <EditorLayersHeader />
+  <EditorLayersResize />
+  <EditorLayersControls />
+  <EditorLayersTree />
+  <EditorLayersFooter />
+</aside>
+```
+
+展开态：
+
+```
+┌ Pages (5)           [+] [⌄] ┐   ← header 28px
+│ ⌕ Search pages…             │   ← > 8 页时
+│ ▤ Home             ◉   ⋯  │   ← row 28px，active
+│ ▤ Landing              ⋯  │
+│ ▤ Components    ◇ 12   ⋯  │
+│ ▤ 3D Scene         ◳   ⋯  │
+│ ▤ Page 5            ○   ⋯  │
+│ … scroll …                 │
+└─────────────────────────────┘
+```
+
+折叠态：
+
+```
+┌ Pages · Home (5)     [+] [⌃] ┐
+└─────────────────────────────┘
+```
+
+空态：
+
+```
+┌ Pages (0)           [+] [⌄] ┐
+│  No pages yet              │
+│  [ Create page ]           │
+└─────────────────────────────┘
+```
+
+多页态：
+
+```
+┌ Pages (24)          [+] [⌄] ┐
+│ ⌕ Search pages…             │
+│ ▤ Active page      ◉  ⋯  │
+│ ▤ Page 2              ⋯  │
+│ … 窗口化 + 滚动 …          │
+└─────────────────────────────┘
+```
+
+尺寸与样式：
+
+| 元素 | 规格 |
+| --- | --- |
+| 区块容器 | `shrink-0 mb-2 border-b border-white/[0.06] pb-2` |
+| Header | `flex h-7 items-center gap-1 px-1`；标题 `text-[10px] uppercase tracking-wide text-neutral-400`；计数 `tabular-nums` |
+| Header 按钮 | `h-6 w-6 rounded-md text-neutral-400 hover:bg-white/10 hover:text-white` |
+| 行 | `h-7 rounded-lg px-1.5 gap-1.5 text-[11px]`；默认 `text-neutral-300 hover:bg-white/[0.06]`；active `bg-white/[0.08] text-white` + 左侧 2px mint 条 |
+| 行图标 | 12px，`shrink-0` |
+| 行名称 | `min-w-0 flex-1 truncate` |
+| 徽标 | `text-[9px] tabular-nums text-neutral-400`；component `IconDiamond size=9` |
+| mounted 点 | `size-1.5 rounded-full border border-neutral-500`；active 为 `bg-[#a7ffd4] border-[#a7ffd4]` |
+| `⋯` 按钮 | `h-6 w-6 rounded-md`；默认 `opacity-0`，`group-hover:opacity-100 group-focus-within:opacity-100`；`pointer: coarse` 常显 |
+| 搜索框 | `h-7 w-full rounded-lg bg-neutral-900 px-2 text-[11px] placeholder:text-neutral-400`，sticky |
+| 列表 | `max-h-[min(45%,320px)] overflow-y-auto no-scrollbar`；上下各 8px fade mask |
+| 拖拽指示线 | `absolute inset-x-1 h-px bg-[#a7ffd4]` |
+| 拖拽自动滚动 | 指针进入列表上下 24px 内时，以 8px/帧 rAF 滚动；离开边缘或 drop 取消 |
+| 行高（触屏） | 40px |
+
+UI 状态：
+
+| 状态 | 触发 | Header | Body | 动作 |
+| --- | --- | --- | --- | --- |
+| Expanded | 默认 / 用户展开 | `Pages (N)` + `+` + `⌄` | 搜索（按需）+ 列表 | 全部 |
+| Collapsed | 用户折叠 / 持久化 true | `Pages · <active> (N)` + `+` + `⌃` | 无 | `+` 仍可新增 |
+| Empty | N = 0 | `Pages (0)` | `No pages yet` + `Create page` | 新增 |
+| Search | N > 8 或 query 非空 | 同 Expanded | 搜索 + 过滤列表 | 全部 |
+| No match | query 无命中 | 同 Search | `No pages match` + clear | 清搜索 |
+| Renaming | F2 / 双击 | 同行 | 行内 input | Enter/Esc/blur |
+| Dragging | pointer 拖动 | 同行 | 源行 60% 透明 + drop 线 | drop/cancel |
+| Many | N ≥ 50 | 同 Expanded | 窗口化列表 | 全部 |
+| Assets tab | Layers/Assets 切到 Assets | Pages 仍显示 | 不变 | 全部 |
+| Narrow | < 640px | CSS 隐藏（`hidden sm:flex`，不占空间） | 不渲染 | PageSwitcher 接管 |
+| Read-only | `model.readOnly` | 同 Expanded | 行可 focus | 变更动作隐藏（5a 默认 false，5c 接真值） |
+
+5a 的 `Read-only` 只在 EditorPagesSection 的 model 字段上支持；当前面板没有 document-level readOnly 来源，默认 `false`，5c 再接共享文档状态。
+
+### 12.5 行菜单规格
+
+- 触发器：`⋯`，`aria-haspopup="menu"`，`aria-expanded`。
+- 菜单 portal 到 `body`，用 `useContextMenuBounds` 或 `AnchoredGlobalPopover` 夹在视口内，不能被面板 `overflow` 裁剪。
+- `role="menu"`，项 `role="menuitem"`，分隔线 `role="separator"`。
+- 打开后焦点到第一个可用项；`↑/↓/Home/End` 循环；`Esc` 关闭并回到 `⋯`；`Tab` 关闭。
+- 菜单项：`Focus`（active 时隐藏）、`Rename`、`Duplicate`、`Move up`（首项 disabled）、`Move down`（末项 disabled）、`Delete`（rose，最后，分隔线前）。
+- 菜单项显示快捷键列：Rename `F2`、Duplicate `⌘D`、Delete `⌫`、Move `⌘↑/⌘↓`。
+
+### 12.6 键盘行为
+
+| 上下文 | 键 | 行为 |
+| --- | --- | --- |
+| 全局 | `⌥⌘N` | 新建 page；焦点留在原处，Pages 列表滚到新行 |
+| 全局 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | 下一个 / 上一个 document（若平台未占用） |
+| Pages 列表 | `↑` / `↓` | 在行间移动（roving，active 不变） |
+| Pages 列表 | `Home` / `End` | 第一行 / 最后一行 |
+| Pages 列表 | `Enter` / `Space` | Focus 当前行 page |
+| Pages 列表 | `F2` | 进入重命名 |
+| Pages 列表 | `⌘D` | 复制当前 page；`preventDefault` + `stopPropagation` |
+| Pages 列表 | `⌫` / `Delete` | 删除当前 page；`preventDefault` + `stopPropagation` |
+| Pages 列表 | `⌘↑` / `⌘↓` | 上移 / 下移 page |
+| Pages 列表 | `/` | 聚焦搜索（搜索可见时） |
+| Pages 列表 | `Esc` | 清搜索 → 取消重命名 → 关闭菜单 |
+| Pages 列表 | `Shift+F10` / 菜单键 | 打开行菜单 |
+| 重命名 input | `Enter` | 提交 |
+| 重命名 input | `Esc` | 取消 |
+| 重命名 input | `Tab` / blur | 提交并退出 |
+| 搜索 input | `Esc` | 清空并回到列表 |
+| 行菜单 | `↑`/`↓`/`Home`/`End` | 移动 |
+| 行菜单 | `Enter`/`Space` | 执行 |
+| 行菜单 | `Esc` | 关闭并回到 `⋯` |
+
+焦点规则：
+
+- Pages 列表容器是单一 tab stop（`tabIndex=0`，`aria-activedescendant` 指向当前行）；行本身 `tabIndex=-1`。
+- Header 的 `+`、折叠按钮、`⋯`、重命名 input、菜单项是可聚焦子控件；`⋯` 在列表中不作为第二个 tab stop（`tabIndex=-1`），用 `Shift+F10` 打开。
+- 删除 active page 后：焦点落到下一行；没有下一行落到上一行；没有 page 落到 `Create page`。
+- 重排后焦点跟随被移动的 page。
+- 画布点击切页只更新 active 行与 `aria-live`，不抢键盘焦点。
+- `aria-live="polite"` 播报：`Page 2 of 5: Landing`。
+
+### 12.7 测试先行
+
+以下测试必须在实现 PR 里先失败、后通过（或同 PR 先提交测试）：
+
+| 文件 | 类型 | 必须断言 |
+| --- | --- | --- |
+| `tests/unit/use_editor_pages_model.test.js` | 新增 | pageItems 顺序/标题/type/active/mounted/componentUses；focus 传 `{rememberCamera:true,exclusive:true}`；add 用 next label；duplicate 的 suffix/defaultLabel；delete 用 `deleteEditorPage`；move/drop 调用正确 |
+| `tests/unit/editor_pages_section.test.jsx` | 新增 | 展开/折叠/空态/搜索/无结果/多页；行菜单项与 disabled；键盘全流程；flag 关闭返回 null；折叠状态持久化 |
+| `tests/unit/pages_polish.test.js` | 现有 | 保持全绿，特别是“删到 0 页”与相机 |
+| `tests/unit/page_switcher_drag.test.js` | 现有 | `pageSlotAt` 不变；新增自动滚动的边界测试（顶部/底部/取消） |
+| `tests/e2e/pages_left_panel.e2e.mjs` | 新增 | 左侧与左下两个入口同步；点行恢复相机；重命名/复制/拖拽/删除；640px 可见、<640px 隐藏；键盘 walk |
+| `tests/e2e/pages_dnd.e2e.mjs` | 现有 | 拖拽排序不回归 |
+
+测试数据建议：3 页（Home、Landing、Components），其中 Components 被 2 处实例引用、且非 mounted；另用 12 页测搜索、60 页测窗口化。
+
+### 12.8 Rollback flag
+
+- Setting：`voo.editor.pagesInLeftPanel`，定义在 `editor_panel_preferences.js`。
+- 默认：5a 合入时 `true`；开发期可用 `setSetting` 或 localStorage 覆盖为 `false`。这是开发/QA 快速开关，不是远程 kill switch；生产回滚仍靠 revert PR + 重新发布。
+- 读取：`pagesInLeftPanelEnabled = () => getSetting(PAGES_IN_LEFT_PANEL_SETTING) !== false`。
+- 关闭时：`EditorPagesSection` 返回 `null`；`PageSwitcher`、Layers、Add 入口全部保持现状。
+- 折叠状态：`EDITOR_PANEL_SECTIONS_SETTING` 的 `pages` key；flag 关闭时残留值无害，5d 清理。
+- Rollback 步骤：1）设 flag=false 并重载；2）确认左面板与基线一致；3）确认 PageSwitcher 的 CRUD/相机正常；4）跑上述单测与 e2e；5）必要时 revert 单个 PR。
+- 文档数据影响：无。不改 `nodes`、`editingNodeId(s)`、`editorPageCameras`；只新增 UI 设置键（flag 与折叠状态）。
+
+### 12.9 风险清单
+
+| 风险 | 影响 | 缓解 |
+| --- | --- | --- |
+| 两个页面入口行为分叉 | 用户在不同入口得到不同结果 | 共享 `use_editor_pages_model`；对等测试；5a 明确沿用 PageSwitcher 语义 |
+| `⌘D` / `⌫` / `⌘↑↓` 与图层/画布快捷键冲突 | 误删、误复制 | 只在 Pages 列表有焦点时捕获并 `preventDefault` + `stopPropagation`；键盘 e2e |
+| `focusEditorPage(exclusive:true)` 改变 mounted 集合 | 未挂载 page 被隐藏，相机异常 | 与 PageSwitcher 完全一致；相机恢复 e2e；不在 5a 改语义 |
+| Pages 区块挤压 Layers 高度 | 小窗口下层列表不可用 | `max-h-[min(45%,320px)]`；可折叠且持久化；600px 高窗口测试 |
+| 删除页面无确认/撤销 | 误删内容 | 5a 与现状一致；风险条目；5c 评估 confirm 或 undo toast |
+| 拖拽 + 自动滚动在触屏上抢滚动 | 列表无法滚动 | 复用 `usePageSwitcherDrag` 的 hold 机制；自动滚动只在 armed 后启用；touch e2e |
+| 未挂载 page 的 component/uses 徽标可能过期 | 信息不准 | 从 store 的 editorDoc 计算并 memo；不读 engine；必要时 tooltip 标明估算 |
+| Read-only 来源缺失 | 只读用户可能看到可写动作 | 5a EditorPagesSection 的 model 支持 `readOnly` 字段，默认 false；5c 接共享文档状态前不做承诺 |
+| Assets tab 下 Pages 占位 | Assets 列表变矮 | Pages 保持可见但可一键折叠；截图对比 640px 高 |
+| board view 多画板下 active 行与 Layers 不同步 | 用户迷失 | 只同步 active 行，不抢焦点；点击画布切页 e2e |
+| i18n key 重复/漂移 | 文案不一致 | 5a 只复用 `pageSwitcher.*`，新增 key 集中登记；5d 统一迁移 |
+| e2e 拖拽 flaky | CI 不稳定 | 固定行高、等待 `data-page-id`、使用真实 pointer 事件、必要时重试一次 |
+
+### 12.10 5a 验收清单
+
+- [ ] `Pages` 区块出现在左侧面板 header 上方，640px 以上可见，<640px 隐藏（不占空间）。
+- [ ] `pagesInLeftPanel=false` 时，左侧面板与基线一致，PageSwitcher 正常。
+- [ ] 页面 CRUD、重排、聚焦、相机恢复与 PageSwitcher 完全对等。
+- [ ] 行显示 title、type、active、mounted、component/uses。
+- [ ] 空态、搜索、无结果、50+ 页窗口化、重命名、拖拽状态都有测试。
+- [ ] 键盘：↑/↓、Home/End、Enter、F2、⌘D、⌫、⌘↑/↓、/、Esc、Shift+F10 全部可用。
+- [ ] `⌘D` / `⌫` 在 Pages 外不改变原行为。
+- [ ] 删除 active page 后焦点有确定 fallback。
+- [ ] 点击画布切页不会抢键盘焦点，`aria-live` 播报正确。
+- [ ] 折叠状态跨会话持久化。
+- [ ] 无文档 schema 或文档数据变更；只新增 UI 设置键。
+- [ ] `npm run lint:design` 通过；新旧单测与 e2e 全绿。
 
 ## 附录 A：代码坐标与证据索引
 
