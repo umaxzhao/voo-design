@@ -24,4 +24,14 @@ describe("settings accessibility", () => {
     expect(html).toContain('role="tabpanel"');
     expect(html).not.toMatch(/<main[^>]*role="tabpanel"/);
   });
+
+  it("includes the avatar's visible initials in its accessible name", () => {
+    const html = render("general");
+    const button = html.match(/<button[^>]*data-testid="profile-avatar"[\s\S]*?<\/button>/)?.[0] ?? "";
+    expect(button).not.toBe("");
+    const aria = /aria-label="([^"]*)"/.exec(button)?.[1] ?? "";
+    const visible = button.replace(/<[^>]+>/g, "").trim();
+    expect(visible).not.toBe("");
+    expect(aria).toContain(visible);
+  });
 });
