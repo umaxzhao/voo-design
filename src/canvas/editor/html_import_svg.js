@@ -21,6 +21,10 @@ const SVG_TAGS = new Set([
   "switch",
   "symbol",
   "use",
+  "image",
+  "title",
+  "desc",
+  "marker",
 ]);
 
 function escapeAttribute(value) {

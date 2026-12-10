@@ -645,3 +645,53 @@ describe("inline HTML svg tags", () => {
     expect(rect).toMatchObject({ x: 6, y: 6, width: 4, height: 4 });
   });
 });
+
+describe("inline HTML svg: more tags", () => {
+  const inline = (children) => ({
+    tag: "svg",
+    attrs: { xmlns: "http://www.w3.org/2000/svg", width: "100", height: "100" },
+    children,
+  });
+  const tiny = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+  it("imports an <image>", () => {
+    const nodes = importInlineSvg(
+      inline([{ tag: "image", attrs: { href: tiny, x: "10", y: "20", width: "30", height: "40" }, children: [] }]),
+      { x: 0, y: 0, width: 100, height: 100 },
+      null,
+    );
+    // A 1x1 picture fits the 30x40 box with the default meet: 30x30, centred.
+    expect(nodes.find((node) => node.kind === "image")).toMatchObject({ x: 10, y: 25, width: 30, height: 30, src: tiny });
+  });
+
+  it("ignores <title> and <desc> without painting them", () => {
+    const nodes = importInlineSvg(
+      inline([
+        { tag: "title", attrs: {}, text: "A title", children: [] },
+        { tag: "desc", attrs: {}, text: "A description", children: [] },
+        { tag: "rect", attrs: { x: "1", y: "2", width: "3", height: "4", fill: "#ff0000" }, children: [] },
+      ]),
+      { x: 0, y: 0, width: 100, height: 100 },
+      null,
+    );
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0]).toMatchObject({ kind: "rect", x: 1, y: 2 });
+  });
+
+  it("does not paint a <marker> definition", () => {
+    const nodes = importInlineSvg(
+      inline([
+        { tag: "defs", attrs: {}, children: [
+          { tag: "marker", attrs: { id: "arrow" }, children: [
+            { tag: "path", attrs: { d: "M0 0 L10 5 L0 10 Z", fill: "#00ff00" }, children: [] },
+          ] },
+        ] },
+        { tag: "path", attrs: { d: "M0 0 L50 50", stroke: "#000000", fill: "none", "marker-end": "url(#arrow)" }, children: [] },
+      ]),
+      { x: 0, y: 0, width: 100, height: 100 },
+      null,
+    );
+    const paths = nodes.filter((node) => node.kind === "path");
+    expect(paths).toHaveLength(1);
+  });
+});

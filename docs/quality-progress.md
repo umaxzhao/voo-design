@@ -1712,3 +1712,10 @@ AVIF 解析为 `64×48`；已知格式的提前取消测试仍通过（拉取 24
 白名单补充 `<symbol>` 与 `<use>`（上一轮已补 `<switch>`），因此内联 SVG 中的 symbol 定义与 use 引用不再被丢弃。
 测试证据：`<symbol id="sym"><rect x=1 y=1 w=4 h=4/></symbol><use href="#sym" x=5 y=5/>`
 导入为 `(6,6,4,4)` 的矩形；相关 5 个 SVG 文件 124 项通过。
+
+### HTML 内联 SVG 白名单（续）
+
+补充 `<image>`、`<title>`、`<desc>`、`<marker>`。`<title>/<desc>/<marker>` 只作为定义/元数据被解析，
+不会绘制：导入器的跳过列表也加入了它们。测试证据：`<image>` 以 1×1 PNG 导入到 30×40 盒子时按默认 meet
+拟合为 `(10,25,30,30)`；title/desc 与 rect 共存时只导入 1 个 rect；带 marker 定义的 path 只导入 1 个 path。
+相关 5 个 SVG 文件 127 项通过。
