@@ -164,7 +164,7 @@ describe("selection quickbar", () => {
     for (const id of ["ai-remove-bg", "ai-repaint-btn", "ai-outpaint", "ai-upscale"]) {
       expect(find(primary, id)).toBeTruthy();
     }
-    expect(find(tree, "editor-taskbar-ai-group")).toBeFalsy();
+    expect(find(tree, "editor-taskbar-ai-group")).toBeTruthy();
 
     find(tree, "more").props.onClick();
     tree = render(props);

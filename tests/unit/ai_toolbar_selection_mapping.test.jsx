@@ -290,13 +290,14 @@ describe("contextual toolbar renders the mapped AI set per selection", () => {
     );
   });
 
-  it("keeps the image AI face to the four primary actions", () => {
+  it("keeps every image AI action reachable on the face or in its menu", () => {
     const html = renderBar({ selected: node({ kind: "image" }) });
     expect(renderedAiActionIds(html)).toEqual(
-      AI_ACTION_IDS_BY_CONTEXT[AI_CONTEXT.IMAGE].filter((id) =>
-        IMAGE_PRIMARY.has(id),
-      ),
+      AI_ACTION_IDS_BY_CONTEXT[AI_CONTEXT.IMAGE],
     );
+    for (const id of IMAGE_PRIMARY) {
+      expect(renderedAiActionIds(html)).toContain(id);
+    }
   });
 
   it("shows text actions and a separate mask group for a masked text layer", () => {
@@ -340,7 +341,7 @@ describe("contextual toolbar renders the mapped AI set per selection", () => {
     expect(html).toContain('data-testid="editor-taskbar-ai-context"');
     // Menu items use roving focus; the arrow-key handler owns Tab order.
     expect(html.match(/tabindex="-1"/g)?.length).toBe(
-      AI_ACTION_IDS_BY_CONTEXT[AI_CONTEXT.TEXT].length,
+      AI_ACTION_IDS_BY_CONTEXT[AI_CONTEXT.TEXT].length + 2,
     );
   });
 });

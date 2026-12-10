@@ -1,7 +1,7 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Camera, Code2, Download, Film, Languages, LayoutTemplate, Palette, PenLine, Rotate3d, Sparkle, Timer, Volume2, VolumeX } from "lucide-react";
-import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconFrame, IconImage, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconPaint, IconPlay, IconSection, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconChevronUp, IconChevronDown, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
+import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconFrame, IconImage, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconPaint, IconPlay, IconSection, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconChevronUp, IconChevronDown, IconCrop } from "../icons.jsx";
 import { isSectionNode } from "../editor/frame-selection-unit.js";
 import { AI_ACTION, AI_CONTEXT, AI_CONTEXT_LABEL_KEYS, aiActionGroupsForContexts, resolveAiContexts } from "../editor/ai_toolbar_catalog.js";
 import { exportModel3dNodeGlb, snapshotModel3dNodeToImage } from "../editor/model3d_export.js";
@@ -198,6 +198,19 @@ export function clampAiMenuLeft(triggerLeft, menuWidth, viewportWidth, gutter = 
   return left - triggerLeft;
 }
 
+/** The AI quick actions that may share the action row with the P0 controls. */
+export const MAX_FACE_AI_ACTIONS = 4;
+
+/**
+ * How many 28px AI quick actions fit in the space left after the P0 controls.
+ * A negative or unknown width yields none, so the menus stay the only home.
+ */
+export function quickAiActionLimit(availableWidth, itemWidth = 28, gap = 2) {
+  if (!Number.isFinite(availableWidth) || availableWidth <= 0) return 0;
+  const fit = Math.floor((availableWidth + gap) / (itemWidth + gap));
+  return Math.max(0, Math.min(MAX_FACE_AI_ACTIONS, fit));
+}
+
 export function reorderSelection(engine, ids, direction) {
   if (direction > 0 && engine?.bringForward) return engine.bringForward();
   if (direction < 0 && engine?.sendBackward) return engine.sendBackward();
@@ -278,6 +291,7 @@ function EditorContextualTaskBar({
   const hoverCloseTimerRef = useRef(null);
   const [position, setPosition] = useState(null);
   const [aiMenuOffset, setAiMenuOffset] = useState(0);
+  const [quickAiLimit, setQuickAiLimit] = useState(MAX_FACE_AI_ACTIONS);
   const [imageTo3dOpen, setImageTo3dOpen] = useState(false);
   const [extensionGuide, setExtensionGuide] = useState({ open: false, platform: "chatgpt" });
   const [webGenBusy, setWebGenBusy] = useState(false);
@@ -288,8 +302,6 @@ function EditorContextualTaskBar({
   const webGenBusyRef = useRef(false);
   webGenBusyRef.current = webGenBusy;
   useEffect(() => () => webGenRequest.current?.abort(), [engine]);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
   const barRef = useRef(null);
   const actionsRef = useRef(null);
   const aiPopoverRef = useRef(null);
@@ -405,29 +417,39 @@ function EditorContextualTaskBar({
     };
   }, []);
 
-  const updateScrollState = () => {
-    const el = actionsRef.current;
-    if (!el) {
-      setCanScrollLeft(false);
-      setCanScrollRight(false);
-      return;
-    }
-    const maxScroll = el.scrollWidth - el.clientWidth;
-    setCanScrollLeft(el.scrollLeft > 2);
-    setCanScrollRight(maxScroll > 2 && el.scrollLeft < maxScroll - 2);
-  };
-
   useLayoutEffect(() => {
-    updateScrollState();
-  });
-
-  const scrollByAmount = (delta) => {
-    const el = actionsRef.current;
-    if (el) {
-      el.scrollLeft += delta;
-      updateScrollState();
+    const lane = actionsRef.current;
+    if (!lane || typeof window === "undefined") return undefined;
+    const measure = () => {
+      const widthOf = (selector) =>
+        lane.querySelector(selector)?.getBoundingClientRect?.().width ?? 0;
+      // P0 stays on the row: identity, web AI, the AI split, edit actions and
+      // More. The constant covers separators and the 2px flex gaps.
+      const reserved =
+        widthOf('[data-testid="editor-taskbar-identity"]') +
+        widthOf('[data-testid="editor-taskbar-ai-tools"]') +
+        widthOf('[data-testid="editor-taskbar-ai-menu"]') +
+        widthOf('[data-testid="editor-taskbar-edit-segment"]') +
+        widthOf('[data-testid="editor-taskbar-more"]') +
+        48;
+      // The narrow layout expands every button to 48px; reserve the real size
+      // so the quick-action count cannot reintroduce overflow.
+      const narrow =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(max-width: 640px)").matches;
+      setQuickAiLimit(
+        quickAiActionLimit(lane.clientWidth - reserved, narrow ? 48 : 28),
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
     }
-  };
+    const observer = new ResizeObserver(measure);
+    observer.observe(lane);
+    return () => observer.disconnect();
+  }, [selectionKey, type, hasSelection, timelineExpanded]);
   useLayoutEffect(() => {
     if (!docRect || !active || docked) return;
     const place = () => {
@@ -892,27 +914,20 @@ function EditorContextualTaskBar({
       setWebGenBusy(false);
     }
   };
-  const webAiButtons = (
-    <>
-      {action("chatgpt-web", <WebAiBrandIcon providerId="chatgpt" size={14} />, () => {
-        openWebAiPlatform("chatgpt");
-      }, {
-        label: t("editor.taskbar.chatgptWeb"),
-        ai: true,
-        active: aiInputOpen && effectiveAiMode === "chatgpt-web",
-        onMouseEnter: () => openWebAiPlatform("chatgpt", { hover: true }),
-      })}
-      {action("gemini-web", <WebAiBrandIcon providerId="gemini" size={14} />, () => {
-        openWebAiPlatform("gemini");
-      }, {
-        label: t("editor.taskbar.geminiWeb"),
-        ai: true,
-        active: aiInputOpen && effectiveAiMode === "gemini-web",
-        onMouseEnter: () => openWebAiPlatform("gemini", { hover: true }),
-      })}
-      <Divider />
-    </>
-  );
+  const webAiMenuItems = [
+    {
+      id: "chatgpt-web",
+      icon: <WebAiBrandIcon providerId="chatgpt" size={14} />,
+      label: t("editor.taskbar.chatgptWeb"),
+      onClick: () => openWebAiPlatform("chatgpt"),
+    },
+    {
+      id: "gemini-web",
+      icon: <WebAiBrandIcon providerId="gemini" size={14} />,
+      label: t("editor.taskbar.geminiWeb"),
+      onClick: () => openWebAiPlatform("gemini"),
+    },
+  ];
   const moreButton = (
     action("more", <IconMore size={14} strokeWidth={1.5} />, () => {
       setMoreOpen(!moreOpen);
@@ -1142,17 +1157,21 @@ function EditorContextualTaskBar({
     aiContext === AI_CONTEXT.IMAGE
       ? allAiTools.filter((item) => imagePrimaryIds.has(item.id))
       : [];
+  const visibleImageTools = primaryImageTools.slice(0, quickAiLimit);
   const secondaryImageTools =
     aiContext === AI_CONTEXT.IMAGE
       ? allAiTools.filter((item) => !imagePrimaryIds.has(item.id))
       : [];
-  const aiTools = aiContext === AI_CONTEXT.IMAGE ? secondaryImageTools : allAiTools;
-  const primaryImageActions = primaryImageTools.length ? (
+  // The AI menu is the single home for every AI action; the face only shows
+  // the quick subset that fits. Hidden quick actions stay reachable here.
+  const aiTools = allAiTools;
+  const primaryImageActions = visibleImageTools.length ? (
     <div
       data-testid="editor-taskbar-image-primary"
+      data-face-ai-limit={quickAiLimit}
       className="flex items-center gap-0.5"
     >
-      {primaryImageTools.map((item) =>
+      {visibleImageTools.map((item) =>
         action(item.id, item.icon, item.onClick, {
           label: item.label,
           disabled: item.disabled,
@@ -1229,6 +1248,15 @@ function EditorContextualTaskBar({
                   ) : null}
                   <MoreMenuItem {...item} tabIndex={-1} />
                 </Fragment>
+              ))}
+            </div>
+            <div className="mx-1.5 my-1 h-px bg-white/10" />
+            <div className="px-2.5 pb-0.5 pt-1 text-[9px] uppercase tracking-wide text-neutral-500">
+              {t("editor.taskbar.webAiGroup")}
+            </div>
+            <div className="flex flex-col gap-0.5">
+              {webAiMenuItems.map((item) => (
+                <MoreMenuItem key={item.id} {...item} tabIndex={-1} />
               ))}
             </div>
           </div>
@@ -1689,8 +1717,8 @@ function EditorContextualTaskBar({
       ai
     ) : (
       <>
-        {webAiButtons}
-        {type === "image" ? primaryImageActions : ai}
+        {ai}
+        {type === "image" ? primaryImageActions : null}
       </>
     );
   const editSegmentContent = transforming ? (
@@ -1983,19 +2011,8 @@ function EditorContextualTaskBar({
     ) : null}
       </div>
     </div>
-    <div className="flex w-full items-center justify-center gap-0.5 whitespace-nowrap">
-    {canScrollLeft ? (
-      <button
-        type="button"
-        data-testid="editor-taskbar-scroll-left"
-        aria-label="Scroll taskbar left"
-        onClick={() => scrollByAmount(-180)}
-        className="flex h-7 w-5 shrink-0 items-center justify-center rounded-l-full text-neutral-400 hover:bg-white/10 hover:text-white"
-      >
-        <IconChevronLeft size={13} strokeWidth={2} />
-      </button>
-    ) : null}
-    <div ref={actionsRef} onScroll={updateScrollState} className="flex min-w-0 items-center gap-0.5 overflow-x-auto" data-testid={`editor-taskbar-${type}-actions`}>
+    <div className="flex w-full min-w-0 items-center justify-center gap-0.5 whitespace-nowrap">
+    <div ref={actionsRef} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden" data-testid={`editor-taskbar-${type}-actions`}>
       {imageFileInput}
       {rowSegments.map((item, index) => (
         <Fragment key={item.key}>
@@ -2004,17 +2021,6 @@ function EditorContextualTaskBar({
         </Fragment>
       ))}
     </div>
-    {canScrollRight ? (
-      <button
-        type="button"
-        data-testid="editor-taskbar-scroll-right"
-        aria-label="Scroll taskbar right"
-        onClick={() => scrollByAmount(180)}
-        className="flex h-7 w-5 shrink-0 items-center justify-center rounded-r-full text-neutral-400 hover:bg-white/10 hover:text-white"
-      >
-        <IconChevronRight size={13} strokeWidth={2} />
-      </button>
-    ) : null}
     </div>
     {adjustOpen && <div className="absolute bottom-full right-0 z-50 mb-2"><AddKindPicker isImage bitmap={getBitmap?.(node) ?? null} imageKey={node?.imageId ?? node?.src ?? null} adjustments={node?.adjustments ?? null} showEffects onPick={(kind, effect) => {
         onAddAdjustmentLayer?.(kind, effect);

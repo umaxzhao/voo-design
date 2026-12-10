@@ -110,3 +110,11 @@
     min-height: 48px;
   }
 }
+
+/* Under 480px the identity chip yields its width to the AI quick actions. */
+@media (max-width: 480px) {
+  [data-testid="editor-contextual-taskbar"]
+    [data-testid="editor-taskbar-identity"] {
+    display: none;
+  }
+}

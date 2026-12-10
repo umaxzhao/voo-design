@@ -15,39 +15,44 @@ await withEditorBrowser(async ({ page, errors }) => {
   const taskbar = page.getByTestId("editor-contextual-taskbar");
   await taskbar.waitFor();
 
-  // In 390px viewport, contextual taskbar has overflow and provides scroll controls
-  const rightScroll = page.getByTestId("editor-taskbar-scroll-right");
-  assert.ok(await rightScroll.isVisible(), "Scroll right control is visible when taskbar items overflow");
+  // Priority overflow replaces horizontal scrolling: the row clips low-priority
+  // face actions and every one of them stays in its menu.
+  assert.equal(
+    await page.getByTestId("editor-taskbar-scroll-left").count(),
+    0,
+    "No left scroll control in the priority-overflow toolbar",
+  );
+  assert.equal(
+    await page.getByTestId("editor-taskbar-scroll-right").count(),
+    0,
+    "No right scroll control in the priority-overflow toolbar",
+  );
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+    false,
+    "The toolbar does not push the page horizontally",
+  );
 
-  // Verify that initially off-screen items (e.g. duplicate, lock, hide, delete, ai) become fully reachable
-  const delBtn = page.getByTestId("editor-taskbar-delete");
-  const aiBtn = page.getByTestId("editor-taskbar-ai-sparkle");
+  // The AI split's chevron reaches the full action menu.
+  await page.getByTestId("editor-taskbar-ai-menu").click();
+  const aiMenu = page.getByTestId("editor-taskbar-ai-tools-menu");
+  await aiMenu.waitFor();
+  assert.ok(
+    await page.getByTestId("editor-taskbar-ai-edit-shape").isVisible(),
+    "Shape AI action is reachable from the AI menu",
+  );
 
-  // Initially they are beyond the 390px viewport right boundary
-  const initialBox = await delBtn.boundingBox();
-  assert.ok(initialBox.x + initialBox.width > 390, "Delete button is initially past screen boundary");
-
-  // Click scroll right arrow
-  await rightScroll.click();
-  await rightScroll.click();
-
-  // After scrolling via visible control, delete and AI buttons are inside viewport and clickable
-  const delBoxAfter = await delBtn.boundingBox();
-  assert.ok(delBoxAfter.x >= 0 && delBoxAfter.x + delBoxAfter.width <= 390, "Delete button is inside 390px viewport after scroll");
-
-  const aiBoxAfter = await aiBtn.boundingBox();
-  assert.ok(aiBoxAfter.x >= 0 && aiBoxAfter.x + aiBoxAfter.width <= 390, "AI button is inside 390px viewport after scroll");
-
-  // Scroll left button is now visible and can scroll back
-  const leftScroll = page.getByTestId("editor-taskbar-scroll-left");
-  assert.ok(await leftScroll.isVisible(), "Scroll left control is visible");
-  await leftScroll.click();
-  await leftScroll.click();
-
-  const flipH = page.getByTestId("editor-taskbar-flipH");
-  const flipHBox = await flipH.boundingBox();
-  assert.ok(flipHBox.x >= 0 && flipHBox.x + flipHBox.width <= 390, "Initial items are back inside viewport");
+  // More still reaches the layer/arrange actions.
+  await page.getByTestId("editor-taskbar-more").click();
+  const moreMenu = page.getByTestId("editor-taskbar-more-menu");
+  await moreMenu.waitFor();
+  for (const id of ["duplicate", "delete"]) {
+    assert.ok(
+      await page.getByTestId(`editor-taskbar-${id}`).isVisible(),
+      `${id} is reachable from More`,
+    );
+  }
 
   assert.deepEqual(errors, []);
-  console.log("390px taskbar all buttons reachable via visible navigation passed.");
+  console.log("390px priority-overflow taskbar keeps every action reachable.");
 });

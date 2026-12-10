@@ -58,7 +58,7 @@ describe("390px contextual AI toolbar", () => {
     expect(100 + wide + (VIEWPORT - GUTTER * 2)).toBe(VIEWPORT - GUTTER);
   });
 
-  it("uses the narrow-layout CSS that makes the bar scroll instead of overflow", () => {
+  it("uses the narrow-layout CSS that keeps the bar inside the viewport", () => {
     const compact = readFileSync(
       "src/canvas/components/editor_compact_layout.css",
       "utf8",
@@ -66,8 +66,7 @@ describe("390px contextual AI toolbar", () => {
     expect(compact).toContain("max-width: calc(100vw - 1.5rem) !important;");
     expect(compact).toContain("overflow: hidden;");
     expect(compact).toContain("flex-wrap: nowrap;");
-    expect(compact).toContain("overscroll-behavior-x: contain;");
-    expect(compact).toContain("touch-action: pan-x;");
+    expect(compact).toContain("touch-action: manipulation;");
     expect(compact).toContain("width: 44px;");
     expect(compact).toContain("height: 44px;");
   });
@@ -87,6 +86,8 @@ describe("390px contextual AI toolbar", () => {
       '[data-testid="editor-contextual-taskbar"] input:not([type="color"])',
     );
     expect(targets).toContain("min-height: 44px !important;");
+    expect(targets).toContain("@media (max-width: 480px)");
+    expect(targets).toContain('[data-testid="editor-taskbar-identity"]');
 
     const touch = readFileSync(
       "src/canvas/components/editor_touch_targets.css",
@@ -97,11 +98,13 @@ describe("390px contextual AI toolbar", () => {
     expect(touch).toContain("min-height: 48px;");
   });
 
-  it("renders a width-capped scrolling lane with a viewport-sized AI menu", () => {
+  it("renders a width-capped overflow lane with a viewport-sized AI menu", () => {
     const html = renderBar();
     expect(html).toContain("max-width:calc(100vw - 16px)");
     expect(html).toContain('data-testid="editor-taskbar-text-actions"');
-    expect(html).toContain("overflow-x-auto");
+    expect(html).toContain("overflow-hidden");
+    expect(html).not.toContain("editor-taskbar-scroll-left");
+    expect(html).not.toContain("editor-taskbar-scroll-right");
     expect(html).toContain("min-w-0");
     expect(html).toContain("w-60");
     expect(html).toContain('data-ai-menu-offset="0"');
@@ -117,10 +120,10 @@ describe("390px contextual AI toolbar", () => {
     expect(html).toContain('data-testid="editor-taskbar-ai-keys"');
     expect(html).toContain("editor.taskbar.aiMenuKeys");
     expect(html.match(/role="menuitem"/g)?.length).toBe(
-      AI_ACTION_IDS_BY_CONTEXT[AI_CONTEXT.TEXT].length,
+      AI_ACTION_IDS_BY_CONTEXT[AI_CONTEXT.TEXT].length + 2,
     );
     expect(html.match(/tabindex="-1"/g)?.length).toBe(
-      AI_ACTION_IDS_BY_CONTEXT[AI_CONTEXT.TEXT].length,
+      AI_ACTION_IDS_BY_CONTEXT[AI_CONTEXT.TEXT].length + 2,
     );
   });
 

@@ -3424,6 +3424,7 @@ export default {
   "agent.panel.variantsTitle": "Variants generated. Keep one; the others will be deleted.",
   "agent.panel.keepVariant": "Keep variant {n}",
   "agent.panel.variantKept": "Kept variant {n} and deleted the others.",
+  "editor.taskbar.webAiGroup": "Web AI",
   "editor.taskbar.chatgptWeb": "ChatGPT Web Image",
   "editor.taskbar.geminiWeb": "Gemini Web Image",
   "editor.taskbar.chatgptWebPlaceholder": "Prompt ChatGPT web via Chrome extension...",

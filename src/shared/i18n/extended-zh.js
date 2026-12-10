@@ -3290,6 +3290,7 @@ export default {
   "agent.panel.variantsTitle": "已生成多个候选，保留一个（其余会被删除）",
   "agent.panel.keepVariant": "保留候选 {n}",
   "agent.panel.variantKept": "已保留候选 {n}，其余候选已删除。",
+  "editor.taskbar.webAiGroup": "网页 AI",
   "editor.taskbar.chatgptWeb": "ChatGPT 网页生图",
   "editor.taskbar.geminiWeb": "Gemini 网页生图",
   "editor.taskbar.chatgptWebPlaceholder": "输入提示词，通过 Chrome 的 ChatGPT 网页生图...",
