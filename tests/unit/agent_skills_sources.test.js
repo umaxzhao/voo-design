@@ -9,6 +9,7 @@ import {
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
   skillMatchesQuery,
+  validateAgentSkills,
 } from "../../src/shared/agent_skills.js";
 import en from "../../src/shared/i18n/design-systems-en.js";
 import zh from "../../src/shared/i18n/design-systems-zh.js";
@@ -254,6 +255,26 @@ describe("SKILL.md parsing", () => {
     const parsed = parseSkillMarkdown("---\n: not yaml\nname [broken\n---\nBody", "broken.md");
     expect(parsed.name).toBe("broken");
     expect(parsed.content).toBe("Body");
+  });
+
+  it("does not crash on an unterminated frontmatter block", () => {
+    const parsed = parseSkillMarkdown("---\nname: Broken\nBody without closing fence", "broken.md");
+    expect(parsed.name).toBe("broken");
+    expect(parsed.content).toContain("Body without closing fence");
+  });
+
+  it("rejects duplicate skill ids", () => {
+    expect(() =>
+      validateAgentSkills([
+        { id: "dup", name: "A", content: "x" },
+        { id: "dup", name: "B", content: "y" },
+      ]),
+    ).toThrow();
+  });
+
+  it("caps oversized skill content", () => {
+    const parsed = parseSkillMarkdown(`---\nname: Big\n---\n${"x".repeat(20000)}`, "big.md");
+    expect(parsed.content.length).toBe(12000);
   });
 });
 
