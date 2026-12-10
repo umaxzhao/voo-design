@@ -92,3 +92,12 @@ Variants:
 - `--context-size --json` → `{ "contextSize": <context object> }`.
 - `--diff --json` → `{ "baseline": bool, "changes": [{ "name", "from", "to" }] }`; `from`/`to` are numbers for context fields, or `pass` / `fail` / `absent` / `removed` for checks. `baseline: true` means there was no previous run.
 - The diff state lives in `node_modules/.cache/skills-check-last.json`; override with `SKILLS_CHECK_STATE`.
+
+## Skills list: open requirements
+
+- **Drag to reorder / pin** (not implemented): the list order is the source group
+  (builtin → installed → external), then the catalog or stored order, then search
+  relevance. Letting the user reorder or pin frequent skills needs a persisted order
+  field, a drag handle and a keyboard alternative; it is a product decision, recorded
+  here rather than built.
+- **Recently used** (not implemented): there is no usage timestamp on stored skills.
