@@ -24,6 +24,7 @@ import {
 } from "../../shared/providers.js";
 import { getStoredCustomProviders } from "../../shared/custom_providers.js";
 import { AGENT_SETTING } from "../agent/agent-settings.js";
+import { getActiveBotModel, setActiveBotModel } from "../agent/agent-model-selection.js";
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
 import { useLocalService } from "./agent-panel/use_local_service.js";
 import {
@@ -77,12 +78,17 @@ function AgentPrimaryModelPicker({ configuredProviders, catalog }) {
   const { t } = useI18n();
   const cliGroups = useModelGroups();
   const [selectedModel, setSelectedModel] = useState(
-    () => readSetting(AGENT_SETTING.MODEL, "") || DEFAULT_AGENT_MODEL,
+    () => getActiveBotModel() || DEFAULT_AGENT_MODEL,
   );
   useEffect(() => {
-    return onSettingChange(AGENT_SETTING.MODEL, () => {
-      setSelectedModel(readSetting(AGENT_SETTING.MODEL, "") || DEFAULT_AGENT_MODEL);
-    });
+    const sync = () => setSelectedModel(getActiveBotModel() || DEFAULT_AGENT_MODEL);
+    sync();
+    const offModel = onSettingChange(AGENT_SETTING.MODEL, sync);
+    const offByBot = onSettingChange(AGENT_SETTING.MODEL_BY_BOT, sync);
+    return () => {
+      offModel();
+      offByBot();
+    };
   }, []);
 
   const options = useMemo(() => {
@@ -136,7 +142,7 @@ function AgentPrimaryModelPicker({ configuredProviders, catalog }) {
 
   const handleSelect = (nextValue) => {
     setSelectedModel(nextValue);
-    setSetting(AGENT_SETTING.MODEL, nextValue);
+    void setActiveBotModel(nextValue);
     const decoded = decodeModelChoice(nextValue);
     if (decoded.providerId && decoded.modelId) {
       setSetting(AGENT_SETTING.LLM_PROVIDER_ID, decoded.providerId);

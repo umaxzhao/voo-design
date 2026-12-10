@@ -45,6 +45,7 @@ import { getCodexReasoningSettings, setStoredCodexReasoningEffort } from "../../
 import { useReasoningEffort } from "./agent-panel/use_reasoning_effort.js";
 import { useSessionRename } from "./agent-panel/use_session_rename.js";
 import { useActiveDesignBot } from "./agent-panel/use_active_design_bot.js";
+import { getModelForBot, setModelForBot } from "../agent/agent-model-selection.js";
 import { formatDesignBotPrompt } from "../../shared/agent_persona.js";
 import {
   clearAgentCursor,
@@ -119,15 +120,20 @@ export default function CanvasAgentPanel({ onClose }) {
   const [lastRequest, setLastRequest] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [selectedModel, setSelectedModel] = useState(
-    () => getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL,
+    () => getModelForBot(activeBot.id) || DEFAULT_AGENT_MODEL,
   );
   const isVooCloudSignedIn = useUserStore((state) => Boolean(state.user?.isLoggedIn));
   const modelGroups = useModelGroups();
   useEffect(() => {
-    return onSettingChange(AGENT_SETTING.MODEL, () => {
-      setSelectedModel(getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL);
-    });
-  }, []);
+    const sync = () => setSelectedModel(getModelForBot(activeBot.id) || DEFAULT_AGENT_MODEL);
+    sync();
+    const offModel = onSettingChange(AGENT_SETTING.MODEL, sync);
+    const offByBot = onSettingChange(AGENT_SETTING.MODEL_BY_BOT, sync);
+    return () => {
+      offModel();
+      offByBot();
+    };
+  }, [activeBot.id]);
   useEffect(() => {
     const origin = typeof window !== "undefined" ? window.location.origin : "";
     const hosted =
@@ -142,7 +148,7 @@ export default function CanvasAgentPanel({ onClose }) {
       unsetOrPreviousDefault &&
       current !== VOO_CLOUD_DEFAULT_AGENT_MODEL
     ) {
-      setSetting(AGENT_SETTING.MODEL, VOO_CLOUD_DEFAULT_AGENT_MODEL);
+      void setModelForBot(activeBot.id, VOO_CLOUD_DEFAULT_AGENT_MODEL);
       setSelectedModel(VOO_CLOUD_DEFAULT_AGENT_MODEL);
       return;
     }
@@ -157,10 +163,10 @@ export default function CanvasAgentPanel({ onClose }) {
       (inLightweightVooCloud || hasOnlyVooCloud) &&
       !current.startsWith(`${PROVIDER_ID.CREDITS}::`)
     ) {
-      setSetting(AGENT_SETTING.MODEL, VOO_CLOUD_DEFAULT_AGENT_MODEL);
+      void setModelForBot(activeBot.id, VOO_CLOUD_DEFAULT_AGENT_MODEL);
       setSelectedModel(VOO_CLOUD_DEFAULT_AGENT_MODEL);
     }
-  }, [isVooCloudSignedIn, modelGroups, selectedModel]);
+  }, [activeBot.id, isVooCloudSignedIn, modelGroups, selectedModel]);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [activeContext, setActiveContext] = useSelectionContext();
   const turnRef = useRef(null);
@@ -222,7 +228,7 @@ export default function CanvasAgentPanel({ onClose }) {
     setBotMenuOpen(false);
   };
   const handleSelectModel = (modelId) => {
-    setSetting(AGENT_SETTING.MODEL, modelId);
+    void setModelForBot(activeBot.id, modelId);
     setSelectedModel(modelId);
     setModelMenuOpen(false);
   };
@@ -281,7 +287,7 @@ export default function CanvasAgentPanel({ onClose }) {
       const images = generationIntent?.attachments ?? imageAttachments ?? (overrideText === undefined ? attachments : []);
       const text = (overrideText ?? input).trim() || (images.length ? t("welcome.prompt.recreatePrompt") : "");
       if (!text || busy || turnRef.current || (overrideText === undefined && references.isReading)) return;
-      let model = generationIntent?.modelId || selectedModel || getSetting(AGENT_SETTING.MODEL);
+      let model = generationIntent?.modelId || selectedModel || getModelForBot(activeBot.id);
       if (
         isVooCloudSignedIn &&
         isCliAgentModel(model) &&
@@ -289,11 +295,11 @@ export default function CanvasAgentPanel({ onClose }) {
         hasLightweightVooCloud(getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, null))
       ) {
         model = VOO_CLOUD_DEFAULT_AGENT_MODEL;
-        setSetting(AGENT_SETTING.MODEL, model);
+        void setModelForBot(activeBot.id, model);
         setSelectedModel(model);
       }
       if (generationIntent?.modelId && generationIntent.modelId !== selectedModel) {
-        setSetting(AGENT_SETTING.MODEL, generationIntent.modelId);
+        void setModelForBot(activeBot.id, generationIntent.modelId);
         setSelectedModel(generationIntent.modelId);
       }
       const controller = new AbortController();
@@ -560,7 +566,7 @@ export default function CanvasAgentPanel({ onClose }) {
   };
   const isEmpty = transcript.length === 0 && !busy;
   const activeTitle = sessions.find((session) => session.id === activeId)?.title;
-  const currentModel = selectedModel || getSetting(AGENT_SETTING.MODEL);
+  const currentModel = selectedModel || getModelForBot(activeBot.id);
   const { reasoningEfforts, reasoningEffort, selectReasoningEffort } = useReasoningEffort(currentModel, modelGroups);
   return <AgentPanelView {...{
     t, activeTitle, activeBot, botMenuOpen, setBotMenuOpen, handleSelectBot,
