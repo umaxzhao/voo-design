@@ -3429,6 +3429,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               canClearGuides={documentGuides.length > 0}
               onClearGuides={handleClearGuides}
               onImportMedia={openMediaPicker}
+              panelsHidden={panelsHidden}
+              onTogglePanels={togglePanels}
               onToggleSnapping={toggleSnapping}
             />
           </div>

@@ -8,6 +8,7 @@ import {
   IconMore,
   IconRedo,
   IconUndo,
+  IconLayoutGrid,
   ICON_STROKE_WIDTH,
 } from "../icons.jsx";
 import { useI18n } from "../use_i18n.js";
@@ -44,6 +45,8 @@ export function EditorZoom({
   onClearGuides = null,
   onAddCanvas = null,
   onImportMedia = null,
+  panelsHidden = false,
+  onTogglePanels = null,
   children = null,
 }) {
   const { t } = useI18n();
@@ -214,6 +217,22 @@ export function EditorZoom({
               <IconRedo size={13} aria-hidden="true" />
               {t("editor.redo")}
             </button>
+            {onTogglePanels ? (
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="editor-toggle-panels-menu"
+                aria-expanded={!panelsHidden}
+                onClick={() => {
+                  onTogglePanels();
+                  setMoreOpen(false);
+                }}
+                className="w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-neutral-200 hover:bg-neutral-800 focus-visible:bg-neutral-800 outline-none flex"
+              >
+                <IconLayoutGrid size={13} aria-hidden="true" />
+                {t(panelsHidden ? "editor.panels.show" : "editor.panels.hide")}
+              </button>
+            ) : null}
             {onImportMedia ? (
               <button
                 type="button"
