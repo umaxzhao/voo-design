@@ -40,14 +40,25 @@ function exportNode(node) {
 /** Region nodes are slice markers for export, not design content. They are not reported as losses. */
 const SILENT_KINDS = new Set([NODE_KIND.REGION]);
 
-/** `#rrggbb` or `#rrggbbaa` as a Figma colour; null for anything else (including "transparent"). */
+/**
+ * `#rrggbb` or `#rrggbbaa` as a Figma colour; null for anything else (including
+ * "transparent"). Designs repeat a few colours, so results are cached and
+ * callers treat them as read-only.
+ */
+const parsedColors = new Map();
 export function parseHexColor(value) {
-  const match = typeof value === "string" ? HEX_COLOR.exec(value) : null;
-  if (!match) return null;
-  const hex = match[1];
-  const channel = (offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255;
-  const alpha = match[2] ? parseInt(match[2], 16) / 255 : 1;
-  return { r: channel(0), g: channel(2), b: channel(4), a: alpha };
+  if (typeof value !== "string") return null;
+  if (parsedColors.has(value)) return parsedColors.get(value);
+  const match = HEX_COLOR.exec(value);
+  let color = null;
+  if (match) {
+    const hex = match[1];
+    const channel = (offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    const alpha = match[2] ? parseInt(match[2], 16) / 255 : 1;
+    color = { r: channel(0), g: channel(2), b: channel(4), a: alpha };
+  }
+  if (parsedColors.size < 4096) parsedColors.set(value, color);
+  return color;
 }
 
 /** A solid paint for a VOO fill or stroke, or none. */
