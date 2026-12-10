@@ -106,6 +106,9 @@ Variants:
 - **Search shortcut** (not implemented): nothing in the codebase handles Cmd/Ctrl+F. The field
   is reachable with Tab and Escape clears it (the panel stays open). A panel-scoped shortcut
   would have to stop the browser/global find and focus the search input.
+- **Undo after removal** (not implemented): removing a skill is immediate and only announced;
+  an undo would need to keep the removed entry and its external pack state for a few seconds
+  and offer an Undo action in the notice.
 - **External pack update** (not implemented): the catalog has no version and nothing checks the
   remote. Minimal design: add `version` to each pack, store the installed version next to the
   pack state, compare it on open, show "update available" in the pack row and a manual

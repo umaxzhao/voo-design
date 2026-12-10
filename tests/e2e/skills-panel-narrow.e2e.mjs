@@ -189,6 +189,7 @@ await withEditorBrowser(
     await page.keyboard.press("Escape");
     const afterEscape = { confirm: await page.getByTestId(`agent-skill-remove-confirm-${id}`).count(), active: await active() };
     assert.match(await page.getByTestId("agent-skills-announcer").textContent(), /cancelled|已取消/, "cancelling is announced");
+    assert.equal(await page.getByTestId(`agent-skill-item-${id}`).count(), 1, "cancelling keeps the row");
 
     console.log(JSON.stringify({ row: { switchBox, removeBox, checkedBefore, checkedAfter, afterEnter, afterEscape } }, null, 2));
     if (width < 600) {
