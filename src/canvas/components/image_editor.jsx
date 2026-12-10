@@ -19,6 +19,7 @@ import {
 } from "react";
 import EditorLayers from "./editor_layers.jsx";
 import EditorStatusNotices from "./editor_status_notices.jsx";
+import { useImportWarnings } from "./welcome_dashboard/welcome_import_notice.jsx";
 import { aiProgressPct, aiProgressLabel as describeAiProgress } from "./editor_ai_progress.js";
 import { getSelectedCanvasPageIds } from "./editor_canvas_selection.js";
 import {
@@ -241,18 +242,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   }, [originalImageIdsJson]);
 
   const [selectedInstanceChild, setSelectedInstanceChild] = useState(null);
-  // Declared before the effects that read it in their dependency arrays.
-  const [importNotice, setImportNotice] = useState(null);
-  useEffect(() => {
-    const show = (event) => setImportNotice(event.detail?.warnings ?? []);
-    window.addEventListener("voo:import-warnings", show);
-    return () => window.removeEventListener("voo:import-warnings", show);
-  }, []);
-  useEffect(() => {
-    if (!importNotice?.length) return undefined;
-    const timer = setTimeout(() => setImportNotice(null), 8000);
-    return () => clearTimeout(timer);
-  }, [importNotice]);
+  // Shared with the welcome page: one notice, one expiry.
+  const importNotice = useImportWarnings();
 
   const { enginesRef, snapshotsRef, pendingCanvasSelectionRef, engineVersion,
     bump, openGuard, activeIds, handleEngine, handleBeforeDispose, handleVisibility } = useEditorEngineRegistry({

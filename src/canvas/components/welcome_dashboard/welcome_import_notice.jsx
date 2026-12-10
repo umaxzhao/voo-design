@@ -1,19 +1,16 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
+import {
+  getImportWarnings,
+  subscribeImportWarnings,
+} from "../import_warnings_store.js";
 
-/** The latest SVG import skips, announced by the open/import entries. */
+/** The shared SVG import skips, announced by the open/import entries. */
 export function useImportWarnings() {
-  const [warnings, setWarnings] = useState(null);
-  useEffect(() => {
-    const show = (event) => setWarnings(event.detail?.warnings ?? []);
-    window.addEventListener("voo:import-warnings", show);
-    return () => window.removeEventListener("voo:import-warnings", show);
-  }, []);
-  useEffect(() => {
-    if (!warnings?.length) return undefined;
-    const timer = setTimeout(() => setWarnings(null), 8000);
-    return () => clearTimeout(timer);
-  }, [warnings]);
-  return warnings;
+  return useSyncExternalStore(
+    subscribeImportWarnings,
+    getImportWarnings,
+    getImportWarnings,
+  );
 }
 
 /** Welcome-page copy of the import notice, shown even when no editor is open. */
