@@ -525,6 +525,16 @@ it("keeps a noise effect and the blur fields", async () => {
   expect(back.document.nodes[0]).toMatchObject({ noise, layerBlur: 4, backgroundBlur: 3 });
 });
 
+it("keeps several inner shadows and their fields", async () => {
+  const inner = (blur, extra = {}) => ({ enabled: true, color: "#000000", blur, spread: 1, offsetX: 1, offsetY: 2, opacity: 50, ...extra });
+  const nodes = [{ id: "n", name: "Effects", kind: "rect", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000",
+    effects: { innerShadows: [inner(2), inner(6, { color: "#ff0000", offsetX: -1 })] } }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  const shadows = back.document.nodes[0].effects.innerShadows;
+  expect(shadows.map((s) => [s.blur, s.color, s.offsetX, s.spread, s.opacity])).toEqual([[2, "#000000", 1, 1, 50], [6, "#ff0000", -1, 1, 50]]);
+  expect(back.document.nodes[0].effects.innerShadow.blur).toBe(2);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
