@@ -73,7 +73,9 @@ export function createEditorDraftSaver({
     if (entries.length) await persist(entries);
     for (const [id, signature] of signatures) saved.set(id, signature);
     for (const [id, source] of sources) savedSources.set(id, source);
-    if (entries.length && !disposed) onSaved?.();
+    // Tell the caller whether the write is still current: an edit made while
+    // persist() was in flight must keep the dirty indicator on.
+    if (entries.length && !disposed) onSaved?.(hasChangedDocument());
   }
 
   function scheduleSave() {
