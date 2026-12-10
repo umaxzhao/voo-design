@@ -250,6 +250,19 @@ it("rejects a truncated container with a clear error", async () => {
   await expect(figBytesToVooFileStreaming(good.slice(0, 12))).rejects.toThrow(/expected schema \+ data chunks/i);
 });
 
+it("adds the ordering field to an older source schema without reusing an id", async () => {
+  const schema = structuredClone(await loadFigmaSchema());
+  const message = schema.definitions.find((d) => d.name === "Message");
+  const ordering = message.fields.find((f) => f.name === "nodeChangeOrder").value;
+  message.fields = message.fields.filter((f) => f.name !== "nodeChangeOrder");
+  // An older file may already use the id a newer schema gave the ordering field.
+  message.fields.push({ name: "legacyField", type: -6, isArray: false, value: ordering });
+  const template = await createFigmaExportTemplate({ version: 106, schema, message: {} });
+  const fields = template.schema.definitions.find((d) => d.name === "Message").fields;
+  expect(fields.some((f) => f.name === "nodeChangeOrder")).toBe(true);
+  expect(new Set(fields.map((f) => f.value)).size).toBe(fields.length);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
