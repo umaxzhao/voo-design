@@ -1571,7 +1571,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             const textNode = createTextNode({ x: pt.x, y: pt.y, text: character, fontSize, fill });
             textNode.width = Math.ceil(Math.round(charWidth * 1000) / 1000);
             textNode.height = Math.ceil(fontSize * 1.25);
-            if (at.angle) textNode.rotation = at.angle;
+            textNode.rotation = onRight ? (at.angle + 180) % 360 : at.angle;
             textNode.opacity = tpPaint.opacity;
             if (parentGroupId) textNode.parentId = parentGroupId;
             if (effectiveClipId) textNode.clipTo = effectiveClipId;

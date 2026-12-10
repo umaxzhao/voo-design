@@ -909,4 +909,36 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(sideEvidence.right.top >= 45, `right=${JSON.stringify(sideEvidence.right)}`);
   assert.ok(sideEvidence.right.top > sideEvidence.left.top, "right sits lower than left");
   console.log("PASS side=right paints on the other side of the path");
+
+  // Flipped glyphs: the ink centroid of "F" mirrors inside its own box.
+  const flipEvidence = await page.evaluate(async () => {
+    const engine = window.__vooEditor;
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const measure = async (side) => {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<defs><path id="p" d="M 20 50 L 80 50"/></defs>' +
+        `<text font-size="40" fill="#e0483f"><textPath href="#p"${side ? ` side="${side}"` : ""}>F</textPath></text></svg>`;
+      const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+      await engine.open({ savedDoc: voo.document });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const canvas = engine.exportPngCanvas(1);
+      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      let sx = 0, sy = 0, count = 0, left = Infinity, top = Infinity, right = -1, bottom = -1;
+      for (let y = 0; y < canvas.height; y += 1) {
+        for (let x = 0; x < canvas.width; x += 1) {
+          if (data[(y * canvas.width + x) * 4 + 3] === 0) continue;
+          sx += x; sy += y; count += 1;
+          left = Math.min(left, x); top = Math.min(top, y);
+          right = Math.max(right, x); bottom = Math.max(bottom, y);
+        }
+      }
+      return { cx: (sx / count - left) / (right - left), cy: (sy / count - top) / (bottom - top) };
+    };
+    return { left: await measure(null), right: await measure("right") };
+  });
+  console.log("flip centroids:", JSON.stringify(flipEvidence));
+  // "F" is top-left heavy; turned around it becomes bottom-right heavy.
+  assert.ok(flipEvidence.left.cx < 0.5 && flipEvidence.left.cy < 0.5, `left=${JSON.stringify(flipEvidence.left)}`);
+  assert.ok(flipEvidence.right.cx > 0.5 && flipEvidence.right.cy > 0.5, `right=${JSON.stringify(flipEvidence.right)}`);
+  console.log("PASS side=right turns the glyphs around");
 }, { mcpLink: true });

@@ -107,6 +107,12 @@ describe("textPath side, method and spacing", () => {
     expect(left[0].y).toBeLessThan(50);
   });
 
+  it("turns the glyphs around on the right side", () => {
+    const right = run(' side="right"');
+    expect(right[0].rotation).toBeCloseTo(180, 0);
+    expect(run()[0].rotation ?? 0).toBeCloseTo(0, 5);
+  });
+
   it("records the current handling of method and spacing", () => {
     const base = run();
     for (const extra of [' method="stretch"', ' spacing="auto"']) {
