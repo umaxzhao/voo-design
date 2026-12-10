@@ -1115,3 +1115,19 @@ describe("planSkillFileImport", () => {
     expect(skills).toEqual(before);
   });
 });
+
+describe("list ordering stability", () => {
+  it("keeps the input order for equal names and sources", () => {
+    const same = [
+      { id: "z-first", name: "Same", content: "1", enabled: true },
+      { id: "a-second", name: "Same", content: "2", enabled: true },
+    ];
+    const run = () => filterSkillsList({ query: "same", customSkills: same }).visibleCustomSkills.map((skill) => skill.id);
+    expect(run()).toEqual(["z-first", "a-second"]);
+    expect(run()).toEqual(run());
+    const classified = classifyAgentSkills(same, undefined)
+      .filter((entry) => same.some((skill) => skill.id === entry.id))
+      .map((entry) => entry.id);
+    expect(classified).toEqual(["z-first", "a-second"]);
+  });
+});
