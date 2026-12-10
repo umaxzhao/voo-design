@@ -339,9 +339,9 @@ export function describeNode(node, index, labels) {
     }
     return labels.brush;
   }
-  if (node.kind === NODE_KIND.RECT) return labels.rect;
-  if (node.kind === NODE_KIND.ELLIPSE) return labels.ellipse;
-  if (node.kind === NODE_KIND.IMAGE) return labels.image;
+  if (node.kind === NODE_KIND.RECT) return `${labels.rect} ${index + 1}`;
+  if (node.kind === NODE_KIND.ELLIPSE) return `${labels.ellipse} ${index + 1}`;
+  if (node.kind === NODE_KIND.IMAGE) return `${labels.image} ${index + 1}`;
   if (node.kind === NODE_KIND.CANVAS_INSTANCE)
     return labels.canvasInstance ?? labels.layer;
   if (node.kind === NODE_KIND.GROUP) {

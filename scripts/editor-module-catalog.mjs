@@ -47,7 +47,7 @@ export const EDITOR_MODULES = [
       "tests/unit/version_store.test.js", "tests/unit/settings_compact.test.jsx", "tests/e2e/version-history-setting.e2e.mjs",
       "src/canvas/undo*", "src/canvas/editor/editor-history-asset-pins.js", "tests/unit/editor-history-asset-pins.test.js",
       "src/canvas/editor/scene_model_serialization.js", "src/canvas/editor/scene-node-serialization.js",
-      "tests/unit/scene-serialization-purity.test.js", "src/canvas/editor/scene_model_core.js", "src/canvas/editor/default-value-matcher.js",
+      "tests/unit/scene-serialization-purity.test.js", "tests/unit/layer_default_names.test.js", "src/canvas/editor/scene_model_core.js", "src/canvas/editor/default-value-matcher.js",
       "tests/unit/default-value-matcher.test.js", "src/canvas/editor/document-snapshot-state.js", "tests/unit/document-snapshot-state.test.js",
       "tests/e2e/document-dirty-state-checks.mjs", "src/canvas/editor/external-image-ingestion.js", "tests/unit/external-image-ingestion.test.js",
       "tests/e2e/external-image-history-checks.mjs", "tests/unit/scene-model-lint.test.js", "src/canvas/editor/editor_engine.js",
