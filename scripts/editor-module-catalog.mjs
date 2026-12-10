@@ -377,7 +377,7 @@ export const EDITOR_MODULES = [
     title: "Inspector, menus and shared UI",
     paths: [
       "tests/e2e/editor-layers-composition.e2e.mjs", "tests/unit/legacy-panel-effects.test.js",
-      "src/canvas/components/panel_number_input.jsx", "src/canvas/components/use_scrub_drag.js", "src/canvas/components/vector_row.jsx", "src/canvas/components/scrub_field.jsx", "tests/e2e/inspector-control-cases.mjs", "tests/e2e/typography-inspector-cases.mjs", "tests/e2e/inspector-dropdown-surfaces.mjs",
+      "src/canvas/components/panel_number_input.jsx", "src/canvas/components/use_scrub_drag.js", "tests/unit/scrub_opacity_bounds.test.js", "src/canvas/components/vector_row.jsx", "src/canvas/components/scrub_field.jsx", "tests/e2e/inspector-control-cases.mjs", "tests/e2e/typography-inspector-cases.mjs", "tests/e2e/inspector-dropdown-surfaces.mjs",
       "src/canvas/components/editor_hooks/use_editor_palette_actions.js",
       "tests/e2e/context-submenu-checks.mjs", "tests/unit/export_presets.test.js", "tests/unit/right_panel_phase1.test.jsx",
       "tests/unit/properties_panel_restructure.test.jsx", "src/canvas/color_picker/*", "src/canvas/components/popover_scope.js",
@@ -418,7 +418,7 @@ export const EDITOR_MODULES = [
     suites: [
       "inspector-controls", "ui-inspector-interaction", "ui-responsive-editor", "ui-global-interaction", "settings-i18n", "locale-lifecycle",
       "taskbar-mobile-reachability", "mobile-bottom-spacing", "toolbar-hover-menu", "impeccable-polish", "mobile-control-targets", "command_palette",
-      "design_tokens", "parameter-sliders", "export-preview-bounds", "inspector-export-formats", "export-raster-hint", "numeric-field-interactions", "transform-field-controls", "numeric-field-keyboard-paste", "special-values", "selection-gated-controls", "mixed-kinds-panel", "sticky-sections", "comments-mobile", "comment-pan-renders",
+      "design_tokens", "parameter-sliders", "export-preview-bounds", "opacity-undo", "inspector-export-formats", "export-raster-hint", "numeric-field-interactions", "transform-field-controls", "numeric-field-keyboard-paste", "special-values", "selection-gated-controls", "mixed-kinds-panel", "sticky-sections", "comments-mobile", "comment-pan-renders",
     ],
     remaining: [
       "Not every inspector control/value/input method is individually certified by the current representative scenarios.",
