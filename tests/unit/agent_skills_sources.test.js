@@ -547,3 +547,25 @@ describe("external pack update status", () => {
     }
   });
 });
+
+describe("search: case and Chinese matching", () => {
+  const zhTranslate = (key) => zh[key];
+
+  it("is case-insensitive for Latin queries", () => {
+    const lower = filterSkillsList({ query: "frontend" }).visiblePresets.map((preset) => preset.id);
+    const upper = filterSkillsList({ query: "FRONTEND" }).visiblePresets.map((preset) => preset.id);
+    expect(lower.length).toBeGreaterThan(0);
+    expect(upper).toEqual(lower);
+  });
+
+  it("finds presets by their Chinese description", () => {
+    const result = filterSkillsList({ query: "海报", translate: zhTranslate });
+    expect(result.empty).toBe(false);
+    expect(result.visiblePresets.length).toBeGreaterThan(0);
+    expect(result.visiblePresets.every((preset) => zh[preset.descriptionKey].includes("海报"))).toBe(true);
+  });
+
+  it("does not match pinyin (pinned gap)", () => {
+    expect(filterSkillsList({ query: "haibao", translate: zhTranslate }).visiblePresets).toHaveLength(0);
+  });
+});
