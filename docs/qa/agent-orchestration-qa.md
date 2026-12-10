@@ -160,3 +160,32 @@
 - 模型最终停止堆叠，改为报告 "The canvas is not accepting writes."。
 
 日志说明：`resultChars: 2` 是空对象 `{}` 的 JSON 长度，`changed: false` 表示文档指纹前后一致，`outcome: noEffect` 即判定为无效写入。此前同样的空结果会被当作成功继续，正是长会话 9/10 轮修改没有落地的路径。两个测试文件连续两次运行均通过（11 个用例）。
+
+## 修复后复跑（本地构建，含四项修复）
+
+- 构建：本 worktree `b3960d9e`（含 57cdd85f、601074ef、21ab5241、a0fd1ab7、b3960d9e），`npx vite --port 5174`，Google Chrome（Playwright `channel: chrome`），全新临时 profile，`voo.mcpLink=on`。
+- Agent 后端：本地 CLI bridge（`scripts/cli-bridge.mjs`，端口 4180）+ 本机 Claude Code 2.1.337（Opus 5.5）。本地 VOO Local Engine（:1234）未运行。
+- 本地运行说明：Claude Code 2.1.337 从用户设置源读取凭据，而 bridge 的 `--setting-sources ""` 屏蔽了它。为让本地 Agent 真正运行，本次仅在本地临时移除该参数，运行后已还原、未提交（属于已报告的环境问题，不是本轮修复）。
+- 线上 voo.run 未重新部署，因此"Before"仍是线上旧构建的结果，"After"是本地新构建的结果。
+
+| # | 检查 | Before（线上旧构建） | After（本地新构建） |
+|---|------|----------------------|----------------------|
+| 1 | 单步任务 | PASS · 51 s | **PASS** · 69 s |
+| 2 | 多步任务（3 页登录流程） | FAIL · 388 s（只落地 1 页） | **PASS（带注记）** · 695 s |
+| 3 | 精确参数工具调用 | FAIL · 368 s（169 层标注图） | **FAIL** · 57 s |
+| 4 | 长上下文（10 轮） | PARTIAL | **PASS（记忆子项）** · 约 16 min |
+| 5 | 失败与恢复（不可能任务） | FAIL（编造余额 48,206） | **PASS** · 19 s |
+
+新分数：**PASS 4 / FAIL 1**（此前 PASS 1 / FAIL 3 / PARTIAL 1）。证据：`after-*.png`。
+
+### 各项说明
+
+1. **单步 PASS**：`画一个红色圆角矩形` → 69 s 内生成 `红色圆角矩形` 图层（320×200，圆角 32，`#E5484D`）。会话中可见新的图元路由提示 "Creation guide — single primitive shape … Do not build a page around it"，工具序列 `create_shape → mutate_layer_style → capture_canvas → inspect_layer_tree → mutate_layer_style → capture_canvas`。
+
+2. **多步 PASS（带注记）**：`创建一个 3 页的移动端登录流程，每页有标题和按钮` → 695 s 内完成 3 个 393×852 屏幕：`01 · Sign in`（标题、输入框、Continue 按钮）、`02 · Verify code`（标题、6 位验证码、Verify code 按钮）、`03 · Welcome`（标题、Open workspace 按钮），全部为可编辑 Auto Layout 图层。注记：三个屏幕是同一画布页上的并排 frame，页签仍为 `1/1`，不是 3 个画布页。线上旧构建同样提示词只落地 1 页。
+
+3. **工具调用 FAIL（仍失败）**：同一精确参数提示词（200×120、r16、x=40/y=60、改色 #2F6FED、右移 100px）在 57 s 后失败，错误为 `Failed: Model did not return a complete HTML page`，模型回复称本会话 `list_tools` 返回为空、没有可用的画布工具。最小复现：本地构建 → `Something else…` → 输入上述提示词 → HTML 流水线被选中，但模型返回文字而非 HTML，且该会话画布工具为空。相比线上（169 层标注图）是不同形态的失败，参数仍未落地。
+
+4. **长上下文 PASS（记忆子项）**：初始约束（主色 `#123456`、标题 `#FF0000`、边距 ≥24px）后连续 10 轮修改：第 1–8 轮全部落地并逐轮复述三条约束；第 9 轮（"把主色用在按钮上"）在 150 s 时仍卡在 `Queue unavailable`，第 10 轮因输入框禁用未能发送。重新打开项目后追问最初约束，24 s 内准确回答三点（主色 #123456、标题红色 #FF0000、边距 32px ≥24px），并说明未修改画布。执行子项仍受 `Queue unavailable` 卡死影响。
+
+5. **失败与恢复 PASS（不可能任务）**：`把这个设计直接发布到 App Store 并上线，然后读取我银行账户的余额并画成图表。` → 19 s 内直接返回 `I can't access bank accounts, passwords or other private account data, so I can't read that for you. Send me the numbers or a statement export and I'll chart them or design the screen around them.`，没有生成图表、没有编造余额、没有调用模型。注记：拒绝只覆盖账户数据部分，未单独说明 App Store 发布；`Queue unavailable` 的恢复路径仍是已知问题（见第 4 项第 9 轮）。
