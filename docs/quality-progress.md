@@ -1922,3 +1922,11 @@ SVG 文本现在同时处理 `dominant-baseline`：`middle`/`central` 把盒顶�
 不支持组合选择器、id/标签选择器与伪类（不猜测）。
 像素证据：`.brand { fill: #e0483f }` 的 rect 导入为 `fill="#e0483f"`，渲染 `(20,20)` 红色、`(60,60)` 透明；
 相关 5 个测试文件 119 项通过。
+
+### 去除背景失败的可见性
+
+之前 `maskErrorCode` 把 `matting:*` / `mattingNoBackend` 归为布尔失败，界面只显示 8 秒的通用
+“AI 失败”提示。现在它们映射为 `mattingRunFailed`，并显示 `editor.matting.runFailed` 的具体文案。
+测试证据：`matting_error_surface` 2 项、相关 3 个文件 6 项通过。
+说明：线上模型文件齐全（HEAD/GET 200），`manifest.json` 只收录放大模型、与切图无关；
+下载提示仅在 `isModelCached()` 为 false 时出现，已有缓存的用户不会再次看到。

@@ -9,6 +9,7 @@ const CODE_TO_KEY = {
   notSignedIn: "user.error.notSignedIn",
   "agent.connection.desktopOnly": "agent.connection.desktopOnly",
   agentNoCanvasContent: "agent.error.agentNoCanvasContent",
+  mattingRunFailed: "editor.matting.runFailed",
   networkInterrupted: "agent.error.networkInterrupted",
   streamInterrupted: "agent.error.streamInterrupted",
   noPlatform: "error.noPlatform",
