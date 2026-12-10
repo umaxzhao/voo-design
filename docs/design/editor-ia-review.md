@@ -16,6 +16,37 @@
 
 ---
 
+## Phase 5 Roadmap (5a–5d)
+
+> 一页总览。详细规格：5a §12，5b §13，5c §14，5d §15。
+
+```
+5a Pages in left panel ──▶ 5b Layers focused page ──▶ 5c PageSwitcher retired ──▶ 5d Naming cleanup
+       低风险                    中风险                        中–高风险                  低–中风险
+```
+
+| 顺序 | Phase | 交付 | Flag | 依赖 | 回滚 | 状态 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 5a | Pages section 进左侧面板；与 PageSwitcher 共享数据和动作 | `pagesInLeftPanel` | 无 | Flag off / revert | Spec ready (§12) |
+| 2 | 5b | Layers 只显示 focused page；每页滚动/行焦点记忆 | `layersFocusedPageOnly` | 5a（推荐；Pages 是隐藏其它页后的导航 fallback） | Flag off / revert | Spec ready (§13) |
+| 3 | 5c | 桌面退役 PageSwitcher；Add page 收口到 Pages header | `desktopPageSwitcherRetired` | 5a + 5b | Flag off / revert | Spec ready (§14) |
+| 4 | 5d | 词汇、i18n、组件名清理；删除三个 flag 与遗留分支 | 无（alias 窗口） | 5a–5c 已发布并验收，至少一个版本 | Revert 子 commit | Spec ready (§15) |
+
+**推荐实施顺序：5a → 5b → 5c → 5d。**
+
+理由：
+
+1. 5a 是纯增量，不删任何入口，先把 Pages 面建好。
+2. 5b 把 Layers 收成单页；此时 PageSwitcher 仍在，不会让其它页失去入口。
+3. 5c 才删桌面 PageSwitcher，并统一 Add 入口；这一步依赖 5a 的 Pages 与 5b 的单页 Layers。
+4. 5d 最后做命名与 flag 清理，避免在 5a–5c 迁移期间反复改 key/testid。
+
+不推荐把 5c 提前：Layers 还会显示多页时删 PageSwitcher，会让用户失去跨页入口。也不推荐 5d 提前：alias 与旧 testid 会在迁移中反复变动。
+
+通用规则：每个 Phase 一个 PR、测试先行、flag 默认关闭到验收通过；全部阶段不改文档 schema，不做数据迁移。
+
+---
+
 ## 0. 结论摘要
 
 ### Top 5 结构问题
@@ -2005,23 +2036,25 @@ Layers · Home               ⌕  ⇄
 
 #### 5d：命名与清理
 
+> 实施规格见第 15 节。移动端 PageSwitcher 在 5d 只改名保留，不删除；最终删除属于移动端 sheet 任务。
+
 **移动**
 
-- UI 文案从 `pageSwitcher.*` 迁到 `pages.*`；旧 key 保留一个版本作为 alias。
+- UI 文案统一到 `editor.pages.*` 与 `documentTabs.*`；旧 key 保留一个版本作为 alias。
 - 文档里的 “canvas page” 统一改为 “Page”；Layers 里的叫 “Layer / Frame / Section”。
 
 **移除**
 
-- 删除旧 PageSwitcher 组件、旧 CSS、三个 flag（发布一个版本后）。
-- 删除重复的 add-canvas i18n 与 testid。
+- 删除桌面遗留分支、旧组件与三个 flag（发布一个版本后）。
+- 删除重复的 add-canvas i18n 与不再使用的 testid。
 
 **先行测试**
 
-- i18n 快照；`grep` 不再有旧 testid；`docs/pages-artboards.md` 链接更新。
+- i18n key parity；`grep` 不再有旧 key/flag；`docs/pages-artboards.md` 链接更新。
 
 **Rollback**
 
-- Revert 文档/i18n commit；不涉及数据。
+- Revert 5d 的子 commit；alias 提供一个版本窗口；不涉及数据。
 
 **退出标准**
 
@@ -2844,6 +2877,203 @@ resolvePageViewRestore({
 - [ ] 0 个 page 时桌面有 Pages 空态 CTA，移动端 PageSwitcher 自动打开。
 - [ ] `desktopPageSwitcherRetired=false` 时 1440px PageSwitcher 与旧 Add 入口恢复。
 - [ ] 无文档 schema 或文档数据变更；无合并 main、强推或部署。
+
+## 15. Phase 5d 实施规格：Naming Cleanup
+
+> 范围：只做 5d。5a–5c 已接受并发布；本节只改名称、文案、文档与遗留分支，不改行为。若与前文冲突，以本节为准。
+
+### 15.1 目标与边界
+
+**目标**
+
+- 全产品只剩一套导航词汇：Document → Page → Frame / Section / Layer。
+- i18n key 迁移到 `editor.pages.*` 与 `documentTabs.*`，旧 key 保留一个版本 alias。
+- 删除 5a–5c 的遗留分支、组件与三个 flag。
+- 同步文档、代码注释与测试名称。
+
+**不做**
+
+- 不改文档 schema：`canvasId`、`sourceCanvasId`、`isCanvasRoot` 不动。
+- 不改 store 字段：`editingNodeId`、`editingNodeIds`、`editorPageCameras`、`editorArtboardLayouts` 不动。
+- 不删除移动端 `PageSwitcher`；它只改名保留，最终删除属于移动端 sheet 任务。
+- 不重命名 `data-testid="page-switcher"`（它仍然切换页面，且是 e2e 契约）。
+
+### 15.2 词汇表（Canonical Glossary）
+
+| 术语 | 含义 | 允许的说法 | 禁止的说法 |
+| --- | --- | --- | --- |
+| Document | 一个打开的项目标签 | document tab、open documents | canvas tab、project tab（UI） |
+| Page | `nodes` 里一个顶层画布节点；board view 里的画板 | page、pages panel | canvas page、artboard（UI） |
+| Frame | page 内部的 frame 节点 | frame | page、canvas |
+| Section | page 内部的 section 容器 | section | page |
+| Layer | Layers 列表里的任意行 | layer | canvas |
+| Canvas | 绘图表面 / 尺寸 | canvas background、canvas size | page（除非字段名） |
+| Artboard | 仅代码内部历史词 | artboard layout（字段名） | 用户可见文案 |
+| Board view | 多 page 同时挂在共享画布的视图 | board view | pages list |
+
+规则：用户可见文案里，“canvas” 只能指绘图表面、背景或尺寸；指“页面”时必须用 “Page”。
+
+### 15.3 重命名边界
+
+| 类别 | 处理 | 例子 |
+| --- | --- | --- |
+| UI 文案 / i18n | 重命名 | `pageSwitcher.*` → `editor.pages.*`；`canvasTabs.*` → `documentTabs.*` |
+| 组件名 | 重命名 | `CanvasTabBar` → `DocumentTabBar`；`PageSwitcher` → `MobilePageSwitcher` |
+| 面板 props | 重命名 | `canvasPages` → `pages`；`activeCanvasId` → `activePageId`；`onFocusCanvas` → `onFocusPage` |
+| 文档 schema | 保留 | `canvasId`, `sourceCanvasId`, `isCanvasRoot` |
+| Store 字段 | 保留 | `editingNodeId`, `editingNodeIds`, `editorPageCameras`, `editorArtboardLayouts` |
+| Engine API | 保留 | `CANVAS_TYPE`, `getCanvasType`, engine `canvas` API |
+| 已死亡代码 | 删除 | `EditorCanvasTreeRow`, `EditorCanvasInactiveLayers`, page collapse 状态 |
+| Testid | 保留 | `page-switcher`, `data-page-switcher-trigger`, `pages-empty`, `editor-pages` |
+
+代码注释：保留的 `canvasId` / `editingNodeId` 字段旁加一行 “// canvasId here means Page id” 或链接本词汇表。
+
+### 15.4 i18n 迁移
+
+| 旧 key | 新 key | 备注 |
+| --- | --- | --- |
+| `pageSwitcher.label` | `editor.pages.title` | — |
+| `pageSwitcher.add` | `editor.pages.add` | 与旧 `editor.pages.add` 合并 |
+| `pageSwitcher.page` | `editor.pages.defaultName` | 与 `editor.canvas.defaultLabel` 合并 |
+| `pageSwitcher.untitled` | `editor.pages.untitled` | — |
+| `pageSwitcher.rename` | `editor.pages.rename` | — |
+| `pageSwitcher.duplicate` | `editor.pages.duplicate` | 与 `editor.pages.duplicateCanvas` 合并 |
+| `pageSwitcher.close` | `editor.pages.delete` | 与 `editor.pages.deleteCanvas` 合并 |
+| `pageSwitcher.moveUp` / `moveDown` | `editor.pages.moveUp` / `moveDown` | — |
+| `pageSwitcher.empty` | `editor.pages.empty` | 文案改为短句 + CTA |
+| `pageSwitcher.copySuffix` | `editor.pages.copySuffix` | 与 `editor.canvas.copySuffix` 合并 |
+| `canvasTabs.label` | `documentTabs.label` | 值改为 “Open documents” |
+| `canvasTabs.close` | `documentTabs.close` | “Close document” |
+| `canvasTabs.new` | `documentTabs.new` | “New document” |
+| `canvasTabs.scrollLeft` / `scrollRight` | `documentTabs.scrollLeft` / `scrollRight` | — |
+| `canvasTabs.selectProject` | `documentTabs.selectDocument` | key 与值都改 |
+| `canvasTabs.unsaved` | `documentTabs.unsaved` | — |
+| `editor.pages.toggleAxis` | `editor.panels.swapSide` | 值改为 “Swap panel side” |
+| `editor.pages.page` | `editor.pages.defaultName` | “Page” |
+| `editor.pages.deleteCanvas` | `editor.pages.delete` | 删除画布 → 删除页面 |
+| `editor.pages.duplicateCanvas` | `editor.pages.duplicate` | 复制画布 → 复制页面 |
+| `editor.canvas.defaultLabel` | `editor.pages.defaultName` | “Canvas/画板” → “Page/页面” |
+| `editor.canvas.copySuffix` | `editor.pages.copySuffix` | — |
+| `editor.canvas.expand` / `collapse` | `editor.pages.expand` / `collapse` | 只在页行组件删除前保留；随后删除 |
+| `editor.canvasType.*` | `editor.pageType.*` | design/motion/threeD/presentation/2d |
+| `editor.pages.unsaved` | 删除 | 无引用 |
+
+新增 key：`editor.pages.search`、`editor.pages.noMatch`、`editor.pages.focus`、`editor.pages.menu`、`editor.pages.onCanvas`。
+
+Alias 策略：
+
+1. **5d-1**：添加新 key 并写目标值；旧 key 保留原值不动（保证未迁移代码行为不变），注释 `// Deprecated: use editor.pages.*`。
+2. **5d-2**：所有代码改用新 key；`grep` 确认没有代码引用旧 key。
+3. **5d-3**（一个版本后）：删除旧 key，添加 grep 测试。
+4. en / zh 必须同时存在；不允许保留未翻译值。
+
+关键文案变化：`Add canvas` → `New page`；`Delete canvas` → `Delete page`；`Duplicate canvas` → `Duplicate page`；`Switch between rows and columns` → `Swap panel side`；`Open projects` → `Open documents`。
+
+### 15.5 代码重命名与删除
+
+| 旧 | 新 | 动作 |
+| --- | --- | --- |
+| `CanvasTabBar` | `DocumentTabBar` | 重命名组件与文件 `canvas_tab_bar.jsx` → `document_tab_bar.jsx` |
+| `CanvasTabStrip` | `DocumentTabStrip` | 重命名组件与文件 |
+| `canvas_tab_label.js` | `document_tab_label.js` | 文件重命名 |
+| `PageSwitcher` | `MobilePageSwitcher` | 组件重命名；文件 `page_switcher.jsx` → `mobile_page_switcher.jsx` |
+| `page_switcher_interactions.js` | `pages_interactions.js` | 文件重命名 |
+| `use_page_switcher_drag.js` | `use_pages_drag.js` | 文件重命名；测试同步 |
+| `canvasPages` prop | `pages` | 面板 props / model |
+| `activeCanvasId` | `activePageId` | 面板 props / model |
+| `onFocusCanvas` | `onFocusPage` | 回调 |
+| `selectedCanvasIds` | `selectedPageIds` | 若仍存在 |
+| `onSelectCanvasLayer` | `onSelectPageLayer` | 若仍存在 |
+| `EditorCanvasTreeRow` | — | 删除组件与其单测 |
+| `EditorCanvasInactiveLayers` | — | 删除 |
+| `buildInactiveCanvasRows`, `checkCanvasMatch` | — | 无引用后删除 |
+| `getCollapsedCanvasPageIds` | — | 无引用后删除 |
+| `handleCanvasRowFocus`, `toggleCanvasCollapse`, `handleSelectInactiveCanvasLayer` | — | 删除 |
+| `manualCollapsedCanvasIds`, `collapsedCanvasIds`, `selectionDrivenCanvasRoots` | — | 删除 |
+| `pagesInLeftPanel`, `layersFocusedPageOnly`, `desktopPageSwitcherRetired` | — | 删除 flag 与分支 |
+
+执行顺序：先 `5d-1` 只加新 key；再按 namespace 分小 commit 做 `5d-2`（pages、document tabs、layers 各一个）；最后一个版本后做 `5d-3` 删 alias。
+
+### 15.6 文档更新
+
+- `docs/pages-artboards.md`：重写词汇表；删掉 “separate hierarchy” 旧说法；说明 Page = 顶层画布，Frame/Section 在 Page 内。
+- `docs/properties-panel.md`：将 “canvas” 改为 “page”（除真正的画布尺寸/背景）。
+- `docs/README.md`：加入 `design/editor-ia-review.md` 链接。
+- `Design.md`：不改断点；在词汇处链接本文 15.2。
+- `CHANGELOG.md`：一行 “Unified editor navigation vocabulary (Page / Document / Layer)” 。
+- 源码注释：`canvasId`, `editingNodeId`, `editorPageCameras`, `editorArtboardLayouts` 旁标注 “legacy name; means Page”.
+
+### 15.7 测试先行
+
+| 文件 | 类型 | 必须断言 |
+| --- | --- | --- |
+| `tests/unit/navigation_glossary.test.js` | 新增 | 新 namespace 的 en/zh key 完全对齐；导航文案不含 “canvas page”；旧 key 只存在于 alias 块 |
+| `tests/unit/i18n_key_parity.test.js` | 新增或扩展 | `editor.pages.*` 与 `documentTabs.*` 的 en/zh 集合相等 |
+| `tests/unit/document_tabs.test.jsx` | 新增 | `DocumentTabBar` 渲染、关闭/新建/选择文案用新 key |
+| `tests/unit/mobile_page_switcher.test.jsx` | 新增 | 重命名后的移动切换器 CRUD/拖拽/重命名不回归 |
+| `tests/unit/pages_drag.test.js` | 由现有重命名 | `pageSlotAt` 不变 |
+| `tests/unit/startup_tab_bar.test.jsx` | 现有更新 | 导入路径与文案 key |
+| `tests/unit/titlebar_hit_targets.test.jsx` | 现有 | 标题栏按钮不变 |
+| `tests/unit/close_project_tab.test.jsx` | 现有更新 | `documentTabs.*` |
+| `tests/unit/document_tab_camera_restore.test.js` | 现有 | 相机不变 |
+| `tests/unit/close_active_tab_action.test.js` | 现有 | `⌘W` 不变 |
+| `tests/unit/pages_polish.test.js` | 现有 | mobile switcher 页操作不变 |
+| `tests/unit/editor_layer_tree_cache.test.js` | 现有更新 | 单页 tree 不变；`buildInactiveCanvasRows` 断言随函数删除而移除 |
+| `tests/unit/nested-mask-layer-tree.test.js` | 现有 | 嵌套 mask 不变 |
+| `tests/unit/editor_canvas_tree_row.test.js` | 现有删除 | 组件删除后同步删除 |
+| `tests/unit/ux_polish_3.test.jsx` | 现有更新 | 删除 `EditorCanvasTreeRow` 用例 |
+| `tests/unit/i18n-editor-coverage.test.js` / `qa_titlebar_i18n.test.js` | 现有更新 | 新 key 覆盖；旧 key 只在 alias 块 |
+| `tests/e2e/pages_navigation.e2e.mjs` | 现有 | 桌面 Pages；移动 PageSwitcher |
+| `tests/e2e/pages_dnd.e2e.mjs` | 现有 | 移动端拖拽不回归 |
+| `tests/e2e/mobile-control-targets.e2e.mjs` | 现有 | 触控目标 |
+| `tests/e2e/editor-layers-composition.e2e.mjs` | 现有 | 单页 Layers |
+
+额外 grep 断言（5d-3）：源码不再包含 `pageSwitcher.`、`canvasTabs.`、`pagesInLeftPanel`、`layersFocusedPageOnly`、`desktopPageSwitcherRetired`。
+
+### 15.8 发布与回滚
+
+| 子阶段 | 内容 | Flag | 回滚 |
+| --- | --- | --- | --- |
+| 5d-1 | 新 key + alias + 文档词汇 | 无 | Revert commit；旧 key 仍在 |
+| 5d-2 | 代码改用新 key；组件/props 重命名；删除遗留分支与三个 flag | 无（删除旧 flag） | 按 namespace revert；flag 一起恢复 |
+| 5d-3 | 删除 alias | 无 | Revert commit |
+
+- 5d-2 必须在 5a–5c 已发布并验收后做；删除 flag 前先确认对应路径已是默认。
+- Alias 至少保留一个发布版本。
+- 没有新的远程 kill switch；生产回滚 = revert + 重新发布。
+- 无数据迁移；无用户文档数据变化。
+
+### 15.9 风险清单
+
+| 风险 | 影响 | 缓解 |
+| --- | --- | --- |
+| Alias 删得太早 | 文案缺失或回退到 key | 一个版本窗口 + grep 测试 |
+| 大规模重命名与其它 worktree 冲突 | merge 冲突 | 最后做；按 namespace 小 commit；先 rebase |
+| 删遗留组件破坏隐藏依赖 | 编译或测试失败 | 先 grep，再全量单测与 e2e |
+| “canvas” 在非导航语境被过度重命名 | 概念混乱 | 15.2 边界；只改导航 namespace |
+| `editor.pages.*` 命名空间合并冲突 | 重复 key | 15.4 映射表 + parity 测试 |
+| zh/en 文案漂移 | 中文用户看到英文 | i18n parity + 人工审 |
+| Testid 被一并重命名 | e2e 大面积失败 | 15.3 明确保留 testid |
+| 三个 flag 删除后不能运行时回滚 | 只能 revert | 5d-2 拆小 commit；发布前验收 |
+| 文档与代码不同步 | 新人继续用旧词 | 5d-1 同一 PR 改 docs；5d-3 再扫一遍 |
+| `editor.canvasType.*` 被误删 | 3D/motion 页类型无文案 | 先改名为 `editor.pageType.*`，保留 alias |
+| 移动端 PageSwitcher 被误删 | 手机没有页面入口 | 15.1 明确只改名；测试覆盖 |
+| `editor.pages.unsaved` 仍有隐藏引用 | 运行时缺 key | 删除前 grep；如有引用则迁到 `documentTabs.unsaved` |
+
+### 15.10 5d 验收清单
+
+- [ ] 用户可见文案统一为 Document / Page / Frame / Section / Layer。
+- [ ] 导航文案不再出现 “canvas page”“page switcher”“canvas tabs” 指代页面/文档。
+- [ ] `editor.pages.*` 与 `documentTabs.*` 在 en/zh 完整且对齐。
+- [ ] 旧 key 只存在于 alias 块，并有删除日期记录。
+- [ ] `DocumentTabBar` / `DocumentTabStrip` / `MobilePageSwitcher` 重命名完成。
+- [ ] `canvasPages` / `activeCanvasId` / `onFocusCanvas` 等面板 props 已改新名。
+- [ ] `EditorCanvasTreeRow` / `EditorCanvasInactiveLayers` 与相关函数删除。
+- [ ] 三个 flag 与分支删除；grep 为 0。
+- [ ] 移动端 PageSwitcher 改名后仍可用，未删除。
+- [ ] `docs/pages-artboards.md`、`docs/properties-panel.md`、`docs/README.md` 更新。
+- [ ] 无文档 schema 或文档数据变更。
+- [ ] `npm run lint:design`、i18n parity、单测与 e2e 全绿。
 
 ## 附录 A：代码坐标与证据索引
 
