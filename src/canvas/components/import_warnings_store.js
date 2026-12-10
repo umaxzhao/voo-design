@@ -14,8 +14,6 @@ const emit = () => {
   for (const listener of listeners) listener();
 };
 
-/** Beyond this the notice summarises instead of listing every reason. */
-const MAX_REASONS = 10;
 
 function show(warnings, fileName = "") {
   if (!warnings?.length) return;
@@ -29,10 +27,8 @@ function show(warnings, fileName = "") {
     seen.add(key);
     merged.push(item);
   }
-  current = {
-    items: merged.slice(0, MAX_REASONS),
-    extra: Math.max(0, merged.length - MAX_REASONS),
-  };
+  // Every item is kept: the surfaces decide how many to show and fold the rest.
+  current = { items: merged };
   if (timer) clearTimeout(timer);
   timer = null;
   if (current) {

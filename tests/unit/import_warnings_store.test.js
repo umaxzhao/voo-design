@@ -47,17 +47,16 @@ describe("import warnings queue", () => {
       { reason: "use-missing-target", fileName: "b.svg" },
       { reason: "use-external-href", fileName: "b.svg" },
     ]);
-    expect(getImportWarnings().extra).toBe(0);
+
     off();
   });
 
-  it("counts what does not fit and says how many are left", async () => {
+  it("keeps every merged reason for the surface to fold", async () => {
     const { subscribeImportWarnings, getImportWarnings } = await load();
     const off = subscribeImportWarnings(() => {});
     const many = Array.from({ length: 14 }, (_, index) => `reason-${index}`);
     window.dispatchEvent(new CustomEvent("voo:import-warnings", { detail: { warnings: many } }));
-    expect(getImportWarnings().items).toHaveLength(10);
-    expect(getImportWarnings().extra).toBe(4);
+    expect(getImportWarnings().items).toHaveLength(14);
     off();
   });
 });
