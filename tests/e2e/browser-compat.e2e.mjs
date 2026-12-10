@@ -16,9 +16,12 @@ import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const OUTPUT_DIR = process.env.VOO_BROWSER_COMPAT_OUTPUT_DIR || join(ROOT, "visual-report/browser-compat");
-const VIEWPORT = { width: 1440, height: 900 };
-const BROWSERS = ["chromium", "webkit", "firefox"];
 const UNDO = process.platform === "darwin" ? "Meta+z" : "Control+z";
+// Desktop engines plus the 390x844 touch layout used by mobile Safari.
+const PROFILES = [
+  { id: "desktop", browsers: ["chromium", "webkit", "firefox"], viewport: { width: 1440, height: 900 }, context: {} },
+  { id: "mobile-390", browsers: ["chromium", "webkit"], viewport: { width: 390, height: 844 }, context: { isMobile: true, hasTouch: true } },
+];
 
 /** Screen position of a document-space point, mapped through the artboard box. */
 const canvasPoint = (page, x, y) => page.evaluate(({ x, y }) => {
@@ -36,7 +39,12 @@ const nodeById = (page, id) => page.evaluate((nodeId) => (
   window.__vooEditor.getDocument().nodes.find((node) => node.id === nodeId) ?? null
 ), id);
 
-async function runFlow(page, browserName, screenshots) {
+async function runFlow(page, { browserName, profileId }, screenshots) {
+  const shot = async (label) => {
+    const file = `${profileId}-${browserName}-${label}.png`;
+    await page.screenshot({ path: join(OUTPUT_DIR, file) });
+    screenshots.push(file);
+  };
   const steps = {};
   const step = async (name, action) => {
     try {
@@ -72,8 +80,7 @@ async function runFlow(page, browserName, screenshots) {
     drawn = await page.evaluate((known) => window.__vooEditor.getDocument().nodes.find((node) => !known.includes(node.id)), before);
     if (!drawn || drawn.width <= 0 || drawn.height <= 0) throw new Error(`Rectangle was not created: ${JSON.stringify(drawn)}`);
   });
-  await page.screenshot({ path: join(OUTPUT_DIR, `${browserName}-drawn.png`) });
-  screenshots.push(`${browserName}-drawn.png`);
+  await shot("drawn");
 
   await step("select", async () => {
     await page.keyboard.press("v");
@@ -97,8 +104,7 @@ async function runFlow(page, browserName, screenshots) {
       return node && Math.abs(node.x - x) > 1;
     }, { id: drawn.id, x: drawn.x });
   });
-  await page.screenshot({ path: join(OUTPUT_DIR, `${browserName}-moved.png`) });
-  screenshots.push(`${browserName}-moved.png`);
+  await shot("moved");
 
   await step("undo", async () => {
     const moved = await nodeById(page, drawn.id);
@@ -111,16 +117,23 @@ async function runFlow(page, browserName, screenshots) {
   });
 
   await step("export", async () => {
-    await page.getByTestId("titlebar-export").click();
+    const desktopExport = page.getByTestId("titlebar-export");
+    if (await desktopExport.isVisible()) {
+      await desktopExport.click();
+    } else {
+      // Narrow layouts move export into the title-bar overflow menu.
+      await page.getByRole("button", { name: "More actions" }).click();
+      await page.getByRole("menuitem", { name: "Export", exact: true }).click();
+    }
     const dialog = page.getByTestId("design-export-dialog");
     await dialog.waitFor();
-    await page.screenshot({ path: join(OUTPUT_DIR, `${browserName}-export-dialog.png`) });
-    screenshots.push(`${browserName}-export-dialog.png`);
+    await shot("export-dialog");
     const downloadReady = page.waitForEvent("download", { timeout: 60_000 });
     await dialog.getByRole("button", { name: "Export", exact: true }).click();
     const download = await downloadReady;
-    await download.saveAs(join(OUTPUT_DIR, `${browserName}-export.png`));
-    screenshots.push(`${browserName}-export.png`);
+    const file = `${profileId}-${browserName}-export.png`;
+    await download.saveAs(join(OUTPUT_DIR, file));
+    screenshots.push(file);
   });
 
   return steps;
@@ -128,45 +141,49 @@ async function runFlow(page, browserName, screenshots) {
 
 const results = [];
 await mkdir(OUTPUT_DIR, { recursive: true });
-for (const browserName of BROWSERS) {
-  const consoleErrors = [];
-  const pageErrors = [];
-  const screenshots = [];
-  let steps = {};
-  let failure = null;
-  const startedAt = Date.now();
-  try {
-    await withEditorBrowser(async ({ page }) => {
-      page.setDefaultTimeout(20_000);
-      page.on("console", (message) => {
-        if (message.type() === "error") consoleErrors.push(message.text());
-      });
-      page.on("pageerror", (error) => pageErrors.push(error.stack ?? String(error)));
-      steps = await runFlow(page, browserName, screenshots);
-    }, { browserName, viewport: VIEWPORT });
-  } catch (error) {
-    failure = String(error).split("\n").slice(0, 6).join("\n");
+for (const profile of PROFILES) {
+  for (const browserName of profile.browsers) {
+    const label = `${profile.id}:${browserName}`;
+    const consoleErrors = [];
+    const pageErrors = [];
+    const screenshots = [];
+    let steps = {};
+    let failure = null;
+    const startedAt = Date.now();
+    try {
+      await withEditorBrowser(async ({ page }) => {
+        page.setDefaultTimeout(20_000);
+        page.on("console", (message) => {
+          if (message.type() === "error") consoleErrors.push(message.text());
+        });
+        page.on("pageerror", (error) => pageErrors.push(error.stack ?? String(error)));
+        steps = await runFlow(page, { browserName, profileId: profile.id }, screenshots);
+      }, { browserName, viewport: profile.viewport, ...profile.context });
+    } catch (error) {
+      failure = String(error).split("\n").slice(0, 6).join("\n");
+    }
+    results.push({
+      profile: profile.id,
+      browser: browserName,
+      flow: failure ? "fail" : "pass",
+      steps,
+      consoleErrors,
+      pageErrors,
+      screenshots,
+      durationSeconds: Number(((Date.now() - startedAt) / 1000).toFixed(1)),
+      failure,
+    });
+    process.stdout.write(`${label}: ${failure ? "FAIL" : "PASS"} ${JSON.stringify(steps)} ${results.at(-1).durationSeconds}s\n`);
+    for (const error of consoleErrors) process.stdout.write(`  console: ${error.slice(0, 300)}\n`);
+    for (const error of pageErrors) process.stdout.write(`  page: ${error.slice(0, 300)}\n`);
+    if (failure) process.stdout.write(`  ${failure.replaceAll("\n", "\n  ")}\n`);
   }
-  results.push({
-    browser: browserName,
-    flow: failure ? "fail" : "pass",
-    steps,
-    consoleErrors,
-    pageErrors,
-    screenshots,
-    durationSeconds: Number(((Date.now() - startedAt) / 1000).toFixed(1)),
-    failure,
-  });
-  process.stdout.write(`${browserName}: ${failure ? "FAIL" : "PASS"} ${JSON.stringify(steps)} ${results.at(-1).durationSeconds}s\n`);
-  for (const error of consoleErrors) process.stdout.write(`  console: ${error.slice(0, 300)}\n`);
-  for (const error of pageErrors) process.stdout.write(`  page: ${error.slice(0, 300)}\n`);
-  if (failure) process.stdout.write(`  ${failure.replaceAll("\n", "\n  ")}\n`);
 }
 
-process.stdout.write("\n| Browser | Flow | Steps | Console errors | Screenshots |\n| --- | --- | --- | --- | --- |\n");
+process.stdout.write("\n| Profile | Browser | Flow | Steps | Console errors | Screenshots |\n| --- | --- | --- | --- | --- | --- |\n");
 for (const result of results) {
   const steps = Object.entries(result.steps).map(([name, state]) => `${name}:${state}`).join(", ") || "none";
-  process.stdout.write(`| ${result.browser} | ${result.flow} | ${steps} | ${result.consoleErrors.length + result.pageErrors.length} | ${result.screenshots.length} |\n`);
+  process.stdout.write(`| ${result.profile} | ${result.browser} | ${result.flow} | ${steps} | ${result.consoleErrors.length + result.pageErrors.length} | ${result.screenshots.length} |\n`);
 }
 process.stdout.write(`\n${JSON.stringify(results, null, 2)}\n`);
 process.stdout.write(`Screenshots: ${OUTPUT_DIR}\n`);
