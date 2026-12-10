@@ -62,6 +62,7 @@ import {
   setExternalSkillPackStatus,
   setExternalSkillPackVersion,
   skillGroupCounts,
+  SKILL_SOURCE_COLORS,
   skillRowLabel,
   nextAnnouncement,
   nextCustomLimit,
@@ -148,18 +149,12 @@ function SkillSourceBadge({ source }) {
         : source === "external"
           ? t("agent.skills.source.external")
           : t("agent.skills.source.installable");
-  const tone =
-    source === "builtin"
-      ? "bg-[#a7ffd4]/10 text-[#a7ffd4]"
-      : source === "installed"
-        ? "bg-emerald-400/10 text-emerald-300"
-        : source === "external"
-          ? "bg-sky-400/10 text-sky-300"
-          : "bg-amber-400/10 text-amber-300";
+  const color = SKILL_SOURCE_COLORS[source] ?? SKILL_SOURCE_COLORS.installable;
   return (
     <span
       data-testid={`agent-skill-source-${source}`}
-      className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${tone}`}
+      style={{ color, backgroundColor: `${color}1a` }}
+      className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium"
     >
       {label}
     </span>

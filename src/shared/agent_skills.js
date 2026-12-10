@@ -156,6 +156,14 @@ export function skillGroupCounts({ visiblePresets = [], visibleCustomSkills = []
   return { builtin: visiblePresets.length, installed: visibleCustomSkills.length, external: visiblePacks.length };
 }
 
+/** Text colour per source badge; the badge background is the same colour at 10%. */
+export const SKILL_SOURCE_COLORS = Object.freeze({
+  builtin: "#a7ffd4",
+  installed: "#6ee7b7",
+  installable: "#fcd34d",
+  external: "#7dd3fc",
+});
+
 export const SKILL_GROUP_IDS = Object.freeze(["builtin", "installed", "external"]);
 
 /** Keeps only known group ids from a stored value. */
