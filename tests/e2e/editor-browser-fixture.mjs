@@ -1,21 +1,24 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { chromium } from "playwright";
+import { chromium, firefox, webkit } from "playwright";
 import { connect } from "../../electron/mcp_server/stdio_server.js";
 import { CLI_BRIDGE_CHANNEL as C } from "../../src/shared/cli_bridge_protocol.js";
 import { startEditorBrowserServer } from "./editor-browser-server.mjs";
 
 const STARTUP_TIMEOUT_MS = 90_000;
+const BROWSER_TYPES = { chromium, firefox, webkit };
 
 /** Isolated real editor + private MCP relay; never changes the user's open document. */
 export async function withEditorBrowser(run, pageOptions = {}) {
-  const { openDocument = true, mcpLink = true, preparePage, ...browserOptions } = pageOptions;
+  const { openDocument = true, mcpLink = true, preparePage, browserName = "chromium", ...browserOptions } = pageOptions;
+  const browserType = BROWSER_TYPES[browserName];
+  if (!browserType) throw new Error(`Unsupported browser fixture: ${browserName}`);
   if (openDocument && !mcpLink) throw new Error("Document fixtures require the MCP link");
   const environment = await startEditorBrowserServer();
   const { origin, bridge } = environment;
   let browser;
   let socket;
   try {
-    browser = await chromium.launch({ headless: true });
+    browser = await browserType.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, ...browserOptions });
     if (mcpLink) await page.addInitScript(() => localStorage.setItem("voo.mcpLink", "on"));
     const errors = [];

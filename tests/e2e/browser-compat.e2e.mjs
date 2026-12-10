@@ -1,0 +1,173 @@
+// Browser compatibility smoke for the editor.
+//
+// One minimal real-interaction flow per engine (Chromium, WebKit, Firefox):
+// open a document, draw a rectangle with the pointer, select and move it,
+// undo the move, and export a PNG. Records the flow result, console errors
+// and screenshots for the matrix in docs/qa/browser-compat.md.
+//
+//   node tests/e2e/browser-compat.e2e.mjs
+//
+// Exits 1 when any engine cannot finish the flow; the failing step and the
+// collected errors are printed so the bug can be filed instead of hidden.
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { withEditorBrowser } from "./editor-browser-fixture.mjs";
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const OUTPUT_DIR = process.env.VOO_BROWSER_COMPAT_OUTPUT_DIR || join(ROOT, "visual-report/browser-compat");
+const VIEWPORT = { width: 1440, height: 900 };
+const BROWSERS = ["chromium", "webkit", "firefox"];
+const UNDO = process.platform === "darwin" ? "Meta+z" : "Control+z";
+
+/** Screen position of a document-space point, mapped through the artboard box. */
+const canvasPoint = (page, x, y) => page.evaluate(({ x, y }) => {
+  const board = document.querySelector("[data-editor-artboard]");
+  if (!board) throw new Error("Editor artboard is not mounted");
+  const bounds = board.getBoundingClientRect();
+  const doc = window.__vooEditor.getDocument();
+  return {
+    x: bounds.left + x * bounds.width / doc.width,
+    y: bounds.top + y * bounds.height / doc.height,
+  };
+}, { x, y });
+
+const nodeById = (page, id) => page.evaluate((nodeId) => (
+  window.__vooEditor.getDocument().nodes.find((node) => node.id === nodeId) ?? null
+), id);
+
+async function runFlow(page, browserName, screenshots) {
+  const steps = {};
+  const step = async (name, action) => {
+    try {
+      await action();
+      steps[name] = "pass";
+      return steps[name];
+    } catch (error) {
+      error.message = `${name}: ${error.message}`;
+      throw error;
+    }
+  };
+
+  await step("open", async () => {
+    const state = await page.evaluate(() => ({
+      documentId: window.__vooStore?.activeDocumentId,
+      hasEditor: Boolean(window.__vooEditor),
+    }));
+    if (!state.documentId || !state.hasEditor) throw new Error(`Document did not open: ${JSON.stringify(state)}`);
+  });
+
+  const before = await page.evaluate(() => window.__vooEditor.getDocument().nodes.map((node) => node.id));
+  let drawn;
+  await step("draw", async () => {
+    await page.keyboard.press("Escape");
+    const origin = await canvasPoint(page, 100, 100);
+    const corner = await canvasPoint(page, 300, 240);
+    await page.keyboard.press("r");
+    await page.mouse.move(origin.x, origin.y);
+    await page.mouse.down();
+    await page.mouse.move(corner.x, corner.y, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForFunction((known) => window.__vooEditor.getDocument().nodes.some((node) => !known.includes(node.id)), before);
+    drawn = await page.evaluate((known) => window.__vooEditor.getDocument().nodes.find((node) => !known.includes(node.id)), before);
+    if (!drawn || drawn.width <= 0 || drawn.height <= 0) throw new Error(`Rectangle was not created: ${JSON.stringify(drawn)}`);
+  });
+  await page.screenshot({ path: join(OUTPUT_DIR, `${browserName}-drawn.png`) });
+  screenshots.push(`${browserName}-drawn.png`);
+
+  await step("select", async () => {
+    await page.keyboard.press("v");
+    const centre = await canvasPoint(page, drawn.x + drawn.width / 2, drawn.y + drawn.height / 2);
+    await page.mouse.click(centre.x, centre.y);
+    await page.waitForFunction((id) => window.__vooEditor.getSelectedIds?.().includes(id), drawn.id);
+  });
+
+  await step("move", async () => {
+    // Let the click's selection settle before pressing again, otherwise the
+    // second press can be treated as a double-click.
+    await page.waitForTimeout(250);
+    const centre = await canvasPoint(page, drawn.x + drawn.width / 2, drawn.y + drawn.height / 2);
+    await page.mouse.move(centre.x, centre.y);
+    await page.mouse.down();
+    await page.mouse.move(centre.x + 60, centre.y + 40, { steps: 12 });
+    await page.mouse.up();
+    await page.evaluate(() => window.__vooEditor.flushTransforms?.());
+    await page.waitForFunction(({ id, x }) => {
+      const node = window.__vooEditor.getDocument().nodes.find((entry) => entry.id === id);
+      return node && Math.abs(node.x - x) > 1;
+    }, { id: drawn.id, x: drawn.x });
+  });
+  await page.screenshot({ path: join(OUTPUT_DIR, `${browserName}-moved.png`) });
+  screenshots.push(`${browserName}-moved.png`);
+
+  await step("undo", async () => {
+    const moved = await nodeById(page, drawn.id);
+    await page.keyboard.press(UNDO);
+    await page.waitForFunction(({ id, x }) => {
+      const node = window.__vooEditor.getDocument().nodes.find((entry) => entry.id === id);
+      return node && Math.abs(node.x - x) <= 1;
+    }, { id: drawn.id, x: drawn.x });
+    if (Math.abs(moved.x - drawn.x) <= 1) throw new Error("Move did not change x before undo");
+  });
+
+  await step("export", async () => {
+    await page.getByTestId("titlebar-export").click();
+    const dialog = page.getByTestId("design-export-dialog");
+    await dialog.waitFor();
+    await page.screenshot({ path: join(OUTPUT_DIR, `${browserName}-export-dialog.png`) });
+    screenshots.push(`${browserName}-export-dialog.png`);
+    const downloadReady = page.waitForEvent("download", { timeout: 60_000 });
+    await dialog.getByRole("button", { name: "Export", exact: true }).click();
+    const download = await downloadReady;
+    await download.saveAs(join(OUTPUT_DIR, `${browserName}-export.png`));
+    screenshots.push(`${browserName}-export.png`);
+  });
+
+  return steps;
+}
+
+const results = [];
+await mkdir(OUTPUT_DIR, { recursive: true });
+for (const browserName of BROWSERS) {
+  const consoleErrors = [];
+  const pageErrors = [];
+  const screenshots = [];
+  let steps = {};
+  let failure = null;
+  const startedAt = Date.now();
+  try {
+    await withEditorBrowser(async ({ page }) => {
+      page.setDefaultTimeout(20_000);
+      page.on("console", (message) => {
+        if (message.type() === "error") consoleErrors.push(message.text());
+      });
+      page.on("pageerror", (error) => pageErrors.push(error.stack ?? String(error)));
+      steps = await runFlow(page, browserName, screenshots);
+    }, { browserName, viewport: VIEWPORT });
+  } catch (error) {
+    failure = String(error).split("\n").slice(0, 6).join("\n");
+  }
+  results.push({
+    browser: browserName,
+    flow: failure ? "fail" : "pass",
+    steps,
+    consoleErrors,
+    pageErrors,
+    screenshots,
+    durationSeconds: Number(((Date.now() - startedAt) / 1000).toFixed(1)),
+    failure,
+  });
+  process.stdout.write(`${browserName}: ${failure ? "FAIL" : "PASS"} ${JSON.stringify(steps)} ${results.at(-1).durationSeconds}s\n`);
+  for (const error of consoleErrors) process.stdout.write(`  console: ${error.slice(0, 300)}\n`);
+  for (const error of pageErrors) process.stdout.write(`  page: ${error.slice(0, 300)}\n`);
+  if (failure) process.stdout.write(`  ${failure.replaceAll("\n", "\n  ")}\n`);
+}
+
+process.stdout.write("\n| Browser | Flow | Steps | Console errors | Screenshots |\n| --- | --- | --- | --- | --- |\n");
+for (const result of results) {
+  const steps = Object.entries(result.steps).map(([name, state]) => `${name}:${state}`).join(", ") || "none";
+  process.stdout.write(`| ${result.browser} | ${result.flow} | ${steps} | ${result.consoleErrors.length + result.pageErrors.length} | ${result.screenshots.length} |\n`);
+}
+process.stdout.write(`\n${JSON.stringify(results, null, 2)}\n`);
+process.stdout.write(`Screenshots: ${OUTPUT_DIR}\n`);
+if (results.some((result) => result.flow === "fail")) process.exitCode = 1;

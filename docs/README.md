@@ -22,6 +22,7 @@ Run `node scripts/verify-editor-release.mjs` on the exact clean commit being rel
 
 - [release-checklist.md](release-checklist.md), [code-signing.md](code-signing.md), [installer-size.md](installer-size.md), [deploy-la.md](deploy-la.md) (editor deploys to `la2`)
 - [qa/visual-regression.md](qa/visual-regression.md): PR-only pixel gate over the key editor surfaces (20 screenshots in dark/light), its thresholds, diff artifacts and baseline update policy
+- [qa/browser-compat.md](qa/browser-compat.md): Chromium/WebKit/Firefox smoke matrix for the draw → select → move → undo → PNG export flow
 
 ## Performance
 - [Evidence map](performance/README.md): distinguishes CPU, historical raster FPS, current GPU FPS and WASM results; no mixed-backend aggregate
