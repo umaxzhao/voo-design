@@ -395,6 +395,32 @@ PM 报告的真实 56k 图层 `.fig` 为 0.5–1.3 FPS。本机用同一个 FPS 
   可复现的收益是函数级 2.13× 与每帧分配减少。
 - Skia 可见区域 SHA-256 保持 `a97f1630…58d0` 不变。
 
+### 5.11 后续：软件光栅路径（500 图层）没有可安全落地的 JS 优化
+
+软件光栅（`VOO_FPS_GPU=software`，SwiftShader）在 500 图层平移的 profile：
+
+| 项 | 值 |
+| --- | ---: |
+| idle | 86.4% |
+| program（未归属的原生） | 8.4% |
+| `toDataURL`（测量后的像素一致性检查） | 3.8% |
+| 最大的 JS 函数 | < 3 ms |
+
+订阅者分解（177 帧，pan+zoom）：stage 6.7 ms、skia page **134.1 ms**、
+workspace chrome 8.2 ms、free artwork 2.1 ms、page chrome 0.8 ms、任务栏 2.2 ms、
+演示历史 1.2 ms。Skia 的 JS 每帧只有约 0.76 ms；`skiaPerf` 显示 3 秒内只发生了
+**2 次** `host.draw`，但每次 `present` 在 SwiftShader 下约 **31 ms**。也就是说，
+慢的是 CanvasKit/合成器的软件栅格，不是 clipping 或场景转换。
+
+- 实验：把空的 `workspace-skia-canvas` 隐藏后，软件平移从 30.5 升到 36.46 FPS，
+  但这个画布在真正绘制时承载画面，不能永久隐藏，因此**没有采用**。
+- 结论：在本机可做的、保持像素不变的 JS 级优化已经到顶；真正的软件路径改进需要
+  Skia 路径的相机图片缓存（把已栅格化的画面按平移量 blit），这是较大的功能，
+  不适合作为最小改动。硬件路径 500 图层仍是 60 FPS（vsync 封顶），
+  软件 28–34 FPS 是软件渲染环境的下限，不代表普通用户。
+- 相关像素一致性检查（FPS harness 的 preview/camera/Skia preview/sample）在两种
+  GPU 模式下都通过。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
