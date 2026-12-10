@@ -20,6 +20,7 @@ import StepReady from "../../src/canvas/components/onboarding/step_ready.jsx";
 import {
   GUIDE_STEPS,
   LIGHTWEIGHT_WEB_PLATFORM_KEY,
+  ONBOARDING_MODE_KEY,
   isOnboardingCompleted,
   markOnboardingCompleted,
   resetOnboarding,
@@ -123,11 +124,13 @@ describe("Onboarding Guide & Local CLI Setup", () => {
 
   it("opens on Lightweight with Gemini checked by default", async () => {
     await loadLocale("en");
-    // A fresh install has no stored platform choice.
+    // A fresh install has neither a stored mode nor a stored platform choice.
+    setSetting(ONBOARDING_MODE_KEY, "");
     setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, "");
     const html = renderToStaticMarkup(
       <OnboardingGuide open={true} onClose={() => {}} />
     );
+    expect(html).toMatch(/aria-checked="true"[^>]*data-testid="onboarding-mode-option-lightweight"/);
     expect(html).toMatch(/aria-checked="true"[^>]*data-testid="onboarding-lightweight-platform-gemini"/);
     expect(html).toMatch(/aria-checked="false"[^>]*data-testid="onboarding-lightweight-platform-chatgpt"/);
     expect(html).toMatch(/aria-checked="false"[^>]*data-testid="onboarding-lightweight-platform-voo-cloud"/);
