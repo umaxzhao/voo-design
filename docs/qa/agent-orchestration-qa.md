@@ -216,3 +216,33 @@
 `Queue unavailable`（长上下文第 9 轮）在本次两次运行中没有复现，仍是未解决问题。
 
 **当前分数：PASS 4 / PARTIAL 1 / FAIL 0**（第 3 项由 FAIL 升为 PARTIAL：路由已修复、几何两次精确、填充色两次中有一次需要 Agent 自行重试）。
+
+## 修复轮（第五轮）：batch_mutate_layers 间歇性丢字段
+
+### 根因
+
+`batch_mutate_layers` 把每条 mutation 展开成 `{ id, ...patch }` 后交给 `editor.updateNodes`，而 `doc_ops_nodes.js` 的 `updateNodes` 把数组转成以图层 id 为键的 `Map`：
+
+```js
+patchMap.set(item.id, item.patch ?? item); // 同一图层的后一条覆盖前一条
+```
+
+同一图层同时有布局 patch（x/y）和样式 patch（fill）时，只有最后一条存活。这就是第 4 轮 run 1 "只移动、没改色" 的原因：取决于模型把哪条 mutation 放在后面。
+
+### 修复
+
+数组分支改为按 id 合并 patch（同一字段仍以后一条为准）：
+
+```js
+patchMap.set(item.id, { ...(patchMap.get(item.id) ?? {}), ...patch });
+```
+
+### 验证
+
+- `tests/unit/doc_ops_update_nodes_merge.test.js`：先红（合并用例得到 x=0）后绿；含 25 ��交替顺序的循环（layout→style 与 style→layout 各半），全部保留 x=140、y=60、fill=#2F6FED。
+- 连续两次运行通过；`editor-module-audit-regressions.test.js`（17 个用例）也通过。
+- 第 4 轮已记录两次真实浏览器运行作为复现证据（run 1 填充未生效，run 2 Agent 自行重试后生效）；本轮未再重跑浏览器循环，25 次循环在 `updateNodes` 这一实际丢失点验证。
+
+### Queue unavailable
+
+本轮再次尝试时没有复现：它只是本地引擎队列端点不可达时显示的状态标签，真正的"卡死"需要模型流停住；流已由 120 s 连接超时和 180 s idle 超时兜底（见第一轮修复与 `chat_stream_connect_timeout.test.js`）。没有可附的新日志，该问题仍按未解决记录。
