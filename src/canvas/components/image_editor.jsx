@@ -301,6 +301,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const [exitPrompt, setExitPrompt] = useState(false);
   /** Right-click menu position, or null when closed. */
   const [contextMenu, setContextMenu] = useState(null);
+  /** Pending touch long-press that opens the same canvas menu. */
+  const canvasLongPressRef = useRef(null);
   /** Press-and-hold "compare with original" preview state. */
   const [comparing, setComparing] = useState(false);
   /** Export popover state: open flag, chosen format and quality. */
@@ -356,6 +358,51 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const [pieMenu, setPieMenu] = useState(null);
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const engine = enginesRef.current.get(focusedId)?.engine ?? null;
+
+  const cancelCanvasLongPress = useCallback(() => {
+    if (canvasLongPressRef.current?.timer) window.clearTimeout(canvasLongPressRef.current.timer);
+    canvasLongPressRef.current = null;
+  }, []);
+  useEffect(() => () => cancelCanvasLongPress(), [cancelCanvasLongPress]);
+
+  const openCanvasContextMenu = useCallback((clientX, clientY) => {
+    const point = engine?.toDocPoint(clientX, clientY);
+    if (point) {
+      const hit = engine.nodeAtPoint(point);
+      if (hit && !engine.getSelectedIds().includes(hit.id)) {
+        engine.select(hit.id);
+      }
+    }
+    setContextMenu({ x: clientX, y: clientY });
+  }, [engine]);
+
+  // Touch has no right-click: hold one finger on the canvas to open the same
+  // menu. Movement, a second finger or lifting early cancels it.
+  const beginCanvasLongPress = useCallback((event) => {
+    cancelCanvasLongPress();
+    if (event.pointerType === "mouse" || event.button !== 0 || event.isPrimary === false) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (!target.closest('[data-testid="editor-pages"]')) return;
+    if (target.closest('button, input, textarea, select, [contenteditable], [role="menu"], [role="dialog"]')) return;
+    const { pointerId, clientX, clientY } = event;
+    const timer = window.setTimeout(() => {
+      canvasLongPressRef.current = null;
+      openCanvasContextMenu(clientX, clientY);
+      navigator.vibrate?.(10);
+    }, 500);
+    canvasLongPressRef.current = { pointerId, startX: clientX, startY: clientY, timer };
+  }, [cancelCanvasLongPress, openCanvasContextMenu]);
+
+  const trackCanvasLongPress = useCallback((event) => {
+    const press = canvasLongPressRef.current;
+    if (!press) return;
+    if (event.pointerId !== press.pointerId ||
+      Math.hypot(event.clientX - press.startX, event.clientY - press.startY) > 10) {
+      cancelCanvasLongPress();
+    }
+  }, [cancelCanvasLongPress]);
+
 
   /** The focused page's engine — the only document guides live in. */
   const focusedPageEngine = useCallback(
@@ -1437,6 +1484,10 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         mobileCanvasGestures.onPointerCancelCapture(event);
         onMobilePanelPointerCancelCapture(event);
       }}
+      onPointerDown={beginCanvasLongPress}
+      onPointerMove={trackCanvasLongPress}
+      onPointerUp={cancelCanvasLongPress}
+      onPointerCancel={cancelCanvasLongPress}
       onClickCapture={onMobilePanelClickCapture}
       onDropCapture={handleMediaDrop}
       onContextMenu={(event) => {
@@ -1445,14 +1496,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         // inspector (it covered the next field at 390px).
         if (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]")) return;
         event.preventDefault();
-        const point = engine?.toDocPoint(event.clientX, event.clientY);
-        if (point) {
-          const hit = engine.nodeAtPoint(point);
-          if (hit && !engine.getSelectedIds().includes(hit.id)) {
-            engine.select(hit.id);
-          }
-        }
-        setContextMenu({ x: event.clientX, y: event.clientY });
+        openCanvasContextMenu(event.clientX, event.clientY);
       }}
     >
       {panelsHidden ? (
