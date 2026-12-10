@@ -46,5 +46,6 @@ await withEditorBrowser(async ({ page }) => {
   console.log(JSON.stringify({ initial, afterArrow, afterTab }));
   if (afterTab.open) throw new Error("Tab did not close the menu");
   if (afterTab.activeRole === "menuitem") throw new Error("Tab stayed inside the menu");
+  if (!afterTab.activeName || afterTab.activeName === "BODY") throw new Error(`Tab did not land on a page element: ${JSON.stringify(afterTab)}`);
   console.log("presentation page menu roving e2e passed");
 }, { mcpLink: false, openDocument: false });
