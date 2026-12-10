@@ -117,7 +117,9 @@ does not overflow the stack.
 
 Why: the importer never executes SVG, but the source SVG is retained and may be
 opened by other consumers. Sanitizing at the boundary is defense in depth and
-keeps the editable layers unchanged.
+keeps the editable layers unchanged. The differential test imports all 1,005
+repo SVGs with both the plain and sanitized text and finds zero differences in
+layer counts, kinds or geometry.
 
 ## 4. Implementation and tests
 
@@ -130,6 +132,9 @@ Files added:
   `<foreignObject>` HTML, and 4,000-level nesting.
 - `tests/unit/qwen_svg_endpoint_e2e.test.js` - a mock OpenAI-compatible HTTP
   server serving the doraemon example, exercised through the UI command hook.
+- `tests/unit/qwen_svg_sanitizer_diff.test.js` - differential import of every
+  `.svg` in the repo (1,005 files) before and after sanitization; layer counts,
+  kinds and geometry must match.
 - `tests/fixtures/qwen-svg/doraemon.svg` - the official README example
   (CodeImage + CodeLanguage + CodeAudio), kept verbatim with attribution.
 - `tests/fixtures/qwen-svg/animated-audio.svg` - a small fixture with
