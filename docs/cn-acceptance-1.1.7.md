@@ -14,7 +14,7 @@
 | 详情弹窗 | PASS | 焦点陷阱、Esc 关闭并归还焦点、alt 为标签名、一次只加载一张 |
 | 模板区 | PASS | axe 仅 `meta-viewport` |
 | 设置页 | PASS | `aria-allowed-role` 已修，仅剩 `meta-viewport`；53 个可聚焦元素 0 个无名称 |
-| 搜索 / 空态 | PASS | “520” → 1 张；无结果时 `role=status` 提示；清空后焦点回到输入框 |
+| 搜索 / 空态 | PASS | “520” → 1 张；无结果时 `role=status` 提示；清空后焦点回到输入框；大小写/空格/中文/特殊字符/组合筛选有单测。修复：Light/Dark 模式筛选此前只作用于内置系统，社区系统（含 cn）被跳过 |
 | 深色对比度 | PASS | 文字最低 6.00:1（其余 7.11–17.93:1），焦点环 16.87:1 |
 | 键盘路径 | PASS | 搜索→分类→模式→卡片→弹窗内 Close/Mobile/Web/DESIGN.md/Copy/Use→Close；Enter 可执行 Copy |
 | 断网降级 | PASS | 不白屏；封面回退彩色占位；CLS 0.0007；在线目录有错误提示 + 重试 |

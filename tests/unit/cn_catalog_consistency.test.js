@@ -63,6 +63,21 @@ describe("cn style catalog consistency", () => {
     expect(filterDesignSystems(systems, { query: "CN-ESPORTS" }).some((system) => system.id === "cn-esports")).toBe(true);
   });
 
+  it("handles search edge cases", () => {
+    const systems = Object.values(CN_DESIGN_SYSTEMS);
+    const found = (query, extra = {}) => filterDesignSystems(systems, { query, ...extra }).some((system) => system.id === "cn-esports");
+    expect(found("cn-esports"), "slug").toBe(true);
+    expect(found("CN-ESPORTS"), "uppercase").toBe(true);
+    expect(found("  电竞  "), "surrounding spaces").toBe(true);
+    expect(found("电竞开黑"), "Chinese keyword").toBe(true);
+    expect(found(".*"), "regex characters are literal").toBe(false);
+    expect(found("("), "bracket").toBe(false);
+    expect(found("电竞", { category: "dark-instrument" }), "category narrows").toBe(true);
+    expect(found("电竞", { category: "brand-fintech-payments" }), "wrong category").toBe(false);
+    expect(found("电竞", { mode: "light" }), "mode filter").toBe(false);
+    expect(found(""), "empty query keeps the list").toBe(true);
+  });
+
   it("filters the whole catalog in a few milliseconds per query", () => {
     const systems = Object.values(CATALOG_DESIGN_SYSTEMS);
     expect(systems.length).toBeGreaterThan(600);
