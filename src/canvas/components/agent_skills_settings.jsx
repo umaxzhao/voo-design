@@ -237,7 +237,7 @@ function SkillPreview({ entry, onClose }) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="truncate text-sm font-medium text-neutral-100">{entry.title}</span>
+              <span className="truncate text-xs font-medium text-neutral-100">{entry.title}</span>
               <SkillSourceBadge source={entry.source} />
             </div>
             {entry.description && (
@@ -568,7 +568,7 @@ export default function AgentSkillsSettings() {
             type="button"
             data-testid="agent-skills-search-clear"
             aria-label={t("agent.skills.clearSearch")}
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-1 text-sm text-neutral-400 outline-none hover:text-neutral-100 focus-visible:ring-1 focus-visible:ring-white/30"
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-1 text-xs text-neutral-400 outline-none hover:text-neutral-100 focus-visible:ring-1 focus-visible:ring-white/30"
             onClick={() => setQuery("")}
           >
             ×
