@@ -244,6 +244,9 @@ export async function parseFigContainer(bytes) {
     if (!isFigContainer(bytes)) {
         throw new Error("fig-kiwi: missing fig-kiwi magic header");
     }
+    if (bytes.length < FIG_MAGIC.length + 4) {
+        throw new Error("fig-kiwi: truncated container header");
+    }
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let offset = FIG_MAGIC.length;
     const version = view.getUint32(offset, true);

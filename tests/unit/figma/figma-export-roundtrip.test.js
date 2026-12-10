@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { figBytesToVooFileStreaming } from "../../../src/canvas/figma/figma-to-voo.js";
 import { buildFigContainer } from "../../../src/canvas/figma/voo-to-fig.js";
 import { createFigmaExportTemplate, loadFigmaSchema } from "../../../src/canvas/figma/figma-schema.js";
-import { serializeFigArchive, serializeFigFile } from "../../../src/canvas/figma/fig-file.js";
+import { parseFigFile, serializeFigArchive, serializeFigFile } from "../../../src/canvas/figma/fig-file.js";
 
 const summary = (doc) => (doc.nodes ?? []).map((n) => `${n.name}:${n.kind}:${n.blendMode ?? "source-over"}`).sort();
 
@@ -224,6 +224,30 @@ it("warns instead of silently dropping children of an unknown node type", async 
   const out = await figBytesToVooFileStreaming(new Uint8Array(bytes));
   expect(out.vooFile.document.nodes.map((n) => n.name)).toContain("Future");
   expect(out.warnings.map((w) => w.message)).toEqual(expect.arrayContaining(["approximated:STAMP", "unsupported-children:STAMP"]));
+});
+
+it("keeps a message field the mapper does not know", async () => {
+  const schema = structuredClone(await loadFigmaSchema());
+  const nodeChange = schema.definitions.find((d) => d.name === "NodeChange");
+  const freeId = Math.max(...nodeChange.fields.map((f) => f.value)) + 1;
+  nodeChange.fields.push({ name: "futureField", type: -6, isArray: false, value: freeId });
+  const guid = (localID) => ({ sessionID: 0, localID });
+  const bytes = await serializeFigFile({ version: 106, schema, message: { nodeChanges: [
+    { guid: guid(0), type: "DOCUMENT", name: "Doc", futureField: "kept" },
+    { guid: guid(1), parentIndex: { guid: guid(0), position: "!" }, type: "CANVAS", name: "Page" },
+  ] } });
+  expect((await parseFigFile(new Uint8Array(bytes))).message.nodeChanges[0].futureField).toBe("kept");
+});
+
+it("rejects a truncated container with a clear error", async () => {
+  const schema = await loadFigmaSchema();
+  const good = await serializeFigFile({ version: 106, schema, message: { nodeChanges: [
+    { guid: { sessionID: 0, localID: 0 }, type: "DOCUMENT", name: "Doc" },
+  ] } });
+  for (const cut of [8, 10, 11]) {
+    await expect(figBytesToVooFileStreaming(good.slice(0, cut))).rejects.toThrow(/fig-kiwi: truncated/i);
+  }
+  await expect(figBytesToVooFileStreaming(good.slice(0, 12))).rejects.toThrow(/expected schema \+ data chunks/i);
 });
 
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
