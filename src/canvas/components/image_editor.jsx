@@ -241,6 +241,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   }, [originalImageIdsJson]);
 
   const [selectedInstanceChild, setSelectedInstanceChild] = useState(null);
+  // Declared before the effects that read it in their dependency arrays.
+  const [importNotice, setImportNotice] = useState(null);
   useEffect(() => {
     const show = (event) => setImportNotice(event.detail?.warnings ?? []);
     window.addEventListener("voo:import-warnings", show);
@@ -360,7 +362,6 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   /** Export popover state: open flag, chosen format and quality. */
   const [exportOpen, setExportOpen] = useState(false);
   /** Non-fatal import skips, announced by the open path. */
-  const [importNotice, setImportNotice] = useState(null);
   const [exportProgress, setExportProgress] = useState(null);
   const renderInstanceAbortRef = useRef(null);
   const [exportFormat, setExportFormat] = useState("png");

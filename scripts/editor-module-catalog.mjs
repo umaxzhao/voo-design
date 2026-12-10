@@ -18,7 +18,7 @@ export const EDITOR_MODULES = [
       "tests/unit/welcome_prompt_types.test.jsx", "tests/unit/welcome_dashboard_interactions.test.jsx", "tests/unit/open_recent_missing.test.js", "tests/unit/recent_file_prune.test.js", "tests/e2e/qa_flows.e2e.mjs",
       "tests/unit/open-project.test.js", "src/canvas/store/pick-project-source.js", "src/canvas/store/open-project.js", "src/canvas/store/save_error.js", "tests/unit/save_error.test.js",
       "src/canvas/components/welcome_dashboard/open_bitmap.js", "tests/unit/open_bitmap_project.test.js",
-      "tests/e2e/empty-canvas-checks.mjs", "tests/e2e/authored-frame-fixture.mjs", "tests/e2e/toolbar-menu-a11y.e2e.mjs", "tests/e2e/hide-panels.e2e.mjs", "tests/e2e/bottom-bar.e2e.mjs", "tests/e2e/left-toolbar.e2e.mjs", "tests/unit/workspace-background.test.js",
+      "tests/e2e/empty-canvas-checks.mjs", "tests/e2e/editor-startup.e2e.mjs", "tests/e2e/authored-frame-fixture.mjs", "tests/e2e/toolbar-menu-a11y.e2e.mjs", "tests/e2e/hide-panels.e2e.mjs", "tests/e2e/bottom-bar.e2e.mjs", "tests/e2e/left-toolbar.e2e.mjs", "tests/unit/workspace-background.test.js",
     ],
     related: [
       "documents", "inspector", "platform",
@@ -30,7 +30,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "project-picker", "titlebar-file-actions", "welcome-model-menu", "welcome-draft-trash", "ui-home-settings", "welcome-covers",
-      "editor-resources", "editor-resources-built", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-recent-prune", "workspace-name-conflict", "image-delete-resource", "video-delete-resource", "video-fixture-delete-resource", "export-document-change", "media-export-write-recovery", "close-unsaved-prompt", "welcome-import-references", "tab-close-shortcut", "toolbar-menu-a11y", "hide-panels", "bottom-bar", "left-toolbar", "qa_flows",
+      "editor-resources", "editor-resources-built", "editor-startup", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-recent-prune", "workspace-name-conflict", "image-delete-resource", "video-delete-resource", "video-fixture-delete-resource", "export-document-change", "media-export-write-recovery", "close-unsaved-prompt", "welcome-import-references", "tab-close-shortcut", "toolbar-menu-a11y", "hide-panels", "bottom-bar", "left-toolbar", "qa_flows",
     ],
     remaining: [
       "Native OS picker behavior and physical touch devices require separate evidence.",
