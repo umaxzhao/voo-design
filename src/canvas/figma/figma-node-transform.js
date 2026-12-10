@@ -1,4 +1,4 @@
-import { fromNodeLocal, toNodeLocal } from "../editor/scene_geometry_transform.js";
+import { fromNodeLocal, toNodeLocal, transformTerms } from "../editor/scene_geometry_transform.js";
 
 const IDENTITY = [1, 0, 0, 1, 0, 0];
 const number = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
@@ -15,9 +15,13 @@ function multiply(a, b) {
 
 /** Express the layer's local coordinate basis in its nearest native frame's space. */
 export function nativeLayerTransform(node, frame) {
+  // The basis maps three points, but the node/frame terms (including trig)
+  // are the same for all of them.
+  const nodeTerms = transformTerms(node);
+  const frameTerms = frame ? transformTerms(frame) : null;
   const map = (x, y) => {
-    const world = fromNodeLocal(node, { x, y });
-    return frame ? toNodeLocal(frame, world) : world;
+    const world = fromNodeLocal(node, { x, y }, nodeTerms);
+    return frame ? toNodeLocal(frame, world, frameTerms) : world;
   };
   const origin = map(0, 0);
   const u = map(1, 0);

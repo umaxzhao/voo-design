@@ -586,6 +586,18 @@ Kiwi writer 优化后重新 profile 10k 导出：writer 仍占 69.5% 采样，�
   前后完全一致（`50fac7e1…33e9`）；`buildFigContainer` 中位数
   **20.6 → 14.0 ms**，最小值 **16.5 → 5.9 ms**。
 
+### 5.19 后续：`nativeLayerTransform` 重复计算变换项
+
+`layerRecord`（24.7 ms）的最大子项是 `nativeLayerTransform`（26.9 ms inclusive）。
+它为了映射基向量 3 个点，调用 `fromNodeLocal` / `toNodeLocal` 共 6 次，每次都重新计算
+`transformTerms`（含 `cos`/`sin`/`tan`）。
+
+- 修复：在同一次调用内复用 node/frame 的 `transformTerms`；`fromNodeLocal` /
+  `toNodeLocal` 增加可选参数，默认行为不变。
+- 对照（8,000 图层）：`nodeChanges + blobs` SHA-256 前后一致（`50fac7e1…33e9`）；
+  `buildFigContainer` 中位数 **6.7 → 6.2 ms**，最小值 **5.8 → 4.5 ms（约 −22%）**。
+  主机负载会放大中位数波动，最小值更稳定。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
