@@ -5,7 +5,9 @@ import { AGENT_DEFAULTS } from "./canvas_tools.js";
 import { runHtmlPipeline, shouldUseHtmlPipeline, stripInjectedSelectionContext } from './html_pipeline/pipeline.js';
 import {
   DESIGN_ARCHETYPE,
+  classifyPrimitiveRequest,
   formatDesignPrejudgmentPrompt,
+  formatPrimitiveRoutingPrompt,
   normalizeAgentFrameNesting,
   prejudgeDesignBrief,
   selectToolsForTurn,
@@ -214,6 +216,8 @@ export async function runAgentTurn({
   const outOfScope = detectOutOfScopeRequest(userText);
   if (outOfScope) return formatOutOfScopeRefusal(outOfScope, t);
   const promptParts = [SYSTEM_PROMPT];
+  const primitiveRouting = formatPrimitiveRoutingPrompt(classifyPrimitiveRequest(userText));
+  if (primitiveRouting) promptParts.push(primitiveRouting);
   if (personaPrompt && personaPrompt.trim()) promptParts.push(personaPrompt.trim());
   if (styleNote && styleNote.trim()) promptParts.push(`Style notes from the user: ${styleNote.trim()}`);
   const base = promptParts.join("\n\n");
