@@ -45,7 +45,7 @@ await withEditorBrowser(
     await page.getByTestId("community-style-kind-design-style").click({ noWaitAfter: true });
     const empty = page.getByTestId("community-styles-empty");
     await empty.waitFor();
-    assert.equal(await empty.innerText(), "No design styles match these filters.");
+    assert.match(await empty.innerText(), /No design styles match these filters\./);
     await page.getByTestId("community-style-kind-design-system").click({ noWaitAfter: true });
     await page.getByTestId("community-style-card-brand-figma").waitFor();
     await expectCount(page, "1 / 629");

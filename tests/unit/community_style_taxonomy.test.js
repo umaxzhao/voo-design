@@ -9,6 +9,7 @@ import {
   nextCommunityStyleKindIndex,
   readCommunityStyleKind,
   readCommunityStyleSort,
+  communityStyleDisplayName,
   sortCommunityStyles,
   syncCommunityStyleFiltersToUrl,
   syncCommunityStyleKindToUrl,
@@ -243,6 +244,25 @@ describe("community style taxonomy", () => {
       "/canvas?styleKind=design-system&styleSort=name-asc#layer",
     );
     expect(syncCommunityStyleFiltersToUrl({}, location, history)).toBe(false);
+  });
+
+  it("keeps sorted pages stable and duplicate-free", () => {
+    const sorted = sortCommunityStyles(COMMUNITY_STYLE_PRESETS, "name-asc", "en");
+    const pages = [sorted.slice(0, 24), sorted.slice(24, 48), sorted.slice(48, 72)];
+    const merged = pages.flat();
+    const ids = merged.map((style) => style.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(merged).toEqual(sorted.slice(0, 72));
+    const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+    for (let index = 1; index < merged.length; index += 1) {
+      expect(
+        collator.compare(
+          communityStyleDisplayName(merged[index - 1], "en"),
+          communityStyleDisplayName(merged[index], "en"),
+        ),
+        `${ids[index - 1]} before ${ids[index]}`,
+      ).toBeLessThanOrEqual(0);
+    }
   });
 
   it("writes the selected kind to the address bar without a history entry", () => {

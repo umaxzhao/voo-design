@@ -785,7 +785,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
       </div>
 
       {viewMode === "styles" ? (
-        <CommunityStylesGallery searchQuery={searchQuery} onSelectDesignStyle={onSelectDesignStyle} />
+        <CommunityStylesGallery searchQuery={searchQuery} onClearSearch={clearSearch} onSelectDesignStyle={onSelectDesignStyle} />
       ) : viewMode === "discussions" ? (
         <CommunityDiscussionsBbs
           userDiscussions={userDiscussionPosts}

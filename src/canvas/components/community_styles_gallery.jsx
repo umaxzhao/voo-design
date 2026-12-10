@@ -268,7 +268,11 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
   );
 }
 
-export default function CommunityStylesGallery({ searchQuery = "", onSelectDesignStyle }) {
+export default function CommunityStylesGallery({
+  searchQuery = "",
+  onClearSearch,
+  onSelectDesignStyle,
+}) {
   const { t, locale } = useI18n();
   const [category, setCategory] = useState("all");
   const [mode, setMode] = useState("all");
@@ -400,6 +404,12 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
 
   const [applyError, setApplyError] = useState(false);
 
+  const clearFilters = () => {
+    onClearSearch?.();
+    setKind("all");
+    setSort("newest");
+  };
+
   const handleUse = async (style) => {
     setActiveStyle(null);
     setApplyError(false);
@@ -526,9 +536,17 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
       {filtered.length === 0 ? (
         <div
           data-testid="community-styles-empty"
-          className="rounded-xl bg-neutral-900 px-6 py-12 text-center text-xs text-neutral-400"
+          className="flex flex-col items-center gap-3 rounded-xl bg-neutral-900 px-6 py-12 text-center text-xs text-neutral-400"
         >
-          {t(emptyStateKey)}
+          <p>{t(emptyStateKey)}</p>
+          <button
+            type="button"
+            data-testid="community-styles-clear-filters"
+            onClick={clearFilters}
+            className="rounded-lg bg-white/10 px-3 py-1.5 text-xs text-neutral-100 transition-colors hover:bg-white/20 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+          >
+            {t("welcome.community.reset")}
+          </button>
         </div>
       ) : (
         <>

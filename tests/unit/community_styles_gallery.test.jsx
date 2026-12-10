@@ -166,6 +166,13 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(html).toContain(`data-testid="community-style-card-${firstByName.id}"`);
   });
 
+  it("offers Clear filters in the empty state", () => {
+    const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="no-such-style-xyz" />);
+    expect(html).toContain('data-testid="community-styles-empty"');
+    expect(html).toContain('data-testid="community-styles-clear-filters"');
+    expect(html).toContain("welcome.community.reset");
+  });
+
   it("renders a small responsive cover instead of the full-size desktop image", () => {
     const figma = renderToStaticMarkup(<CommunityCoverImage style={{ id: "brand-figma" }} alt="" />);
     expect(figma).toContain("community/brand-references/thumbs/figma.png");
