@@ -176,9 +176,10 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
       ref={dialogRef}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       aria-labelledby="style-dialog-title"
+      aria-modal="true"
       data-testid="community-style-dialog"
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
-      className="m-auto w-[calc(100%-2rem)] max-w-4xl max-h-[86vh] overflow-y-auto rounded-2xl bg-neutral-900 p-0 text-white shadow-panel backdrop:bg-black/75"
+      className="m-auto w-[calc(100%-2rem)] max-w-4xl max-h-[86vh] overflow-y-auto overscroll-contain rounded-2xl bg-neutral-900 p-0 text-white shadow-panel backdrop:bg-black/75"
     >
       <div className="flex items-center justify-between px-5 py-4">
         <div className="flex min-w-0 items-center gap-2">
@@ -242,7 +243,9 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
             </div>
             <pre
               data-testid="design-style-prompt-content"
-              className="max-h-[420px] overflow-y-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-neutral-200"
+              tabIndex={0}
+              aria-label={t("welcome.community.promptSection")}
+              className="max-h-[420px] overflow-y-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-neutral-200 outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
             >
               {loadingPrompt && !promptText ? t("common.loading") : promptText}
             </pre>
@@ -270,7 +273,24 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
   const [kind, setKind] = useState(() => readCommunityStyleKind(globalThis.location?.search));
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [activeStyle, setActiveStyle] = useState(null);
+  const dialogTriggerRef = useRef(null);
   const kindButtonsRef = useRef([]);
+
+  const openStyleDialog = (style, event) => {
+    dialogTriggerRef.current = event.currentTarget;
+    setActiveStyle(style);
+  };
+
+  // Escape, the close button and the backdrop all return focus to the card
+  // that opened the dialog; "Use" navigates away instead.
+  const closeStyleDialog = () => {
+    setActiveStyle(null);
+    const trigger = dialogTriggerRef.current;
+    dialogTriggerRef.current = null;
+    requestAnimationFrame(() => {
+      if (trigger?.isConnected) trigger.focus();
+    });
+  };
 
   const filtered = useMemo(
     () =>
@@ -453,7 +473,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
                   <button
                     type="button"
                     data-testid={`community-style-card-${style.id}`}
-                    onClick={() => setActiveStyle(style)}
+                    onClick={(event) => openStyleDialog(style, event)}
                     className="block w-full rounded-2xl text-left outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
                   >
                     <PhoneStage style={style} />
@@ -501,7 +521,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
           style={activeStyle}
           locale={locale}
           t={t}
-          onClose={() => setActiveStyle(null)}
+          onClose={closeStyleDialog}
           onUse={handleUse}
         />
       )}

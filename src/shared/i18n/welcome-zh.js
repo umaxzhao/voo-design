@@ -71,6 +71,7 @@ export default {
   "welcome.community.styleKindDesignSystem": "设计系统",
   "welcome.community.noDesignStyles": "没有符合筛选条件的设计风格。",
   "welcome.community.noDesignSystems": "没有符合筛选条件的设计系统。",
+  "welcome.community.promptSection": "设计提示词",
   "welcome.community.dashboard": "SaaS 看板",
   "welcome.community.mobile": "移动端 UI",
   "welcome.community.landing": "落地页",
