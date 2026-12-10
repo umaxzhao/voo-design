@@ -1277,5 +1277,6 @@ describe("sliceSkillsForRender", () => {
     expect(sliceSkillsForRender([])).toEqual({ rendered: [], hidden: 0 });
     expect(sliceSkillsForRender(undefined)).toEqual({ rendered: [], hidden: 0 });
     expect(sliceSkillsForRender(many, { limit: 0 })).toEqual({ rendered: [], hidden: 150 });
+    expect(sliceSkillsForRender(many.slice(0, 3), { limit: 1000 })).toEqual({ rendered: many.slice(0, 3), hidden: 0 });
   });
 });

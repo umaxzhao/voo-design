@@ -417,14 +417,15 @@ export default function AgentSkillsSettings() {
   const [copyErrorPack, setCopyErrorPack] = useState(null);
   const [query, setQuery] = useState("");
   const [customLimit, setCustomLimit] = useState(100);
-  // A new search starts from the first page again.
-  useEffect(() => {
-    setCustomLimit(100);
-  }, [query]);
   const [collapsedGroups, setCollapsedGroups] = useState(() =>
     resolveCollapsedGroups(getSetting("agent.skillGroupCollapsed")),
   );
   const groupExpanded = (id) => isSkillGroupExpanded(collapsedGroups, id, query);
+  // A new search or a different group/source starts from the first page again.
+  useEffect(() => {
+    setCustomLimit(100);
+  }, [query, collapsedGroups]);
+
   const commandRefs = useRef(new Map());
 
   // Select the command after the error state has rendered, so a React re-render
