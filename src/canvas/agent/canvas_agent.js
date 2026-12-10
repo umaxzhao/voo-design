@@ -22,6 +22,7 @@ import { supportsVision } from "../../shared/providers.js";
 import { getSetting } from "../../shared/settings.js";
 import { t } from "../../shared/i18n.js";
 import { AGENT_SKILLS_KEY, formatEnabledSkillsPrompt, resolveAgentSkills } from "../../shared/agent_skills.js";
+import { detectOutOfScopeRequest, formatOutOfScopeRefusal } from "./request_guard.js";
 
 export const AGENT_ERROR = Object.freeze({
   STEP_LIMIT: "agentStepLimit",
@@ -207,6 +208,11 @@ export async function runAgentTurn({
   designSystem = null, streamStep = streamChatTurn, htmlPipeline = true, onProgress,
   chooseDirection, onVariant, variantCount = 1, frame, visualReferences = [],
 }) {
+  // Requests for real account data or irreversible external actions are
+  // answered with a refusal before any model call: a plausible-looking
+  // fabricated answer is worse than an honest boundary.
+  const outOfScope = detectOutOfScopeRequest(userText);
+  if (outOfScope) return formatOutOfScopeRefusal(outOfScope, t);
   const promptParts = [SYSTEM_PROMPT];
   if (personaPrompt && personaPrompt.trim()) promptParts.push(personaPrompt.trim());
   if (styleNote && styleNote.trim()) promptParts.push(`Style notes from the user: ${styleNote.trim()}`);
