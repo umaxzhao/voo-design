@@ -32,11 +32,13 @@ import {
   classifyAgentSkills,
   clearExternalPackForSkill,
   filterSkillsList,
+  isSkillGroupExpanded,
   matchExternalSkillPack,
   parseSkillMarkdown,
   persistSkillSetting,
   prepareSkillPreview,
   reconcileExternalSkillPacks,
+  resolveCollapsedGroups,
   removeConfirmKeyAction,
   resolveAgentSkills,
   resolveExternalSkillPacks,
@@ -210,7 +212,10 @@ function SkillGroupHeader({ id, title, count, expanded, onToggle }) {
       onClick={onToggle}
       className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-[11px] font-medium uppercase tracking-wide text-neutral-400 outline-none hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
     >
-      <span>{title} ({count})</span>
+      <span className="flex items-center gap-1.5">
+        {title}
+        <span data-testid={`agent-skills-group-count-${id}`} className="rounded-full bg-white/10 px-1.5 text-[10px] tabular-nums text-neutral-300">{count}</span>
+      </span>
       <span aria-hidden="true">{expanded ? "−" : "+"}</span>
     </button>
   );
@@ -355,15 +360,10 @@ export default function AgentSkillsSettings() {
   const [copyingPack, setCopyingPack] = useState(null);
   const [copyErrorPack, setCopyErrorPack] = useState(null);
   const [query, setQuery] = useState("");
-  const [collapsedGroups, setCollapsedGroups] = useState(() => new Set());
-  const toggleGroup = (id) =>
-    setCollapsedGroups((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  const groupExpanded = (id) => !collapsedGroups.has(id);
+  const [collapsedGroups, setCollapsedGroups] = useState(() =>
+    resolveCollapsedGroups(getSetting("agent.skillGroupCollapsed")),
+  );
+  const groupExpanded = (id) => isSkillGroupExpanded(collapsedGroups, id, query);
   const commandRefs = useRef(new Map());
 
   // Select the command after the error state has rendered, so a React re-render
@@ -397,6 +397,13 @@ export default function AgentSkillsSettings() {
   };
   const retryPersist = () => {
     if (failedWrite) persist(failedWrite.key, failedWrite.value);
+  };
+  const toggleGroup = (id) => {
+    const next = collapsedGroups.includes(id)
+      ? collapsedGroups.filter((item) => item !== id)
+      : [...collapsedGroups, id];
+    setCollapsedGroups(next);
+    persist("agent.skillGroupCollapsed", next);
   };
 
   const saveExternalPacks = (next) => {

@@ -149,6 +149,38 @@ await withEditorBrowser(
     assert.equal(afterEnter.active, `agent-skill-remove-confirm-${id}`, "focus moves into the confirmation");
     assert.equal(afterEscape.confirm, 0, "Escape cancels the remove confirmation");
     assert.equal(afterEscape.active, `agent-skill-remove-${id}`, "Escape returns focus to the remove button");
+    // Collapse is remembered, and a search expands matching groups.
+    const presetCount = await page
+      .getByTestId("agent-skills-presets")
+      .locator('[data-testid^="agent-skill-preset-preset-"]')
+      .count();
+    assert.equal(
+      Number(await page.getByTestId("agent-skills-group-count-builtin").textContent()),
+      presetCount,
+      "the group badge matches the preset count",
+    );
+    await page.getByTestId("agent-skills-group-builtin").click();
+    assert.equal(await page.getByTestId("agent-skills-group-builtin").getAttribute("aria-expanded"), "false");
+    await page.reload();
+    await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Settings" }).first().click();
+    await page.waitForTimeout(300);
+    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
+    await page.waitForTimeout(300);
+    await page.getByTestId("mcp-skills-tab-skills").focus();
+    await page.keyboard.press("Enter");
+    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    assert.equal(
+      await page.getByTestId("agent-skills-group-builtin").getAttribute("aria-expanded"),
+      "false",
+      "the collapsed state survives a reload",
+    );
+    await page.getByTestId("agent-skills-search").fill("frontend");
+    assert.equal(
+      await page.getByTestId("agent-skills-group-builtin").getAttribute("aria-expanded"),
+      "true",
+      "a search expands matching groups",
+    );
     console.log(`skills panel e2e passed at ${width}px`);
   },
   { mcpLink: false, openDocument: false, viewport: { width, height } },

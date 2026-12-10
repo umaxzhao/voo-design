@@ -8,11 +8,13 @@ import {
   clearExternalPackForSkill,
   filterSkillsList,
   groupSkillsBySource,
+  isSkillGroupExpanded,
   parseSkillMarkdown,
   persistSkillSetting,
   prepareSkillPreview,
   reconcileExternalSkillPacks,
   removeConfirmKeyAction,
+  resolveCollapsedGroups,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
   skillErrorMessage,
@@ -607,5 +609,20 @@ describe("groupSkillsBySource", () => {
     ]);
     expect(groupSkillsBySource([])).toEqual([]);
     expect(groupSkillsBySource(undefined)).toEqual([]);
+  });
+});
+
+describe("group expansion state", () => {
+  it("keeps known collapsed groups and ignores junk", () => {
+    expect(resolveCollapsedGroups(["external", "nope", "builtin", "external"])).toEqual(["builtin", "external"]);
+    expect(resolveCollapsedGroups("nope")).toEqual([]);
+    expect(resolveCollapsedGroups(undefined)).toEqual([]);
+  });
+
+  it("auto-expands while searching", () => {
+    expect(isSkillGroupExpanded(["builtin"], "builtin", "")).toBe(false);
+    expect(isSkillGroupExpanded(["builtin"], "builtin", "   ")).toBe(false);
+    expect(isSkillGroupExpanded(["builtin"], "builtin", "poster")).toBe(true);
+    expect(isSkillGroupExpanded([], "builtin", "")).toBe(true);
   });
 });

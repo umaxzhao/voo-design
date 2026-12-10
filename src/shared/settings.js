@@ -33,6 +33,7 @@ const STORAGE_KEYS = [
   "agent.styleNote",
   "agent.mcpServers",
   "agent.skills",
+  "agent.skillGroupCollapsed",
   "agent.externalSkillPacks",
   "ciw.currentWorkflowId",
   "ciw.providerModels",

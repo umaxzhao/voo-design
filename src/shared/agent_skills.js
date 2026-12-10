@@ -65,6 +65,20 @@ export function clearExternalPackForSkill(storedPacks, skill) {
   return setExternalSkillPackStatus(storedPacks, pack.id, "installable");
 }
 
+export const SKILL_GROUP_IDS = Object.freeze(["builtin", "installed", "external"]);
+
+/** Keeps only known group ids from a stored value. */
+export function resolveCollapsedGroups(stored) {
+  const list = Array.isArray(stored) ? stored : [];
+  return SKILL_GROUP_IDS.filter((id) => list.includes(id));
+}
+
+/** A search always reveals matching groups; otherwise the stored state decides. */
+export function isSkillGroupExpanded(collapsedGroups, id, query = "") {
+  if (String(query ?? "").trim()) return true;
+  return !(Array.isArray(collapsedGroups) ? collapsedGroups : []).includes(id);
+}
+
 const SKILL_SOURCE_ORDER = Object.freeze(["builtin", "installed", "installable"]);
 
 /** Groups classified skills by source, dropping empty groups. */
