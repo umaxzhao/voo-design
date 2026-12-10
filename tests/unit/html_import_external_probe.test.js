@@ -126,3 +126,37 @@ describe("servers that ignore Range", () => {
     expect(fetchImpl.mock.calls.length).toBe(calls);
   });
 });
+
+describe("early cancellation", () => {
+  const pngBytes = Uint8Array.from([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x04,
+    0x08, 0x06, 0x00, 0x00, 0x00,
+  ]);
+  it("stops reading as soon as the header is complete", async () => {
+    let sent = 0;
+    let pulled = 0;
+    let canceled = false;
+    const body = new ReadableStream({
+      pull(controller) {
+        const chunk = pngBytes.slice(sent, Math.min(sent + 8, pngBytes.length));
+        sent += chunk.length;
+        // After the header, only a slow tail would follow.
+        const out = chunk.length ? chunk : new Uint8Array(1024);
+        pulled += out.length;
+        controller.enqueue(out);
+      },
+      cancel() { canceled = true; },
+    });
+    const fetchImpl = vi.fn(async (_url, options) =>
+      options?.method === "HEAD"
+        ? new Response(null, { status: 200, headers: { "content-type": "image/png" } })
+        : new Response(body, { status: 200, headers: { "content-type": "image/png" } }),
+    );
+    const probes = await probeExternalImageSizes(`<img src="${external}">`, { fetchImpl });
+    expect(externalImageSizeResolver(probes)(external)).toEqual({ width: 8, height: 4 });
+    expect(canceled).toBe(true);
+    expect(pulled).toBeLessThanOrEqual(64);
+  });
+});

@@ -44,6 +44,14 @@ async function readHeaderBytes(response) {
       const chunk = value.slice(0, HEADER_BYTES - length);
       chunks.push(chunk);
       length += chunk.length;
+      // Stop as soon as the header is complete instead of draining the tail.
+      const current = new Uint8Array(length);
+      let position = 0;
+      for (const part of chunks) {
+        current.set(part, position);
+        position += part.length;
+      }
+      if (imageHeaderSize(current)) break;
     }
   } finally {
     await reader.cancel().catch(() => {});
@@ -97,11 +105,23 @@ export async function probeExternalImageSizes(html, { fetchImpl = fetch, signal 
       // HEAD has no pixel size; a small ranged GET carries the file header.
       let size = null;
       try {
-        const ranged = await fetchImpl(src, {
-          signal,
-          headers: { Range: `bytes=0-${HEADER_BYTES - 1}` },
-        });
-        if (ranged?.ok) size = imageHeaderSize(await readHeaderBytes(ranged));
+        // Own controller: the body is aborted once the header is in, even if
+        // the server ignores the reader's cancel.
+        const local = new AbortController();
+        const requestSignal = signal
+          ? (typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function"
+              ? AbortSignal.any([signal, local.signal])
+              : signal)
+          : local.signal;
+        try {
+          const ranged = await fetchImpl(src, {
+            signal: requestSignal,
+            headers: { Range: `bytes=0-${HEADER_BYTES - 1}` },
+          });
+          if (ranged?.ok) size = imageHeaderSize(await readHeaderBytes(ranged));
+        } finally {
+          local.abort();
+        }
       } catch {
         size = null;
       }

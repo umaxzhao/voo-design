@@ -1656,3 +1656,10 @@ Range GET 现在只读取头部所需的字节：若服务器返回完整 200 �
 探测结果（含失败原因）按源缓存，同一会话内重复导入不会重新请求。
 测试证据（mock fetch）：200 完整响应仍解析出 `8×4`，且流在 2048 字节后被取消（`canceled=true`）；
 同一源第二次探测不再发起请求；`clearExternalImageProbeCache()` 可在测试或源变化后清空。
+
+### 头部读够即取消流
+
+`readHeaderBytes` 每读一块就尝试解析头部，解析成功立即停止并取消 reader；Range GET 使用独立的
+`AbortController`，头部到手后 abort，即使服务器忽略 reader 的 cancel 也会断开连接。
+测试证据（mock fetch，200 完整响应且尾部缓慢）：8×4 PNG 解析成功，流被取消（`canceled=true`），
+总拉取字节从 **3101** 降到 **24**（≤64 的断言）。
