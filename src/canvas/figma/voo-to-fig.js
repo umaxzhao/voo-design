@@ -303,10 +303,14 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
   const isText = node.kind === NODE_KIND.TEXT;
   const effects = effectsOf(node);
   const fontName = isText ? exportFontFace(node) : null;
-  const fontSize = Math.max(1, node.fontSize ?? 16);
+  const fontSize = Math.max(1, Number.isFinite(node.fontSize) ? node.fontSize : 16);
   // Fields equal to the reader's defaults are left out of the file.
-  const opacity = Math.min(1, Math.max(0, node.opacity ?? 1));
+  const opacity = Math.min(1, Math.max(0, Number.isFinite(node.opacity) ? node.opacity : 1));
   const blendMode = figmaBlendMode(node.blendMode);
+  // A missing geometry value must not become NaN or an undefined struct field.
+  const placed = ["x", "y", "width", "height"].every((field) => Number.isFinite(node[field]))
+    ? node : { ...node, x: Number.isFinite(node.x) ? node.x : 0, y: Number.isFinite(node.y) ? node.y : 0,
+      width: Number.isFinite(node.width) ? node.width : 0, height: Number.isFinite(node.height) ? node.height : 0 };
   const base = {
     guid,
     phase: "CREATED",
@@ -318,10 +322,10 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
       ? { blendMode: "PASS_THROUGH" } : blendMode === "NORMAL" ? {} : { blendMode }),
     ...(opacity === 1 ? {} : { opacity }),
     size: {
-      x: isText && node.boxWidth > 0 ? node.boxWidth : Math.max(1, node.width),
-      y: isText ? Math.max(node.height, fontSize * 1.2, 1) : node.height,
+      x: isText && node.boxWidth > 0 ? node.boxWidth : Math.max(1, placed.width),
+      y: isText ? Math.max(placed.height, fontSize * 1.2, 1) : placed.height,
     },
-    transform: nativeLayerTransform(node, frame),
+    transform: nativeLayerTransform(placed, frame),
     ...(node.strokeWidth > 0 ? { strokeWeight: node.strokeWidth } : {}),
     fillPaints: fillsOf(node, imageAssets),
     strokePaints: node.strokeWidth > 0 ? solidPaints(node.stroke) : [],
@@ -339,7 +343,10 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
   }
   // A child of an auto-layout frame keeps its stretch/grow sizing.
   if (node.layoutGrow > 0) base.stackChildPrimaryGrow = node.layoutGrow;
-  if (node.layoutAlign) base.stackChildAlignSelf = ({ start: "MIN", center: "CENTER", end: "MAX", stretch: "STRETCH" })[node.layoutAlign];
+  if (node.layoutAlign) {
+    const alignSelf = ({ start: "MIN", center: "CENTER", end: "MAX", stretch: "STRETCH" })[node.layoutAlign];
+    if (alignSelf) base.stackChildAlignSelf = alignSelf;
+  }
   if (node.maskBase) Object.assign(base, { mask: true, maskType: node.maskType === "luminance" ? "LUMINANCE" : node.maskType === "outline" ? "OUTLINE" : "ALPHA" });
   if (isText) {
     const curve = node.textPath && figmaTextCurve(node);

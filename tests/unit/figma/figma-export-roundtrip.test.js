@@ -362,6 +362,23 @@ it("omits layer fields equal to the reader's defaults", async () => {
   expect(back.document.nodes.find((n) => n.name === "Marked")).toMatchObject({ visible: false, opacity: 0.5, blendMode: "screen" });
 });
 
+it("never writes NaN or undefined for a layer with missing fields", async () => {
+  const nodes = [{ id: "n", name: "Partial", kind: "rect", opacity: NaN, layoutAlign: "baseline", x: undefined, y: undefined }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  const bad = [];
+  const walk = (value, path) => {
+    if (value === null || value === undefined) { bad.push(`${path}=${value}`); return; }
+    if (typeof value === "number" && !Number.isFinite(value)) { bad.push(`${path}=${value}`); return; }
+    if (typeof value === "string" && (value === "undefined" || value === "null")) { bad.push(`${path}=${value}`); return; }
+    if (Array.isArray(value)) { value.forEach((item, index) => walk(item, `${path}[${index}]`)); return; }
+    if (typeof value === "object") for (const [key, item] of Object.entries(value)) walk(item, `${path}.${key}`);
+  };
+  walk(container.message, "msg");
+  expect(bad).toEqual([]);
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ x: 0, y: 0, opacity: 1 });
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
