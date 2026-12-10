@@ -334,6 +334,21 @@ it("keeps sibling order inside groups stable across round trips", async () => {
   expect(namesUnder(twice, "Frame")).toEqual(["Frame Background", "A", "G", "D", "E"]);
 });
 
+it("assigns the same unique ids when a document is exported twice", async () => {
+  const nodes = [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 300 },
+    { id: "a", name: "A", kind: "rect", parentId: "f", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000" },
+    { id: "g", name: "G", kind: "group", parentId: "f", x: 20, y: 0, width: 100, height: 100 },
+    { id: "b", name: "B", kind: "text", parentId: "g", x: 20, y: 0, width: 50, height: 10, text: "Hi", fontSize: 12 },
+    { id: "c", name: "C", kind: "path", parentId: "g", x: 40, y: 0, width: 10, height: 10, fill: "#0000ff", points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 5, y: 10, close: true }] },
+  ];
+  const guids = async () => (await parseFigFile(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))
+    .message.nodeChanges.map((n) => `${n.guid.sessionID}:${n.guid.localID}`);
+  const first = await guids();
+  expect(new Set(first).size).toBe(first.length);
+  expect(await guids()).toEqual(first);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
