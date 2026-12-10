@@ -2319,6 +2319,7 @@ export default {
   "save.loss.confirm": "仍要保存吗？",
   "save.conflict.overwrite": "此文件在你打开后已被修改。要覆盖较新的版本吗？",
   "save.conflict.copy": "改为将你的版本保存为冲突副本？",
+  "diskChange.reload": "此文件已在磁盘上更改。要重新加载并放弃未保存的编辑吗？",
   "psd.save.lossRasterized": "{count} 个文字或形状图层会保存为像素图层，之后无法再作为矢量编辑",
   "psd.save.lossDepth": "这份 {depth} 位 PSD 将保存为每通道 8 位。",
   "svg.save.lossKinds": "{kinds} 图层无法写入 SVG",

@@ -152,12 +152,42 @@ RUN 1: ✓ tests/unit/concurrent_editing_qa.test.js (11 tests) 1598ms
 RUN 2: ✓ tests/unit/concurrent_editing_qa.test.js (11 tests) 3902ms
 ```
 
+## 打开期间的磁盘变更检测
+
+仓库已有工作区级 `fs.watch`（`workspace_manager` → `workspace:changed`），但打开中的编辑器文档
+并不响应它，也没有针对当前文件的 watcher。本次新增：
+
+- `createDiskChangeWatcher()`：每 3 秒轮询当前文档的来源文件。先用 mtime+size 预检，戳未变则
+  完全跳过读取；戳变化才计算内容指纹。读完后再次读取 store，若期间自己的保存已完成则丢弃这次
+  观察（避免误报）；同一外部指纹只提示一次；本进程有活动临时写入时跳过。
+- `useDiskChangeWatch()`：挂在 `image_editor` 上，文件路径/句柄存在时启动。
+- `reloadDocumentFromDisk()`：出现外部变更时提示。选择 reload 会从磁盘读取字节并经
+  `openVooProject()` 重新打开，然后强制关闭旧标签页（真正丢弃本地编辑）；选择 keep 则保留。
+
+测试 `tests/unit/disk_change_watch_qa.test.js`（7 个用例）：
+
+- 外部变更 → 带新指纹回调一次；
+- mtime+size 未变 → 不读取文件、不提示；
+- 读取期间自己的保存落地 → 不误报；
+- 同一指纹重复轮询 → 只提示一次；
+- 选择 reload → 从磁盘重开并关闭旧标签（confirm 回调返回 true）；
+- 选择 keep → 不重开、不关闭；
+- 只有 FSA handle 时 → 通过 `getFile()` 读取并重开。
+
+```
+RUN 1: ✓ tests/unit/disk_change_watch_qa.test.js (7 tests) 4ms | Duration 945ms
+RUN 2: ✓ tests/unit/disk_change_watch_qa.test.js (7 tests) 4ms | Duration 1.05s
+```
+
 ## 剩余风险
 
 - 重校验与 rename 之间仍有极小的 TOCTOU 窗口；真正的原子比较写入需要存储层 CAS 支持。
 - File System Access 路径没有原子 rename，只能在写完后重读校验；发现并发修改时返回
   `{success:false, conflict:true, uncertain:true}`，无法阻止已经发生的覆盖。
 - FSA 的冲突副本重名检查依赖目录句柄；目录句柄不可用时仍由系统文件选择器的覆盖确认兜底。
+- 打开期间的检测是 3 秒轮询，最多有 3 秒延迟；浏览器回退使用 `window.confirm`，不是原生三按钮。
+- React hook 本身未做渲染测试；轮询与重载逻辑（`createDiskChangeWatcher` / `reloadDocumentFromDisk`）
+  由 7 个单元用例直接覆盖。
 - 原生三按钮对话框只有单元级注入测试，未做 Electron GUI 端到端点击验证。
 - 首次保存到“已变化”的文件时仍需要一次完整哈希；无 stat 支持的主机也只能回退到哈希。
 - 保存中途被杀仍会留下 `.tmp` 孤儿文件，直到下次打开同一项目时才清理；原文件不受影响。
@@ -169,7 +199,8 @@ RUN 2: ✓ tests/unit/concurrent_editing_qa.test.js (11 tests) 3902ms
 
 产品代码：
 
-- `src/canvas/store/project_io.js`（指纹、戳、预检、临时文件 + 重校验、三种选择）
+- `src/canvas/store/project_io.js`（指纹、戳、预检、临时文件 + 重校验、三种选择、磁盘变更轮询、重载）
+- `src/canvas/components/editor_hooks/use_disk_change_watch.js`、`src/canvas/components/image_editor.jsx`（挂载轮询）
 - `src/store/design_store.js`（`fileFingerprint` / `fileStamp` 状态、标签页快照与重置）
 - `electron/main.cjs`、`electron/preload.cjs`（`fs:stat` / `fs:rename` / `fs:unlink` 与原生冲突对话框）
 - `electron/native-messages.cjs`（中/英文案）
@@ -180,4 +211,5 @@ RUN 2: ✓ tests/unit/concurrent_editing_qa.test.js (11 tests) 3902ms
 - `tests/unit/concurrent_editing_qa.test.js`
 - `tests/unit/large_document_qa.test.js`（增加 SHA-256 / stat 计时）
 - `tests/unit/kill_during_save_qa.test.js`（保存中途被杀与草稿中断）
+- `tests/unit/disk_change_watch_qa.test.js`（打开期间的磁盘变更）
 - `docs/qa/concurrent-editing-qa.md`（本报告）

@@ -2394,6 +2394,7 @@ export default {
   "save.loss.confirm": "Save anyway?",
   "save.conflict.overwrite": "This file changed on disk since you opened it. Overwrite the newer version?",
   "save.conflict.copy": "Save your version as a conflicted copy instead?",
+  "diskChange.reload": "This file changed on disk. Reload it and lose your unsaved edits?",
   "psd.save.lossRasterized": "{count} text or shape layers will be saved as pixel layers and can no longer be edited as vectors",
   "psd.save.lossDepth": "This {depth}-bit PSD will be saved at 8 bits per channel.",
   "svg.save.lossKinds": "{kinds} layers cannot be written to SVG",

@@ -126,6 +126,7 @@ import {
 import { useCameraPanDelta } from "./editor_hooks/use_camera_pan_transform.js";
 import { useEditorArtboardLayouts } from "./editor_hooks/use_editor_artboard_layouts.js";
 import { useDraftAutosave } from "./editor_hooks/use_draft_autosave.js";
+import { useDiskChangeWatch } from "./editor_hooks/use_disk_change_watch.js";
 import { useEditorRaster } from "./editor_hooks/use_editor_raster.js";
 import { useEditorLayerSplit } from "./editor_hooks/use_editor_layer_split.js";
 import {
@@ -1009,6 +1010,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
 
   // Unsaved documents keep a local draft copy so Recents can reopen them.
   useDraftAutosave({ enginesRef, snapshotsRef, revision: `${engineVersion}|${canvasBackgroundColor}` });
+  useDiskChangeWatch();
 
   /**
    * Tool selection. Shape tools stay armed across draws — a row of

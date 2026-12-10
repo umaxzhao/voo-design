@@ -289,6 +289,135 @@ function truncateToUtf8Bytes(value, maxBytes) {
  * `attempt` adds a " (2)", " (3)"… suffix and the stem is shortened so the
  * whole basename stays inside the filesystem's byte budget.
  */
+/** How often an open document checks whether its file changed on disk. */
+export const DISK_CHANGE_POLL_MS = 3000;
+
+/**
+ * Polls the source file of the open document. A change is only reported when
+ * the content fingerprint differs from the one the document was loaded from;
+ * mtime+size is a cheap pre-check, and a save that finishes during the read
+ * wins over the stale observation.
+ */
+export function createDiskChangeWatcher({
+  getState = () => useDesignStore.getState(),
+  onExternalChange = async () => {},
+  intervalMs = DISK_CHANGE_POLL_MS,
+  setInterval: schedule = setInterval,
+  clearInterval: cancel = clearInterval,
+  readStamp = readFileStamp,
+  readFingerprint = readFileFingerprint,
+} = {}) {
+  let timer = null;
+  let checking = false;
+  let stopped = false;
+  let lastReported = null;
+
+  async function check() {
+    if (checking || stopped) return null;
+    const before = getState();
+    if ((!before?.filePath && !before?.fileHandle) || !before.fileFingerprint) {
+      return null;
+    }
+    // Our own save is staging/renaming right now: do not read it as external.
+    if (
+      before.filePath &&
+      [...activeSaveTempPaths].some((temp) =>
+        temp.startsWith(`${before.filePath}.`),
+      )
+    ) {
+      return null;
+    }
+    checking = true;
+    try {
+      const stamp = await readStamp(before.filePath, before.fileHandle);
+      if (stamp && before.fileStamp && stamp === before.fileStamp) return null;
+      const fingerprint = await readFingerprint(
+        before.filePath,
+        before.fileHandle,
+      );
+      if (!fingerprint) return null;
+      const current = getState();
+      // Our own save may have completed while the file was being read.
+      if (current.fileFingerprint !== before.fileFingerprint) return null;
+      if (fingerprint === current.fileFingerprint) return null;
+      if (fingerprint === lastReported) return null;
+      lastReported = fingerprint;
+      await onExternalChange({
+        filePath: current.filePath,
+        fileHandle: current.fileHandle,
+        fingerprint,
+        stamp,
+      });
+      return { fingerprint, stamp };
+    } finally {
+      checking = false;
+    }
+  }
+
+  return {
+    check,
+    start() {
+      if (timer !== null || stopped) return;
+      timer = schedule(() => {
+        void check();
+      }, intervalMs);
+    },
+    stop() {
+      stopped = true;
+      if (timer !== null) cancel(timer);
+      timer = null;
+    },
+  };
+}
+
+/** Default reload prompt for a file that changed while it was open. */
+async function defaultDiskChangePrompt({ fileName }) {
+  if (typeof window !== "undefined" && typeof window.confirm === "function") {
+    return window.confirm(t("diskChange.reload", { name: fileName }))
+      ? "reload"
+      : "keep";
+  }
+  return "keep";
+}
+
+/**
+ * Asks what to do with a changed file, reloads it from disk when requested and
+ * drops the previous tab so the unsaved edits are really gone.
+ */
+export async function reloadDocumentFromDisk({
+  store = useDesignStore.getState(),
+  open = openVooProject,
+  prompt = defaultDiskChangePrompt,
+} = {}) {
+  const filePath = store?.filePath ?? null;
+  const fileHandle = store?.fileHandle ?? null;
+  if (!filePath && !fileHandle) return { reloaded: false, reason: "no-source" };
+  const choice = await prompt({
+    fileName: store.fileName || "Untitled.voo",
+    filePath,
+  });
+  if (choice !== "reload") return { reloaded: false, choice: choice ?? "keep" };
+
+  const bytes = fileHandle?.getFile
+    ? new Uint8Array(await (await fileHandle.getFile()).arrayBuffer())
+    : await window.electronAPI.readFileBytes(filePath);
+  const previousId = store.activeDocumentId ?? null;
+  const result = await open({
+    store,
+    pickedSource: {
+      bytes,
+      name: store.fileName || "Untitled.voo",
+      path: filePath,
+      handle: fileHandle,
+    },
+  });
+  // Reload means losing the local edits, not keeping them in a second tab.
+  if (previousId && store.closeDocument) {
+    store.closeDocument(previousId, () => true);
+  }
+  return { reloaded: true, result };
+}
+
 export function conflictedCopyPath(targetPath, now = new Date(), attempt = 1) {
   const slash = Math.max(
     targetPath.lastIndexOf("/"),
