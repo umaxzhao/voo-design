@@ -60,6 +60,7 @@ export default function EditorLayers({
   onEndMaskEdit = null,
   swapSide = false,
   onToggleSide = null,
+  onClosePanels = null,
   mobileExpanded = false,
   onMobileToggleExpanded = null,
   onAddAdjustmentLayer = null,
@@ -82,7 +83,9 @@ export default function EditorLayers({
   selectedInstanceChild = null,
   onSelectInstanceChild = null,
   initialCollapsedCanvasIds = null,
-  initialSearch = ""
+  initialSearch = "",
+  onPointerEnter = null,
+  onPointerLeave = null
 }) {
   if (LAYER_PANEL_RENDER_COUNTER) {
     window[LAYER_PANEL_RENDER_COUNTER] = (window[LAYER_PANEL_RENDER_COUNTER] ?? 0) + 1;
@@ -127,6 +130,7 @@ export default function EditorLayers({
     onEndMaskEdit,
     swapSide,
     onToggleSide,
+    onClosePanels,
     mobileExpanded,
     onMobileToggleExpanded,
     onAddAdjustmentLayer,
@@ -189,6 +193,8 @@ export default function EditorLayers({
     data-testid="editor-layers-panel"
     data-rail-label={t(panelTab === "assets" ? "editor.assets" : "editor.layers")}
     aria-label={t(panelTab === "assets" ? "editor.assets" : "editor.layers")}
+    onPointerEnter={onPointerEnter ?? undefined}
+    onPointerLeave={onPointerLeave ?? undefined}
     onPointerOver={(event) => {
       const row = event.target.closest?.("[data-layer-row-id]");
       if (row) assetEngine?.setHoveredNode?.(row.getAttribute("data-layer-row-id"));

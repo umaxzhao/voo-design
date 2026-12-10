@@ -3,6 +3,7 @@ export default {
   // Keep essential properties-panel section labels available before the
   // deferred full dictionary chunk has finished loading.
   "editor.panels.show": "显示面板",
+  "editor.panels.hide": "隐藏面板",
   "editor.props.transform": "变换",
   "editor.props.position": "位置",
   "editor.props.frame": "画框",

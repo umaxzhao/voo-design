@@ -1024,6 +1024,19 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     engine, t, splitLayersError, clearSplitLayersError, maskError, retouchError, retouchErrorSeq,
   });
 
+  // Test-only notification injection, enabled only by ?voo-test=1.
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const testSearch = window.location?.search || "";
+    if (!testSearch.includes("voo-test=1") && !testSearch.includes("harness=1")) return undefined;
+    window.__vooTestNotify = {
+      exportNotice: (value = true) => setExportNotice(value),
+      imageActionError: (value = null) => setImageActionError(value),
+      aiErrorText: (value = null) => setAiErrorText(value),
+    };
+    return () => { delete window.__vooTestNotify; };
+  }, [setExportNotice, setImageActionError, setAiErrorText]);
+
   // Save/export/exit actions (apply, .voo save, export, close) live in their
   // own hook (plan-design-editor-fixes A5); dirtyIds is shared with the exit
   // dialog below.
@@ -2274,6 +2287,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               testId="editor-properties-panel"
               swapSide={inspectorSwap}
               onToggleSide={toggleSwapPanels}
+            onClosePanels={() => setPanelsHidden(true)}
               mobileExpanded={mobilePropertiesExpanded}
               onMobileToggleExpanded={toggleMobilePropertiesExpanded}
               onPointerEnter={keepHoveredPanels}
@@ -2342,6 +2356,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             testId="editor-properties-panel"
             swapSide={inspectorSwap}
             onToggleSide={toggleSwapPanels}
+            onClosePanels={() => setPanelsHidden(true)}
             mobileExpanded={mobilePropertiesExpanded}
             onMobileToggleExpanded={toggleMobilePropertiesExpanded}
             onPointerEnter={keepHoveredPanels}
@@ -2834,6 +2849,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             onDeleteAnchor={() => engine?.deleteActiveAnchor?.()}
             swapSide={sidePanelSwap}
             onToggleSide={toggleSwapPanels}
+            onClosePanels={() => setPanelsHidden(true)}
             mobileExpanded={mobilePropertiesExpanded}
             onMobileToggleExpanded={toggleMobilePropertiesExpanded}
             onLayout={
@@ -3023,6 +3039,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             isolationGroupId={isolationGroupId}
             swapSide={swapPanels}
             onToggleSide={toggleSwapPanels}
+            onClosePanels={() => setPanelsHidden(true)}
             mobileExpanded={mobileLayersExpanded}
             onMobileToggleExpanded={toggleMobileLayersExpanded}
             onSelect={(index) => {
@@ -3183,6 +3200,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               onJumpTo={(idx) => void engine?.jumpToHistory?.(idx)}
               swapSide={sidePanelSwap}
               onToggleSide={toggleSwapPanels}
+            onClosePanels={() => setPanelsHidden(true)}
               mobileExpanded={mobilePropertiesExpanded}
               onMobileToggleExpanded={toggleMobilePropertiesExpanded}
               onUndo={presentationHistory.undo}
