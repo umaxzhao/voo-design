@@ -16,6 +16,8 @@ vi.mock("react-dom", async (original) => ({
 import SettingsDrawer from "../../src/canvas/components/settings_drawer.jsx";
 import AgentModelsSettings from "../../src/canvas/components/agent_models_settings.jsx";
 import AgentAssistantSettings from "../../src/canvas/components/agent_assistant_settings.jsx";
+import SettingsRemoteServer from "../../src/canvas/components/settings_remote_server.jsx";
+import DesignSystemCards from "../../src/canvas/components/design_system_cards.jsx";
 
 const render = (tab) =>
   renderToStaticMarkup(<SettingsDrawer open initialTab={tab} onClose={() => {}} />);
@@ -34,6 +36,27 @@ describe("settings accessibility", () => {
       .filter((pair) => /^settings\.assistant\.(agentModel|imageModel|imageSize)\b/.test(pair.aria));
     expect(pairs.length).toBeGreaterThanOrEqual(3);
     for (const pair of pairs) expect(pair.aria).toContain(pair.text);
+  });
+
+  it("keeps the empty Remote Server text above the contrast floor", () => {
+    const html = renderToStaticMarkup(<SettingsRemoteServer />);
+    const match = /<div class="([^"]*)"[^>]*>\s*(?:No servers|settings\.remoteServer\.noServers)\s*<\/div>/.exec(html);
+    expect(match, html.slice(0, 400)).not.toBeNull();
+    expect(match[1]).not.toContain("text-neutral-500");
+  });
+
+  it("keeps the Design Systems 'In use' badge above the contrast floor", () => {
+    const html = renderToStaticMarkup(
+      <DesignSystemCards
+        systems={[{ id: "qa", name: "QA", builtIn: true }]}
+        selectedId="qa"
+        appliedId="qa"
+        onSelect={() => {}}
+      />,
+    );
+    const match = /<span class="([^"]*)"[^>]*>\s*(?:In use|designSystems\.inUse)\s*<\/span>/.exec(html);
+    expect(match, html.slice(0, 400)).not.toBeNull();
+    expect(match[1]).not.toContain("text-neutral-400");
   });
 
   it("includes the avatar's visible initials in its accessible name", () => {
