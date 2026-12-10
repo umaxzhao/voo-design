@@ -55,14 +55,17 @@ it.each([["fill", "FILL"], ["fit", "FIT"], ["tile", "TILE"], ["crop", "STRETCH"]
   const crop = [0.5, 0, 0, 0.5, 0.25, 0.25];
   const doc = { backgroundColor: "#ffffff", nodes: [
     { id: "img", kind: "image", imageId: "cover", name: "Cover", x: 0, y: 0, width: 80, height: 60, visible: true,
-      imageScaleMode: mode, imageTileScale: 2, imageTransform: mode === "crop" ? crop : undefined },
+      imageScaleMode: mode, imageTileScale: 2, imageTransform: crop },
   ] };
   const assets = new Map([["cover", image]]);
   const container = buildFigContainer(doc, await createFigmaExportTemplate(), { imageAssets: assets });
   expect(container.message.nodeChanges.at(-1).fillPaints[0].imageScaleMode).toBe(native);
   const back = (await figBytesToVooFileStreaming(await serializeFigArchive(container, { name: "Cover", images: assets }))).vooFile;
   expect(back.document.nodes[0]).toMatchObject({ imageScaleMode: mode, ...(mode === "tile" ? { imageTileScale: 2 } : {}) });
+  // Only a manual crop keeps the sampling matrix; only a tile keeps its scale.
   if (mode === "crop") expect(back.document.nodes[0].imageTransform).toEqual(crop);
+  else expect(back.document.nodes[0].imageTransform).toBeUndefined();
+  if (mode !== "tile") expect(back.document.nodes[0].imageTileScale).toBeUndefined();
 });
 
 it("keeps each paint's scale mode in a stacked image fill", async () => {
