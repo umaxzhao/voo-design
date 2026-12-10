@@ -475,3 +475,21 @@ describe("<image> import", () => {
     expect(nodes.filter((node) => node.kind === "image")).toHaveLength(0);
   });
 });
+
+describe("<image> preserveAspectRatio", () => {
+  const tiny = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  it("letterboxes a square image into a wide box by default", () => {
+    const { nodes } = parseSvgStringToNodes(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><image href="${tiny}" x="0" y="0" width="100" height="50"/></svg>`,
+    );
+    const image = nodes.find((node) => node.kind === "image");
+    expect(image).toMatchObject({ x: 25, y: 0, width: 50, height: 50 });
+  });
+
+  it("stretches when preserveAspectRatio is none", () => {
+    const { nodes } = parseSvgStringToNodes(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><image href="${tiny}" x="0" y="0" width="100" height="50" preserveAspectRatio="none"/></svg>`,
+    );
+    expect(nodes.find((node) => node.kind === "image")).toMatchObject({ x: 0, y: 0, width: 100, height: 50 });
+  });
+});

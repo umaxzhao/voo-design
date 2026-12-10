@@ -562,4 +562,35 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(imageEvidence.width > 100, `skewed image width=${imageEvidence.width}`);
   assert.ok(imageEvidence.clip, "the skewed clip is attached to the image");
   console.log("PASS <image> imports with its transform and clip (pixels not asserted)");
+
+  // Real async open path: the engine loads the bitmap before it is sampled.
+  const asyncImageEvidence = await page.evaluate(async () => {
+    const engine = window.__vooEditor;
+    const source = document.createElement("canvas");
+    source.width = source.height = 8;
+    const sourceContext = source.getContext("2d");
+    sourceContext.fillStyle = "#e0483f";
+    sourceContext.fillRect(0, 0, 8, 8);
+    const dataUrl = source.toDataURL("image/png");
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+      '<defs><clipPath id="c"><rect x="0" y="0" width="60" height="200"/></clipPath></defs>' +
+      `<g transform="skewX(20)"><image href="${dataUrl}" x="0" y="0" width="100" height="100" clip-path="url(#c)"/></g></svg>`;
+    await engine.open({ savedDoc: svgBytesToVooFile(new TextEncoder().encode(svg)).document });
+    let bitmap = null;
+    for (let attempt = 0; attempt < 100 && !bitmap; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const node = engine.getDocument().nodes.find((candidate) => candidate.kind === "image");
+      bitmap = node ? engine.getNodeBitmap(node) : null;
+    }
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return { hasBitmap: Boolean(bitmap), inside: at(50, 50), outsideLeft: at(10, 50), outsideRight: at(80, 50) };
+  });
+  console.log("async image pixels:", JSON.stringify(asyncImageEvidence));
+  assert.equal(asyncImageEvidence.hasBitmap, true, "the bitmap is loaded before sampling");
+  assert.ok(asyncImageEvidence.inside[0] > 180 && asyncImageEvidence.inside[3] > 200, `inside=${asyncImageEvidence.inside}`);
+  assert.equal(asyncImageEvidence.outsideLeft[3], 0, `outside left=${asyncImageEvidence.outsideLeft}`);
+  assert.equal(asyncImageEvidence.outsideRight[3], 0, `outside right=${asyncImageEvidence.outsideRight}`);
+  console.log("PASS a skewed <image> clip is verified on the async open path");
 }, { mcpLink: true });

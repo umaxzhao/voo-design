@@ -142,6 +142,27 @@ function applyTransformToPoint(x, y, matrix) {
 }
 
 /**
+ * Intrinsic pixel size of a base64 PNG data URL, or null. Only the IHDR header
+ * is read, so no decoding is needed.
+ */
+function dataUrlImageSize(href) {
+  const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/i.exec(String(href ?? "").trim());
+  if (!match || typeof atob !== "function") return null;
+  try {
+    const binary = atob(match[1].slice(0, 64));
+    if (binary.slice(0, 8) !== "\x89PNG\r\n\x1a\n" || binary.slice(12, 16) !== "IHDR") return null;
+    const read = (offset) =>
+      ((binary.charCodeAt(offset) << 24) | (binary.charCodeAt(offset + 1) << 16) |
+        (binary.charCodeAt(offset + 2) << 8) | binary.charCodeAt(offset + 3)) >>> 0;
+    const width = read(16);
+    const height = read(20);
+    return width > 0 && height > 0 ? { width, height } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The element's own box in user space, for clipPathUnits=objectBoundingBox.
  * Containers (g, text, use) have no box here and keep user space units.
  */
@@ -1201,8 +1222,28 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       const width = parseNum(attrs.width, 0);
       const height = parseNum(attrs.height, 0);
       if (!(width > 0) || !(height > 0)) return;
-      const topLeft = applyTransformToPoint(x, y, matrix);
-      const bottomRight = applyTransformToPoint(x + width, y + height, matrix);
+      // preserveAspectRatio fits the intrinsic picture inside the box; without
+      // a known size (non-PNG data or a file path) the box is used as-is.
+      let box = { x, y, width, height };
+      const intrinsic = dataUrlImageSize(href);
+      const preserve = String(attrs.preserveAspectRatio ?? "xMidYMid meet").trim();
+      if (intrinsic && !/^none\b/.test(preserve)) {
+        const scale = /\bslice\b/.test(preserve)
+          ? Math.max(width / intrinsic.width, height / intrinsic.height)
+          : Math.min(width / intrinsic.width, height / intrinsic.height);
+        const fittedWidth = intrinsic.width * scale;
+        const fittedHeight = intrinsic.height * scale;
+        const alignX = /\bxMax/.test(preserve) ? 1 : /\bxMid/.test(preserve) ? 0.5 : 0;
+        const alignY = /\bYMax/.test(preserve) ? 1 : /\bYMid/.test(preserve) ? 0.5 : 0;
+        box = {
+          x: x + (width - fittedWidth) * alignX,
+          y: y + (height - fittedHeight) * alignY,
+          width: fittedWidth,
+          height: fittedHeight,
+        };
+      }
+      const topLeft = applyTransformToPoint(box.x, box.y, matrix);
+      const bottomRight = applyTransformToPoint(box.x + box.width, box.y + box.height, matrix);
       const image = createImageNode({
         x: Math.min(topLeft.x, bottomRight.x),
         y: Math.min(topLeft.y, bottomRight.y),
