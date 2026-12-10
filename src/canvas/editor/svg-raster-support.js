@@ -20,7 +20,10 @@ export function needsSvgRaster(node) {
   // Texture tiles have native SVG patterns and retain vector silhouettes.
   const imagePaint = fill => isImageFill(fill) && !parseTextureFill(fill);
   const sizedImagePaint = Array.isArray(node.fills) && node.fills.some(paint => imagePaint(paint.fill)) || node.imageScaleMode && imagePaint(node.fill);
-  return sizedImagePaint || node.kind === NODE_KIND.IMAGE && (Array.isArray(node.fills) || node.imageScaleMode || node.fill && node.fill !== "transparent") ||
+  // Image nodes carry their mask through imageElement; a vector fill with a
+  // mask has no pattern-backed equivalent yet, so keep it on the compositor.
+  const maskedVectorFill = Boolean(node.maskId) && node.kind !== NODE_KIND.IMAGE;
+  return sizedImagePaint || maskedVectorFill || node.kind === NODE_KIND.IMAGE && (Array.isArray(node.fills) || node.imageScaleMode || node.fill && node.fill !== "transparent") ||
     Object.values(node.effects ?? {}).some(effect => effect?.enabled) ||
     activeAdjustment ||
     adjustments.liveFilters?.some(filter => filter.enabled !== false) ||
