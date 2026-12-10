@@ -166,6 +166,28 @@ describe("skillMatchesQuery", () => {
     expect(skillMatchesQuery("zzz", "Appllama", undefined)).toBe(false);
     expect(skillMatchesQuery("1", 123, null, {})).toBe(true);
   });
+
+  it("requires every token of a multi-word query", () => {
+    expect(skillMatchesQuery("swiss grid", "Swiss International Grid")).toBe(true);
+    expect(skillMatchesQuery("swiss poster", "Swiss International Grid", "Poster")).toBe(true);
+    expect(skillMatchesQuery("swiss missing", "Swiss International Grid")).toBe(false);
+  });
+
+  it("matches Chinese substrings but does not transliterate pinyin or fuzzy-match", () => {
+    expect(skillMatchesQuery("海报", "品牌海报构图")).toBe(true);
+    // Pinned gaps: no pinyin and no fuzzy/subsequence matching yet.
+    expect(skillMatchesQuery("haibao", "品牌海报构图")).toBe(false);
+    expect(skillMatchesQuery("fntdes", "Frontend Design")).toBe(false);
+  });
+});
+
+describe("skills search ordering", () => {
+  it("keeps the catalog order instead of ranking by relevance", () => {
+    const { visiblePresets } = filterSkillsList({ query: "design" });
+    const indexes = visiblePresets.map((preset) => DESIGN_SKILL_PRESETS.indexOf(preset));
+    expect(indexes.length).toBeGreaterThan(1);
+    expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
+  });
 });
 
 describe("unified list edge states", () => {

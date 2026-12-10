@@ -67,9 +67,15 @@ export function clearExternalPackForSkill(storedPacks, skill) {
 
 /** Case-insensitive match of a search query against any display field. */
 export function skillMatchesQuery(query, ...fields) {
-  const q = String(query ?? "").trim().toLowerCase();
-  if (!q) return true;
-  return fields.some((field) => String(field ?? "").toLowerCase().includes(q));
+  const tokens = String(query ?? "")
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!tokens.length) return true;
+  const haystack = fields.map((field) => String(field ?? "").toLowerCase());
+  // Every token must appear somewhere: "swiss grid" matches "Swiss International Grid".
+  return tokens.every((token) => haystack.some((field) => field.includes(token)));
 }
 
 /** Filters the unified skills list and reports whether the empty state should show. */
