@@ -105,6 +105,7 @@ export default {
   "agent.skills.versionUnknown": "该文件的格式版本无法识别，将按 v1 导入。",
   "agent.skills.versionFuture": "该文件由更新版本导出，部分内容可能无法识别。",
   "agent.skills.migrateFailed": "无法迁移该 SKILL.md：缺少正文。",
+  "agent.skills.showMore": "显示更多",
   "agent.skills.group.builtin": "内置",
   "agent.skills.group.installed": "已安装",
   "agent.skills.group.external": "外部包",

@@ -415,6 +415,7 @@ export default function AgentSkillsSettings() {
   const [copyingPack, setCopyingPack] = useState(null);
   const [copyErrorPack, setCopyErrorPack] = useState(null);
   const [query, setQuery] = useState("");
+  const [showAllCustom, setShowAllCustom] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState(() =>
     resolveCollapsedGroups(getSetting("agent.skillGroupCollapsed")),
   );
@@ -767,6 +768,10 @@ export default function AgentSkillsSettings() {
     empty: skillsListEmpty,
   } = useMemo(() => filterSkillsList({ query, customSkills, translate: t }), [query, customSkills]);
   const groupCounts = skillGroupCounts({ visiblePresets, visibleCustomSkills, visiblePacks });
+  // Every row costs render time; 1000 stored skills would render the whole list
+  // on each keystroke. Show the first page and let the user expand it.
+  const RENDER_LIMIT = 100;
+  const renderedCustomSkills = showAllCustom ? visibleCustomSkills : visibleCustomSkills.slice(0, RENDER_LIMIT);
 
 
   const togglePreset = (preset) => {
@@ -925,7 +930,7 @@ export default function AgentSkillsSettings() {
           <SkillGroupHeader id="installed" title={t("agent.skills.group.installed")} count={groupCounts.installed} expanded={groupExpanded("installed")} onToggle={() => toggleGroup("installed")} />
           {groupExpanded("installed") && (
         <div id="agent-skills-group-body-installed" className="flex flex-col gap-2" data-testid="agent-skills-list" tabIndex={-1}>
-          {visibleCustomSkills.map((skill) => (
+          {renderedCustomSkills.map((skill) => (
             <div
               key={skill.id}
               data-testid={`agent-skill-item-${skill.id}`}
@@ -994,6 +999,16 @@ export default function AgentSkillsSettings() {
             </div>
           ))}
         </div>
+          )}
+          {visibleCustomSkills.length > renderedCustomSkills.length && (
+            <button
+              type="button"
+              data-testid="agent-skills-show-more"
+              className={LINK_BUTTON_CLASS}
+              onClick={() => setShowAllCustom(true)}
+            >
+              {t("agent.skills.showMore")} ({visibleCustomSkills.length - renderedCustomSkills.length})
+            </button>
           )}
         </>
       )}
