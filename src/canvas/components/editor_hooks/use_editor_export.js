@@ -16,6 +16,7 @@ export function useEditorExport({
   setExportOpen,
   resolveCanvas,
   onExportWarnings,
+  onExported,
   setExportProgress,
 }) {
   const attemptRef = useRef(null);
@@ -80,6 +81,7 @@ export function useEditorExport({
         if (attemptRef.current !== attempt) return null;
         if (receipt) {
           setExportOpen(false);
+          onExported?.(receipt);
           if (receipt.warnings?.length) onExportWarnings?.(receipt.warnings);
         }
         return receipt;

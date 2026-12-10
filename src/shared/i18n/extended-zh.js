@@ -644,6 +644,7 @@ export default {
   "editor.exportQualityMedium": "中",
   "editor.exportQualityHigh": "高",
   "editor.export": "导出",
+  "editor.exportedFile": "已导出 {name}",
   "editor.exportTitle": "导出",
   "editor.exportPng": "PNG（无损）",
   "editor.exportJpeg": "JPEG",

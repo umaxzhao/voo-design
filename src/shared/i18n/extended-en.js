@@ -658,6 +658,7 @@ export default {
   "editor.exportQualityMedium": "Medium",
   "editor.exportQualityHigh": "High",
   "editor.export": "Export",
+  "editor.exportedFile": "Exported {name}",
   "editor.exportTitle": "Export",
   "editor.exportPng": "PNG (lossless)",
   "editor.exportJpeg": "JPEG",
