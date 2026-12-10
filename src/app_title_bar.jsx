@@ -277,6 +277,7 @@ export default function AppTitleBar() {
                 <button
                   type="button"
                   role="menuitem"
+                  data-testid="titlebar-export-menu-item"
                   onClick={() => {
                     setMoreOpen(false);
                     // The menu item unmounts: focus the persistent trigger so

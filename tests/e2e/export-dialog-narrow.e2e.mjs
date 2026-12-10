@@ -19,7 +19,10 @@ await withEditorBrowser(async ({ page }) => {
   await more.waitFor({ timeout: 10_000 });
   const moreLabel = await more.getAttribute("aria-label");
   await more.click();
-  await page.getByRole("menuitem", { name: /^Export$|^导出$/ }).first().click();
+  const exportItem = page.getByTestId("titlebar-export-menu-item");
+  await exportItem.waitFor({ timeout: 10_000 });
+  if (!(await exportItem.isVisible())) throw new Error("Export menu entry is not visible at 390px");
+  await exportItem.click();
   await page.waitForTimeout(700);
 
   const metrics = await page.evaluate(() => {
