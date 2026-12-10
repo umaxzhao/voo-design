@@ -101,6 +101,7 @@ export default {
   "agent.skills.overwrite": "Overwrite",
   "agent.skills.skip": "Skip",
   "agent.skills.exported": "Exported:",
+  "agent.skills.upgraded": "Some skills were upgraded to the new format.",
   "agent.skills.group.builtin": "Built-in",
   "agent.skills.group.installed": "Installed",
   "agent.skills.group.external": "External packs",

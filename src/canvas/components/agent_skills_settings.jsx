@@ -39,6 +39,7 @@ import {
   installSkill,
   isSkillGroupExpanded,
   matchExternalSkillPack,
+  normalizeStoredSkills,
   parseSkillMarkdown,
   planSkillImport,
   persistSkillSetting,
@@ -393,6 +394,7 @@ export default function AgentSkillsSettings() {
   const [pendingImport, setPendingImport] = useState(null);
   const [highlightId, setHighlightId] = useState(null);
   const [exportedName, setExportedName] = useState(null);
+  const [upgradedNotice, setUpgradedNotice] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [content, setContent] = useState("");
@@ -424,6 +426,16 @@ export default function AgentSkillsSettings() {
     if (!copyErrorPack) return;
     selectTextContent(commandRefs.current.get(copyErrorPack));
   }, [copyErrorPack]);
+
+  // Old-format entries are repaired on load; tell the user once.
+  useEffect(() => {
+    if (normalizeStoredSkills(getSetting(AGENT_SKILLS_KEY)).upgraded) setUpgradedNotice(true);
+  }, []);
+  useEffect(() => {
+    if (!upgradedNotice) return undefined;
+    const timer = setTimeout(() => setUpgradedNotice(false), 4000);
+    return () => clearTimeout(timer);
+  }, [upgradedNotice]);
 
   // The export confirmation is transient.
   useEffect(() => {
@@ -1170,6 +1182,11 @@ export default function AgentSkillsSettings() {
               {t("agent.skills.retry")}
             </button>
           )}
+        </p>
+      )}
+      {upgradedNotice && (
+        <p data-testid="agent-skills-upgraded" className="text-[11px] text-neutral-400">
+          {t("agent.skills.upgraded")}
         </p>
       )}
       {notice && (

@@ -15,6 +15,7 @@ import {
   highlightMatches,
   installSkill,
   isSkillGroupExpanded,
+  normalizeStoredSkills,
   parseSkillMarkdown,
   planSkillImport,
   persistSkillSetting,
@@ -28,6 +29,7 @@ import {
   updateSkill,
   validateSkillFields,
   skillGroupCounts,
+  resolveAgentSkills,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
   skillErrorMessage,
@@ -990,5 +992,35 @@ describe("exportSkillFileName", () => {
     expect(exportSkillFileName(skills[0], skills)).toBe("same-1.md");
     expect(exportSkillFileName(skills[1], skills)).toBe("same-2.md");
     expect(exportSkillFileName({ id: "c", name: "Solo" }, [{ id: "c", name: "Solo" }])).toBe("solo.md");
+  });
+});
+
+describe("normalizeStoredSkills", () => {
+  it("repairs old entries instead of dropping the list", () => {
+    const stored = [
+      { content: "body" },
+      { id: "dup", name: "A", content: "x" },
+      { id: "dup", name: "B", content: "y" },
+      { id: "noid", name: "No content" },
+      "junk",
+    ];
+    const result = normalizeStoredSkills(stored);
+    expect(result.upgraded).toBe(true);
+    expect(result.dropped).toBe(3);
+    expect(result.skills.map((skill) => skill.id)).toEqual(["legacy-0", "dup"]);
+    expect(result.skills[0].name).toBe("Untitled Skill");
+  });
+
+  it("leaves a valid list unchanged", () => {
+    const valid = [{ id: "a", name: "A", content: "x", description: "d", enabled: true }];
+    expect(normalizeStoredSkills(valid)).toEqual({ skills: valid, upgraded: false, dropped: 0 });
+    expect(normalizeStoredSkills(undefined)).toEqual({ skills: null, upgraded: false, dropped: 0 });
+  });
+
+  it("keeps repairable entries when loading", () => {
+    const loaded = resolveAgentSkills([{ content: "legacy body" }]);
+    const legacy = loaded.find((skill) => skill.content === "legacy body");
+    expect(legacy?.name).toBe("Untitled Skill");
+    expect(loaded.some((skill) => skill.id === "preset-voo-design")).toBe(true);
   });
 });

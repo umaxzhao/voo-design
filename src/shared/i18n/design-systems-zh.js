@@ -101,6 +101,7 @@ export default {
   "agent.skills.overwrite": "覆盖",
   "agent.skills.skip": "跳过",
   "agent.skills.exported": "已导出：",
+  "agent.skills.upgraded": "部分 Skill 已升级为新格式。",
   "agent.skills.group.builtin": "内置",
   "agent.skills.group.installed": "已安装",
   "agent.skills.group.external": "外部包",

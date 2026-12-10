@@ -977,12 +977,44 @@ export function ensureUniversalSkills(skills) {
   return list;
 }
 
+/**
+ * Repairs old-format stored skills instead of dropping the whole list:
+ * missing ids/names get a fallback, duplicate ids are de-duplicated and entries
+ * without content are dropped. `upgraded` tells the UI to show a hint.
+ */
+export function normalizeStoredSkills(stored) {
+  if (!Array.isArray(stored)) return { skills: null, upgraded: false, dropped: 0 };
+  const seen = new Set();
+  const skills = [];
+  let upgraded = false;
+  let dropped = 0;
+  stored.forEach((entry, index) => {
+    if (!entry || typeof entry !== "object" || !String(entry.content ?? "").trim()) {
+      upgraded = true;
+      dropped += 1;
+      return;
+    }
+    const id = String(entry.id ?? "").trim() || `legacy-${index}`;
+    const name = String(entry.name ?? "").trim() || "Untitled Skill";
+    if (id !== entry.id || name !== entry.name) upgraded = true;
+    if (seen.has(id)) {
+      upgraded = true;
+      dropped += 1;
+      return;
+    }
+    seen.add(id);
+    skills.push({ ...entry, id, name });
+  });
+  return { skills, upgraded, dropped };
+}
+
 export function resolveAgentSkills(stored) {
   if (stored === undefined || stored === null) {
     return getDefaultInstalledAgentSkills();
   }
+  const { skills } = normalizeStoredSkills(stored);
   try {
-    return ensureUniversalSkills(Array.isArray(stored) ? validateAgentSkills(stored) : getDefaultInstalledAgentSkills());
+    return ensureUniversalSkills(Array.isArray(skills) ? validateAgentSkills(skills) : getDefaultInstalledAgentSkills());
   } catch {
     return getDefaultInstalledAgentSkills();
   }
