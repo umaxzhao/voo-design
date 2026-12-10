@@ -9,7 +9,7 @@ import { useI18n } from "../use_i18n.js";
 import { CAPABILITY, isCapabilitySupported } from "../platform_capabilities.js";
 import { useExportDialogKeyboard } from "./editor_hooks/use_export_dialog_keyboard.js";
 import ScrubField from "./scrub_field.jsx";
-import { IconAlertTriangle } from "../icons.jsx";
+import { IconAlertTriangle, IconChevronDown } from "../icons.jsx";
 
 export async function serializeVooToFig(doc, options = {}) {
   const { buildFigContainer } = await import("../figma/voo-to-fig.js");
@@ -162,6 +162,7 @@ export default function EditorExportDialog({
   const { t } = useI18n();
   const dialogRef = useRef(null);
   const [transparent, setTransparent] = useState(() => !hasBlendModes(doc));
+  const [rasterHintOpen, setRasterHintOpen] = useState(false);
   const video = isVideo(format);
   const htmlProject = format === "zip";
   const range = video || (htmlProject && exportRange === "slices") ? "frame" : exportRange;
@@ -348,18 +349,34 @@ export default function EditorExportDialog({
           <p id="export-jpeg-background" className="text-[11px] text-neutral-400">{t("editor.exportJpegOpaqueBackground")}</p>
         )}
         {rasterNodes.length > 0 && (
-          <p
-            data-testid="design-export-raster-hint"
-            className="flex items-start gap-1.5 text-[11px] text-amber-300"
-          >
-            <IconAlertTriangle size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
-            <span>
-              {t("svg.save.rasterized")}{" "}
-              <span className="text-neutral-400">
-                ({rasterNodes.slice(0, 3).map((node) => node.name || node.kind).join(", ")})
-              </span>
-            </span>
-          </p>
+          <div data-testid="design-export-raster-hint" className="text-[11px] text-amber-300">
+            <button
+              type="button"
+              aria-expanded={rasterHintOpen}
+              aria-controls="export-raster-list"
+              onClick={() => setRasterHintOpen((open) => !open)}
+              className="flex w-full items-start gap-1.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            >
+              <IconAlertTriangle size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1">{t("svg.save.rasterized")}</span>
+              <IconChevronDown
+                size={12}
+                aria-hidden="true"
+                className={`mt-0.5 shrink-0 transition-transform ${rasterHintOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+            <p data-testid="design-export-raster-summary" className="mt-1 pl-[18px] text-neutral-400">
+              {rasterNodes.slice(0, 3).map((node) => node.name || node.kind).join(", ")}
+              {!rasterHintOpen && rasterNodes.length > 3 ? ` +${rasterNodes.length - 3}` : ""}
+            </p>
+            {rasterHintOpen ? (
+              <ul id="export-raster-list" data-testid="design-export-raster-list" className="mt-1 space-y-0.5 pl-[18px] text-neutral-400">
+                {rasterNodes.map((node, index) => (
+                  <li key={node.id ?? `${node.kind}-${index}`}>{node.name || node.kind}</li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         )}
         {video && busy && Number.isFinite(exportProgress) && (
           <p role="status" className="text-[11px] text-neutral-300">
