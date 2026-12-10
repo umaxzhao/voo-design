@@ -71,3 +71,24 @@ the test can express the real contract (a smaller prompt on retry) instead of a 
 Reproduce the numbers: `node scripts/check-skills-list.mjs --context-size` prints the current
 size and gap; `node scripts/check-skills-list.mjs --diff` prints what changed since the last
 run (state in `node_modules/.cache/skills-check-last.json`, override with `SKILLS_CHECK_STATE`).
+
+## `check-skills-list` JSON fields
+
+`node scripts/check-skills-list.mjs --json` prints one object:
+
+| Field | Meaning |
+|---|---|
+| `ok` | `true` when every check passed |
+| `context.houseSkillBytes` | `VOO_DESIGN_SKILL_CONTENT` length in bytes |
+| `context.houseSkillLines` | Line count of the house skill |
+| `context.targetMin` / `targetMax` | 9-10 KiB bounds (9,216 / 10,240 bytes) |
+| `context.deltaToTarget` | Bytes over the upper bound (positive) or under the lower bound (negative); `0` inside |
+| `context.assembledChars` | Characters of the assembled per-turn prompt (house skill + up to 3 selected skills) for a sample query |
+| `checks[]` | `{ name, ok, detail }` per check; `detail` is a short string or `null` |
+| `failures[]` | Names of the failed checks |
+
+Variants:
+
+- `--context-size --json` → `{ "contextSize": <context object> }`.
+- `--diff --json` → `{ "baseline": bool, "changes": [{ "name", "from", "to" }] }`; `from`/`to` are numbers for context fields, or `pass` / `fail` / `absent` / `removed` for checks. `baseline: true` means there was no previous run.
+- The diff state lives in `node_modules/.cache/skills-check-last.json`; override with `SKILLS_CHECK_STATE`.
