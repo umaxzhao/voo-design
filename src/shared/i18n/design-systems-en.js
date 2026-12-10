@@ -76,6 +76,8 @@ export default {
   "agent.skills.invalid": "Enter a skill name and instructions.",
   "agent.skills.duplicateId": "A skill with this id already exists.",
   "agent.skills.retry": "Retry",
+  "agent.skills.expandAll": "Expand all",
+  "agent.skills.collapseAll": "Collapse all",
   "agent.skills.group.builtin": "Built-in",
   "agent.skills.group.installed": "Installed",
   "agent.skills.group.external": "External packs",

@@ -39,6 +39,7 @@ import {
   prepareSkillPreview,
   reconcileExternalSkillPacks,
   resolveCollapsedGroups,
+  SKILL_GROUP_IDS,
   removeConfirmKeyAction,
   resolveAgentSkills,
   resolveExternalSkillPacks,
@@ -406,6 +407,12 @@ export default function AgentSkillsSettings() {
     setCollapsedGroups(next);
     persist("agent.skillGroupCollapsed", next);
   };
+  const allGroupsCollapsed = SKILL_GROUP_IDS.every((id) => collapsedGroups.includes(id));
+  const toggleAllGroups = () => {
+    const next = allGroupsCollapsed ? [] : [...SKILL_GROUP_IDS];
+    setCollapsedGroups(next);
+    persist("agent.skillGroupCollapsed", next);
+  };
 
   const saveExternalPacks = (next) => {
     setExternalPacks(next);
@@ -630,6 +637,16 @@ export default function AgentSkillsSettings() {
       </div>
       <div className="flex flex-col gap-2.5" data-testid="agent-skills-unified" tabIndex={-1}>
         <span className="sr-only" role="status" aria-live="polite" data-testid="agent-skills-announcer">{announcement}</span>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            data-testid="agent-skills-groups-toggle-all"
+            className={LINK_BUTTON_CLASS}
+            onClick={toggleAllGroups}
+          >
+            {t(allGroupsCollapsed ? "agent.skills.expandAll" : "agent.skills.collapseAll")}
+          </button>
+        </div>
       {visiblePresets.length > 0 && (
         <>
           <SkillGroupHeader id="builtin" title={t("agent.skills.group.builtin")} count={groupCounts.builtin} expanded={groupExpanded("builtin")} onToggle={() => toggleGroup("builtin")} />

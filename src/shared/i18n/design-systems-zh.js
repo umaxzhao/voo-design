@@ -76,6 +76,8 @@ export default {
   "agent.skills.invalid": "请填写技能名称和指令内容。",
   "agent.skills.duplicateId": "已存在相同 id 的 Skill。",
   "agent.skills.retry": "重试",
+  "agent.skills.expandAll": "全部展开",
+  "agent.skills.collapseAll": "全部折叠",
   "agent.skills.group.builtin": "内置",
   "agent.skills.group.installed": "已安装",
   "agent.skills.group.external": "外部包",

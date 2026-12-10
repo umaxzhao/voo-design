@@ -611,6 +611,16 @@ describe("groupSkillsBySource", () => {
     expect(groupSkillsBySource([])).toEqual([]);
     expect(groupSkillsBySource(undefined)).toEqual([]);
   });
+
+  it("orders groups by source, not alphabetically", () => {
+    const groups = groupSkillsBySource([
+      { id: "e", source: "installable" },
+      { id: "i", source: "installed" },
+      { id: "b", source: "builtin" },
+    ]);
+    expect(groups.map((group) => group.source)).toEqual(["builtin", "installed", "installable"]);
+    expect(groups.map((group) => group.source)).not.toEqual(["builtin", "installed", "installable"].sort());
+  });
 });
 
 describe("group expansion state", () => {

@@ -92,10 +92,11 @@ await withEditorBrowser(
       assert.deepEqual(under44, [], "every skills control must keep a >=44px hit area on narrow screens");
     }
     assert.equal(new Set(tabOrder).size, tabOrder.length, "Tab must not revisit the same control");
-    assert.equal(tabOrder[0], "agent-skills-group-builtin", "the first Tab stop is the built-in group header");
-    assert.match(tabOrder[1], /^agent-skill-preset-link-preset-/, "then the preset source link");
-    assert.match(tabOrder[2], /^agent-skill-details-preset-/, "then the details button");
-    assert.match(tabOrder[3], /^agent-skill-preset-toggle-preset-/, "then the preset toggle");
+    assert.equal(tabOrder[0], "agent-skills-groups-toggle-all", "the first Tab stop is the collapse-all button");
+    assert.equal(tabOrder[1], "agent-skills-group-builtin", "then the built-in group header");
+    assert.match(tabOrder[2], /^agent-skill-preset-link-preset-/, "then the preset source link");
+    assert.match(tabOrder[3], /^agent-skill-details-preset-/, "then the details button");
+    assert.match(tabOrder[4], /^agent-skill-preset-toggle-preset-/, "then the preset toggle");
     for (const stop of focusStyles) {
       const outlineVisible =
         stop.outlineWidth !== "0px" && stop.outlineStyle !== "none" && !/rgba\(0, 0, 0, 0\)|transparent/.test(stop.outlineColor);
@@ -190,6 +191,23 @@ await withEditorBrowser(
       matching,
       "the badge shows the match count while searching",
     );
+    await page.getByTestId("agent-skills-search").fill("");
+    await page.getByTestId("agent-skills-groups-toggle-all").click();
+    for (const group of ["builtin", "installed", "external"]) {
+      assert.equal(
+        await page.getByTestId(`agent-skills-group-${group}`).getAttribute("aria-expanded"),
+        "false",
+        `collapse all collapses ${group}`,
+      );
+    }
+    await page.getByTestId("agent-skills-groups-toggle-all").click();
+    for (const group of ["builtin", "installed", "external"]) {
+      assert.equal(
+        await page.getByTestId(`agent-skills-group-${group}`).getAttribute("aria-expanded"),
+        "true",
+        `expand all expands ${group}`,
+      );
+    }
     console.log(`skills panel e2e passed at ${width}px`);
   },
   { mcpLink: false, openDocument: false, viewport: { width, height } },
