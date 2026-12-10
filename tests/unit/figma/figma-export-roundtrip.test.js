@@ -102,3 +102,15 @@ it("keeps auto-layout container and child sizing", async () => {
   expect(frame.autoLayout).toMatchObject({ direction: "horizontal", gap: 12, crossGap: 8, widthMode: "hug", heightMode: "fixed", wrap: true });
   expect(child).toMatchObject({ layoutGrow: 1, layoutAlign: "stretch" });
 });
+
+it("keeps pin constraints of a frame child", async () => {
+  const nodes = [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
+    { id: "c", name: "Child", kind: "rect", parentId: "f", x: 10, y: 10, width: 50, height: 50, fill: "#ff0000", constraints: { horizontal: "right", vertical: "bottom" } },
+    { id: "s", name: "Stretch", kind: "rect", parentId: "f", x: 10, y: 80, width: 50, height: 50, fill: "#00ff00", constraints: { horizontal: "leftRight", vertical: "topBottom" } },
+  ];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  const byName = Object.fromEntries(back.document.nodes.map((n) => [n.name, n.constraints]));
+  expect(byName.Child).toEqual({ horizontal: "right", vertical: "bottom" });
+  expect(byName.Stretch).toEqual({ horizontal: "leftRight", vertical: "topBottom" });
+});

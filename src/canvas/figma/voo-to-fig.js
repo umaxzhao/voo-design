@@ -17,6 +17,7 @@ import { exportFontFace } from "./figma-text.js";
 import { parseFigmaPathContours } from "./figma-path-nodes.js";
 import { nativeImagePaintTransform } from "./figma-image-paint.js";
 import { booleanOutlineNode } from "../editor/boolean-outline.js";
+import { normalizeConstraints } from "../editor/constraint-values.js";
 
 /** Layers written here live in their own session; the file's DOCUMENT and CANVAS use session 0. */
 const LAYER_SESSION_ID = 1;
@@ -26,6 +27,9 @@ const IDENTITY = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 };
 const HEX_COLOR = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i;
 /** Fractional positions are two printable characters, so this is the most siblings one parent can hold. */
 const MAX_SIBLINGS = 94 * 94;
+/** Editor constraint modes as Figma's ConstraintType names. */
+const CONSTRAINT_H = { left: "MIN", right: "MAX", leftRight: "STRETCH", center: "CENTER", scale: "SCALE" };
+const CONSTRAINT_V = { top: "MIN", bottom: "MAX", topBottom: "STRETCH", center: "CENTER", scale: "SCALE" };
 
 const WRITABLE_KINDS = new Set([NODE_KIND.GROUP, NODE_KIND.RECT, NODE_KIND.ELLIPSE, NODE_KIND.TEXT, NODE_KIND.IMAGE, NODE_KIND.PATH, NODE_KIND.BOOLEAN]);
 
@@ -244,6 +248,9 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
     // Figma serializes the blur radius. Canvas2D stores Gaussian sigma.
     ...(effects.length ? { effects } : {}),
     strokeWeight: node.strokeWidth > 0 ? node.strokeWidth : 0,
+    // Pin constraints of a frame child, in Figma's ConstraintType vocabulary.
+    ...(node.constraints ? { horizontalConstraint: CONSTRAINT_H[normalizeConstraints(node.constraints).horizontal],
+      verticalConstraint: CONSTRAINT_V[normalizeConstraints(node.constraints).vertical] } : {}),
     // A child of an auto-layout frame keeps its stretch/grow sizing.
     ...(node.layoutGrow > 0 ? { stackChildPrimaryGrow: node.layoutGrow } : {}),
     ...(node.layoutAlign ? { stackChildAlignSelf: ({ start: "MIN", center: "CENTER", end: "MAX", stretch: "STRETCH" })[node.layoutAlign] } : {}),
