@@ -19,7 +19,7 @@ describe("local model fit calculation", () => {
   it("marks a model that fits in this machine's memory", () => {
     expect(
       computeLocalModelFit({ sizeBytes: 2.5 * GB, totalMemoryBytes: 24 * GB }),
-    ).toMatchObject({ fits: true, requiredBytes: 3 * GB, totalMemoryBytes: 24 * GB });
+    ).toMatchObject({ fits: true, requiredBytes: 5_050_000_000, totalMemoryBytes: 24 * GB });
   });
 
   it("marks a model too large once weights plus headroom exceed memory", () => {
@@ -50,7 +50,7 @@ describe("local model fit labels", () => {
       plannedModelLabel: "Qwen3 4B (Compact)",
     });
     expect(text).toContain("30.7 GB · Too large");
-    expect(text).toContain("needs 36.8 GB");
+    expect(text).toContain("needs 33.8 GB");
     expect(text).toContain("machine 24.0 GB");
     expect(text).toContain("Will use Qwen3 4B (Compact)");
   });
@@ -88,8 +88,8 @@ describe("local model fit labels", () => {
     });
     expect(rows).toEqual([
       ["qwen3-4b-q4", "2.5 GB · Fits"],
-      ["qwen4-35b-a3b-iq4xs", "30.7 GB · Too large (needs 36.8 GB, machine 24.0 GB) · Will use Qwen3 4B (Compact)"],
-      ["qwen4-35b-a3b-q4km", "33.6 GB · Too large (needs 40.3 GB, machine 24.0 GB) · Will use Qwen3 4B (Compact)"],
+      ["qwen4-35b-a3b-iq4xs", "30.7 GB · Too large (needs 33.8 GB, machine 24.0 GB) · Will use Qwen3 4B (Compact)"],
+      ["qwen4-35b-a3b-q4km", "33.6 GB · Too large (needs 36.8 GB, machine 24.0 GB) · Will use Qwen3 4B (Compact)"],
     ]);
   });
 });

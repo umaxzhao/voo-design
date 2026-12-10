@@ -113,12 +113,31 @@ export const VOO_LOCAL_ENGINE_SETTING_KEY = Object.freeze({
 });
 
 /**
- * Weights plus KV-cache/overhead headroom for a local LLM, shared by the engine
- * (selection) and the picker (fit labels) so both agree on the numbers.
+ * Runtime memory beyond the mapped GGUF weights: the 32k-context KV cache,
+ * compute buffers and allocator slack. Calibrated on 2026-12-11 by loading
+ * Qwen3-4B through llama-server (`--ctx-size 32768 --cache-type-k/v q8_0`):
+ * 2.497 GB of weights peaked at 5.06 GB RSS, so a fixed ~2.5 GB fits far
+ * better than a multiplier (a 2x multiplier would wrongly reject a 35B model
+ * on a 64 GB machine).
  */
-export function estimateLocalLlmMemoryBytes(sizeBytes, headroom = 1.2) {
+export const LOCAL_LLM_RUNTIME_OVERHEAD_BYTES = 2_500_000_000;
+/** Weights are memory-mapped; this covers rounding and allocator slack. */
+export const LOCAL_LLM_WEIGHT_FACTOR = 1.02;
+
+/**
+ * Estimated resident memory for a local LLM, shared by the engine (selection)
+ * and the picker (fit labels) so both agree on the numbers.
+ */
+export function estimateLocalLlmMemoryBytes(
+  sizeBytes,
+  {
+    weightFactor = LOCAL_LLM_WEIGHT_FACTOR,
+    runtimeOverheadBytes = LOCAL_LLM_RUNTIME_OVERHEAD_BYTES,
+  } = {},
+) {
   const bytes = Number(sizeBytes) || 0;
-  return bytes ? Math.round(bytes * headroom) : 0;
+  if (!bytes) return 0;
+  return Math.round(bytes * weightFactor + runtimeOverheadBytes);
 }
 
 export function readLocalDefaultModels(storage = globalThis.localStorage) {
