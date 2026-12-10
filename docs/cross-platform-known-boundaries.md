@@ -103,7 +103,7 @@ Recorded so they are not mistaken for verified behavior:
 
 - OS-level file drag-and-drop: the Xdnd transport is verified (a GTK source offers `text/uri-list` and the app accepts the drop with `GDK_ACTION_COPY`), but the dropped file was not observed to be inserted (no canvas pixel change), so app-level handling of OS drops is unverified. The web-level drop path is covered by `tests/e2e/video-file-import.e2e.mjs`. Inspecting the app-level drop needs a WebView debug channel: `WEBKIT_INSPECTOR_SERVER=127.0.0.1:9222` on the release AppImage opens no port (Tauri release disables devtools), and the WebKit remote inspector is not CDP, so Playwright cannot attach. A debug/dev build plus a WebKit inspector client would be required
 - window controls, title bar and maximize state under a real window manager
-- tray icon: not implemented in the Tauri shell (no TrayIcon code or config); headless Xvfb also has no tray host
+- tray icon: not implemented in the Tauri shell. Evidence: no `TrayIcon`/tray config or capability in `src-tauri`, `src`, `electron` or `scripts`; `tauri = { features = [] }` (the `tray-icon` feature is off); `tray-icon` appears only as a locked transitive crate in `Cargo.lock`. Headless Xvfb also has no tray host
 - hardware GPU rendering and real (non-software) FPS
 - AppImage installation via a desktop environment (desktop entry, icon cache)
 
