@@ -877,4 +877,36 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(textPathEvidence.rows > 20, `rows=${textPathEvidence.rows}`);
   assert.ok(textPathEvidence.width > 80, `width=${textPathEvidence.width}`);
   console.log("PASS textPath ink follows the curve");
+
+  // side=right paints below the path, side=left (default) above it.
+  const sideEvidence = await page.evaluate(async () => {
+    const engine = window.__vooEditor;
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const measure = async (side) => {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">' +
+        '<defs><path id="p" d="M 10 50 L 180 50"/></defs>' +
+        `<text font-size="16" fill="#e0483f"><textPath href="#p"${side ? ` side="${side}"` : ""}>AB</textPath></text></svg>`;
+      const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+      await engine.open({ savedDoc: voo.document });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const canvas = engine.exportPngCanvas(1);
+      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      let top = Infinity;
+      let bottom = -1;
+      for (let y = 0; y < canvas.height; y += 1) {
+        for (let x = 0; x < canvas.width; x += 1) {
+          if (data[(y * canvas.width + x) * 4 + 3] === 0) continue;
+          top = Math.min(top, y);
+          bottom = Math.max(bottom, y);
+        }
+      }
+      return { top, bottom };
+    };
+    return { left: await measure(null), right: await measure("right") };
+  });
+  console.log("side pixels:", JSON.stringify(sideEvidence));
+  assert.ok(sideEvidence.left.bottom < 60, `left=${JSON.stringify(sideEvidence.left)}`);
+  assert.ok(sideEvidence.right.top >= 45, `right=${JSON.stringify(sideEvidence.right)}`);
+  assert.ok(sideEvidence.right.top > sideEvidence.left.top, "right sits lower than left");
+  console.log("PASS side=right paints on the other side of the path");
 }, { mcpLink: true });

@@ -1566,7 +1566,8 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           for (const character of cleanContent) {
             const charWidth = measureSvgTextWidth(character, fontSize, "sans-serif", null, 0);
             const at = sampleAtDistance(samples, distance);
-            const pt = applyTransformToPoint(at.x, at.y - fontSize, matrix);
+            const onRight = String(textPath.attrs.side ?? "left").trim() === "right";
+            const pt = applyTransformToPoint(at.x, at.y - (onRight ? 0 : fontSize), matrix);
             const textNode = createTextNode({ x: pt.x, y: pt.y, text: character, fontSize, fill });
             textNode.width = Math.ceil(Math.round(charWidth * 1000) / 1000);
             textNode.height = Math.ceil(fontSize * 1.25);

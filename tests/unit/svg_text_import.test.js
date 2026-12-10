@@ -92,3 +92,27 @@ describe("textPath along the curve", () => {
     expect(chars[0].y).toBeLessThan(chars[4].y + 1);
   });
 });
+
+describe("textPath side, method and spacing", () => {
+  const svg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">${inner}</svg>`;
+  const run = (extra = "") => parseSvgStringToNodes(
+    svg('<defs><path id="p" d="M 10 50 L 100 50"/></defs>' +
+      `<text font-size="10"><textPath href="#p"${extra}>AB</textPath></text>`),
+  ).nodes.filter((node) => node.kind === "text");
+
+  it("places text on the right side of the path", () => {
+    const chars = run(' side="right"');
+    expect(chars[0].y).toBeGreaterThanOrEqual(50);
+    const left = run();
+    expect(left[0].y).toBeLessThan(50);
+  });
+
+  it("records the current handling of method and spacing", () => {
+    const base = run();
+    for (const extra of [' method="stretch"', ' spacing="auto"']) {
+      const chars = run(extra);
+      // Both currently keep the exact per-character advances.
+      expect(chars.map((node) => node.x)).toEqual(base.map((node) => node.x));
+    }
+  });
+});
