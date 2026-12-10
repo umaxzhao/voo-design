@@ -96,6 +96,8 @@ function buildLeaf(node, box, ctx) {
     }
     // The editor has paragraph spacing but no first-line indent.
     if (asNumber(node.raw.paragraphIndent) > 0) note(ctx, "paragraph-indent-dropped");
+    // Text is always laid out from the top; there is no vertical align field.
+    if (node.raw.textAlignVertical && node.raw.textAlignVertical !== "TOP") note(ctx, "text-vertical-align-dropped");
     if (!text) {
       note(ctx, "text-content-missing");
       return null;

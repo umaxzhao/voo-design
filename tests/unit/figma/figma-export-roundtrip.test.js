@@ -723,6 +723,14 @@ it("keeps line height and paragraph spacing together and warns about indent", as
   expect(out.warnings.map((w) => w.message)).toContain("paragraph-indent-dropped");
 });
 
+it("warns when a vertical text align cannot be kept", () => {
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT", textData: { characters: "Hi" },
+    textAlignHorizontal: "RIGHT", textAlignVertical: "CENTER", size: { x: 80, y: 20 }, textAutoResize: "HEIGHT" })] }, new Map());
+  // Horizontal align and the wrapping box survive; vertical align does not.
+  expect(out.pages[0].nodes[0]).toMatchObject({ align: "right", boxWidth: 80 });
+  expect(out.warnings.map((w) => w.message)).toContain("text-vertical-align-dropped");
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
