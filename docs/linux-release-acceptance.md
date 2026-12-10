@@ -14,8 +14,10 @@ this page is the repeatable flow.
 - Acceptance tools: `xvfb`, `xdotool`, `imagemagick` (`import`, `convert`),
   `tesseract-ocr`, `desktop-file-utils`, `rpm`, `cpio`, `file`.
 - Native open/save dialogs on Linux are backed by `zenity`; without it the
-  Tauri dialog commands return `None` silently. `fluxbox` (optional) lets the
-  dialog take focus so Escape closes it.
+  Tauri dialog commands return `None` silently (no in-app fallback). The deb
+  declares it as `Recommends` via `bundle.linux.deb.recommends`; AppImage and
+  rpm carry no dependency metadata, so install `zenity` manually there.
+  `fluxbox` (optional) lets the dialog take focus so Escape closes it.
 - GUI runs headless under Xvfb (WSLg can start the window, but `import` cannot
   capture it). AppImages run without FUSE through self-extraction.
 - Model assets are Git LFS objects (`vendor/client-models/*.onnx`). A plain
@@ -119,6 +121,8 @@ xvfb-run -a -s "-screen 0 1440x900x24" \
   tesseract).
 - Native save dialog: `VOO_DOCUMENT=<file.voo> scripts/linux-native-save-dialog-smoke.sh <AppImage>`
   exercises Ctrl+Shift+S through the Tauri File menu and closes the dialog.
+- IME composition: `node tests/e2e/text-ime-composition.e2e.mjs` (simulated
+  composition events; a real IME daemon is not available in WSL).
 - Full unit suite: `npm test` (last recorded at `3bac94cc`: 799 files / 6372 tests).
 
 ## Measured GUI matrix (WSL, AppImage)

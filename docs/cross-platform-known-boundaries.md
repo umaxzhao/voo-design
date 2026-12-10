@@ -85,7 +85,8 @@ warnings in a headless session are expected.
 | Chinese text input | `keyboard.insertText("中文海报测试")` in a text node, node value read back exactly; passes on Linux |
 | Chinese file name | `/tmp/中文海报.voo` opened through the AppImage command line; poster rendered (mean 0.38016, poster OCR) |
 | Native open dialog | Clicking Import (located by OCR) opens the GTK `Select File` window (723 colors); Escape closes it. Reproduce with `scripts/linux-native-dialog-smoke.sh <AppImage>` |
-| Native save dialog | Ctrl+Shift+S (Tauri File menu accelerator; a WebView keydown fallback also maps Ctrl/Cmd+S and Shift+S) opens the zenity chooser (1244 colors) and Escape closes it under fluxbox. Needs `zenity`, which is not listed in the deb/rpm dependencies. Reproduce with `VOO_DOCUMENT=<file.voo> scripts/linux-native-save-dialog-smoke.sh <AppImage>` |
+| Native save dialog | Ctrl+Shift+S (Tauri File menu accelerator; a WebView keydown fallback also maps Ctrl/Cmd+S and Shift+S) opens the zenity chooser (1244 colors) and Escape closes it under fluxbox. Needs `zenity`: the deb now declares it as `Recommends`, AppImage/rpm do not. Reproduce with `VOO_DOCUMENT=<file.voo> scripts/linux-native-save-dialog-smoke.sh <AppImage>` |
+| IME composition | `text-ime-composition.e2e.mjs` passes on Linux: intermediate composition text, caret, Escape during composition and `compositionend` (`during {text:"A中B",caret:2}`). A real IME daemon (ibus/fcitx) is not available in WSL, so only the composition event path is verified |
 | Export matrix | `presentation-export-full-matrix.e2e.mjs` on Linux: 22 pages, PPTX 166232 B / 22 slides / 22 notes / 4 media / 3 reported fallbacks, PDF 179971 B / 22 pages, SVG 916 B, PNG 9292 B, no hang |
 
 ## Follow-ups for the unverified items
@@ -102,7 +103,7 @@ Recorded so they are not mistaken for verified behavior:
 
 - OS-level file drag-and-drop (the web-level drop path is verified)
 - window controls, title bar and maximize state under a real window manager
-- IME input (a committed Chinese string is verified; the IME composition UI is not), tray icon
+- tray icon
 - hardware GPU rendering and real (non-software) FPS
 - AppImage installation via a desktop environment (desktop entry, icon cache)
 

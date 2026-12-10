@@ -64,6 +64,7 @@
         }
       },
       "deb": {
+        "recommends": ["zenity"],
         "files": {
           "/usr/share/mime/packages/application-x-voo.xml": "linux/application-x-voo.xml"
         }
