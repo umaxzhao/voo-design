@@ -286,7 +286,8 @@ it.each([
 it("keeps an unknown node type as an approximation with a warning", () => {
   const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: 16 })] }, new Map());
   expect(out.pages[0].nodes[0]).toMatchObject({ name: "Node" });
-  expect(out.warnings.map((w) => w.message)).toContain("approximated:NONE");
+  // The numeric enum value is kept so the warning names what was seen.
+  expect(out.warnings.map((w) => w.message)).toContain("approximated:16");
 });
 
 it("warns when a vector has no blobs and a text node has no content", () => {

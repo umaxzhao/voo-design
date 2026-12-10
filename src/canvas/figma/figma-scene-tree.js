@@ -3,6 +3,12 @@ import { expandInstances } from "./figma-instances.js";
 import { resolveFigmaTransforms } from "./figma-node-transform.js";
 import { COORDINATE_CONTAINER_TYPES, STRUCTURAL_TYPES } from "./figma-node-types.js";
 import { canvasBackgroundHex } from "./figma-scene-paints.js";
+/** An enum value this schema copy does not name stays numeric, and is kept as text. */
+function typeName(value) {
+  if (typeof value === "string") return value;
+  return typeof value === "number" ? String(value) : "NONE";
+}
+
 function readNode(change) {
   const key = guidKey(change.guid);
   if (!key) return null;
@@ -13,7 +19,7 @@ function readNode(change) {
     key,
     parentKey: parentIndex ? guidKey(parentIndex.guid) : null,
     position: asString(parentIndex?.position),
-    type: change.type === "FRAME" && change.resizeToFit === true ? "GROUP" : asString(change.type, "NONE"),
+    type: change.type === "FRAME" && change.resizeToFit === true ? "GROUP" : typeName(change.type),
     coordinateOrigin: COORDINATE_CONTAINER_TYPES.has(change.type),
     name: asString(change.name, "Layer"),
     x: asNumber(transform?.m02),
