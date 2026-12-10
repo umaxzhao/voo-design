@@ -521,6 +521,7 @@ export const EDITOR_MODULES = [
       "platform.dsh-plugin-market",
     ],
     suites: [
+      "confirm-action-zoom200",
       "export-dialog-narrow",
       "settings-drawer-aria",
       "settings-drawer-keyboard",
