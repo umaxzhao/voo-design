@@ -148,7 +148,11 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     const modelsRoot = path.join(stateDir, "models");
     const sdModelDir = path.join(modelsRoot, "sd-server", "qwen-image-2.1-q4");
     fs.mkdirSync(sdModelDir, { recursive: true });
-    fs.writeFileSync(path.join(sdModelDir, "qwen_image_2.1-Q4_K.gguf"), "GGUF_MOCK");
+    // Sparse file at the catalog size: the engine only reports a model as
+    // installed when the directory is not clearly truncated.
+    const mockModel = path.join(sdModelDir, "qwen_image_2.1-Q4_K.gguf");
+    fs.writeFileSync(mockModel, "GGUF");
+    fs.truncateSync(mockModel, getCatalogModelById("qwen-image-2.1-q4").expectedBytes);
     cleanups.push(async () => fs.rmSync(stateDir, { recursive: true, force: true }));
 
     const server = createLocalEngineServer({

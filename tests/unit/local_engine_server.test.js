@@ -53,6 +53,19 @@ async function startRangeFileServer(payloadBuffer) {
   return { url: `http://127.0.0.1:${port}/model.bin`, requests };
 }
 
+async function startTruncatedFileServer(payloadBuffer) {
+  const server = http.createServer((req, res) => {
+    res.statusCode = 200;
+    res.setHeader("Content-Length", payloadBuffer.length);
+    res.write(payloadBuffer.subarray(0, Math.floor(payloadBuffer.length / 2)));
+    setTimeout(() => res.destroy(), 10);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  cleanups.push(() => new Promise((resolve) => server.close(() => resolve())));
+  return { url: `http://127.0.0.1:${port}/model.bin` };
+}
+
 afterEach(async () => {
   while (cleanups.length > 0) {
     const fn = cleanups.pop();
@@ -306,6 +319,70 @@ describe("VOO Local Engine unified daemon", () => {
     expect(badProgress.error).toBe("checksum_mismatch");
     expect(fs.existsSync(finalPath)).toBe(false);
     expect(fs.existsSync(partPath)).toBe(false);
+  });
+
+  it("rejects a truncated download, removes it, and allows a retry", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const payload = Buffer.from("VOO-TRUNCATED-DOWNLOAD-PAYLOAD-0123456789".repeat(32));
+    const expectedSha = crypto.createHash("sha256").update(payload).digest("hex");
+    const truncated = await startTruncatedFileServer(payload);
+
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+
+    const installRes = await fetch(`${started.endpoint}/models/rustorizer/install`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.token}`,
+      },
+      body: JSON.stringify({ sourceUrl: truncated.url, expectedSha256: expectedSha }),
+    });
+    expect(installRes.status).toBe(202);
+
+    let progress;
+    for (let i = 0; i < 200; i += 1) {
+      const pRes = await fetch(`${started.endpoint}/models/rustorizer/progress`);
+      progress = (await pRes.json()).progress;
+      if (progress.status !== "downloading") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(progress.status).toBe("failed");
+    expect(progress.error).toContain("download_incomplete");
+    expect(progress.error).toContain("retry");
+    expect(progress.retryable).toBe(true);
+
+    const finalPath = path.join(modelsRoot, "assets", "rustorizer.wasm");
+    expect(fs.existsSync(finalPath)).toBe(false);
+    expect(fs.existsSync(`${finalPath}.part`)).toBe(false);
+
+    // Retry against a complete source succeeds.
+    const complete = await startRangeFileServer(payload);
+    const retryRes = await fetch(`${started.endpoint}/models/rustorizer/install`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.token}`,
+      },
+      body: JSON.stringify({ sourceUrl: complete.url, expectedSha256: expectedSha }),
+    });
+    expect(retryRes.status).toBe(202);
+    let retryProgress;
+    for (let i = 0; i < 60; i += 1) {
+      const pRes = await fetch(`${started.endpoint}/models/rustorizer/progress`);
+      retryProgress = (await pRes.json()).progress;
+      if (retryProgress.status !== "downloading") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(retryProgress.status).toBe("completed");
+    expect(fs.readFileSync(finalPath).equals(payload)).toBe(true);
   });
 
   it("serializes jobs in a single FIFO queue, supports cancellation, and unloads idle models", async () => {
@@ -718,6 +795,24 @@ describe("VOO Local Engine unified daemon", () => {
 
     const defaultRes = await fetch(`${started.endpoint}/models/planned`);
     expect(await defaultRes.json()).toMatchObject({ requestedModelId: null, modelId: "qwen3-4b-q4" });
+  });
+
+  it("does not report a clearly truncated model directory as installed", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const dir = path.join(modelsRoot, "llama-server", "qwen4-35b-a3b-iq4xs");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"),
+      Buffer.alloc(1024),
+    );
+    const server = createLocalEngineServer({ port: 0, stateDir, modelsRoot });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    const body = await (await fetch(`${started.endpoint}/models`)).json();
+    const entry = body.models.find((model) => model.id === "qwen4-35b-a3b-iq4xs");
+    expect(entry.installed).toBe(false);
+    expect(entry.status).toBe("downloadable");
   });
 
   it("lists local LLM candidates with size and memory fit for the picker", async () => {

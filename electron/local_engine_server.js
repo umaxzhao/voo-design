@@ -1147,6 +1147,7 @@ export function createLocalEngineServer({
       resumedFromBytes: state.resumedFromBytes,
       currentFile: state.currentFile ?? null,
       error: state.error ?? null,
+      retryable: state.retryable === true,
       startedAt: state.startedAt,
       updatedAt: state.updatedAt,
       completedAt: state.completedAt ?? null,
@@ -1251,7 +1252,34 @@ export function createLocalEngineServer({
       });
     } catch (error) {
       writeStream.destroy();
+      if (fileTotal > 0 && fileDownloaded < fileTotal) {
+        fs.rmSync(partPath, { force: true });
+        fs.rmSync(destPath, { force: true });
+        throw Object.assign(
+          new Error(
+            `download_incomplete: expected ${fileTotal} bytes for ${path.basename(destPath)}, received ${fileDownloaded}. The partial file was removed; retry the download.`,
+          ),
+          {
+            code: "download_incomplete",
+            expectedBytes: fileTotal,
+            actualBytes: fileDownloaded,
+          },
+        );
+      }
       throw error;
+    }
+
+    // A response that ends cleanly but short of its declared length is just as
+    // truncated as one that errors mid-stream.
+    if (fileTotal > 0 && fileDownloaded < fileTotal) {
+      fs.rmSync(partPath, { force: true });
+      fs.rmSync(destPath, { force: true });
+      throw Object.assign(
+        new Error(
+          `download_incomplete: expected ${fileTotal} bytes for ${path.basename(destPath)}, received ${fileDownloaded}. The partial file was removed; retry the download.`,
+        ),
+        { code: "download_incomplete", expectedBytes: fileTotal, actualBytes: fileDownloaded },
+      );
     }
 
     if (expectedSha256) {
@@ -1441,7 +1469,11 @@ export function createLocalEngineServer({
           state.error = "cancelled";
         } else {
           state.status = "failed";
-          state.error = error?.code || error?.message || "download_failed";
+          state.error =
+            error?.code === "download_incomplete"
+              ? error.message
+              : error?.code || error?.message || "download_failed";
+          state.retryable = true;
         }
         state.updatedAt = Date.now();
         notifyDownloadListeners(modelId, state);
@@ -2757,8 +2789,12 @@ export function createLocalEngineServer({
         source = installed ? "managed" : null;
       } else if (entry.runtime === "sd-server" || entry.runtime === "llama-server" || entry.runtime === "video-server") {
         const dir = path.join(storageConfig.modelsRoot, entry.subdir || entry.id);
-        installed = hasAnyModelFile(dir, [".gguf", ".safetensors"]);
-        sizeBytes = installed ? directorySizeBytes(dir) : 0;
+        const hasFile = hasAnyModelFile(dir, [".gguf", ".safetensors"]);
+        sizeBytes = hasFile ? directorySizeBytes(dir) : 0;
+        // A truncated download must not be reported as installed. Catalog
+        // sizes are estimates, so only clearly short directories are rejected.
+        const expectedBytes = Number(entry.expectedBytes) || 0;
+        installed = hasFile && (!expectedBytes || sizeBytes >= expectedBytes * 0.9);
         resolvedPath = dir;
         source = installed ? "managed" : null;
       } else if (entry.runtime === "unlimited-svg") {
