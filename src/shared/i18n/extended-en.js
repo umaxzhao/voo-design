@@ -2202,6 +2202,7 @@ export default {
   "agent.panelOptions": "Assistant settings",
   "agent.open": "Open VOO Agent",
   "agent.removeImage": "Remove attached image",
+  "agent.attachImage": "Attach image",
   "agent.canvasReference": "Reference: {name}",
   "agent.removeCanvasReference": "Remove design reference",
   "agent.linkedObjects": "Linked objects",

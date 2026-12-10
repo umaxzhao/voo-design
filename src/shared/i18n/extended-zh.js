@@ -2132,6 +2132,7 @@ export default {
   "agent.panelOptions": "助手设置",
   "agent.open": "打开VOO Agent",
   "agent.removeImage": "移除附图",
+  "agent.attachImage": "添加图片",
   "agent.canvasReference": "参考：{name}",
   "agent.removeCanvasReference": "移除设计参考",
   "agent.linkedObjects": "关联对象",
