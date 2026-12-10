@@ -1104,15 +1104,32 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
         // must not leak into the next.
         let tileClipId = node.id;
         if (overflow !== "visible") {
-          const topLeft = applyTransformToPoint(tileX, tileY, matrix);
-          const bottomRight = applyTransformToPoint(tileX + tileWidth, tileY + tileHeight, matrix);
-          const tileClip = createRectNode({
-            x: Math.min(topLeft.x, bottomRight.x),
-            y: Math.min(topLeft.y, bottomRight.y),
-            width: Math.abs(bottomRight.x - topLeft.x),
-            height: Math.abs(bottomRight.y - topLeft.y),
-            fill: "#ffffff",
-          });
+          const skew = matrix && (Math.abs(matrix[1]) > 1e-9 || Math.abs(matrix[2]) > 1e-9);
+          let tileClip;
+          if (skew) {
+            // A skewed tile is a parallelogram; an axis-aligned box would leak.
+            const corners = [
+              applyTransformToPoint(tileX, tileY, matrix),
+              applyTransformToPoint(tileX + tileWidth, tileY, matrix),
+              applyTransformToPoint(tileX + tileWidth, tileY + tileHeight, matrix),
+              applyTransformToPoint(tileX, tileY + tileHeight, matrix),
+            ].map((point) => ({ x: point.x, y: point.y }));
+            corners[corners.length - 1].close = true;
+            tileClip = createPenNode(corners, null, 0);
+            tileClip.fill = "#ffffff";
+            tileClip.stroke = null;
+            tileClip.strokeWidth = 0;
+          } else {
+            const topLeft = applyTransformToPoint(tileX, tileY, matrix);
+            const bottomRight = applyTransformToPoint(tileX + tileWidth, tileY + tileHeight, matrix);
+            tileClip = createRectNode({
+              x: Math.min(topLeft.x, bottomRight.x),
+              y: Math.min(topLeft.y, bottomRight.y),
+              width: Math.abs(bottomRight.x - topLeft.x),
+              height: Math.abs(bottomRight.y - topLeft.y),
+              fill: "#ffffff",
+            });
+          }
           tileClip.maskBase = true;
           tileClip.clipTo = node.id;
           nodes.push(tileClip);

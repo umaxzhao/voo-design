@@ -852,3 +852,20 @@ describe("pattern tile clipping", () => {
     }
   });
 });
+
+describe("pattern tile clipping under skew", () => {
+  it("uses the exact parallelogram as the tile mask", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<defs><pattern id="p" patternUnits="userSpaceOnUse" width="10" height="10">' +
+        '<rect x="0" y="0" width="15" height="5" fill="#ff0000"/></pattern></defs>' +
+        '<g transform="skewX(20)"><rect x="0" y="0" width="20" height="20" fill="url(#p)"/></g></svg>',
+    );
+    const tileMasks = nodes.filter((node) => node.maskBase && node.clipTo);
+    expect(tileMasks.length).toBeGreaterThan(0);
+    for (const mask of tileMasks) {
+      expect(mask.kind).toBe("path");
+      expect(mask.points).toHaveLength(4);
+    }
+  });
+});

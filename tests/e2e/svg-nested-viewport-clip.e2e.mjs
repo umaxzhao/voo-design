@@ -789,4 +789,27 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(tileClipEvidence.leakedIntoNextTile[3], 0, `leaked=${tileClipEvidence.leakedIntoNextTile}`);
   assert.ok(tileClipEvidence.nextTileOwn[0] > 180, `next=${tileClipEvidence.nextTileOwn}`);
   console.log("PASS pattern content is clipped to its tile");
+
+  // A skewed tile clips to its parallelogram, not to its bounding box.
+  const tileQuadEvidence = await page.evaluate(async () => {
+    const engine = window.__vooEditor;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+      '<defs><pattern id="p" patternUnits="userSpaceOnUse" width="10" height="10">' +
+      '<rect x="8" y="0" width="5" height="5" fill="#e0483f"/></pattern></defs>' +
+      '<g transform="skewX(20)"><rect x="0" y="0" width="20" height="20" fill="url(#p)"/></g></svg>';
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+    await engine.open({ savedDoc: voo.document });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    // y=1: the parallelogram spans x 0.36..10.36, so 12 is outside it but inside
+    // the bounding box; no tile has content there.
+    return { insideTile: at(9, 1), insideBboxOnly: at(12, 1), outsideTile: at(15, 1) };
+  });
+  console.log("tile quad pixels:", JSON.stringify(tileQuadEvidence));
+  assert.ok(tileQuadEvidence.insideTile[0] > 180 && tileQuadEvidence.insideTile[3] > 200, `inside=${tileQuadEvidence.insideTile}`);
+  assert.equal(tileQuadEvidence.insideBboxOnly[3], 0, `bbox only=${tileQuadEvidence.insideBboxOnly}`);
+  assert.equal(tileQuadEvidence.outsideTile[3], 0, `outside=${tileQuadEvidence.outsideTile}`);
+  console.log("PASS a skewed pattern tile clips to its parallelogram");
 }, { mcpLink: true });
