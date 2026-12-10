@@ -630,7 +630,7 @@ export default function AgentSkillsSettings() {
                         title={preset.author || preset.name}
                         aria-label={`${preset.name} (${preset.author || "source"})`}
                         data-testid={`agent-skill-preset-link-${preset.id}`}
-                        className="inline-flex shrink-0 items-center text-neutral-500 transition-colors hover:text-neutral-200"
+                        className="-my-3 -ml-3 inline-flex h-11 w-11 shrink-0 items-center justify-center text-neutral-500 transition-colors hover:text-neutral-200"
                       >
                         <ExternalLink size={11} strokeWidth={1.7} aria-hidden="true" />
                       </a>
