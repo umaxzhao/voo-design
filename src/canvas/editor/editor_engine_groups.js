@@ -37,21 +37,21 @@ export function createEngineGroups({
     const units = groupingRoots(doc, selectionUnits().map(node => node.id));
     if (units.length < (frame ? 1 : 2)) return;
     if (frame && units.some(node => node.locked || isLockedByGroup(doc, node))) return;
-    const left = Math.min(...units.map((node) => node.x));
-    const top = Math.min(...units.map((node) => node.y));
-    const right = Math.max(...units.map((node) => node.x + node.width));
-    const bottom = Math.max(...units.map((node) => node.y + node.height));
+    // A group is drawn and dragged as one box, so that box has to cover what
+    // the members actually paint: AABBs include rotation, shear and warps.
+    // Measuring only x/y/width/height left a rotated child outside its group.
+    const bounds = combinedBounds(units.map((node) => nodeAABB(node)));
     const folder = createGroupNode({
-      x: left,
-      y: top,
-      width: right - left,
-      height: bottom - top,
+      x: bounds.x,
+      y: bounds.y,
+      width: bounds.width,
+      height: bounds.height,
       section,
       name,
     });
     if (frame) {
       // Fit transformed geometry and preserve visible overflow such as shadows.
-      Object.assign(folder, combinedBounds(units.map(node => nodeAABB(node))), {
+      Object.assign(folder, bounds, {
         isFrame: true, frame: true, containerType: "frame",
         fill: "transparent", strokeWidth: 0, strokeHidden: true, clipContent: false,
       });

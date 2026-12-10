@@ -7,7 +7,7 @@ locale `en`, 文档 1200×800。
 
 ## 结论
 
-- 流程总数: **15**，通过 **14**，失败 **1**。
+- 流程总数: **15**，通过 **14**，失败 **1**（这是修复前的基线；修复后复跑 **15/15**，见文末“修复记录”）。
 - 确认缺陷: **1** (Medium) - 建组时包围盒忽略子对象的旋转。
 - 另有 **2** 个低优先级问题/限制（不计入 FAIL）: 重新编辑文本时全选；PSD 文本图层导入后为位图。
 
@@ -108,3 +108,28 @@ harness 自己启动 Vite 和 CLI bridge，不需要外部 dev server；截图/�
   可稳定通过；这是 harness 的时序，不是产品缺陷，未计入问题清单。
 - `Content` 在 FIG 导入中出现两次是导入器为“组自身带填充”生成的背景子图层
   (`figma-scene-nodes.js`)，不是重复图层。
+
+## 修复记录 (follow-up)
+
+### 问题 1 - 已修复: 建组包围盒使用子对象 AABB
+
+- 代码: `groupSelection()` 现在和 `frameSelection()` 一样使用
+  `combinedBounds(units.map(nodeAABB))`，不再用未旋转的 x/y/width/height。
+- **Before**: group `(183, 100, 297, 180)` vs child AABB union `(183, 61.005, 315.995, 218.995)`。
+- **After**: group `(183, 61.01, 315.99, 218.99)` vs union `(183, 61.005, 315.995, 218.995)`
+  （误差来自显示时的 2 位小数舍入）。
+- 回归测试 `tests/unit/dogfood_group_bounds.test.js` 已从红变绿；group 相关 17 个文件 /
+  164 个测试连跑两次全绿；undo/history 相关 9 个文件 / 58 个测试连跑两次全绿。
+- 浏览器 dogfood harness 复跑: **15/15 flows PASS**（2b PASS）。
+
+### 问题 2 - 已修复: 重新编辑文本不再整层全选
+
+- `EditorTextOverlay` 打开时，空文本仍 select-all；已有文本改为把光标放到末尾
+  (`initialTextCaret()`)，第一个按键是插入而不是替换整层。
+- **Before**: `onOpen {start: 0, end: 14}`；**After**: `onOpen {start: 14, end: 14}`。
+- 单测覆盖 `initialTextCaret()`（`tests/unit/editor_text_overlay.test.jsx`）；dogfood flow 1b
+  增加了“光标必须是收拢的”断言；text/typography 相关 31 个文件 / 261 个测试全绿。
+
+### 问题 3 - 保持为已知限制
+
+PSD 文本图层仍以位图导入（`Caption` 为 `kind: "image"`、`text: null`），本次未改 PSD 导入器。

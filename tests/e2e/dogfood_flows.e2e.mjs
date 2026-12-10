@@ -354,7 +354,11 @@ await withEditorBrowser(async ({ page, errors }) => {
     const overlay = page.locator("textarea[data-canvas-text-overlay]");
     await overlay.waitFor({ state: "visible", timeout: 15000 });
     const onOpen = await overlay.evaluate((el) => ({ value: el.value, start: el.selectionStart, end: el.selectionEnd }));
-    await press("End");
+    assert.deepEqual(
+      { start: onOpen.start, end: onOpen.end },
+      { start: before.length, end: before.length },
+      `re-editing must not select the whole layer: ${JSON.stringify(onOpen)}`,
+    );
     await page.keyboard.type("!");
     await press("Escape");
     await overlay.waitFor({ state: "detached" });
