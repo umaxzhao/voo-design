@@ -64,6 +64,7 @@ import {
   skillGroupCounts,
   SKILL_SOURCE_COLORS,
   shouldAnnounceEmptySearch,
+  shouldApplySearchChange,
   skillRowLabel,
   nextAnnouncement,
   nextCustomLimit,
@@ -453,6 +454,7 @@ export default function AgentSkillsSettings() {
 
   const commandRefs = useRef(new Map());
   const searchRef = useRef(null);
+  const composingRef = useRef(false);
 
   // Select the command after the error state has rendered, so a React re-render
   // cannot clear the selection.
@@ -876,7 +878,16 @@ export default function AgentSkillsSettings() {
           data-testid="agent-skills-search"
           className={SETTINGS_INPUT_CLASS}
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            if (shouldApplySearchChange(composingRef.current)) setQuery(event.target.value);
+          }}
+          onCompositionStart={() => {
+            composingRef.current = true;
+          }}
+          onCompositionEnd={(event) => {
+            composingRef.current = false;
+            setQuery(event.target.value);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.preventDefault();

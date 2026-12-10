@@ -37,6 +37,7 @@ import {
   skillPreviewMeta,
   skillWriteResult,
   shouldAnnounceEmptySearch,
+  shouldApplySearchChange,
   SKILL_SOURCE_COLORS,
   sliceSkillsForRender,
   uninstallSkill,
@@ -1492,5 +1493,12 @@ describe("shouldAnnounceEmptySearch", () => {
     expect(shouldAnnounceEmptySearch({ empty: false, query: "zzz", previouslyEmpty: false })).toBe(false);
     expect(shouldAnnounceEmptySearch({ empty: true, query: "   ", previouslyEmpty: false })).toBe(false);
     expect(shouldAnnounceEmptySearch()).toBe(false);
+  });
+});
+
+describe("shouldApplySearchChange", () => {
+  it("ignores text while composing", () => {
+    expect(shouldApplySearchChange(true)).toBe(false);
+    expect(shouldApplySearchChange(false)).toBe(true);
   });
 });

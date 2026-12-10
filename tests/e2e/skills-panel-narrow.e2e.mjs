@@ -204,6 +204,7 @@ await withEditorBrowser(
       assert.equal(await header.getAttribute("aria-expanded"), before, `Enter restores ${group}`);
     }
 
+
     const badge = page.getByTestId("agent-skill-source-installed").first();
     const badgeBox = await badge.boundingBox();
     assert.ok(badgeBox.width > 0 && badgeBox.height > 0, "the source badge is visible");
@@ -558,6 +559,32 @@ await withEditorBrowser(
     await page.waitForTimeout(200);
     assert.equal(await page.getByTestId(`agent-skill-item-${id}`).count(), 0, "keyboard removes the skill");
     assert.match(await page.getByTestId("agent-skills-announcer").textContent(), /removed|已移除/, "removal is announced");
+
+    // IME composition must not filter until the text is committed.
+    const ensureExpanded = async (group) => {
+      const header = page.getByTestId(`agent-skills-group-${group}`);
+      if ((await header.getAttribute("aria-expanded")) === "false") await header.click();
+    };
+    await ensureExpanded("builtin");
+    await ensureExpanded("installed");
+    const search = page.getByTestId("agent-skills-search");
+    const presetCards = () =>
+      page.getByTestId("agent-skills-presets").locator('[data-testid^="agent-skill-preset-preset-"]').count();
+    const cardsBeforeIme = await presetCards();
+    await search.evaluate((input) => {
+      const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+      input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      setValue.call(input, "haibao");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    assert.equal(await presetCards(), cardsBeforeIme, "composition text does not filter");
+    await search.evaluate((input) => {
+      const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+      setValue.call(input, "海报");
+      input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "海报" }));
+    });
+    assert.notEqual(await presetCards(), cardsBeforeIme, "the committed text filters");
+    await search.fill("");
 
     console.log(`skills panel e2e passed at ${width}px`);
   },

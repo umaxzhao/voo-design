@@ -112,6 +112,11 @@ export function announcementText(announcement, translate = (key) => key) {
   return `${translate(message)}${revision % 2 ? "\u200B" : ""}`;
 }
 
+/** IME composition text must not filter the list; the committed value does. */
+export function shouldApplySearchChange(composing) {
+  return !composing;
+}
+
 /** Announce an empty search once per transition, not on every keystroke. */
 export function shouldAnnounceEmptySearch({ empty, query, previouslyEmpty = false } = {}) {
   return Boolean(empty && String(query ?? "").trim() && !previouslyEmpty);
