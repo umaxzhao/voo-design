@@ -191,6 +191,7 @@ export default function AppTitleBar() {
           <button
             className="app-title-desktop-action disabled:cursor-wait disabled:opacity-40 inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap leading-none cursor-pointer rounded-lg px-2.5 py-1 text-neutral-400 transition-colors hover:bg-white/10 hover:text-neutral-200 font-medium"
             type="button"
+            data-testid="titlebar-import"
             disabled={welcomeActionsPending}
             onClick={handleImport}
             title={t("titlebar.openTitle")}
