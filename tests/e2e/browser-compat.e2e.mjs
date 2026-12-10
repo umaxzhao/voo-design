@@ -17,6 +17,7 @@ import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const OUTPUT_DIR = process.env.VOO_BROWSER_COMPAT_OUTPUT_DIR || join(ROOT, "visual-report/browser-compat");
 const FIG_FIXTURE = join(ROOT, "tests/fixtures/roundtrip/layout-1.fig");
+const PSD_FIXTURE = join(ROOT, "tests/fixtures/roundtrip/poster-1.psd");
 const UNDO = process.platform === "darwin" ? "Meta+z" : "Control+z";
 // Desktop engines plus the 390x844 touch layout used by mobile Safari.
 const PROFILES = [
@@ -63,6 +64,18 @@ async function openImport(page) {
     await page.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: "Import", exact: true }).click();
   }
+}
+
+/** Import a fixture through the file chooser and wait for a known imported node. */
+async function importFixture(page, file, expectedNodeName) {
+  // Force the <input type=file> path so Chromium behaves like the other
+  // engines instead of opening the native File System Access picker.
+  await page.evaluate(() => { window.showOpenFilePicker = undefined; });
+  const chooserReady = page.waitForEvent("filechooser");
+  await openImport(page);
+  const chooser = await chooserReady;
+  await chooser.setFiles(file);
+  await page.waitForFunction((name) => window.__vooEditor?.getDocument().nodes.some((node) => node.name === name), expectedNodeName, { timeout: 60_000 });
 }
 
 async function runFlow(page, { browserName, profileId }, screenshots) {
@@ -154,17 +167,8 @@ async function runFlow(page, { browserName, profileId }, screenshots) {
     screenshots.push(file);
   });
 
-  await step("import-fig", async () => {
-    // Force the <input type=file> path so Chromium behaves like the other
-    // engines instead of opening the native File System Access picker.
-    await page.evaluate(() => { window.showOpenFilePicker = undefined; });
-    const chooserReady = page.waitForEvent("filechooser");
-    await openImport(page);
-    const chooser = await chooserReady;
-    await chooser.setFiles(FIG_FIXTURE);
-    await page.waitForFunction(() => window.__vooEditor?.getDocument().nodes.some((node) => node.name === "Card"), null, { timeout: 60_000 });
-  });
-  await shot("imported");
+  await step("import-fig", () => importFixture(page, FIG_FIXTURE, "Card"));
+  await shot("imported-fig");
 
   await step("export-svg", async () => {
     const dialog = await openExportDialog(page);
@@ -177,6 +181,22 @@ async function runFlow(page, { browserName, profileId }, screenshots) {
     screenshots.push(file);
     const content = await readFile(join(OUTPUT_DIR, file), "utf8");
     if (!/<svg[\s>]/.test(content)) throw new Error("SVG export did not produce an SVG document");
+  });
+
+  await step("import-psd", () => importFixture(page, PSD_FIXTURE, "Artwork"));
+  await shot("imported-psd");
+
+  await step("export-pdf", async () => {
+    const dialog = await openExportDialog(page);
+    await dialog.getByRole("button", { name: "PDF (raster)", exact: true }).click();
+    const downloadReady = page.waitForEvent("download", { timeout: 60_000 });
+    await dialog.getByRole("button", { name: "Export", exact: true }).click();
+    const download = await downloadReady;
+    const file = `${profileId}-${browserName}-export.pdf`;
+    await download.saveAs(join(OUTPUT_DIR, file));
+    screenshots.push(file);
+    const content = await readFile(join(OUTPUT_DIR, file));
+    if (!content.subarray(0, 5).equals(Buffer.from("%PDF-"))) throw new Error("PDF export did not produce a PDF document");
   });
 
   return steps;
