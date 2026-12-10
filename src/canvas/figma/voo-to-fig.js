@@ -340,34 +340,30 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
   if (isText) {
     const curve = node.textPath && figmaTextCurve(node);
     if (curve) base.size = { x: Math.max(1, node.width), y: Math.max(1, node.height) };
-    return {
-      ...base,
-      type: "TEXT",
-      fontSize,
-      fontName: { family: fontName.family, style: fontName.style, postscript: fontName.postscript ?? "" },
-      textData: { characters: String(node.text ?? "") },
-      textAlignHorizontal: ({ left: "LEFT", center: "CENTER", right: "RIGHT" })[curve?.align ?? node.align] ?? "LEFT",
-      textAlignVertical: "TOP",
-      ...(Number.isFinite(node.lineHeight) && node.lineHeight > 0 ? { lineHeight: { value: node.lineHeight * 100, units: "PERCENT" } } : {}),
-      ...(Number.isFinite(node.letterSpacing) && node.letterSpacing !== 0 ? { letterSpacing: { value: node.letterSpacing, units: "PIXELS" } } : {}),
-      textDecoration: node.underline ? "UNDERLINE" : "NONE",
-      textAutoResize: node.boxWidth > 0 ? "HEIGHT" : "WIDTH_AND_HEIGHT",
-      textUserLayoutVersion: 5,
-      textExplicitLayoutVersion: 1,
-      fontVersion: fontName.version ?? "",
-      fontVariations: [],
-      fontVariantCommonLigatures: true,
-      fontVariantContextualLigatures: true,
-      textBidiVersion: 1,
-      textDecorationSkipInk: true,
-      autoRename: true,
-      textTracking: 0,
-      lineHeight: { value: Math.max(0, node.lineHeight ?? 1.2) * 100, units: "PERCENT" },
-      letterSpacing: { value: node.letterSpacing ?? 0, units: "PIXELS" },
-      paragraphIndent: node.paragraphIndent ?? 0,
-      paragraphSpacing: node.paragraphSpacing ?? 0,
-      ...(curve ? nativeTextCurveFields(node, base.size, curve, blobs, encodeVectorNetwork) : nativeStraightTextFields(node, blobs)),
-    };
+    // Fill the record in place, as for other kinds.
+    base.type = "TEXT";
+    base.fontSize = fontSize;
+    base.fontName = { family: fontName.family, style: fontName.style, postscript: fontName.postscript ?? "" };
+    base.textData = { characters: String(node.text ?? "") };
+    base.textAlignHorizontal = ({ left: "LEFT", center: "CENTER", right: "RIGHT" })[curve?.align ?? node.align] ?? "LEFT";
+    base.textAlignVertical = "TOP";
+    base.textDecoration = node.underline ? "UNDERLINE" : "NONE";
+    base.textAutoResize = node.boxWidth > 0 ? "HEIGHT" : "WIDTH_AND_HEIGHT";
+    base.textUserLayoutVersion = 5;
+    base.textExplicitLayoutVersion = 1;
+    base.fontVersion = fontName.version ?? "";
+    base.fontVariations = [];
+    base.fontVariantCommonLigatures = true;
+    base.fontVariantContextualLigatures = true;
+    base.textBidiVersion = 1;
+    base.textDecorationSkipInk = true;
+    base.autoRename = true;
+    base.textTracking = 0;
+    base.lineHeight = { value: Math.max(0, node.lineHeight ?? 1.2) * 100, units: "PERCENT" };
+    base.letterSpacing = { value: node.letterSpacing ?? 0, units: "PIXELS" };
+    base.paragraphIndent = node.paragraphIndent ?? 0;
+    base.paragraphSpacing = node.paragraphSpacing ?? 0;
+    return Object.assign(base, curve ? nativeTextCurveFields(node, base.size, curve, blobs, encodeVectorNetwork) : nativeStraightTextFields(node, blobs));
   }
   if (node.kind === NODE_KIND.PATH) {
     const localPath = pathData({ ...node, x: 0, y: 0, rotation: 0, flipH: false, flipV: false });
