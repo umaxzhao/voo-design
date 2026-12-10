@@ -148,7 +148,23 @@ function fieldsByName(definition) {
 }
 /** Per definition: record key-set signature -> its fields in schema order. */
 const orderedFieldsCache = new WeakMap();
+const lastShape = new WeakMap();
 function orderedFields(definition, record) {
+    // Consecutive records usually share a shape; compare keys without building
+    // the signature string again.
+    const last = lastShape.get(definition);
+    if (last) {
+        let index = 0;
+        let same = true;
+        for (const key in record) {
+            if (last.keys[index++] !== key) {
+                same = false;
+                break;
+            }
+        }
+        if (same && index === last.keys.length)
+            return last.fields;
+    }
     const keys = Object.keys(record);
     let cache = orderedFieldsCache.get(definition);
     if (!cache) {
@@ -166,6 +182,7 @@ function orderedFields(definition, record) {
             .map((entry) => entry.field);
         cache.set(signature, fields);
     }
+    lastShape.set(definition, { keys, fields });
     return fields;
 }
 function writeDefinition(writer, schema, definition, value) {
