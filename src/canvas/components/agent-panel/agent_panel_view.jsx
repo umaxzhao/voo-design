@@ -173,9 +173,9 @@ export default function AgentPanelView({
               >
                 <DesignBotAvatar bot={resolvedBot} size={62} animated />
               </span>
-              <h3 className="max-w-[280px] text-[15px] leading-snug text-neutral-200">
+              <h2 className="max-w-[280px] text-[15px] leading-snug text-neutral-200">
                 {t(resolvedBot.bot.greetingKey)}
-              </h3>
+              </h2>
               <div
                 role="radiogroup"
                 aria-label={t("agent.bot.rosterTitle")}
