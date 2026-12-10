@@ -19,6 +19,13 @@ pixel output depends on the platform's font rasterisation and canvas
 backend. If the job moves to another platform, regenerate the baselines
 there first.
 
+**Execution status:** the job is wired but has not executed yet. The first
+draft PR (#168) is conflicting with `main`, so GitHub never created the
+pull-request merge ref and no workflow run started (`statusCheckRollup` is
+empty). The branch will be consolidated into `integration/editor-ui-fixes`,
+where the conflicts are resolved once and the job will be validated on the
+consolidated PR.
+
 ## What it covers
 
 One fixed fixture document (`tests/fixtures/visual-regression/document.json`)
