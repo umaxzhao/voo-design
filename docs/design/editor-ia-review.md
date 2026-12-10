@@ -3075,6 +3075,200 @@ Alias 策略：
 - [ ] 无文档 schema 或文档数据变更。
 - [ ] `npm run lint:design`、i18n parity、单测与 e2e 全绿。
 
+## 16. 实现评审：`umaxzhao/voo-bottom-ai-toolbar`
+
+### 16.1 评审基准
+
+| 项 | 值 |
+| --- | --- |
+| Branch | `umaxzhao/voo-bottom-ai-toolbar` |
+| Reviewed HEAD | `3cc11d38`（perf: measure bottom toolbar renders and dedupe More AI group） |
+| Base | `617f2806` |
+| Diff | 8 commits, 24 files, +2010/−431 |
+| 参考规格 | 5.14（13 项）、第 10 节（细化清单）、第 5 节（BAT 详细规格） |
+| 方法 | 静态源码与测试审阅；未改代码、未跑测试、未跑应用 |
+| 说明 | 兄弟 worktree 有未提交的 helper 重命名与一个未跟踪 roving 测试；本次评审只看 branch HEAD，不包含未提交内容 |
+
+**四个 IA 点**（本评审的横向框架）：
+
+| ID | IA 点 | 问题 |
+| --- | --- | --- |
+| IA-1 | Surface & placement | 是否只有一个 BAT、固定 dock、没有第二个 More、没有横向滚动 |
+| IA-2 | AI entry & semantics | AI 入口是否唯一、split 行为是否可预测、prompt vs instant 是否可辨、Web AI 是否分离 |
+| IA-3 | Action grouping, priority & overflow | 四段分组、每类选择的快捷动作、优先级溢出、能力覆盖 |
+| IA-4 | State, keyboard & accessibility | S0–S16 状态、禁用原因、roving/focus、菜单键盘、reduced motion |
+
+Severity：**High** = 直接违反 5.14 项或产生错误动作；**Medium** = 规格漂移且有用户影响；**Low** = 命名、测试契约或清理。
+
+### 16.2 结论与 5.14 记分卡
+
+结论：基础方向正确。单 dock、固定位置、AI/More 去重、Web AI 移出一级行、无横向滚动、四段结构、AI split button 都已经做到。剩下的是状态模型不完整、键盘/焦点模型未完成、禁用原因与 reduced motion 未收口。
+
+| # | 5.14 项 | 实现自评 | 本评审 | 说明 |
+| --- | --- | --- | --- | --- |
+| 1 | 单一 BAT 实例 | Done (legacy testid) | **Partial (legacy testid)** | 只有一个 slot；但 testid 仍是 `editor-contextual-taskbar`，5.14 的 `editor-bottom-ai-toolbar` 选择器返回 0 |
+| 2 | 缩放条上方，320×640 不重叠 | Done | **Pass** | dock `bottom: 3.25rem`；窄屏 CSS 与 e2e 已补 |
+| 3 | 缩放条 More 改名 View options | Remaining | **Fail** | `editor_zoom.jsx` 仍用 `editor.taskbar.more` |
+| 4 | S0–S16 矩阵；instance 是 Instance | Remaining | **Fail** | 映射表无 Instance/Adjustment/ReadOnly；无完整矩阵 |
+| 5 | 同一 AI 动作不在 AI 菜单和 More 重复 | Done | **Pass** | More 已无 AI 组 |
+| 6 | ChatGPT/Gemini 不在主行 | Done | **Pass** | 已移入 AI 菜单的 Web AI 组 |
+| 7 | 禁用按钮都有原因 | Partial | **Partial** | 部分 disabled 只有标签 tooltip；锁定图层规则未统一 |
+| 8 | 动作行 roving + 方向键 | Partial | **Partial** | `role=toolbar` 有；动作行仍是原生 tab order |
+| 9 | 菜单 ↑/↓/Home/End/Esc | Partial | **Partial** | AI 菜单完整；More 菜单无 roving，且缺 aria-label |
+| 10 | 选择变化不抢焦点 + fallback | Remaining | **Fail** | 未实现 |
+| 11 | 无横向滚动，溢出进菜单 | Done | **Pass** | `overflow-hidden` + width-aware quick limit |
+| 12 | lint:design | Done | **Pass (reported)** | 实现方报告 clean；本评审未重跑 |
+| 13 | reduced motion | Remaining | **Fail** | 仍有无条件 transition |
+
+**Top deviations**：D1（状态分类与矩阵）、D2（动作行/More 键盘）、D3（焦点稳定性）、D4（每类选择的快捷 AI）、D5（禁用原因与锁定规则）。
+
+### 16.3 四个 IA 点的判断
+
+| IA 点 | 判断 | 理由 |
+| --- | --- | --- |
+| IA-1 Surface & placement | **基本通过** | 单 dock、固定位置、无横向滚动都做到；遗留 testid 与死 positioning 分支是 Low |
+| IA-2 AI entry & semantics | **部分通过** | split button 正确；但主按钮默认可能开 Web AI，prompt/instant 无区分，AI 菜单分组过平 |
+| IA-3 Grouping & overflow | **部分通过** | 四段结构与溢出算法存在；快捷 AI 只对 image 生效，其它类型只有菜单 |
+| IA-4 State, keyboard & a11y | **未通过** | 状态分类不全、无完整矩阵、无动作行 roving、无焦点 fallback、无 reduced motion |
+
+### 16.4 偏差详情
+
+#### D1 [High] 状态分类不完整，S0–S16 矩阵缺失
+
+**证据**
+
+- `src/canvas/editor/ai_toolbar_catalog.js` 的 `AI_CONTEXT` 没有 `INSTANCE`、`ADJUSTMENT`、`READONLY`；`resolveAiContext` 对 `canvasInstance` 和 `adjustment` 都回退到 `SHAPE`。
+- 多选一律 `MULTI`，没有同类多选（如两张图片）的交集动作。
+- `tests/unit/ai_toolbar_selection_mapping.test.jsx` 覆盖 16 种输入，但没有 canvasInstance、adjustment、readOnly，也不是 S0–S16 矩阵。
+
+**影响**：canvas instance 会显示 “Edit shape / Restyle / Render shape”，而不是实例相关动作；5.14 #4 无法签收。
+
+**Exact fix**
+
+1. 在 `AI_CONTEXT` 加 `INSTANCE`、`ADJUSTMENT`、`READONLY`。
+2. `resolveAiContext` 最前面判 `readOnly`；在 frame/group/image 之前判 `node.kind === "canvasInstance" || node.kind === "instance"` → `INSTANCE`，`node.kind === "adjustment"` → `ADJUSTMENT`。
+3. `AI_ACTION_IDS_BY_CONTEXT`：`INSTANCE: []`（Open source/Detach 是普通编辑动作，不是 AI）；`ADJUSTMENT: []` 或仅 `RESTYLE`（需产品确认）；`READONLY: []`。
+4. 补 `AI_CONTEXT_LABEL_KEYS` 与 en/zh 文案。
+5. 多选传入 `nodes`/`kinds`；全同类时返回 `multiKind` 并用该类的动作交集，混合时才用通用 `MULTI`。
+6. 新增 `tests/unit/bottom_ai_toolbar_matrix.test.jsx`：表驱动 S0–S16，断言 identity、AI contexts、face AI ids、menu AI ids、edit ids、More 分组。
+
+#### D2 [High] 动作行没有 roving tabindex，More 菜单没有键盘模型
+
+**证据**
+
+- 动作行是普通按钮序列；每个按钮都是 tab stop。AI 菜单有 `handleAiMenuKeyDown`，但 More 菜单（`data-testid="editor-taskbar-more-menu"`）只有 `role=menu`，没有 `onKeyDown`、没有 `aria-label`。
+- `tests/unit/bottom_ai_toolbar_segments.test.jsx` 只断言顺序，不断言 `←/→/Home/End/↓/Esc`。
+
+**影响**：5.14 #8、#9 只能算 partial；长动作行会产生大量 Tab stop。
+
+**Exact fix**
+
+1. 抽 `useRovingToolbarFocus(actionIds)`：容器 `role=toolbar`，只有当前项 `tabIndex=0`，其余 `-1`。
+2. 支持 `←/→`、`Home/End`；`↓` 在 `aria-haspopup=menu` 的项上打开菜单；`Esc` 关闭菜单并回到 trigger。
+3. More 菜单复用 AI 菜单的 roving helper，并加 `aria-label={t("editor.bottomBar.moreActions")}`。
+4. 新增 `tests/unit/bottom_ai_toolbar_keyboard.test.jsx`：roving、菜单上下、Home/End、Esc 回 trigger。
+
+#### D3 [High] 选择变化时的焦点稳定性未实现
+
+**证据**：没有保存 focused action id；选择从 A 变到 B 后，若当前聚焦的快捷动作消失，React 会卸载它，焦点落到 `body`。5.14 #10 明确要求 fallback。
+
+**Exact fix**
+
+1. `focusedActionIdRef` 记录当前聚焦动作。
+2. 选择变化后，如果该 id 仍存在，保持不变。
+3. 若消失：同 segment 的下一个可用动作 → 上一个 → More → AI 主按钮；全部不存在则回到动作行容器。
+4. 只有焦点原本在 BAT 内时才迁移；焦点在画布或其它面板时不抢。
+5. 菜单打开且 trigger 消失时先关闭菜单。
+6. 测试：A→B 使 focused quick action 消失，断言 `document.activeElement` 是新目标；焦点在画布时不动。
+
+#### D4 [Medium] AI 快捷动作只对 image 生效
+
+**证据**：`primaryImageTools` 只在 `aiContext === AI_CONTEXT.IMAGE` 时计算，`primaryImageActions` 也只渲染在 image 分支；text/frame/shape/group/multi 只有 AI split + 菜单。
+
+**影响**：与 5.5 矩阵（S5/S6/S7/S8/S10 都应有最多 3 个快捷 AI）不一致；用户每次都要开菜单。
+
+**Exact fix**
+
+1. 在 catalog 加 `AI_QUICK_IDS_BY_CONTEXT`：image `[REMOVE_BG, REPAINT, OUTPAINT, UPSCALE]`；frame `[REDESIGN, LAYOUT, RESTYLE]`；text `[REWRITE, POLISH, TRANSLATE]`；shape/path `[EDIT_SHAPE, RESTYLE, RENDER_SHAPE]`；group/section/multi `[REDESIGN, LAYOUT, RESTYLE]`；video `[VIDEO_TO_VIDEO]`；model3d `[EDIT_3D]`；pixel `[PIXEL_REPAINT]`。
+2. `primaryQuickTools` 对所有 context 计算，不再只 image；仍用 `quickAiLimit` 切片。
+3. AI 菜单保留全部动作。
+4. 测试每种 context 的面部 id 不超过 limit，且都在菜单里有备份。
+
+#### D5 [Medium] 禁用原因不完整，锁定/只读规则没有统一
+
+**证据**：`Action` 的 tooltip 只是 label；`MoreMenuItem` 只有传入 `title` 才有原因。More 菜单的 Delete/Duplicate/Arrange 对 locked 图层没有禁用。
+
+**Exact fix**
+
+1. 每个 action 增加 `disabledReasonKey`；`Action`/`MoreMenuItem` 在 disabled 时把 title 换成原因，并加 `aria-description`。
+2. 统一 `canMutate = !node?.locked && !readOnly`；AI/Edit/Arrange/Delete 在不可变更时禁用，Lock 项保留 Unlock。
+3. 测试：渲染每个状态，断言所有 `[disabled]` 元素都有非空 `title`；locked 时 Delete 禁用、Unlock 可用。
+
+#### D6 [Medium] AI 主按钮可能默认打开 Web AI，而不是 VOO agent
+
+**证据**：`defaultAiInputMode()` 仍按 onboarding 的 lightweight 平台返回 `gemini-web` / `chatgpt-web`；`toggleAiTools` 用它初始化模式。
+
+**Exact fix**：VOO AI 主按钮固定 `agent`；Web AI 模式只由 AI 菜单的 Web AI 项显式设置（`openWebAiPlatform`）。加测试：onboarding 设 gemini/chatgpt 时，点主按钮的 prompt mode 仍是 agent。
+
+#### D7 [Medium] Prompt vs instant 没有视觉区分
+
+**证据**：`aiItemFactories` 里 Redesign/Restyle/Rewrite 打开 prompt，Remove BG/Layout/Polish/Upscale 立即执行；但菜单项样式、标签、图标相同，且没有省略号。
+
+**Exact fix**
+
+1. catalog 增加 `AI_ACTION_META[id] = { mode: "prompt"|"instant", group: "generate"|"edit"|"enhance"|"style"|"convert" }`。
+2. prompt 项 label 追加 “…”，并显示 prompt glyph；instant 项不加。
+3. busy 时 instant 项原位 spinner。
+4. 测试 label 与 mode 一一对应。
+
+#### D8 [Medium] AI 菜单分组太平
+
+**证据**：图片菜单只有一个 `Image` 组标题，10 个动作平铺；5.7 要求 Generate / Edit / Enhance 分组。
+
+**Exact fix**：用 D7 的 `AI_ACTION_META.group` 在 context 内再分小节；保持 context 组标题在最外层。测试标题顺序。
+
+#### D9 [Medium] Reduced motion 未处理
+
+**证据**：`transition-colors`、`transition-shadow`、`transition-[grid-template-rows,opacity,margin]` 没有 `motion-safe:` 或 reduced-motion 覆盖。
+
+**Exact fix**：给 BAT 根加 `motion-safe:transition-*`，或在 `editor_compact_layout.css` 加 `@media (prefers-reduced-motion: reduce) { [data-testid="editor-contextual-taskbar"] *, [data-testid="editor-contextual-taskbar"] { transition: none !important; animation-duration: 0.01ms !important; } }`。测试 CSS 包含该媒体查询。
+
+#### D10 [Medium] 空选择 + 选区工具时显示无关的生成 AI 与 More
+
+**证据**：`active` 包含 `selectionTool`；`resolveAiContext` 对空节点返回 `NONE`，其动作列表是 Web design + 生成图片/视频/HTML/3D；动作行同时渲染 AI 段与 More。`tests/unit/bottom_ai_toolbar_segments.test.jsx` 还把此行为写成期望。
+
+**Exact fix**：当 `!node && !count && !hasSelection` 时，只渲染选区模式动作（marquee/lasso）或直接返回 null；不渲染 AI 菜单与 More。更新该测试。
+
+#### D11 [Medium] 缩放条 More 未改名，两个 “More actions” 仍在
+
+**证据**：`editor_zoom.jsx:171-188` 仍 `aria-label={t("editor.taskbar.more")}`。5.14 #3 直接失败。
+
+**Exact fix**：新增 `editor.bottomBar.viewOptions` (“View options / 视图选项”)，换 `IconSliders`/`IconEye` 图标，更新 `tests/unit/bottom_toolbar.test.jsx`，断言页面内没有两个同名 “More actions”。
+
+### 16.5 Low / cleanup
+
+| ID | 偏差 | 证据 | Exact fix |
+| --- | --- | --- | --- |
+| L1 | 新 testid 未落地 | 容器仍是 `editor-contextual-taskbar` | 设 `data-testid="editor-bottom-ai-toolbar"`，用一个版本 `data-legacy-testid="editor-contextual-taskbar"`，更新测试 |
+| L2 | Web AI 位置与 5.8 不同 | 实现放在 AI 菜单，5.8 写 More → Web AI | 二选一：移到 More，或正式修订 5.8（推荐保持 AI 菜单，因为语义更近） |
+| L3 | 验收文档引用旧规格 | `docs/audits/bottom-ai-toolbar-acceptance.md` 写 `d68efcb6` | 改为引用本节与 `370c9e17` 后的当前规格 |
+| L4 | 窄屏尺寸用 viewport media query | `window.matchMedia("(max-width: 640px)")` 决定 48px | 用动作行容器宽度或 CSS container query；Agent 面板展开时 viewport ≠ 容器 |
+| L5 | 非 docked 定位分支已死 | `EditorContextualTaskBar` 仍有 `docRect` / `position` 分支，slot 永远 `docked` | 删除 `docRect`、`position`、`clampQuickbar` 运行路径；保留纯函数测试或一并删除 |
+
+### 16.6 建议修复顺序
+
+1. **D1** 状态分类 + S0–S16 矩阵（先定行为，不然后面测试都建在错模型上）。
+2. **D2** 动作行 roving + More 菜单键盘。
+3. **D3** 焦点稳定性 fallback。
+4. **D5** 禁用原因 + locked/readOnly 统一。
+5. **D4** 每类 context 的快捷 AI。
+6. **D6 / D7 / D8** AI 语义与菜单分组。
+7. **D9** reduced motion。
+8. **D10 / D11** 空选择与视图菜单改名。
+9. **L1–L5** 清理与 testid/文档同步。
+
+修复后重跑：`bottom_ai_toolbar_*` 全部单测、`ai_toolbar_selection_mapping`、`selection_quickbar`、`editor_taskbar_web_ai`、`taskbar-mobile-reachability.e2e.mjs`，以及 `npm run lint:design`。
+
 ## 附录 A：代码坐标与证据索引
 
 | 主题 | 文件 | 关键位置 |
