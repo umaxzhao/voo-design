@@ -140,3 +140,23 @@
 - `node tests/e2e/agent_cancel_polish.e2e.mjs` → PASS（取消、Resume、Retry；首次运行因 Vite 冷启动超时，重跑通过）。
 - `node tests/e2e/agent-authoring.e2e.mjs` → 超时；在基线提交 `617f2806` 的独立 worktree 上同样超时，属既有问题，与本轮修复无关。
 - 相关单元测试 9 个文件、59 个用例全部通过。
+
+## 修复轮（第三轮）：拒绝文案与长会话回执验证
+
+### 不可能的数据请求
+
+- 文案加强：明确说明"无法访问"并索取数据来源，而不是只画一个替代品。
+  - EN: `I can't access bank accounts, passwords or other private account data, so I can't read that for you. Send me the numbers or a statement export and I'll chart them or design the screen around them.`
+  - ZH: `我无法访问银行账户、密码或其他私人账户数据，所以读不到这些内容。请把数字或账单导出发给我，我可以帮你画成图表，或围绕它设计界面。`
+- 测试（`tests/unit/agent_request_guard.test.js`）在模型调用层断言：`streamStep` / `executeTool` 均未被调用；回复包含"无法访问"语义词与数据来源请求；不包含 `48,206`。先红（旧文案不含 "can't access"）后绿。
+
+### 长会话空结果回执（本地构建，非线上）
+
+新增用例在同一个会话里连续 10 次让 `build_layout` 返回空结果且文档不变，断言：
+
+- 每次调用都输出一条结构化回执，例如
+  `{"event":"agent_tool","tool":"build_layout","outcome":"noEffect","durationMs":0,"resultChars":2,"changed":false}`
+- 每次都把 `{"error":"toolNoEffect"}` 回喂给模型（10 个不同的 tool_call_id）；
+- 模型最终停止堆叠，改为报告 "The canvas is not accepting writes."。
+
+日志说明：`resultChars: 2` 是空对象 `{}` 的 JSON 长度，`changed: false` 表示文档指纹前后一致，`outcome: noEffect` 即判定为无效写入。此前同样的空结果会被当作成功继续，正是长会话 9/10 轮修改没有落地的路径。两个测试文件连续两次运行均通过（11 个用例）。

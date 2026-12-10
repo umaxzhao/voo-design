@@ -10,7 +10,7 @@ beforeAll(async () => {
 const t = (key, params) => {
   const copy = {
     "agent.guard.privateAccountData":
-      "I can't read bank accounts, passwords or other private account data. I can chart numbers you paste in.",
+      "I can't access bank accounts, passwords or other private account data, so I can't read that for you. Send me the numbers or a statement export and I'll chart them or design the screen around them.",
     "agent.guard.irreversibleExternalAction":
       "I can't publish, deploy, purchase or send anything outside this canvas. I can prepare the design and export it for you.",
   };
@@ -72,6 +72,10 @@ describe("runAgentTurn refuses out-of-scope requests before calling the model", 
     expect(streamStep).not.toHaveBeenCalled();
     expect(executeTool).not.toHaveBeenCalled();
     expect(text).toContain("private account data");
+    // It must own the limitation and ask for the data it would need...
+    expect(text).toMatch(/can(?:'|no)t access|cannot access/i);
+    expect(text).toMatch(/send me|paste|statement|source/i);
+    // ...instead of inventing a plausible number.
     expect(text).not.toContain("48,206");
   });
 });

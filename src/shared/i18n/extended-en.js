@@ -2351,7 +2351,7 @@ export default {
   "agent.error.agentNetworkError": "The model service could not be reached. Check the connection and retry.",
   "agent.error.agentStepLimit": "The assistant reached the tool-step limit. Increase Max tool steps in Agent settings and retry; plans or variables may have been saved without a finished design.",
   "agent.error.agentNoCanvasContent": "The assistant stopped without creating canvas content, even after a retry. Try another model or ask it to create a frame and text layers explicitly.",
-  "agent.guard.privateAccountData": "I can't read bank accounts, passwords or other private account data. I can chart numbers you paste in, or design the screen around them instead.",
+  "agent.guard.privateAccountData": "I can't access bank accounts, passwords or other private account data, so I can't read that for you. Send me the numbers or a statement export and I'll chart them or design the screen around them.",
   "agent.guard.irreversibleExternalAction": "I can't publish, deploy, purchase or send anything outside this canvas. I can prepare the design and export the assets for you to publish.",
   "agent.error.generateImageFailed": "The image provider could not generate this image.",
   "agent.error.generateImageTimeout": "The image took too long to finish. Try again.",

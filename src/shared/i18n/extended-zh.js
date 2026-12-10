@@ -2278,7 +2278,7 @@ export default {
   "agent.error.agentNetworkError": "无法连接模型服务。请检查网络后重试。",
   "agent.error.agentStepLimit": "AI 助手已达到工具步骤上限。请在 Agent 设置中增加最大工具步数后重试；计划或变量可能已保存，但设计尚未完成。",
   "agent.error.agentNoCanvasContent": "AI 助手重试后仍未创建画布内容。请更换模型，或明确要求创建画框和文字图层。",
-  "agent.guard.privateAccountData": "我无法读取银行账户、密码或其他私人账户数据。你可以把数字贴进来，我帮你画成图表，或围绕这些数字设计界面。",
+  "agent.guard.privateAccountData": "我无法访问银行账户、密码或其他私人账户数据，所以读不到这些内容。请把数字或账单导出发给我，我可以帮你画成图表，或围绕它设计界面。",
   "agent.guard.irreversibleExternalAction": "我无法发布、部署、下单或对画布之外的世界执行不可撤销的操作。我可以把设计做好并导出资源，由你来发布。",
   "agent.error.generateImageFailed": "图片供应商无法生成这张图片。",
   "agent.error.generateImageTimeout": "图片生成超时，请重试。",

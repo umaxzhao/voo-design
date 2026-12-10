@@ -63,4 +63,53 @@ describe("runAgentTurn reports an empty canvas write as a tool failure", () => {
       globalThis.window = previousWindow;
     }
   });
+
+  it("keeps reporting receipt noEffect across a long empty-write session", async () => {
+    const doc = { content: "unchanged" };
+    const editor = {
+      getDocument: vi.fn(() => doc),
+      getDoc: vi.fn(() => doc),
+      serialise: vi.fn(() => doc.content),
+      beginBatch: vi.fn(),
+      endBatch: vi.fn(),
+      commit: vi.fn(),
+    };
+    const previousWindow = globalThis.window;
+    globalThis.window = new EventTarget();
+    globalThis.window.__vooEditor = editor;
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
+    try {
+      const emptyWrites = 10;
+      const fedBack = [];
+      const streamStep = vi.fn(async ({ messages }) => {
+        for (const message of messages) {
+          if (message.role === "tool" && String(message.content).includes("toolNoEffect")) fedBack.push(message.tool_call_id);
+        }
+        const step = streamStep.mock.calls.length;
+        if (step <= emptyWrites) {
+          return { text: "", toolCalls: [{ id: `call_${step}`, name: "build_layout", arguments: "{}" }] };
+        }
+        return { text: "The canvas is not accepting writes.", toolCalls: [] };
+      });
+      const reply = await runAgentTurn({
+        config: { apiKey: "test", baseUrl: "http://test", model: "test" },
+        history: [],
+        userText: "add a header",
+        tools: [],
+        executeTool: vi.fn(async () => ({})),
+        streamStep,
+        maxSteps: emptyWrites + 4,
+      });
+      const receipts = log.mock.calls
+        .map(([line]) => { try { return JSON.parse(line); } catch { return null; } })
+        .filter((entry) => entry?.event === "agent_tool");
+      expect(receipts).toHaveLength(emptyWrites);
+      expect(receipts.every((entry) => entry.outcome === "noEffect" && entry.changed === false)).toBe(true);
+      expect(new Set(fedBack).size).toBe(emptyWrites);
+      expect(reply).toContain("not accepting writes");
+    } finally {
+      log.mockRestore();
+      globalThis.window = previousWindow;
+    }
+  });
 });
