@@ -42,12 +42,15 @@ const BUCKET_SHIFT = 8 - BUCKET_BITS;
 const DEFAULT_MAX_PIXELS = 1024 * 1024;
 const DEFAULT_MAX_PATHS = 2000;
 
+// Tuned on the three PGM fixtures plus real icons: 192/6 sits at the knee of
+// the quality-vs-node curve (avg IoU 0.712, recall@2 0.729, ~91 nodes).
+export const LINE_TRACE_DEFAULTS = Object.freeze({ threshold: 192, detail: 6 });
+
 // The coverage pass is a bounded extra: at most this many residual contours,
 // each simplified at this tolerance, are appended as thin stroke outlines.
 const COVERAGE_MAX_PATHS = 8;
 const COVERAGE_MIN_AREA = 3;
 const COVERAGE_SIMPLIFY_TOLERANCE = 1.25;
-const DEFAULT_DETAIL = 5;
 
 /* --------------------------------------------------------------- public API */
 
@@ -186,9 +189,9 @@ export function traceBitmapToCenterlines(input, options = {}) {
 function normalizeOptions(options) {
   const source = options && typeof options === "object" ? options : {};
   return {
-    threshold: clampInteger(source.threshold, 0, 255, 128),
+    threshold: clampInteger(source.threshold, 0, 255, LINE_TRACE_DEFAULTS.threshold),
     alphaThreshold: clampInteger(source.alphaThreshold, 0, 255, 32),
-    detail: clampInteger(source.detail, 1, 10, DEFAULT_DETAIL),
+    detail: clampInteger(source.detail, 1, 10, LINE_TRACE_DEFAULTS.detail),
     minLength: clampNumber(source.minLength, 0, Number.MAX_SAFE_INTEGER, null),
     maxPaths: clampInteger(source.maxPaths, 1, 100000, DEFAULT_MAX_PATHS),
     maxPixels: clampNumber(source.maxPixels, 1, Number.MAX_SAFE_INTEGER, DEFAULT_MAX_PIXELS),

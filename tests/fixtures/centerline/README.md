@@ -82,3 +82,37 @@ The disk-reconstruction IoU is width-agnostic by construction, so the requested
 table cannot move from a stroke-width change; the rendered IoU is the column
 that reflects it. Residual bands are mostly one pixel deep, so most coverage
 strokes settle at 2px with a few at 2.83px.
+
+## Line-mode default sweep
+
+Swept threshold ∈ {96, 128, 160, 192, 224} and detail ∈ {2, 4, 5, 6, 7, 8, 9, 10}
+over the three fixtures plus three real icons (`icon48`, `icon128`,
+`plugin-icon`, flattened on white). Each cell is the average over the six
+images; time is the mean trace time.
+
+| threshold | detail | IoU | recall@2 | mean | nodes | time |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 192 | 9 | 0.727 | 0.733 | 2.913 | 148 | 9.3 ms |
+| 192 | 10 | 0.727 | 0.732 | 2.923 | 228 | 9.1 ms |
+| 192 | 7 | 0.713 | 0.729 | 2.911 | 98 | 9.0 ms |
+| 192 | 8 | 0.713 | 0.729 | 2.889 | 108 | 9.3 ms |
+| **192** | **6** | **0.712** | **0.729** | **2.912** | **91** | **9.2 ms** |
+| 192 | 5 | 0.711 | 0.725 | 2.920 | 86 | 9.1 ms |
+| 192 | 4 | 0.709 | 0.724 | 2.938 | 83 | 9.2 ms |
+| 160 | 5 | 0.709 | 0.720 | 2.925 | 89 | 9.6 ms |
+| 192 | 2 | 0.705 | 0.724 | 2.945 | 83 | 11.0 ms |
+| 160 | 8 | 0.721 | 0.707 | 2.985 | 107 | 9.8 ms |
+
+The previous default was 128/5: IoU 0.684, recall@2 0.703, mean 3.183, 86
+nodes. **192/6 is the chosen default**: it is the knee of the curve (+0.028
+IoU and +0.026 recall for only five more nodes than 128/5), while 192/9 costs
+57 more nodes for +0.019 combined score. Per image at 192/6:
+
+| image | IoU | recall@2 | mean | nodes |
+| :--- | :--- | :--- | :--- | :--- |
+| text | 0.862 | 0.460 | 2.864 | 105 |
+| icon | 0.700 | 0.959 | 1.045 | 100 |
+| lineart | 0.697 | 0.977 | 0.627 | 142 |
+| icon48 | 0.618 | 1.000 | 0.456 | 55 |
+| icon128 | 0.775 | 0.750 | 1.447 | 62 |
+| plugin-icon | 0.621 | 0.226 | 11.030 | 80 |

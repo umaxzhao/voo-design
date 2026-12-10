@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { coverageStrokeWidth, traceBitmapToCenterlines } from "../../src/canvas/agent/image_centerline_trace.js";
+import { LINE_TRACE_DEFAULTS, coverageStrokeWidth, traceBitmapToCenterlines } from "../../src/canvas/agent/image_centerline_trace.js";
 import { traceBitmapToPaths } from "../../src/canvas/agent/image_trace.js";
 
 /* --------------------------------------------------------------- fixtures */
@@ -87,6 +87,18 @@ describe("traceBitmapToCenterlines input contract", () => {
 /* ------------------------------------------------------------- line basics */
 
 describe("traceBitmapToCenterlines", () => {
+  it("pins the tuned line-mode defaults", () => {
+    expect(LINE_TRACE_DEFAULTS).toEqual({ threshold: 192, detail: 6 });
+  });
+
+  it("keeps the straight-line output identical at the default settings", () => {
+    const bitmap = createBitmap(40, 25);
+    paintRect(bitmap, 5, 10, 26, 13, BLACK);
+    const result = traceBitmapToCenterlines(bitmap);
+    expect(result.paths).toHaveLength(1);
+    expect(result.paths[0].d).toBe("M6.5,11.5L23.5,11.5");
+  });
+
   it("collapses a thick bar to one open stroke along its middle", () => {
     const bitmap = createBitmap(40, 25);
     paintRect(bitmap, 5, 10, 26, 13, BLACK);
