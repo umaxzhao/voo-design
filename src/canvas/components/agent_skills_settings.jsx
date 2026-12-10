@@ -417,6 +417,10 @@ export default function AgentSkillsSettings() {
   const [copyErrorPack, setCopyErrorPack] = useState(null);
   const [query, setQuery] = useState("");
   const [customLimit, setCustomLimit] = useState(100);
+  // A new search starts from the first page again.
+  useEffect(() => {
+    setCustomLimit(100);
+  }, [query]);
   const [collapsedGroups, setCollapsedGroups] = useState(() =>
     resolveCollapsedGroups(getSetting("agent.skillGroupCollapsed")),
   );
@@ -1009,7 +1013,7 @@ export default function AgentSkillsSettings() {
               className={LINK_BUTTON_CLASS}
               onClick={() => setCustomLimit((limit) => limit + 100)}
             >
-              {t("agent.skills.showMore")} ({hiddenCustomSkills})
+              {t("agent.skills.showMore")} ({hiddenCustomSkills}) · {renderedCustomSkills.length} / {visibleCustomSkills.length}
             </button>
           )}
         </>

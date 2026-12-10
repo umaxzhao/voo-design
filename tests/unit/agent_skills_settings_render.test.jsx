@@ -36,6 +36,7 @@ it("caps the rendered custom rows and offers to expand", async () => {
   expect((html.match(/data-testid="agent-skill-item-/g) || []).length).toBe(100);
   expect(html).toContain('data-testid="agent-skills-show-more"');
   expect(html).toContain("(50)");
+  expect(html.replace(/<!--[^>]*-->/g, "")).toContain("100 / 150");
 });
 
 it("does not show the expand button for a short list", async () => {
