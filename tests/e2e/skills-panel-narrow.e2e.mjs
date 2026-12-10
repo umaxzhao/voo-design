@@ -16,6 +16,8 @@ await withEditorBrowser(
     await page.getByTestId("mcp-skills-tab-skills").focus();
     await page.keyboard.press("Enter");
     await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    const active = () =>
+      page.evaluate(() => document.activeElement?.getAttribute("data-testid") || document.activeElement?.tagName || "NONE");
 
     const builtinGroup = page.getByTestId("agent-skills-group-builtin");
     assert.match(await builtinGroup.getAttribute("aria-label"), /\(\d+\)/, "the group header reads its count");
@@ -54,10 +56,19 @@ await withEditorBrowser(
     // The preview panel shows the entry metadata next to its content.
     await page.getByTestId("agent-skill-details-preset-frontend-design").click();
     await page.getByTestId("agent-skill-preview").waitFor({ timeout: 5_000 });
+    assert.equal(await page.getByTestId("agent-skill-preview").getAttribute("role"), "dialog", "the preview is a dialog");
+    assert.equal(await page.getByTestId("agent-skill-preview").getAttribute("aria-modal"), "true");
+    assert.equal(await active(), "agent-skill-preview-close", "opening the preview focuses its close button");
     assert.equal(await page.getByTestId("agent-skill-preview-location").count(), 1, "the preview shows the location");
     assert.equal(await page.getByTestId("agent-skill-preview-permissions").count(), 1, "the preview shows the permissions note");
+    assert.match(
+      await page.getByTestId("agent-skill-preview-version").textContent(),
+      /—/,
+      "a missing version renders a placeholder",
+    );
     await page.keyboard.press("Escape");
     await page.getByTestId("agent-skill-preview").waitFor({ state: "detached", timeout: 5_000 });
+    assert.equal(await active(), "agent-skill-details-preset-frontend-design", "closing restores focus to the trigger");
 
     const packRow = page.getByTestId(`agent-skill-external-${EXTERNAL_SKILL_PACKAGES[0].id}`);
     await page.getByTestId(`agent-skill-install-${EXTERNAL_SKILL_PACKAGES[0].id}`).click();
@@ -163,8 +174,6 @@ await withEditorBrowser(
     const id = String(rowTestid).replace("agent-skill-item-", "");
     assert.equal(await page.getByTestId("agent-skills-group-installed").count(), 1, "the installed group appears once it has entries");
     const row = page.getByTestId(`agent-skill-item-${id}`);
-    const active = () =>
-      page.evaluate(() => document.activeElement?.getAttribute("data-testid") || document.activeElement?.tagName || "NONE");
 
     await page.getByTestId("agent-skills-list").focus();
     await page.keyboard.press("End");

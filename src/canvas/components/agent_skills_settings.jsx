@@ -333,6 +333,13 @@ function SkillPreview({ entry, onClose }) {
   const { t } = useI18n();
   const { blocks, truncated } = prepareSkillPreview(entry);
   const meta = skillPreviewMeta(entry);
+  const closeRef = useRef(null);
+  const triggerRef = useRef(null);
+  useEffect(() => {
+    triggerRef.current = document.activeElement;
+    closeRef.current?.focus();
+    return () => triggerRef.current?.focus?.();
+  }, []);
   useEffect(() => {
     const onKey = (event) => {
       if (event.key !== "Escape") return;
@@ -377,7 +384,9 @@ function SkillPreview({ entry, onClose }) {
             </div>
           </div>
           <button
+            ref={closeRef}
             type="button"
+            data-testid="agent-skill-preview-close"
             aria-label={t("agent.skills.previewClose")}
             className={LINK_BUTTON_CLASS}
             onClick={onClose}
