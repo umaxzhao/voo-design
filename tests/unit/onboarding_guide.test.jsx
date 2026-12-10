@@ -19,6 +19,7 @@ import StepLocalDetect from "../../src/canvas/components/onboarding/step_local_d
 import StepReady from "../../src/canvas/components/onboarding/step_ready.jsx";
 import {
   GUIDE_STEPS,
+  LIGHTWEIGHT_WEB_PLATFORM_KEY,
   isOnboardingCompleted,
   markOnboardingCompleted,
   resetOnboarding,
@@ -118,6 +119,18 @@ describe("Onboarding Guide & Local CLI Setup", () => {
     expect(html).toContain('data-testid="onboarding-next-btn"');
     expect(html).toContain('data-testid="onboarding-skip-btn"');
     expect(html).toContain("稍后配置");
+  });
+
+  it("opens on Lightweight with Gemini checked by default", async () => {
+    await loadLocale("en");
+    // A fresh install has no stored platform choice.
+    setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, "");
+    const html = renderToStaticMarkup(
+      <OnboardingGuide open={true} onClose={() => {}} />
+    );
+    expect(html).toMatch(/aria-checked="true"[^>]*data-testid="onboarding-lightweight-platform-gemini"/);
+    expect(html).toMatch(/aria-checked="false"[^>]*data-testid="onboarding-lightweight-platform-chatgpt"/);
+    expect(html).toMatch(/aria-checked="false"[^>]*data-testid="onboarding-lightweight-platform-voo-cloud"/);
   });
 
   it("does not render OnboardingGuide when open is false", () => {
