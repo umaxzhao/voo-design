@@ -471,6 +471,28 @@ it("keeps same-named layers as separate nodes", async () => {
   expect(same.map((n) => [n.kind, n.width])).toEqual([["rect", 10], ["rect", 20], ["ellipse", 30]]);
 });
 
+it("applies an override through a nested instance and keeps it", async () => {
+  const guid = (localID) => ({ sessionID: 0, localID });
+  const change = (localID, parent, position, props) => ({ guid: guid(localID), ...(parent == null ? {} : { parentIndex: { guid: guid(parent), position } }), ...props });
+  const box = (x, y, w, h) => ({ transform: { m00: 1, m01: 0, m02: x, m10: 0, m11: 1, m12: y }, size: { x: w, y: h } });
+  const records = [
+    change(0, null, "", { type: "DOCUMENT", name: "Doc" }),
+    change(1, 0, "!", { type: "CANVAS", name: "Page 1" }),
+    change(10, 1, "!", { type: "SYMBOL", name: "MasterA", ...box(0, 0, 100, 60) }),
+    change(13, 10, "!", { type: "INSTANCE", name: "Nested", ...box(0, 0, 100, 60), symbolData: { symbolID: guid(30), uniformScaleFactor: 1 } }),
+    change(30, 1, "\"", { type: "SYMBOL", name: "MasterB", ...box(0, 0, 100, 60) }),
+    change(31, 30, "!", { type: "TEXT", name: "Label", ...box(0, 0, 80, 16), fontSize: 12, textData: { characters: "Original" } }),
+    change(20, 1, "#", { type: "INSTANCE", name: "Host", ...box(200, 0, 100, 60), symbolData: { symbolID: guid(10), uniformScaleFactor: 1,
+      symbolOverrides: [{ guidPath: { guids: [guid(13), guid(31)] }, textData: { characters: "NestedOverride" } }] } }),
+  ];
+  const labels = async (bytes) => ((await figBytesToVooFileStreaming(bytes)).vooFile.document.nodes.filter((n) => n.name === "Label").map((n) => n.text));
+  const bytes = await serializeFigFile({ version: 106, schema: await loadFigmaSchema(), message: { nodeChanges: records } });
+  const first = await labels(new Uint8Array(bytes));
+  expect(first).toContain("NestedOverride");
+  const second = await labels(new Uint8Array(await serializeFigFile(buildFigContainer((await figBytesToVooFileStreaming(new Uint8Array(bytes))).vooFile.document, await createFigmaExportTemplate()))));
+  expect(second).toEqual(first);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
