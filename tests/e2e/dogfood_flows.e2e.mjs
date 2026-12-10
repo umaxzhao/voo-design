@@ -46,6 +46,12 @@ await withEditorBrowser(async ({ page, errors }) => {
   await page.waitForFunction(() => !!window.__vooEditor, null, { timeout: 90000 });
   await page.waitForFunction(() => document.querySelector('[data-testid="design-editor"] [data-open-guard]')?.getAttribute("data-open-guard") === "off", null, { timeout: 90000 });
   await page.waitForTimeout(600);
+  // window.__vooStore is a snapshot taken at engine mount; page assertions
+  // need the live store after page-level mutations.
+  await page.evaluate(async () => {
+    const { useDesignStore } = await import("/src/store/design_store.js");
+    window.__liveStore = useDesignStore;
+  });
 
   const canvas = page.locator("canvas").first();
   const canvasBox = await canvas.boundingBox();
@@ -831,14 +837,191 @@ await withEditorBrowser(async ({ page, errors }) => {
     return { name: download.suggestedFilename(), bytes: bytes.length, mediaBox: [boxWidth, boxHeight], pages: (text.match(/\/Type\s*\/Page[^s]/g) ?? []).length };
   });
 
+  // ---------------------------------------------------------------- flow 15
+  await flow("15. prototype link creation", async () => {
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await press("v");
+    await press("f");
+    await dragDoc(100, 600, 350, 780);
+    await page.waitForFunction((count) => window.__vooEditor.getDocument().nodes.filter((node) => node.isFrame).length >= count, 1, { timeout: 10000 }).catch(async () => {
+      throw new Error(`first frame was not created: ${JSON.stringify(await page.evaluate(() => ({ tool: window.__vooEditor.getTool(), nodes: window.__vooEditor.getDocument().nodes.map((node) => ({ kind: node.kind, isFrame: node.isFrame, name: node.name })) })))}`);
+    });
+    // The frame tool stays armed after a draw; pressing F again would toggle
+    // back to the previous tool.
+    await dragDoc(450, 600, 700, 780);
+    await page.waitForFunction((count) => window.__vooEditor.getDocument().nodes.filter((node) => node.isFrame).length >= count, 2, { timeout: 10000 });
+    const frames = (await state()).nodes.filter((node) => node.isFrame);
+    const [sourceFrame, targetFrame] = frames;
+    await press("v");
+    await clickNode(sourceFrame.id);
+    const prototypeTab = page.getByRole("tab", { name: "Prototype", exact: true });
+    if (await prototypeTab.count()) await prototypeTab.click();
+    else await page.getByTestId("editor-prototype-trigger").click({ timeout: 10000 });
+    await page.getByRole("button", { name: "Add interaction", exact: true }).click({ timeout: 10000 }).catch(async () => {
+      const panel = await page.getByTestId("editor-properties-panel").innerText().catch(() => "");
+      throw new Error(`Add interaction not found; panel=${panel.replace(/\s+/g, " ").slice(0, 400)}`);
+    });
+    await page.waitForFunction(() => (window.__vooEditor.getDocument().prototype?.interactions ?? []).length === 1, null, { timeout: 10000 }).catch(async () => {
+      throw new Error(`no prototype interaction was stored: ${JSON.stringify(await page.evaluate(() => window.__vooEditor.getDocument().prototype))}`);
+    });
+    const interaction = await page.evaluate(() => window.__vooEditor.getDocument().prototype.interactions[0]);
+    const evidence = { source: nodeSummary(sourceFrame), target: nodeSummary(targetFrame), interaction };
+    await press("Meta+z");
+    await page.waitForFunction(() => (window.__vooEditor.getDocument().prototype?.interactions ?? []).length === 0, null, { timeout: 10000 });
+    assert.equal(interaction.sourceId, sourceFrame.id, `interaction starts from the selected frame: ${JSON.stringify(evidence)}`);
+    assert.equal(interaction.targetId, targetFrame.id, `interaction points at the other frame: ${JSON.stringify(evidence)}`);
+    assert.equal(interaction.trigger, "click");
+    assert.equal(interaction.action, "navigate");
+    return evidence;
+  });
+
+  // ---------------------------------------------------------------- flow 16
+  await flow("16. image crop then undo", async () => {
+    await page.evaluate(() => document.activeElement?.blur?.());
+    const before = (await state()).nodes.map((node) => node.id);
+    const pngDataUrl = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 160; canvas.height = 120;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#2f9e8f"; ctx.fillRect(0, 0, 160, 120);
+      ctx.fillStyle = "#ffcc00"; ctx.beginPath(); ctx.arc(80, 60, 35, 0, Math.PI * 2); ctx.fill();
+      return canvas.toDataURL("image/png");
+    });
+    await page.getByTestId("editor-media-file-input").setInputFiles({ name: "dogfood-crop.png", mimeType: "image/png", buffer: Buffer.from(pngDataUrl.split(",")[1], "base64") });
+    await page.waitForFunction((count) => window.__vooEditor.getDocument().nodes.length > count, before.length, { timeout: 15000 });
+    // The picker leaves the new image selected, so the crop tool arms on it.
+    const image = (await state()).nodes.filter((node) => node.kind === "image" && !before.includes(node.id)).at(-1);
+    assert.ok(image, "the picked image is the new layer");
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await press("c");
+    await page.waitForFunction(() => window.__vooEditor.isImageCrop?.() === true, null, { timeout: 10000 }).catch(async () => {
+      throw new Error(`crop did not arm on the selected image: ${JSON.stringify(await page.evaluate(() => ({ tool: window.__vooEditor.getTool(), selected: window.__vooEditor.getSelectedIds(), crop: window.__vooEditor.getCropRect(), isImage: window.__vooEditor.isImageCrop?.() })))}`);
+    });
+    const cropBefore = await page.evaluate(() => window.__vooEditor.getCropRect());
+    const corner = await screenOf(cropBefore.x + cropBefore.width, cropBefore.y + cropBefore.height);
+    const inward = await screenOf(cropBefore.x + cropBefore.width * 0.6, cropBefore.y + cropBefore.height * 0.6);
+    await page.mouse.move(corner.x, corner.y);
+    await page.mouse.down();
+    await page.mouse.move(inward.x, inward.y, { steps: 10 });
+    await page.mouse.up();
+    const cropDragged = await page.evaluate(() => window.__vooEditor.getCropRect());
+    assert.ok(cropDragged.width < cropBefore.width - 1 && cropDragged.height < cropBefore.height - 1, `dragging the corner shrinks the crop: ${JSON.stringify({ cropBefore, cropDragged })}`);
+    await press("Enter");
+    await page.waitForFunction(({ id, width, height }) => {
+      const node = window.__vooEditor.getNode(id);
+      return node && node.width < width - 1 && node.height < height - 1 && node.crop;
+    }, { id: image.id, width: image.width, height: image.height }, { timeout: 10000 });
+    const cropped = await nodeById(image.id);
+    await press("v");
+    await press("Meta+z");
+    await page.waitForFunction(({ id, width, height }) => {
+      const node = window.__vooEditor.getNode(id);
+      return node && Math.abs(node.width - width) < 0.5 && Math.abs(node.height - height) < 0.5 && !node.crop;
+    }, { id: image.id, width: image.width, height: image.height }, { timeout: 10000 });
+    return { before: nodeSummary(image), cropBefore, cropDragged, cropped: nodeSummary(cropped), restored: nodeSummary(await nodeById(image.id)) };
+  });
+
+  // ---------------------------------------------------------------- flow 17
+  await flow("17. layer hide and lock then undo", async () => {
+    await clickDoc(1100, 750);
+    await press("v");
+    const text = (await state()).nodes.filter((node) => node.kind === "text").at(-1);
+    await clickNode(text.id);
+    const row = page.locator(`[id="layer-row-${text.id}"]`);
+    await row.waitFor({ state: "visible", timeout: 15000 });
+    await row.getByRole("button", { name: "Hide layer", exact: true }).click();
+    await page.waitForFunction((id) => window.__vooEditor.getNode(id)?.visible === false, text.id, { timeout: 10000 });
+    const hidden = await nodeById(text.id);
+    await press("Meta+z");
+    await page.waitForFunction((id) => window.__vooEditor.getNode(id)?.visible !== false, text.id, { timeout: 10000 });
+    await row.getByRole("button", { name: "Lock layer", exact: true }).click();
+    await page.waitForFunction((id) => window.__vooEditor.getNode(id)?.locked === true, text.id, { timeout: 10000 });
+    const locked = await nodeById(text.id);
+    await press("Meta+z");
+    await page.waitForFunction((id) => !window.__vooEditor.getNode(id)?.locked, text.id, { timeout: 10000 });
+    return { hidden: hidden.visible, locked: locked.locked, restored: nodeSummary(await nodeById(text.id)) };
+  });
+
+  // ---------------------------------------------------------------- flow 18
+  await flow("18. zoom/pan restore after page switch", async () => {
+    await page.evaluate(() => document.activeElement?.blur?.());
+    const activePage = () => page.evaluate(() => window.__liveStore.getState().editingNodeId);
+    const viewport = () => page.evaluate(() => window.__vooEditor.getViewport());
+    const firstPage = await activePage();
+    const initial = await viewport();
+    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+    await page.waitForTimeout(300);
+    const zoomed = await viewport();
+    assert.ok(zoomed.zoom > initial.zoom, `zoom changed: ${JSON.stringify({ initial, zoomed })}`);
+    // Plain wheel panning is clamped while the page still fits the stage;
+    // record what the gesture does rather than assuming a pan delta.
+    const box = await canvas.boundingBox();
+    await page.mouse.move(box.x + box.width / 3, box.y + box.height / 3);
+    await page.mouse.wheel(0, 240);
+    await page.waitForTimeout(300);
+    const changed = await viewport();
+    const otherPage = await page.evaluate((id) => window.__liveStore.getState().nodes.find((node) => node.id !== id)?.id, firstPage);
+    const switchTo = async (id) => {
+      if (!(await page.locator("[data-page-id]").first().isVisible().catch(() => false))) {
+        await page.locator("[data-page-switcher-trigger]").click();
+      }
+      await page.locator(`[data-page-id="${id}"] button`).first().click();
+      await page.waitForFunction((id) => window.__liveStore.getState().editingNodeId === id, id, { timeout: 15000 });
+      await page.waitForFunction(() => window.__vooEditor && document.querySelector('[data-testid="design-editor"] [data-open-guard]')?.getAttribute("data-open-guard") === "off", null, { timeout: 30000 }).catch(() => {});
+      await page.waitForTimeout(500);
+    };
+    await switchTo(otherPage);
+    const otherView = await viewport();
+    await switchTo(firstPage);
+    const restored = await viewport();
+    assert.ok(Math.abs(restored.zoom - changed.zoom) < 0.01 && Math.abs(restored.panX - changed.panX) < 1 && Math.abs(restored.panY - changed.panY) < 1,
+      `page camera is restored: ${JSON.stringify({ initial, zoomed, changed, otherView, restored })}`);
+    return { initial, zoomed, changed, otherView, restored };
+  });
+
+  // ---------------------------------------------------------------- flow 14
+  await flow("14. comment pin add and reply", async () => {
+    const commentList = () => page.evaluate(async () => {
+      const { normalizeComments } = await import("/src/canvas/comments/comment_model.js");
+      return normalizeComments(window.__vooEditor.getDocument().comments);
+    });
+    const before = await commentList();
+    await page.getByTestId("editor-comments-toggle").click();
+    const addMode = page.getByTestId("editor-comments-add-mode");
+    await addMode.click();
+    const pinPoint = await screenOf(300, 650);
+    await page.mouse.click(pinPoint.x, pinPoint.y);
+    const composer = page.getByTestId("editor-comment-composer");
+    await composer.waitFor({ state: "visible", timeout: 15000 });
+    await composer.locator("textarea").fill("Dogfood comment");
+    await composer.getByRole("button", { name: "Post", exact: true }).click();
+    await page.locator('[data-testid="editor-comment-pin"]').first().waitFor({ state: "visible", timeout: 15000 });
+    const created = (await commentList()).at(-1);
+    assert.equal((await commentList()).length, before.length + 1, "one comment is added");
+    assert.equal(created.body ?? created.messages?.[0]?.body, "Dogfood comment");
+    assert.ok(Math.abs(created.x - 300) < 6 && Math.abs(created.y - 650) < 6, `pin lands where the user clicked: ${JSON.stringify({ x: created.x, y: created.y })}`);
+
+    const thread = page.getByTestId("editor-comment-thread");
+    if (!(await thread.isVisible().catch(() => false))) {
+      await page.locator('[data-testid="editor-comment-pin"]').first().click();
+    }
+    await thread.waitFor({ state: "visible", timeout: 15000 });
+    await thread.locator("textarea").fill("Dogfood reply");
+    await thread.getByRole("button", { name: "Reply", exact: true }).click();
+    await page.waitForFunction(async (id) => {
+      const { normalizeComments } = await import("/src/canvas/comments/comment_model.js");
+      const comment = normalizeComments(window.__vooEditor.getDocument().comments).find((entry) => entry.id === id);
+      return (comment?.messages?.length ?? 0) >= 2;
+    }, created.id, { timeout: 15000 }).catch(async () => {
+      throw new Error(`reply was not stored: ${JSON.stringify((await commentList()).map((entry) => entry.messages?.map((message) => message.body)))}`);
+    });
+    const afterReply = (await commentList()).find((entry) => entry.id === created.id);
+    return { before: before.length, created: { x: created.x, y: created.y, messages: afterReply.messages.map((message) => message.body) } };
+  });
+
   // ---------------------------------------------------------------- flow 12
   await flow("12. multi-page create/rename/reorder/delete with undo", async () => {
-    // window.__vooStore is a snapshot from when the engine mounted, so read
-    // the live store instead of a stale object after page mutations.
-    await page.evaluate(async () => {
-      const { useDesignStore } = await import("/src/store/design_store.js");
-      window.__liveStore = useDesignStore;
-    });
     const pagesOf = () => page.evaluate(async () => {
       const { useDesignStore } = await import("/src/store/design_store.js");
       const state = useDesignStore.getState();
@@ -904,6 +1087,33 @@ await withEditorBrowser(async ({ page, errors }) => {
       });
     });
     return { created: newPage, renamed: "Dogfood Renamed", reorderedToFront: true, deleteUndone: true };
+  });
+
+  // ---------------------------------------------------------------- flow 13
+  await flow("13. component create and instance override", async () => {
+    await press("v");
+    const rect = await nodeById(shapeIds.rect);
+    await clickNode(rect.id);
+    const pagesBefore = await page.evaluate(() => window.__liveStore.getState().nodes.length);
+    await press("Meta+Alt+k");
+    await page.waitForFunction(() => window.__vooEditor.getDocument().nodes.some((node) => node.kind === "canvasInstance"), null, { timeout: 30000 }).catch(async () => {
+      throw new Error(`creating a component left no instance: ${JSON.stringify((await state()).nodes.map((node) => node.kind))}`);
+    });
+    const instance = (await state()).nodes.find((node) => node.kind === "canvasInstance");
+    const pagesAfter = await page.evaluate(() => window.__liveStore.getState().nodes.length);
+    assert.equal(pagesAfter, pagesBefore + 1, "the component master gets its own page");
+
+    const rows = page.locator('[data-testid="editor-instance-override-row"]');
+    await rows.first().waitFor({ state: "visible", timeout: 20000 });
+    const rowCount = await rows.count();
+    await rows.first().locator('[data-testid="editor-instance-override-visible"]').click();
+    await page.waitForFunction((id) => Object.keys(window.__vooEditor.getNode(id)?.instance?.overrides?.nodes ?? {}).length > 0, instance.id, { timeout: 10000 });
+    const overridden = await nodeById(instance.id);
+    await page.locator('[data-testid="editor-instance-reset-overrides"]').click();
+    await page.waitForFunction((id) => Object.keys(window.__vooEditor.getNode(id)?.instance?.overrides?.nodes ?? {}).length === 0, instance.id, { timeout: 10000 });
+    await press("Meta+z");
+    await page.waitForFunction((id) => Object.keys(window.__vooEditor.getNode(id)?.instance?.overrides?.nodes ?? {}).length > 0, instance.id, { timeout: 10000 });
+    return { instance: nodeSummary(instance), masterPagesAdded: pagesAfter - pagesBefore, overrideRows: rowCount, overrides: overridden.instance?.overrides, afterUndoReset: (await nodeById(instance.id)).instance?.overrides };
   });
 
   // ---------------------------------------------------------------- flow 6

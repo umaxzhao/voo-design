@@ -168,4 +168,60 @@ before=["Design 1","Page 1"] after=["Design 1","Page 1"]
 ```
 
 **失败测试**: `tests/unit/dogfood_page_undo.test.js`（`canUndo()` 在删除后仍为 false）。
-修复需要给页面增删改排序补上 store 级 history entry，不是一行改动，因此本轮未改产品代码。
+后续确认该能力已在另一分支由 UI 线程实现（commits `bf0caba6`, `faa2a4ff`, `461977ef`）；本 base 上保留失败测试作为证据，不重复实现。
+
+## 第三轮: 组件、评论、原型、裁剪、锁定/隐藏、相机恢复
+
+同一 harness 扩展到 **27 个流程**: **24 PASS / 3 FAIL**（FAIL 为 12、13、18）。
+新增流程:
+
+| # | 流程 | 结果 | 关键证据 |
+|---|------|------|----------|
+| 13 | 创建组件 + 实例 overrides | **FAIL** | `Cmd+Alt+K` 后确实新增了 Component 页面，store 里的 host `editorDoc` 也包含 `canvasInstance`，但 `window.__vooEditor` 仍是原来的 rect；切页再回来也不恢复，见问题 5 |
+| 14 | 评论 pin 添加 + 回复 | PASS | 点击画布 (300,650) 后 pin 落在 `(300, 650.0001)`；评论 `Dogfood comment`，回复 `Dogfood reply` 都写入 messages |
+| 15 | 原型链接创建 | PASS | 画两个 Frame 后选中第一个，添加 interaction；`sourceId` = 选中 Frame，`targetId` = 另一个 Frame，`trigger: click`, `action: navigate`；撤销后 interactions 为空 |
+| 16 | 图片裁剪 + 撤销 | PASS | 通过媒体选择器放入 160×120 PNG，按 C 进入图片裁剪（`isImageCrop: true`），拖角后 crop 变 96×72，Enter 后图层变 96×72 且带 `crop`；撤销恢复 160×120 且无 crop |
+| 17 | 图层隐藏/锁定 + 撤销 | PASS | 隐藏后 `visible:false`，撤销恢复；锁定后 `locked:true`，撤销恢复，图层仍在 |
+| 18 | 切页后 zoom/pan 恢复 | **FAIL** | Zoom in 两次后引擎 zoom `0.911`，切到另一页再回来变为 `0.583`（fit），见问题 6 |
+
+### 问题 5 - [Medium] 创建组件后实例只存在于 store，画布引擎看不到
+
+**影响**: 用户选中图层按 `Cmd+Alt+K` 创建组件：组件主页面被创建了，但当前画布仍显示原图层，没有实例可选中，也就无法做实例 override。
+只有 store 中的 host `editorDoc` 被替换成含 `canvasInstance` 的版本，当前 engine 的文档没有变；切页回来时旧 session snapshot 还会覆盖 store 文档。
+
+**最小复现**:
+1. 新建文档，画一个矩形并选中。
+2. 按 `Cmd+Alt+K`（或右键 Components → Create component）。
+3. 观察画布：仍是矩形；左侧 Pages 里多了一个 “Component 1”。
+
+**证据**（创建后 1s，连续采样一致）:
+
+```
+engineKinds: ["rect"]          // window.__vooEditor.getDocument()
+storeKinds:  ["canvasInstance"] // host node.data.editorDoc
+active:      host page
+```
+
+切到 Component 页再切回 host，engine 仍是 `["rect"]`；手动 `engine.setDoc(host.data.editorDoc)` 才会显示实例。
+该缺陷不是本 harness 的时序问题，100ms 到 1s 的采样都一样。
+
+### 问题 6 - [Low] 切页后页面 zoom 不恢复
+
+**影响**: 在页面里用 Zoom in（或 ⌘+滚轮）放大到 0.911，切到另一页再回来，视图被重置为 fit 的 0.583。
+页面引擎的 viewport 变化没有同步回 shared camera，切页时用的是旧 camera / 重新 fit。
+
+**最小复现**:
+1. 在页面 1 点两次底部 “Zoom in”（0.583 → 0.911）。
+2. 打开页面切换器，点另一页，再点回页面 1。
+3. 观察缩放回到 0.583。
+
+**证据**:
+
+```json
+{"zoomed":{"zoom":0.9114583333333335,"panX":0,"panY":0},
+ "restored":{"zoom":0.5833333333333334,"panX":0,"panY":0}}
+```
+
+说明: 在本 base 上，滚轮/空格拖拽的 pan 手势没有产生可测量的 viewport 或 camera 变化（shared camera 在 fit 状态被 clamp），因此 pan 恢复没有被单独验证；zoom 恢复已经可以稳定复现失败。
+
+**当前失败测试**: harness 的 flow 13、18（以及已记录的 flow 12）会让 `node tests/e2e/dogfood_flows.e2e.mjs` 以 exit code 1 结束，并打印每个 FAIL 的证据。
