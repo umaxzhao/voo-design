@@ -283,6 +283,19 @@ await withEditorBrowser(
     await page.getByTestId("agent-skills-empty").waitFor({ timeout: 5_000 });
     await page.getByTestId("agent-skills-clear-filters").click();
     assert.equal(await page.getByTestId("agent-skills-empty").count(), 0, "the clear button also restores the list");
+
+    // Clearing the query restores the list and keeps the collapsed state.
+    if ((await page.getByTestId("agent-skills-group-builtin").getAttribute("aria-expanded")) === "true") {
+      await page.getByTestId("agent-skills-group-builtin").click();
+    }
+    assert.equal(await page.getByTestId("agent-skills-group-builtin").getAttribute("aria-expanded"), "false");
+    await page.getByTestId("agent-skills-search").fill("zzz-no-such-skill");
+    await page.getByTestId("agent-skills-empty").waitFor({ timeout: 5_000 });
+    await page.getByTestId("agent-skills-search").focus();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.getByTestId("agent-skills-group-builtin").getAttribute("aria-expanded"), "false", "the collapsed state is kept");
+    await page.getByTestId("agent-skills-group-builtin").click();
+    assert.equal(await page.getByTestId("agent-skills-group-builtin").getAttribute("aria-expanded"), "true");
     await page.getByTestId("agent-skills-group-builtin").click();
     await page.getByTestId("agent-skills-search").fill("zzz-no-such-skill");
     await page.getByTestId("agent-skills-empty").waitFor({ timeout: 5_000 });
