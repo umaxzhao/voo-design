@@ -404,6 +404,15 @@ await withEditorBrowser(
     const download = await downloadPromise;
     assert.equal(download.suggestedFilename(), "renamed-skill.md", "the exported file name is sanitised");
     await page.getByTestId("agent-skills-export-notice").waitFor({ timeout: 5_000 });
+    // Notices are transient by design and are never persisted.
+    await page.waitForTimeout(2_300);
+    assert.equal(await page.getByTestId("agent-skills-export-notice").count(), 0, "the export notice expires");
+    const persistedKeys = await page.evaluate(() => Object.keys(localStorage));
+    assert.equal(
+      persistedKeys.some((key) => /notice|upgraded|warning/i.test(key)),
+      false,
+      `no notice is persisted (${persistedKeys.join(",")})`,
+    );
     const exported = fs.readFileSync(await download.path(), "utf8");
     assert.match(exported, /^---\nname: Renamed Skill\n/);
     assert.match(exported, /# Narrow/);
