@@ -53,7 +53,13 @@ function mediaReady(element, signal) {
  * MediaRecorder export keeps sound. Returns null when nothing is audible or
  * the platform has no AudioContext.
  */
-async function createExportAudio(doc, signal) {
+async function createExportAudio(doc, signal, { audioTrackIndex = 0 } = {}) {
+  // Only the first track is reachable through a media element.
+  if (audioTrackIndex > 0) {
+    throw Object.assign(new Error("AUDIO_TRACK_SELECTION_NEEDS_WEBCODECS"), {
+      code: "AUDIO_TRACK_SELECTION_NEEDS_WEBCODECS",
+    });
+  }
   const layers = collectAudibleLayers(doc);
   if (!layers.length || typeof document === "undefined") return null;
   const AudioContextClass = globalThis.AudioContext ?? globalThis.webkitAudioContext;
@@ -151,6 +157,16 @@ export function sceneVideoFormatSupported(format) {
  * type at export size. Scale with pixels per second, bounded so 4K stays sane
  * and small canvases do not waste bytes.
  */
+/**
+ * The MediaRecorder fallback records media elements, which expose only the
+ * first audio track. Track selection is a WebCodecs-path feature.
+ */
+export function resolveAudioTrackIndex({ deterministic, requested = 0 }) {
+  if (!deterministic) return 0;
+  const value = Math.floor(Number(requested));
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
 export function qualityBitrateMultiplier(quality) {
   if (quality == null || !Number.isFinite(Number(quality))) return 1;
   const q = Math.min(1, Math.max(0, Number(quality)));
@@ -483,7 +499,9 @@ export async function exportSceneVideo(engine, { format, resolveCanvas, onProgre
   };
   // Sound is optional: a document with no audible media, or a browser without
   // Web Audio, still exports the silent picture rather than failing.
-  const audio = await createExportAudio(doc, signal).catch(() => null);
+  // The fallback cannot select a track; keep it on the first one explicitly.
+  const fallbackTrack = resolveAudioTrackIndex({ deterministic: false, requested: audioTrackIndex });
+  const audio = await createExportAudio(doc, signal, { audioTrackIndex: fallbackTrack }).catch(() => null);
   paint(initial);
   const stream = canvas.captureStream(frameRate);
   for (const track of audio?.tracks ?? []) stream.addTrack(track);
