@@ -98,6 +98,35 @@ RUN 2: ✓ tests/unit/concurrent_editing_qa.test.js (8 tests) 1554ms
 20k 节点 / 130.9 MB 大文档的多次实测：保存 941–1191 ms、重开 667–1059 ms、
 峰值 RSS 增量 1598–1642 MB（预算 2048 MB）、SHA-256 54–56 ms、stat 0.05–0.08 ms。
 
+## 保存中途被杀（durability）
+
+`tests/unit/kill_during_save_qa.test.js`（2 个用例）：
+
+**项目文件保存（temp-write + rename）**
+
+- 先成功保存一次建立基线（node-a = `baseline A`）。
+- 第二次保存时，`writeFileBytes` 写完临时文件后返回一个永不 resolve 的 Promise，模拟进程在
+  rename 前被杀；没有执行任何 catch 清理。
+- 断言：目标文件的字节、mtime 与 size 与基线完全一致；孤儿 `.tmp` 文件存在，且其中是未提交的
+  `uncommitted A`。
+- 恢复：`vi.resetModules()` 模拟重启，新实例打开原文件得到 `baseline A`，随后继续编辑并保存成功
+  （最终为 `recovered A`）。
+- 残余：孤儿临时文件不会被自动清理（当前没有启动时清理逻辑）。
+
+**自动保存草稿（crash recovery）**
+
+- 先写入旧草稿 `old-edit`（savedAt=10）。
+- 下一次 `saveCrashDraft` 时，localStorage 的 `setItem` 在提交前抛错，模拟进程在原子写入完成前
+  死亡；进程内代码回退到内存并返回 true。
+- 重启后内存丢失：`loadLatestCrashDraft()` 仍返回旧草稿，`resolveCrashRecovery()` 成功恢复
+  `old-edit`，未出现 `new-edit`，恢复后草稿被清除。
+- localStorage 单键写入本身是原子的：被杀只会留下旧值或新值，不会半写；本用例验证旧值仍可恢复。
+
+```
+RUN 1: ✓ tests/unit/kill_during_save_qa.test.js (2 tests) 1031ms
+RUN 2: ✓ tests/unit/kill_during_save_qa.test.js (2 tests) 1147ms
+```
+
 ## 剩余风险
 
 - 重校验与 rename 之间仍有极小的 TOCTOU 窗口；真正的原子比较写入需要存储层 CAS 支持。
@@ -105,6 +134,8 @@ RUN 2: ✓ tests/unit/concurrent_editing_qa.test.js (8 tests) 1554ms
   `{success:false, conflict:true, uncertain:true}`，无法阻止已经发生的覆盖。
 - 原生三按钮对话框只有单元级注入测试，未做 Electron GUI 端到端点击验证。
 - 首次保存到“已变化”的文件时仍需要一次完整哈希；无 stat 支持的主机也只能回退到哈希。
+- 保存中途被杀会留下 `.tmp` 孤儿文件，目前没有启动清理；原文件不受影响。
+- 草稿存储的 IndexedDB 事务原子性未在 Node 中直接执行；本次覆盖的是崩溃草稿的 localStorage 路径。
 
 ## 改动文件
 
@@ -120,4 +151,5 @@ RUN 2: ✓ tests/unit/concurrent_editing_qa.test.js (8 tests) 1554ms
 
 - `tests/unit/concurrent_editing_qa.test.js`
 - `tests/unit/large_document_qa.test.js`（增加 SHA-256 / stat 计时）
+- `tests/unit/kill_during_save_qa.test.js`（保存中途被杀与草稿中断）
 - `docs/qa/concurrent-editing-qa.md`（本报告）
