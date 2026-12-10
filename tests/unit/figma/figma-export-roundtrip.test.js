@@ -701,6 +701,20 @@ it("keeps effects on an image fill layer", async () => {
   expect(back.document.nodes[0].effects.innerShadows.map((s) => s.blur)).toEqual([2]);
 });
 
+it("keeps every numeric font weight and italic", async () => {
+  const weights = ["100", "200", "300", "500", "600", "700", "800", "900"];
+  const nodes = weights.flatMap((weight, i) => [
+    { id: `w${i}`, name: `W${weight}`, kind: "text", x: 0, y: i * 20, width: 100, height: 20, text: "Hi", fontSize: 16, fill: "#000000", fontFamily: "Inter", fontWeight: weight },
+    { id: `i${i}`, name: `I${weight}`, kind: "text", x: 120, y: i * 20, width: 100, height: 20, text: "Hi", fontSize: 16, fill: "#000000", fontFamily: "Inter", fontWeight: weight, italic: true },
+  ]);
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  const byName = Object.fromEntries(back.document.nodes.map((n) => [n.name, n]));
+  for (const weight of weights) {
+    expect(byName[`W${weight}`].fontWeight).toBe(weight);
+    expect(byName[`I${weight}`]).toMatchObject({ fontWeight: weight, italic: true });
+  }
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
