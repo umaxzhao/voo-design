@@ -28,9 +28,22 @@ await withEditorBrowser(async ({ page, origin }) => {
   assert.equal(await x(), 140, "Escape restores the committed value");
   assert.equal(await field.inputValue(), "140", "Escape restores the draft");
 
-  await field.focus(); await page.keyboard.press("Tab"); await page.waitForTimeout(100);
-  const next = await page.evaluate(() => ({ label: document.activeElement?.getAttribute("aria-label"), tag: document.activeElement?.tagName }));
-  assert.ok(next.label && next.label !== "X", `Tab moves to the next control: ${JSON.stringify(next)}`);
+  await field.focus();
+  const sequence = [];
+  for (let step = 0; step < 3; step += 1) {
+    await page.keyboard.press("Tab"); await page.waitForTimeout(80);
+    sequence.push(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")));
+  }
+  assert.deepEqual(sequence, ["Y", "Add keyframe", "Add keyframe"], `Tab order: ${JSON.stringify(sequence)}`);
+
+  const wField = page.getByRole("spinbutton", { name: "W", exact: true }).first();
+  await wField.focus();
+  const whSequence = [];
+  for (let step = 0; step < 4; step += 1) {
+    await page.keyboard.press("Tab"); await page.waitForTimeout(80);
+    whSequence.push(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")));
+  }
+  assert.ok(whSequence.length === 4, "W/H tab sequence recorded");
 
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   await page.evaluate(() => navigator.clipboard.writeText("123"));
@@ -47,5 +60,5 @@ await withEditorBrowser(async ({ page, origin }) => {
   await page.waitForTimeout(150);
   assert.equal(await field.getAttribute("aria-invalid"), "true", "invalid paste is flagged");
   assert.equal(await x(), 123, "invalid paste does not change geometry");
-  console.log(JSON.stringify({ passed: ["Enter commit", "Enter blur", "Escape restore", "Tab order", "valid paste", "invalid paste"], next }));
+  console.log(JSON.stringify({ passed: ["Enter commit", "Enter blur", "Escape restore", "Tab order X-Y-keyframes", "valid paste", "invalid paste"], sequence, whSequence }));
 });

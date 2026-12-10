@@ -224,7 +224,6 @@ export default function TransformSection({
                   min={-COORD_LIMIT} max={COORD_LIMIT} value={commonX.value}
                   onValueChange={(value) => editPosition("x", value)} onCommit={commitNow}
                   ariaLabel="X" scrubHint={t("editor.props.dragToAdjust")}
-                  trailing={<MotionKeyframeButton motionKey={motionKey} property="x" />}
                 />
               )}
               {commonY.mixed ? (
@@ -243,10 +242,15 @@ export default function TransformSection({
                   min={-COORD_LIMIT} max={COORD_LIMIT} value={commonY.value}
                   onValueChange={(value) => editPosition("y", value)} onCommit={commitNow}
                   ariaLabel="Y" scrubHint={t("editor.props.dragToAdjust")}
-                  trailing={<MotionKeyframeButton motionKey={motionKey} property="y" />}
                 />
               )}
             </div>
+            {!commonX.mixed && !commonY.mixed ? (
+              <div data-transform-keyframes className="flex items-center justify-end gap-1">
+                <MotionKeyframeButton motionKey={motionKey} property="x" />
+                <MotionKeyframeButton motionKey={motionKey} property="y" />
+              </div>
+            ) : null}
             {/* Keep editable W/H beside position for every transformable object. */}
             {showDimensions ? (
               <TransformDimensionBar
