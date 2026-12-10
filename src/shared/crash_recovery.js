@@ -11,6 +11,8 @@ const STORE = "drafts";
 const DB_VERSION = 1;
 const LS_PREFIX = "voo.crashDraft.";
 const MAX_DRAFT_CHARS = 2_000_000;
+/** Keeps the crash-draft store bounded; the newest entries win. */
+export const MAX_CRASH_DRAFTS = 20;
 
 /** @type {Map<string, object>} */
 const memoryDrafts = new Map();
@@ -70,16 +72,19 @@ export async function saveCrashDraft(documentId, document, meta = {}) {
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
+      await pruneCrashDrafts({ keepId: entry.id });
       return true;
     }
     if (typeof localStorage !== "undefined") {
       localStorage.setItem(LS_PREFIX + entry.id, text);
+      await pruneCrashDrafts({ keepId: entry.id });
       return true;
     }
   } catch {
     /* fall through to memory */
   }
   memoryDrafts.set(entry.id, entry);
+  await pruneCrashDrafts({ keepId: entry.id });
   return true;
 }
 
@@ -143,8 +148,11 @@ export async function hasNewerCrashDraft(documentId, baselineMs = 0) {
   return Number(draft.savedAt || 0) > Number(baselineMs || 0);
 }
 
-/** Find the most recent recoverable draft, including dynamically generated page IDs. */
-export async function loadLatestCrashDraft() {
+/**
+ * Every recoverable draft, newest first, de-duplicated by page id (one slot
+ * per page even if a store holds several stale copies).
+ */
+export async function listCrashDrafts() {
   const entries = [...memoryDrafts.values()];
   try {
     const db = await openDb();
@@ -164,6 +172,44 @@ export async function loadLatestCrashDraft() {
       }
     }
   } catch { /* memory fallback */ }
-  return entries.filter((entry) => entry?.id && entry?.document)
-    .sort((a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0))[0] || null;
+
+  const byId = new Map();
+  for (const entry of entries) {
+    if (!entry?.id || !entry?.document) continue;
+    const previous = byId.get(entry.id);
+    if (!previous || Number(entry.savedAt || 0) >= Number(previous.savedAt || 0)) {
+      byId.set(entry.id, entry);
+    }
+  }
+  return [...byId.values()].sort(
+    (a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0),
+  );
+}
+
+/** Drops the oldest drafts once the store exceeds `max`; never throws. */
+async function pruneCrashDrafts({ keepId = null, max = MAX_CRASH_DRAFTS } = {}) {
+  try {
+    const drafts = await listCrashDrafts();
+    if (drafts.length <= max) return [];
+    const keep = drafts.slice(0, max);
+    if (keepId && !keep.some((draft) => draft.id === keepId)) {
+      const current = drafts.find((draft) => draft.id === keepId);
+      if (current) {
+        keep.pop();
+        keep.push(current);
+      }
+    }
+    const keepIds = new Set(keep.map((draft) => draft.id));
+    const removed = drafts.filter((draft) => !keepIds.has(draft.id));
+    for (const draft of removed) await clearCrashDraft(draft.id);
+    return removed.map((draft) => draft.id);
+  } catch {
+    // Pruning is best effort; a full store must not break autosave.
+    return [];
+  }
+}
+
+/** Find the most recent recoverable draft, including dynamically generated page IDs. */
+export async function loadLatestCrashDraft() {
+  return (await listCrashDrafts())[0] ?? null;
 }
