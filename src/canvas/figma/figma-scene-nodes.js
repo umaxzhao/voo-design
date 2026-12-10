@@ -80,7 +80,10 @@ function buildLeaf(node, box, ctx) {
   const strokes = node.raw.strokePaints;
   if (node.type === "TEXT" || node.type === "TEXT_PATH") {
     const text = asString(asObject(node.raw.textData)?.characters);
-    if (!text) return null;
+    if (!text) {
+      note(ctx, "text-content-missing");
+      return null;
+    }
     const fontSize = asNumber(node.raw.fontSize, 0) > 0 ? asNumber(node.raw.fontSize) : undefined;
     const style = textStyleOf(node.raw, fontSize);
     const curved = node.type === "TEXT_PATH";

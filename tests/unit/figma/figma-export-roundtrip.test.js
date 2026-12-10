@@ -2,7 +2,7 @@
 import { it, expect } from "vitest";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { figBytesToVooFileStreaming } from "../../../src/canvas/figma/figma-to-voo.js";
+import { figBytesToVooFileStreaming, figmaMessageToPages } from "../../../src/canvas/figma/figma-to-voo.js";
 import { buildFigContainer } from "../../../src/canvas/figma/voo-to-fig.js";
 import { createFigmaExportTemplate, loadFigmaSchema } from "../../../src/canvas/figma/figma-schema.js";
 import { parseFigFile, serializeFigArchive, serializeFigFile } from "../../../src/canvas/figma/fig-file.js";
@@ -261,6 +261,39 @@ it("adds the ordering field to an older source schema without reusing an id", as
   const fields = template.schema.definitions.find((d) => d.name === "Message").fields;
   expect(fields.some((f) => f.name === "nodeChangeOrder")).toBe(true);
   expect(new Set(fields.map((f) => f.value)).size).toBe(fields.length);
+});
+
+const oldGuid = (localID) => ({ sessionID: 0, localID });
+const oldDoc = () => ({ guid: oldGuid(0), type: "DOCUMENT", name: "Doc" });
+const oldCanvas = () => ({ guid: oldGuid(1), parentIndex: { guid: oldGuid(0), position: "!" }, type: "CANVAS", name: "Page" });
+const oldNode = (patch = {}) => ({
+  guid: oldGuid(2), parentIndex: { guid: oldGuid(1), position: "!" }, type: "RECTANGLE", name: "Node",
+  transform: { m00: 1, m01: 0, m02: 5, m10: 0, m11: 1, m12: 6 }, size: { x: 100, y: 60 }, ...patch,
+});
+
+it.each([
+  ["no size", { size: undefined }, { width: 1, height: 1 }],
+  ["no transform", { transform: undefined }, { x: 0, y: 0 }],
+  ["no parent", { parentIndex: undefined }, {}],
+  ["no name", { name: undefined }, { name: "Layer" }],
+  ["a non-object size", { size: { x: "100", y: "60" } }, { width: 1, height: 1 }],
+  ["effects as an object", { effects: { type: "DROP_SHADOW" } }, { name: "Node" }],
+])("maps an old node with %s", (_, patch, expected) => {
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode(patch)] }, new Map());
+  expect(out.pages[0].nodes[0]).toMatchObject(expected);
+});
+
+it("keeps an unknown node type as an approximation with a warning", () => {
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: 16 })] }, new Map());
+  expect(out.pages[0].nodes[0]).toMatchObject({ name: "Node" });
+  expect(out.warnings.map((w) => w.message)).toContain("approximated:NONE");
+});
+
+it("warns when a vector has no blobs and a text node has no content", () => {
+  const vector = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "VECTOR", fillGeometry: [{ commandsBlob: 0, windingRule: "NONZERO" }] })] }, new Map());
+  expect(vector.warnings.map((w) => w.message)).toContain("approximated:VECTOR");
+  const text = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT" })] }, new Map());
+  expect(text.warnings.map((w) => w.message)).toContain("text-content-missing");
 });
 
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
