@@ -2226,6 +2226,8 @@ export default {
   "settings.assistant.noProviders": "还没有配置任何供应商，请先在 AI 供应商里添加 Key。",
   "settings.assistant.confirmBeforeImage": "生成图片前先确认",
   "settings.assistant.useSelection": "默认以选中的图片作为参考",
+  "settings.assistant.qwenSvg": "Qwen-SVG 实验性矢量模型",
+  "settings.assistant.qwenSvgHint": "在矢量菜单中显示 Qwen-SVG。该模型需要权重，官方尚未发布。",
   "settings.assistant.imageSize": "默认图片尺寸",
   "settings.assistant.maxSteps": "单次请求的最大工具步数",
   "settings.assistant.styleNote": "风格说明",

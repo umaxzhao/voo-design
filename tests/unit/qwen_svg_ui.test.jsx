@@ -9,9 +9,10 @@ vi.mock("../../src/canvas/use_i18n.js", () => ({
 }));
 
 import EditorContextualTaskbar from "../../src/canvas/components/editor_contextual_taskbar.jsx";
+import QwenSvgSettingsRow, { applyQwenSvgToggle } from "../../src/canvas/components/qwen_svg_settings_row.jsx";
 import { runQwenSvgPrompt } from "../../src/canvas/components/editor_hooks/use_qwen_svg_command.js";
 import { QWEN_SVG_ENABLED_KEY } from "../../src/shared/qwen_svg_local.js";
-import { setSetting } from "../../src/shared/settings.js";
+import { getSetting, setSetting } from "../../src/shared/settings.js";
 import sceneEditorEn from "../../src/shared/i18n/scene-editor-en.js";
 import sceneEditorZh from "../../src/shared/i18n/scene-editor-zh.js";
 
@@ -45,6 +46,26 @@ describe("Qwen-SVG vectorize menu entry", () => {
     const html = renderImageTaskbar();
     expect(html).toContain('data-testid="editor-taskbar-ai-vectorize-qwen"');
     expect(html).toContain("editor.qwenSvg.action");
+  });
+});
+
+describe("Qwen-SVG settings switch", () => {
+  it("toggling stores the setting and shows/hides the More menu entry", async () => {
+    await setSetting(QWEN_SVG_ENABLED_KEY, false);
+    const before = renderToStaticMarkup(<QwenSvgSettingsRow />);
+    expect(before).toContain('data-testid="settings-enable-qwen-svg"');
+    expect(before).toContain('aria-checked="false"');
+    expect(renderImageTaskbar()).not.toContain("editor-taskbar-ai-vectorize-qwen");
+
+    await applyQwenSvgToggle(true);
+    expect(getSetting(QWEN_SVG_ENABLED_KEY)).toBe(true);
+    const after = renderToStaticMarkup(<QwenSvgSettingsRow />);
+    expect(after).toContain('aria-checked="true"');
+    expect(renderImageTaskbar()).toContain("editor-taskbar-ai-vectorize-qwen");
+
+    await applyQwenSvgToggle(false);
+    expect(getSetting(QWEN_SVG_ENABLED_KEY)).toBe(false);
+    expect(renderImageTaskbar()).not.toContain("editor-taskbar-ai-vectorize-qwen");
   });
 });
 

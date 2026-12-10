@@ -2299,6 +2299,8 @@ export default {
   "settings.assistant.noProviders": "No provider is configured yet. Add a key in AI Providers first.",
   "settings.assistant.confirmBeforeImage": "Confirm before generating images",
   "settings.assistant.useSelection": "Use the selected image as reference by default",
+  "settings.assistant.qwenSvg": "Qwen-SVG experimental vector model",
+  "settings.assistant.qwenSvgHint": "Shows Qwen-SVG in the vector menu. It needs model weights, which upstream has not released yet.",
   "settings.assistant.imageSize": "Default image size",
   "settings.assistant.maxSteps": "Max tool steps per request",
   "settings.assistant.styleNote": "Style notes",

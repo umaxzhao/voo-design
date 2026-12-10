@@ -18,6 +18,7 @@ import { Switch } from "./ui/switch.jsx";
 import FlatSelect from "./flat_select.jsx";
 import { SELECT_TRIGGER_CLASS, readSetting } from "./agent_settings_shared.js";
 import DesignBotAvatar from "./agent-panel/design_bot_avatar.jsx";
+import QwenSvgSettingsRow from "./qwen_svg_settings_row.jsx";
 import {
   useActiveDesignBot,
   useDesignBotRoster,
@@ -341,6 +342,10 @@ export default function AgentAssistantSettings() {
               onChange={(next) => toggle(AGENT_SETTING.USE_SELECTION_BY_DEFAULT, next, setUseSelection)}
             />
           </SettingsRow>
+        </div>
+
+        <div className="py-2">
+          <QwenSvgSettingsRow />
         </div>
 
         <div className="py-2">

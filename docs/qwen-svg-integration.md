@@ -66,9 +66,10 @@ Components:
 
 ### Enabling the experimental model
 
-Qwen-SVG is off by default. Set the toggle key
-`voo.vector.qwenSvg.enabled` to `true` (shared settings), and optionally store a
-loopback endpoint under `voo.local.qwen-svg` (`baseUrl`, `model`, `apiKey`).
+Qwen-SVG is off by default. Turn on **Settings → Assistant → Qwen-SVG
+experimental vector model** (the `voo.vector.qwenSvg.enabled` key), and
+optionally store a loopback endpoint under `voo.local.qwen-svg` (`baseUrl`,
+`model`, `apiKey`).
 
 It also **needs weights**: upstream has not released any, so with no endpoint
 serving the model a `qwen-svg` call fails with `qwenSvgModelNotAvailable` and an
