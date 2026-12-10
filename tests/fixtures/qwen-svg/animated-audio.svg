@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" viewBox="0 0 120 80">
+  <style>
+    @keyframes wing { 0% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } 100% { transform: rotate(-10deg); } }
+    .wing { animation: wing 1.2s ease-in-out infinite; }
+  </style>
+  <defs>
+    <linearGradient id="g" x2="1"><stop stop-color="#ff8800"/><stop offset="1" stop-color="#0044ff"/></linearGradient>
+  </defs>
+  <g class="wing">
+    <path d="M10 60 Q40 10 70 50 Z" fill="url(#g)">
+      <animateTransform attributeName="transform" type="rotate" from="0 40 40" to="360 40 40" dur="2s" repeatCount="indefinite"/>
+    </path>
+  </g>
+  <text x="8" y="72" font-size="10" fill="#222222">chirp</text>
+  <cosine at="0.032s" gainOffsetDb="-12" bins="4:-3 9:5"/>
+  <band at="0.032s" low="120" high="800" gain="0.4"/>
+  <foreignObject x="0" y="0" width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">ignored</div></foreignObject>
+  <script>globalThis.__qwenSvgPwned = true;</script>
+</svg>

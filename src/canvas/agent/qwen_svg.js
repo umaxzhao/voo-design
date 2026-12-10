@@ -19,6 +19,14 @@ function failure(code, message = code, extra = {}) {
   return Object.assign(new Error(message), { code, ...extra });
 }
 
+/** The one explicit "nothing to run" error: no released weights and no endpoint serving the model. */
+function modelUnavailable() {
+  return failure(
+    "qwenSvgModelNotAvailable",
+    "Qwen-SVG model is not available: upstream has not released weights and no local endpoint is serving it.",
+  );
+}
+
 /**
  * Extracts one complete SVG document from model prose / markdown fences.
  * Rejects entity declarations, which the importer must never expand.
@@ -65,10 +73,12 @@ function completionText(event) {
  * vector clients in this codebase.
  */
 export async function requestQwenSvg({ prompt, signal, maxTokens, endpoint, fetch: fetchImpl } = {}) {
-  const target = endpoint ?? await localQwenSvgEndpoint();
-  if (!target?.url) {
-    throw failure("qwenSvgNotConfigured", "Configure a local Qwen-SVG endpoint first.");
+  let target = endpoint;
+  if (!target) {
+    // A corrupt or stale endpoint config means the model is not usable, not a crash.
+    try { target = await localQwenSvgEndpoint(); } catch { target = null; }
   }
+  if (!target?.url) throw modelUnavailable();
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const headers = { "Content-Type": "application/json" };
@@ -97,6 +107,10 @@ export async function requestQwenSvg({ prompt, signal, maxTokens, endpoint, fetc
     throw failure("qwenSvgConnectionFailed", "Could not reach the Qwen-SVG endpoint.");
   }
   if (!response.ok) {
+    const detail = await response.clone().text().catch(() => "");
+    if (response.status === 404 || response.status === 503 || /model[^\n]{0,40}(not found|not available|unknown)/i.test(detail)) {
+      throw modelUnavailable();
+    }
     throw failure("qwenSvgHttpError", `Qwen-SVG provider returned HTTP ${response.status}.`, { status: response.status });
   }
   let text = "";
@@ -119,7 +133,12 @@ export async function requestQwenSvg({ prompt, signal, maxTokens, endpoint, fetc
  */
 export function importQwenSvgToCanvas(editor, svgText, { x, y, name = "Qwen-SVG" } = {}) {
   if (!editor) throw failure("qwenSvgNoEditor", "Qwen-SVG import needs an editor.");
-  const vooFile = svgBytesToVooFile(new TextEncoder().encode(String(svgText ?? "")));
+  let vooFile;
+  try {
+    vooFile = svgBytesToVooFile(new TextEncoder().encode(String(svgText ?? "")));
+  } catch {
+    throw failure("qwenSvgInvalid", "Qwen-SVG returned SVG that VOO could not import.");
+  }
   const { width, height, nodes } = vooFile.document;
   if (!nodes.length) throw failure("qwenSvgEmpty", "Qwen-SVG returned no importable layers.");
   const bounds = { x: 0, y: 0, width, height };

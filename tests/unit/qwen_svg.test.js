@@ -23,6 +23,7 @@ import { createDocument } from "../../src/canvas/editor/scene_doc_factory.js";
 import { generateVector } from "../../src/canvas/agent/canvas-tools-vector-assets.js";
 
 const FIXTURE = readFileSync(new URL("../fixtures/qwen-svg/doraemon.svg", import.meta.url), "utf8");
+const ANIMATED_AUDIO_FIXTURE = readFileSync(new URL("../fixtures/qwen-svg/animated-audio.svg", import.meta.url), "utf8");
 const SAMPLE = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120" viewBox="0 0 200 120">
   <defs><linearGradient id="g" x2="1"><stop stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs>
   <path d="M10 10 L190 10 L100 110 Z" fill="url(#g)"/>
@@ -148,12 +149,44 @@ describe("Qwen-SVG call entry", () => {
     expect(body).toMatchObject({ model: "Qwen-SVG", stream: true, temperature: 0 });
   });
 
-  it("reports a missing endpoint before any network call", async () => {
-    await expect(requestQwenSvg({ prompt: "draw" })).rejects.toMatchObject({ code: "qwenSvgNotConfigured" });
+  it("reports the model as not available before any network call when nothing serves it", async () => {
+    await expect(requestQwenSvg({ prompt: "draw" })).rejects.toMatchObject({
+      code: "qwenSvgModelNotAvailable",
+      message: expect.stringContaining("not available"),
+    });
+  });
+
+  it("maps an endpoint that does not serve the model to the same not-available error", async () => {
+    const fetchMock = vi.fn(async () => new Response("model not found", { status: 404 }));
+    await expect(requestQwenSvg({
+      prompt: "draw",
+      endpoint: { url: "http://127.0.0.1:10001/v1/chat/completions", model: "Qwen-SVG" },
+      fetch: fetchMock,
+    })).rejects.toMatchObject({ code: "qwenSvgModelNotAvailable" });
   });
 });
 
 describe("Qwen-SVG canvas import", () => {
+  it("ignores animation, CSS keyframes and audio tags while importing the static artwork", () => {
+    const { editor, getDoc } = installEditor();
+    expect(globalThis.__qwenSvgPwned).toBeUndefined();
+    const result = importQwenSvgToCanvas(editor, ANIMATED_AUDIO_FIXTURE, { x: 60, y: 40, name: "Animated audio" });
+    expect(result.layerIds).toHaveLength(2);
+    expect(result.kinds.sort()).toEqual(["path", "text"]);
+    expect(result.gradientLayers).toBe(1);
+    expect(result.pathLayers).toBe(1);
+    expect(result.textLayers).toBe(1);
+    expect(getDoc().nodes.every((node) => !["cosine", "band", "animateTransform"].includes(node.kind))).toBe(true);
+    expect(globalThis.__qwenSvgPwned).toBeUndefined();
+  });
+
+  it("reports unimportable model SVG as a clear error instead of crashing", () => {
+    const { editor } = installEditor();
+    expect(() => importQwenSvgToCanvas(editor, "not an svg")).toThrow(
+      expect.objectContaining({ code: "qwenSvgInvalid" }),
+    );
+  });
+
   it("imports the official example SVG as editable path, gradient and text layers", () => {
     const { editor, getDoc, commits } = installEditor();
     const result = importQwenSvgToCanvas(editor, FIXTURE, { x: 300, y: 200, name: "Doraemon" });
@@ -223,5 +256,21 @@ describe("generate_vector Qwen-SVG route", () => {
     expect(result.sourceSvg).toBe(SAMPLE);
     expect(requestQwenSvg).toHaveBeenCalledOnce();
     expect(inserted).toHaveLength(1);
+  });
+
+  it("fails loudly instead of falling back when Qwen-SVG has no weights or endpoint", async () => {
+    const llm = { complete: vi.fn(async () => SAMPLE) };
+    globalThis.window = globalThis.window ?? {};
+    globalThis.window.__vooEditor = {
+      getDocument: () => ({ width: 1200, height: 800, nodes: [] }),
+      getDoc: () => ({ width: 1200, height: 800, nodes: [] }),
+      insertPreparedSvg: vi.fn(),
+    };
+    await setQwenSvgEnabled(true);
+    await expect(generateVector({ prompt: "a mark", method: "qwen-svg" }, { llm })).rejects.toMatchObject({
+      code: "qwenSvgModelNotAvailable",
+      message: expect.stringContaining("not available"),
+    });
+    expect(llm.complete).not.toHaveBeenCalled();
   });
 });

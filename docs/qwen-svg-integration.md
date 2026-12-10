@@ -64,6 +64,17 @@ Components:
 - **Tool route** - `generate_vector` accepts `method: "qwen-svg"` and returns the
   imported layer ids plus `sourceSvg`.
 
+### Enabling the experimental model
+
+Qwen-SVG is off by default. Set the toggle key
+`voo.vector.qwenSvg.enabled` to `true` (shared settings), and optionally store a
+loopback endpoint under `voo.local.qwen-svg` (`baseUrl`, `model`, `apiKey`).
+
+It also **needs weights**: upstream has not released any, so with no endpoint
+serving the model a `qwen-svg` call fails with `qwenSvgModelNotAvailable` and an
+explicit "model is not available" message. It never crashes and never silently
+falls back to another vector engine.
+
 ## 4. Implementation and tests
 
 Files added:
@@ -73,13 +84,17 @@ Files added:
 - `tests/unit/qwen_svg.test.js`
 - `tests/fixtures/qwen-svg/doraemon.svg` - the official README example
   (CodeImage + CodeLanguage + CodeAudio), kept verbatim with attribution.
+- `tests/fixtures/qwen-svg/animated-audio.svg` - a small fixture with
+  `<animateTransform>`, CSS `@keyframes`, `<cosine>`, `<band>`, `<foreignObject>`
+  and `<script>`.
 
-The fixture imports as **126 layers**: 92 `path`, 17 `ellipse`, 2 `text`, 15
-`group`; 6 layers carry `linear-gradient` fills. The test asserts layer count,
-kinds, gradient/text/path counts, `sourceSvg` retention, and that insertion
-produces one undo commit. A second test drives the opt-in generation entry with
-an injected SVG response, and a third drives the `generate_vector` `qwen-svg`
-route.
+The `doraemon.svg` fixture imports as **126 layers**: 92 `path`, 17 `ellipse`,
+2 `text`, 15 `group`; 6 layers carry `linear-gradient` fills. The tests assert
+layer count, kinds, gradient/text/path counts, `sourceSvg` retention, and that
+insertion produces one undo commit. Other tests drive the opt-in generation
+entry with an injected SVG response, the `generate_vector` `qwen-svg` route, and
+the animation/audio/script fixture: that one imports only its static `path`
+(gradient) and `text` layers, with no crash and no script execution.
 
 Run:
 
