@@ -626,6 +626,10 @@ await withEditorBrowser(
     await page.keyboard.press("Enter");
     await page.getByTestId("agent-skills-unified").waitFor({ timeout: 20_000 });
     assert.deepEqual(await headerOrder(), ["external", "builtin", "installed"], "the group order survives a reload");
+    await page.getByTestId("agent-skills-search").fill("frontend");
+    assert.deepEqual(await headerOrder(), ["builtin"], "filtering hides groups without matches");
+    await page.getByTestId("agent-skills-search").fill("");
+    assert.deepEqual(await headerOrder(), ["external", "builtin", "installed"], "the custom order returns after clearing");
 
     console.log(`skills panel e2e passed at ${width}px`);
   },
