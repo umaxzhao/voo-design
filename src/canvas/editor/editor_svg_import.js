@@ -1084,35 +1084,59 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     }
 
     if (tag === "text") {
-      // An inline tspan (style or font/paint override) needs its own text node
-      // even without x/y, so its style is not silently flattened away.
-      const tspanHasOverrides = (child) =>
-        child.tag === "tspan" &&
-        (child.attrs.x !== undefined ||
+      // An inline tspan run (style, font/paint override, dx/dy, nesting or
+      // textLength) needs its own text node so nothing is silently flattened.
+      const tspanRuns = (() => {
+        const runs = [];
+        const collect = (parent, inheritedAttrs) => {
+          for (const child of parent.children ?? []) {
+            if (child.tag !== "tspan") continue;
+            const merged = { ...inheritedAttrs, ...child.attrs };
+            const ownText = (child.text || "").trim();
+            if (ownText) runs.push({ text: ownText, attrs: merged, own: child.attrs });
+            collect(child, merged);
+          }
+        };
+        collect(element, attrs);
+        return runs;
+      })();
+      const needsRuns = children.some((child) => {
+        if (child.tag !== "tspan") return false;
+        const hasNested = (child.children ?? []).some((grand) => grand.tag === "tspan");
+        return (
+          hasNested ||
+          child.attrs.x !== undefined ||
           child.attrs.y !== undefined ||
+          child.attrs.dx !== undefined ||
+          child.attrs.dy !== undefined ||
+          child.attrs.textLength !== undefined ||
           child.attrs.style ||
           ["font-size", "font-family", "font-weight", "fill", "stroke", "text-anchor", "writing-mode"].some(
             (name) => child.attrs[name] !== undefined,
-          ));
-      const positionedTspans = children.filter(tspanHasOverrides);
-      if (positionedTspans.length > 0) {
-        // Inline tspans flow from the previous one; x advances by its width.
+          )
+        );
+      });
+      if (needsRuns && tspanRuns.length > 0) {
+        // Runs flow from the previous one: x advances by its width, and dx/dy
+        // shift the current position for this and every later run.
         let cursorX = attrs.x !== undefined ? parseNum(attrs.x, 0) : 0;
-        for (const tspan of children.filter((c) => c.tag === "tspan")) {
-          const tContent = (tspan.text || "").trim();
-          if (!tContent) continue;
-          const tAttrs = { ...attrs, ...tspan.attrs };
+        let cursorY = attrs.y !== undefined ? parseNum(attrs.y, 0) : 0;
+        for (const run of tspanRuns) {
+          const tContent = run.text;
+          const tAttrs = run.attrs;
           const tStyle = parseInlineStyle(tAttrs.style);
           const tPaint = parsePaintProps(tAttrs, paint, defsMap);
-          const tx = tspan.attrs.x !== undefined ? parseNum(tspan.attrs.x, 0) : cursorX;
-          const ty = parseNum(tAttrs.y, attrs.y ? parseNum(attrs.y, 0) : 0);
+          cursorX += parseNum(run.own.dx, 0);
+          cursorY += parseNum(run.own.dy, 0);
+          const tx = run.own.x !== undefined ? parseNum(run.own.x, 0) : cursorX;
+          const ty = run.own.y !== undefined ? parseNum(run.own.y, 0) : cursorY;
           const tFontSize = parseNum(tStyle["font-size"] ?? tStyle.fontSize ?? tAttrs["font-size"] ?? tAttrs.fontSize, 16);
           const tFontFamily = tAttrs["font-family"] ?? tAttrs.fontFamily ?? tStyle["font-family"] ?? tStyle.fontFamily;
           const cleanTFontFamily = tFontFamily ? tFontFamily.replace(/['"]/g, "").trim() : "sans-serif";
           const rawTFontWeight = tAttrs["font-weight"] ?? tAttrs.fontWeight ?? tStyle["font-weight"] ?? tStyle.fontWeight;
           const tFontWeight = normalizeSvgFontWeight(rawTFontWeight);
           const tFontStyle = tAttrs["font-style"] ?? tAttrs.fontStyle ?? tStyle["font-style"] ?? tStyle.fontStyle;
-          const tLetterSpacing = parseNum(tAttrs["letter-spacing"] ?? tAttrs.letterSpacing ?? tStyle["letter-spacing"] ?? tStyle.letterSpacing, 0);
+          let tLetterSpacing = parseNum(tAttrs["letter-spacing"] ?? tAttrs.letterSpacing ?? tStyle["letter-spacing"] ?? tStyle.letterSpacing, 0);
           const textAnchor =
             tAttrs["text-anchor"] ??
             tAttrs.textAnchor ??
@@ -1122,7 +1146,15 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             tStyle.textanchor;
 
           const textWidth = measureSvgTextWidth(tContent, tFontSize, cleanTFontFamily, tFontWeight, tLetterSpacing);
-          const anchorOffsetX = calculateSvgTextAnchorOffset(textAnchor, textWidth);
+          // textLength (default lengthAdjust="spacing") distributes the
+          // difference over the gaps rather than stretching the glyphs.
+          const rawTextLength = run.own.textLength ?? run.own.textlength;
+          const textLength = rawTextLength === undefined ? null : parseNum(rawTextLength, 0);
+          const adjustedWidth = textLength > 0 ? textLength : textWidth;
+          if (textLength > 0 && tContent.length > 1) {
+            tLetterSpacing = (textLength - textWidth) / (tContent.length - 1);
+          }
+          const anchorOffsetX = calculateSvgTextAnchorOffset(textAnchor, adjustedWidth);
 
           const tpt = applyTransformToPoint(tx + anchorOffsetX, ty - tFontSize, matrix);
           const textNode = createTextNode({
@@ -1132,7 +1164,8 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             fontSize: tFontSize,
             fill: tPaint.fill !== "transparent" && tPaint.fill !== "none" ? tPaint.fill : "#000000",
           });
-          textNode.width = Math.ceil(Math.round(textWidth * 1000) / 1000);
+          const nodeWidth = Math.ceil(Math.round(adjustedWidth * 1000) / 1000);
+          textNode.width = nodeWidth;
           textNode.height = Math.ceil(tFontSize * 1.25);
           if (tFontFamily) textNode.fontFamily = cleanTFontFamily;
           if (tFontWeight != null) textNode.fontWeight = tFontWeight;
@@ -1144,7 +1177,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           if (isVerticalWriting(tAttrs["writing-mode"] ?? tStyle["writing-mode"])) {
             textNode.direction = "vertical";
           }
-          cursorX = tx + textWidth;
+          cursorX = tx + nodeWidth;
           textNode.opacity = tPaint.opacity;
           if (parentGroupId) textNode.parentId = parentGroupId;
           if (effectiveClipId) textNode.clipTo = effectiveClipId;

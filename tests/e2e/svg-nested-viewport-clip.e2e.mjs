@@ -243,4 +243,36 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(textEvidence.vertical.height > textEvidence.vertical.width, `vertical=${JSON.stringify(textEvidence.vertical)}`);
   assert.ok(textEvidence.horizontal.width > textEvidence.horizontal.height, `horizontal=${JSON.stringify(textEvidence.horizontal)}`);
   console.log("PASS text keeps tspan size and stacks vertically");
+
+  // tspan runs: dx moves the ink, textLength sets its width.
+  const runEvidence = await page.evaluate(async () => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const engine = window.__vooEditor;
+    const inkBox = (svg) => {
+      const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+      engine.setDoc({ ...voo.document, isCanvasRoot: true });
+      engine.commitEditorDocument();
+      const canvas = engine.exportPngCanvas(1);
+      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      let left = Infinity, right = -1;
+      for (let y = 0; y < canvas.height; y += 1) {
+        for (let x = 0; x < canvas.width; x += 1) {
+          if (data[(y * canvas.width + x) * 4 + 3] === 0) continue;
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+        }
+      }
+      return { left, width: right - left + 1 };
+    };
+    const open = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80">';
+    return {
+      plain: inkBox(open + '<text x="10" y="40" font-size="12">AB</text></svg>'),
+      dx: inkBox(open + '<text x="10" y="40" font-size="12"><tspan dx="40">AB</tspan></text></svg>'),
+      stretched: inkBox(open + '<text x="10" y="40" font-size="12"><tspan textLength="100">AB</tspan></text></svg>'),
+    };
+  });
+  console.log("run pixels:", JSON.stringify(runEvidence));
+  assert.ok(runEvidence.dx.left >= runEvidence.plain.left + 35, `dx left=${runEvidence.dx.left}`);
+  assert.ok(runEvidence.stretched.width > runEvidence.plain.width + 40, `textLength width=${runEvidence.stretched.width}`);
+  console.log("PASS tspan dx and textLength move and stretch the ink");
 }, { mcpLink: true });

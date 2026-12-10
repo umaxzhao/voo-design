@@ -1489,3 +1489,9 @@ symbol `clip-path` 10×10、`transform="translate(5 5)"`、`opacity="0.5"`、内
 - `text-anchor` 在 tspan 上生效。
 - `writing-mode`（属性或 style，`vertical-rl`/`tb` 等）映射为文本的竖排方向。
 像素证据：`HH` tspan 20px 红色墨迹高 15px；竖排 `AB` 墨迹 8×21（高>宽），横排对照 16×9（宽>高）。
+
+### tspan 运行段：dx/dy、嵌套、textLength
+
+文本导入把 tspan 展开为运行段：`dx/dy` 平移当前位置并延续到后续段；嵌套 tspan 继承外层属性并可再用自身 style
+覆盖；`textLength`（默认 `lengthAdjust="spacing"`）把差值分配到字距上，节点宽度等于 textLength。
+像素证据：`AB` 12px 基准墨迹 `left=10,width=16`；`dx=40` 后 `left=50`；`textLength=100` 后 `width=100`。
