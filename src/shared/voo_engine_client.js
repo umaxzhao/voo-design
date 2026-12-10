@@ -369,6 +369,21 @@ export async function resolveLocalEngineChatConfig(
       code: "agentNotConfigured",
     });
   }
+  // Do not claim a chat config for a catalog model the engine reports as
+  // uninstalled: the request would fail later with an opaque server error.
+  const modelsRes = await fetchVooEngineModels(endpoint, {
+    timeoutMs: 2000,
+    fetch: fetchImpl,
+  }).catch(() => null);
+  const selected = Array.isArray(modelsRes?.models)
+    ? modelsRes.models.find((model) => model.id === modelId)
+    : null;
+  if (selected && !selected.installed) {
+    throw Object.assign(new Error(`Local model ${modelId} is not installed.`), {
+      code: "localModelUnavailable",
+      modelId,
+    });
+  }
   const headers = await authHeaders(endpoint, { fetch: fetchImpl });
   const auth = headers.Authorization || "";
   const apiKey = auth.startsWith("Bearer ") ? auth.slice("Bearer ".length) : "";

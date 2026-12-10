@@ -156,8 +156,9 @@ export async function generateVector(args = {}, context = {}) {
         };
       } catch (err) {
         if (context.signal?.aborted) throw err;
-        if (method === "unlimited-svg") throw err;
-        // Graceful fallback to LLM SVG when auto mode encounters an unavailable/failed local runtime.
+        // Fall back only when Unlimited-SVG was unavailable. If it was ready
+        // and failed, surface the failure instead of silently switching engines.
+        if (method === "unlimited-svg" || readyState.ready) throw err;
       }
     }
   }

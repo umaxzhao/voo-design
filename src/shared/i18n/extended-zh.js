@@ -2278,6 +2278,7 @@ export default {
   "agent.error.agentNoEditor": "请先打开一个设计文档再使用 AI 助手。",
   "agent.error.agentNoImageModel": "请先在设置 → AI 助手里填写图片供应商和模型。",
   "agent.error.agentNotConfigured": "请先在设置里填写 AI 助手的 API Key、Base URL 和模型。",
+  "agent.error.localModelUnavailable": "所选本地模型尚未安装。请在「设置 → 本地模型管理」下载后重试。",
   "agent.error.agentHttpError": "模型服务拒绝了请求，请检查 Key 和 Base URL。",
   "agent.error.retryAfter": "{seconds} 秒后可重试。",
   "agent.error.networkInterrupted": "网络连接中断。草稿已保留，恢复网络后可重试。",
