@@ -379,6 +379,13 @@ it("never writes NaN or undefined for a layer with missing fields", async () => 
   expect(back.document.nodes[0]).toMatchObject({ x: 0, y: 0, opacity: 1 });
 });
 
+it("keeps newlines, emoji and RTL text", async () => {
+  const samples = ["line one\nline two\n", "🙂 emoji 👍🏽 family 👨‍👩‍👧", "مرحبا بالعالم", "RTL 123 مرحبا mixed"];
+  const nodes = samples.map((text, i) => ({ id: "t" + i, name: "T" + i, kind: "text", x: 0, y: i * 20, width: 100, height: 20, text, fontSize: 14, fill: "#000000" }));
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(back.document.nodes.map((n) => n.text)).toEqual(samples);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
