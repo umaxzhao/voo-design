@@ -205,11 +205,14 @@ html[data-theme="light"] textarea::placeholder {
 
 /* The mint focus ring is 1.01:1 on light surfaces; use a dark teal instead. */
 html[data-theme="light"] {
-  --voo-focus-ring: rgb(15 118 110 / 0.9);
+  --voo-focus-ring: rgb(13 118 71 / 0.9);
 }
 
 html[data-theme="light"] :focus-visible {
-  --tw-ring-color: rgb(15 118 110 / 0.9);
+  --tw-ring-color: rgb(13 118 71 / 0.9);
+  /* The browser default outline is #d4d4d4, about 1.3:1 on light surfaces. */
+  outline: 2px solid #0d7647 !important;
+  outline-offset: 2px;
 }
 
 html[data-theme="light"] .shadow-panel,
