@@ -47,15 +47,6 @@
   src: url("assets/fonts/intel-one-mono-bold.woff2") format("woff2");
 }
 
-@font-face {
-  font-family: "Roboto";
-  font-style: normal;
-  font-weight: 400 500;
-  font-display: swap;
-  src: url("assets/fonts/roboto-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
 :root {
   --p-bg: #000000;
   --p-surface: #0b0b0b;
@@ -74,7 +65,7 @@
   --p-inv-action: #000000;
   --p-inv-action-ink: #ffffff;
   --font-display: "Intel One Mono", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
-  --font-text: "Roboto", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --font-text: "Intel One Mono", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
   --font-mono: "Intel One Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --display-weight: 500;
   --display-tracking: -0.025em;
@@ -230,7 +221,7 @@
   min-height: 100svh;
   background-color: #000000;
   overflow-x: clip;
-  padding-top: calc(var(--nav) + clamp(36px, 3vw, 48px));
+  padding-top: calc(var(--nav) + clamp(44px, 4vw, 64px));
   padding-bottom: 84px;
 }
 .hero--architect > .wrap > .hero-text {
@@ -277,7 +268,7 @@
 
 /* One-click CLI install command bar (flat surface, no border stroke) */
 .cli-wrap {
-  margin: 4px auto 0;
+  margin: 36px auto 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -357,37 +348,41 @@
   font-family: var(--font-mono);
 }
 
-/* Place the works on the canvas of the editor preview. */
-.editor-preview {
-  position: relative;
-  width: min(1060px, 100%);
-  margin: 0;
+/* The editor anchors the gallery, with work examples alongside it. */
+.hero-gallery {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  gap: 12px;
+  width: min(1160px, 100%);
 }
-.editor-preview img {
+.hero-gallery img {
   display: block;
+  width: 100%;
   height: auto;
 }
-.editor-preview__shell {
-  width: 100%;
+.hero-gallery__editor {
+  align-self: start;
 }
-.editor-preview__work {
+.hero-gallery__examples {
+  display: grid;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  min-height: 0;
+}
+.hero-gallery__example {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: #171717;
+}
+.hero-gallery__example img {
   position: absolute;
-  outline: 1px solid rgba(0, 0, 0, 0.25);
-}
-.editor-preview__work--poster {
-  left: 9%;
-  top: 12%;
-  width: 22%;
-}
-.editor-preview__work--dashboard {
-  left: 20%;
-  top: 51%;
-  width: 12.5%;
-}
-.editor-preview__work--music {
-  left: 67.5%;
-  top: 44%;
-  width: 10%;
+  inset: 0;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
 }
 
 /* SCREEN 2: Clustered Organic Bot Ensemble (hover to reveal) + Concise Notes + Quiet Footer */
@@ -551,71 +546,24 @@ footer.closing.architect-screen-2 > .wrap {
   color: var(--p-muted);
 }
 
-/* Product details, with a line icon and one concrete use per capability. */
-.capabilities {
-  padding-block: clamp(52px, 8vw, 112px);
-  border-block: 1px solid var(--voo-line);
-  background: var(--p-surface);
-}
-.capabilities h2 {
-  margin: 0;
-  color: var(--p-ink);
-  font-size: var(--text-heading);
-  line-height: 1.15;
-  text-wrap: balance;
-}
-.capabilities__intro {
-  max-width: 58ch;
-  margin: 14px 0 32px;
-  color: var(--p-muted);
-  font-size: var(--text-body);
-  line-height: 1.65;
-}
-.capabilities__grid {
+/* 3 Concise Capability Notes */
+.squad-notes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-block: 1px solid var(--voo-line-strong);
+  gap: var(--gutter);
 }
-.capability {
-  padding: 24px clamp(16px, 2.5vw, 32px);
-}
-.capability + .capability {
-  border-inline-start: 1px solid var(--voo-line-strong);
-}
-.capability__icon {
-  display: block;
-  width: 26px;
-  height: 26px;
-  margin-bottom: 18px;
-  background: var(--voo-mint);
-  mask: var(--capability-icon) center / contain no-repeat;
-}
-.capability__icon--layers { --capability-icon: url("assets/icons/demo/ui-layers.svg"); }
-.capability__icon--link { --capability-icon: url("assets/icons/demo/ui-link-2.svg"); }
-.capability__icon--monitor { --capability-icon: url("assets/icons/demo/ui-monitor.svg"); }
-.capability h3 {
-  margin: 0 0 8px;
-  font-size: 18px;
-  line-height: 1.4;
-  color: var(--p-ink);
-}
-.capability p {
-  margin: 0;
-  color: var(--p-muted);
+.squad-note h3 {
+  margin: 0 0 6px;
   font-size: var(--text-body);
-  line-height: 1.65;
+  font-weight: 500;
+  color: var(--p-ink);
+  line-height: 1.4;
 }
-@media (max-width: 767px) {
-  .capabilities__grid {
-    grid-template-columns: 1fr;
-  }
-  .capability {
-    padding-inline: 0;
-  }
-  .capability + .capability {
-    border-inline-start: 0;
-    border-block-start: 1px solid var(--voo-line-strong);
-  }
+.squad-note p {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: 1.55;
+  color: var(--p-muted);
 }
 
 /* Quiet Closing & Legal Footer */
@@ -656,6 +604,10 @@ footer.closing.architect-screen-2 > .wrap {
   .nav .nav__actions > .nav-icon-link {
     display: inline-grid !important;
     place-items: center;
+  }
+  .squad-notes {
+    grid-template-columns: 1fr;
+    gap: 18px;
   }
   footer.closing.architect-screen-2 {
     height: auto !important;
@@ -766,6 +718,19 @@ footer.closing.architect-screen-2 > .wrap {
     max-width: 34ch;
     white-space: normal;
   }
+  .hero-gallery {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .hero-gallery__examples {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: none;
+    gap: 8px;
+  }
+  .hero-gallery__example {
+    aspect-ratio: 4 / 3;
+    border-radius: 8px;
+  }
   footer.closing.architect-screen-2 {
     --hm: 1;
     height: auto !important;
@@ -845,6 +810,24 @@ footer.closing.architect-screen-2 > .wrap {
     font-size: 13.5px;
     line-height: 1.55;
   }
+  .squad-notes {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .squad-note {
+    padding: 16px 18px;
+    border-radius: 16px;
+    background: #0e0e0e;
+    text-align: left;
+  }
+  .squad-note h3 {
+    margin: 0 0 6px;
+    font-size: 15px;
+  }
+  .squad-note p {
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
   .closing-foot {
     padding-top: 24px;
     border-top: 1px solid var(--voo-line);
@@ -915,48 +898,22 @@ footer.closing.architect-screen-2 > .wrap {
             <a class="btn btn--primary" href="https://voo.run/editor/" data-i18n="ctaPrimary">在线体验</a>
             <a class="desktop-link" data-download-cta href="/downloads/">下载客户端</a>
           </div>
-          <div class="cli-wrap">
-            <div class="cli-bar" role="group" aria-label="命令行安装插件" data-i18n-label="cliGroup">
-              <span class="cli-bar__prompt" aria-hidden="true">$</span>
-              <code class="cli-bar__code" id="cli-cmd">npx -y voo-create install</code>
-              <button type="button" class="cli-bar__copy" id="cli-copy-btn" aria-label="复制安装命令" data-i18n-label="cliCopy">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                <span id="cli-copy-label">复制</span>
-              </button>
-            </div>
-            <p class="cli-note" data-i18n="cliNote">也可以安装在Claude Code、Codex、Antigravity里，输入 <code>/voo</code> 调用</p>
-          </div>
         </div>
 
-        <figure class="editor-preview">
-          <img class="editor-preview__shell" src="assets/voo-editor-real.png?v=4" width="2478" height="1548" fetchpriority="high" data-i18n-alt="altEditor" alt="带薄荷绿外框的 VOO Create 编辑器，正在编辑 Solaris Horizon 海报">
-          <img class="editor-preview__work editor-preview__work--poster" src="assets/showcase-poster.webp" width="720" height="540" decoding="async" data-i18n-alt="altPoster" alt="FORM 橙黑字体海报">
-          <img class="editor-preview__work editor-preview__work--dashboard" src="assets/showcase-dashboard.webp" width="720" height="540" decoding="async" data-i18n-alt="altDashboard" alt="PULSE 绿色数据仪表盘">
-          <img class="editor-preview__work editor-preview__work--music" src="assets/showcase-music.webp" width="720" height="450" decoding="async" data-i18n-alt="altMusic" alt="深色音乐发现界面和渐变专辑封面">
-        </figure>
-      </div>
-    </div>
-  </section>
-  <section class="capabilities" aria-labelledby="capabilities-title">
-    <div class="wrap">
-      <h2 id="capabilities-title" data-i18n="capabilitiesTitle">从想法到可编辑的设计</h2>
-      <p class="capabilities__intro" data-i18n="capabilitiesIntro">在 VOO 里，可以和 Design Bot 一起做海报、界面和视觉素材，再用熟悉的图层工具完成细节。</p>
-      <div class="capabilities__grid">
-        <article class="capability">
-          <span class="capability__icon capability__icon--layers" aria-hidden="true"></span>
-          <h3 data-i18n="fact1Title">在画布上生成图层</h3>
-          <p data-i18n="fact1Desc">圈出画布中的一块区域，描述你想做的内容。Design Bot 可以把文字和形状直接放进画布，你可以单独改标题、移动元素或调整样式。</p>
-        </article>
-        <article class="capability">
-          <span class="capability__icon capability__icon--link" aria-hidden="true"></span>
-          <h3 data-i18n="fact2Title">连接你的创作工具</h3>
-          <p data-i18n="fact2Desc">通过 MCP 把 Claude Code 或 Codex 接到画布，让 Agent 读取和编辑图层。桌面端也支持用本地 FLUX 生图和 RMBG 去背景。</p>
-        </article>
-        <article class="capability">
-          <span class="capability__icon capability__icon--monitor" aria-hidden="true"></span>
-          <h3 data-i18n="fact3Title">从网页开始，用桌面继续</h3>
-          <p data-i18n="fact3Desc">在浏览器里试做一个设计，或下载 macOS、Windows、Linux 客户端。项目可以保存为本地 .voo 文件，之后重新打开继续编辑。</p>
-        </article>
+        <div class="hero-gallery">
+          <img class="hero-gallery__editor" src="assets/voo-editor-real.png?v=4" width="2478" height="1548" fetchpriority="high" data-i18n-alt="altEditor" alt="带薄荷绿外框的 VOO Create 编辑器，正在编辑 Solaris Horizon 海报">
+          <div class="hero-gallery__examples">
+            <div class="hero-gallery__example">
+              <img src="assets/showcase-poster.webp" width="720" height="540" decoding="async" data-i18n-alt="altPoster" alt="FORM 橙黑字体海报">
+            </div>
+            <div class="hero-gallery__example">
+              <img src="assets/showcase-dashboard.webp" width="720" height="540" decoding="async" data-i18n-alt="altDashboard" alt="PULSE 绿色数据仪表盘">
+            </div>
+            <div class="hero-gallery__example">
+              <img src="assets/showcase-music.webp" width="720" height="450" decoding="async" data-i18n-alt="altMusic" alt="深色音乐发现界面和渐变专辑封面">
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -976,7 +933,31 @@ footer.closing.architect-screen-2 > .wrap {
         <div class="bot-reveal" id="bot-reveal" aria-live="polite"></div>
       </div>
 
-
+      <div class="squad-notes" id="capabilities">
+        <div class="squad-note">
+          <h3 data-i18n="fact1Title">拖上去就干活</h3>
+          <p data-i18n="fact1Desc">框选一块区域，直接画出能改字、能调结构的原生图层。</p>
+        </div>
+        <div class="squad-note">
+          <h3 data-i18n="fact2Title">本地模型和MCP</h3>
+          <p data-i18n="fact2Desc">支持本地Flux生图和抠图，也能接上Claude Code和Codex。</p>
+        </div>
+        <div class="squad-note">
+          <h3 data-i18n="fact3Title">桌面和网页都能用</h3>
+          <p data-i18n="fact3Desc">有macOS、Windows、Linux客户端，文件用.voo存在本地。</p>
+        </div>
+      </div>
+      <div class="cli-wrap">
+        <div class="cli-bar" role="group" aria-label="命令行安装插件">
+          <span class="cli-bar__prompt" aria-hidden="true">$</span>
+          <code class="cli-bar__code" id="cli-cmd">npx -y voo-create install</code>
+          <button type="button" class="cli-bar__copy" id="cli-copy-btn" aria-label="复制安装命令">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span id="cli-copy-label">复制</span>
+          </button>
+        </div>
+        <p class="cli-note" data-i18n="cliNote">也可以安装在Claude Code、Codex、Antigravity里，输入 <code>/voo</code> 调用</p>
+      </div>
     </div>
 
     <div class="closing-foot">
@@ -1101,21 +1082,17 @@ footer.closing.architect-screen-2 > .wrap {
       altPoster: "FORM 橙黑字体海报",
       altDashboard: "PULSE 绿色数据仪表盘",
       altMusic: "深色音乐发现界面和渐变专辑封面",
-      cliGroup: "命令行安装插件",
-      cliCopy: "复制安装命令",
       cliNote: "也可以安装在Claude Code、Codex、Antigravity里，输入 <code>/voo</code> 调用",
-      capabilitiesTitle: "从想法到可编辑的设计",
-      capabilitiesIntro: "在 VOO 里，可以和 Design Bot 一起做海报、界面和视觉素材，再用熟悉的图层工具完成细节。",
       squadTitle: "把画布交给它们",
       squadLead: "<strong>每个Bot都有自己的角色，</strong>它的职责由你定义。",
       hoverHint: "鼠标移上去看看每个Bot会做什么",
       tapHint: "点选任意Bot看看它会做什么",
-      fact1Title: "在画布上生成图层",
-      fact1Desc: "圈出画布中的一块区域，描述你想做的内容。Design Bot 可以把文字和形状直接放进画布，你可以单独改标题、移动元素或调整样式。",
-      fact2Title: "连接你的创作工具",
-      fact2Desc: "通过 MCP 把 Claude Code 或 Codex 接到画布，让 Agent 读取和编辑图层。桌面端也支持用本地 FLUX 生图和 RMBG 去背景。",
-      fact3Title: "从网页开始，用桌面继续",
-      fact3Desc: "在浏览器里试做一个设计，或下载 macOS、Windows、Linux 客户端。项目可以保存为本地 .voo 文件，之后重新打开继续编辑。",
+      fact1Title: "拖上去就干活",
+      fact1Desc: "框选一块区域，直接画出能改字、能调结构的原生图层。",
+      fact2Title: "本地模型和MCP",
+      fact2Desc: "支持本地Flux生图和抠图，也能接上Claude Code和Codex。",
+      fact3Title: "桌面和网页都能用",
+      fact3Desc: "有macOS、Windows、Linux客户端，文件用.voo存在本地。",
       closingSub: "AI驱动的创意平台",
       privacy: "隐私政策",
       terms: "服务条款"
@@ -1130,21 +1107,17 @@ footer.closing.architect-screen-2 > .wrap {
       altPoster: "FORM typography poster in orange and black",
       altDashboard: "PULSE analytics dashboard in green",
       altMusic: "Dark music discovery interface with gradient album covers",
-      cliGroup: "Install the command-line connector",
-      cliCopy: "Copy install command",
       cliNote: "Or install into Claude Code, Codex, or Antigravity and type <code>/voo</code>",
-      capabilitiesTitle: "From an idea to an editable design",
-      capabilitiesIntro: "Create posters, interfaces, and visuals with Design Bots, then refine the details with familiar layer tools.",
       squadTitle: "Hand off the canvas",
       squadLead: "<strong>Each Bot handles its own craft,</strong> or build your own anytime.",
       hoverHint: "Hover over any Bot to see what it does",
       tapHint: "Tap any Bot to see what it does",
-      fact1Title: "Create layers on the canvas",
-      fact1Desc: "Select an area and describe what you want to make. A Design Bot can place text and shapes on the canvas so you can rewrite the headline, move elements, and adjust their styles.",
-      fact2Title: "Connect your creative tools",
-      fact2Desc: "Connect Claude Code or Codex over MCP so your agent can read and edit layers. The desktop app also supports local FLUX image generation and RMBG background removal.",
-      fact3Title: "Start on the web or work on desktop",
-      fact3Desc: "Try a design in your browser or download the app for macOS, Windows, or Linux. Save your project as a local .voo file and reopen it when you are ready to keep editing.",
+      fact1Title: "Drop and go",
+      fact1Desc: "Select any region on canvas and get real layers you can edit right away.",
+      fact2Title: "Local models & MCP",
+      fact2Desc: "Run Flux and RMBG locally, or hook up Claude Code and Codex over MCP.",
+      fact3Title: "Desktop and web",
+      fact3Desc: "Runs on macOS, Windows, Linux, and the browser with local .voo files.",
       closingSub: "The AI-powered creative platform",
       privacy: "Privacy",
       terms: "Terms"
@@ -1256,9 +1229,6 @@ footer.closing.architect-screen-2 > .wrap {
   function applyLang() {
     document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
     langBtn.textContent = lang === "zh" ? "EN" : "中文";
-    document.querySelectorAll("[data-i18n-label]").forEach((el) => {
-      el.setAttribute("aria-label", COPY[lang][el.dataset.i18nLabel]);
-    });
     document.querySelectorAll("[data-i18n-alt]").forEach((img) => {
       img.alt = COPY[lang][img.dataset.i18nAlt];
     });
