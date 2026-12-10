@@ -348,42 +348,38 @@
   font-family: var(--font-mono);
 }
 
-/* The editor anchors the gallery, with work examples alongside it. */
+/* Keep the works on the editor canvas, between the floating panels. */
 .hero-gallery {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
-  gap: 12px;
-  width: min(1160px, 100%);
+  position: relative;
+  width: min(1040px, 100%);
+  margin: 0;
 }
-.hero-gallery img {
+.hero-gallery__editor {
   display: block;
   width: 100%;
   height: auto;
 }
-.hero-gallery__editor {
-  align-self: start;
-}
-.hero-gallery__examples {
-  display: grid;
-  grid-template-rows: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  min-height: 0;
-}
-.hero-gallery__example {
-  position: relative;
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
-  background: #171717;
-}
-.hero-gallery__example img {
+.hero-gallery__canvas {
   position: absolute;
   inset: 0;
-  height: 100%;
-  object-fit: cover;
-  object-position: center top;
 }
+/* Match the original canvas color and cover the former poster and selection handles. */
+.hero-gallery__canvas::before {
+  position: absolute;
+  inset: 14% 33.7% 12% 33.7%;
+  background: #525252;
+  content: "";
+}
+.hero-gallery__work {
+  position: absolute;
+  display: block;
+  height: auto;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+.hero-gallery__work--form { left: 22%; top: 20%; width: 24%; }
+.hero-gallery__work--music { left: 48.5%; top: 17%; width: 25.5%; }
+.hero-gallery__work--dashboard { left: 25%; top: 53%; width: 24%; }
+.hero-gallery__work--racing { left: 55%; top: 46%; width: 17%; }
 
 /* SCREEN 2: Clustered Organic Bot Ensemble (hover to reveal) + Concise Notes + Quiet Footer */
 footer.closing.architect-screen-2 {
@@ -718,19 +714,6 @@ footer.closing.architect-screen-2 > .wrap {
     max-width: 34ch;
     white-space: normal;
   }
-  .hero-gallery {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-  .hero-gallery__examples {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-rows: none;
-    gap: 8px;
-  }
-  .hero-gallery__example {
-    aspect-ratio: 4 / 3;
-    border-radius: 8px;
-  }
   footer.closing.architect-screen-2 {
     --hm: 1;
     height: auto !important;
@@ -900,20 +883,15 @@ footer.closing.architect-screen-2 > .wrap {
           </div>
         </div>
 
-        <div class="hero-gallery">
-          <img class="hero-gallery__editor" src="assets/voo-editor-real.png?v=4" width="2478" height="1548" fetchpriority="high" data-i18n-alt="altEditor" alt="带薄荷绿外框的 VOO Create 编辑器，正在编辑 Solaris Horizon 海报">
-          <div class="hero-gallery__examples">
-            <div class="hero-gallery__example">
-              <img src="assets/showcase-poster.webp" width="720" height="540" decoding="async" data-i18n-alt="altPoster" alt="FORM 橙黑字体海报">
-            </div>
-            <div class="hero-gallery__example">
-              <img src="assets/showcase-dashboard.webp" width="720" height="540" decoding="async" data-i18n-alt="altDashboard" alt="PULSE 绿色数据仪表盘">
-            </div>
-            <div class="hero-gallery__example">
-              <img src="assets/showcase-music.webp" width="720" height="450" decoding="async" data-i18n-alt="altMusic" alt="深色音乐发现界面和渐变专辑封面">
-            </div>
+        <figure class="hero-gallery">
+          <img class="hero-gallery__editor" src="assets/voo-editor-real.png?v=4" width="2478" height="1548" fetchpriority="high" data-i18n-alt="altEditor" alt="带薄荷绿外框的 VOO Create 编辑器和画布">
+          <div class="hero-gallery__canvas">
+            <img class="hero-gallery__work hero-gallery__work--form" src="assets/showcase-poster.webp" width="720" height="540" decoding="async" data-i18n-alt="altPoster" alt="FORM 橙黑字体海报">
+            <img class="hero-gallery__work hero-gallery__work--music" src="assets/showcase-music.webp" width="720" height="450" decoding="async" data-i18n-alt="altMusic" alt="深色音乐发现界面和渐变专辑封面">
+            <img class="hero-gallery__work hero-gallery__work--dashboard" src="assets/showcase-dashboard.webp" width="720" height="540" decoding="async" data-i18n-alt="altDashboard" alt="PULSE 绿色数据仪表盘">
+            <img class="hero-gallery__work hero-gallery__work--racing" src="assets/showcase-f1.webp" width="540" height="720" decoding="async" data-i18n-alt="altRacing" alt="红色赛车与遥测图形组成的摩纳哥海报">
           </div>
-        </div>
+        </figure>
       </div>
     </div>
   </section>
@@ -1078,10 +1056,11 @@ footer.closing.architect-screen-2 > .wrap {
       ctaDownload: "下载客户端",
       heroTitle: "在画布上用 AI 做设计",
       heroLead: "框选一块区域，让 Design Bot 生成可编辑的图层。文字、布局和样式都能接着改。",
-      altEditor: "带薄荷绿外框的 VOO Create 编辑器，正在编辑 Solaris Horizon 海报",
+      altEditor: "带薄荷绿外框的 VOO Create 编辑器和画布",
       altPoster: "FORM 橙黑字体海报",
       altDashboard: "PULSE 绿色数据仪表盘",
       altMusic: "深色音乐发现界面和渐变专辑封面",
+      altRacing: "红色赛车与遥测图形组成的摩纳哥海报",
       cliNote: "也可以安装在Claude Code、Codex、Antigravity里，输入 <code>/voo</code> 调用",
       squadTitle: "把画布交给它们",
       squadLead: "<strong>每个Bot都有自己的角色，</strong>它的职责由你定义。",
@@ -1103,10 +1082,11 @@ footer.closing.architect-screen-2 > .wrap {
       ctaDownload: "Download app",
       heroTitle: "Design with AI on the canvas",
       heroLead: "Select an area and let a Design Bot create editable layers. Keep refining the text, layout, and styling.",
-      altEditor: "VOO Create editor with a mint-green frame and the Solaris Horizon poster on canvas",
+      altEditor: "VOO Create editor and canvas with a mint-green frame",
       altPoster: "FORM typography poster in orange and black",
       altDashboard: "PULSE analytics dashboard in green",
       altMusic: "Dark music discovery interface with gradient album covers",
+      altRacing: "Monaco poster with a red racing car and telemetry graphics",
       cliNote: "Or install into Claude Code, Codex, or Antigravity and type <code>/voo</code>",
       squadTitle: "Hand off the canvas",
       squadLead: "<strong>Each Bot handles its own craft,</strong> or build your own anytime.",
