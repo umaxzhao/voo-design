@@ -16,7 +16,8 @@ export function handleModifierShortcut(event, context) {
   ) {
     event.preventDefault();
     const ids = engine.getSelectedIds?.() ?? (engine.getSelected?.() ? [engine.getSelected().id] : []);
-    for (const id of ids) engine.toggleLockNode?.(id);
+    if (engine.toggleLockNodes) engine.toggleLockNodes(ids);
+    else for (const id of ids) engine.toggleLockNode?.(id);
     return true;
   }
   if (event.metaKey || event.ctrlKey) {
@@ -111,9 +112,8 @@ export function handleModifierShortcut(event, context) {
         if (event.shiftKey) {
           event.preventDefault();
           const ids = engine.getSelectedIds?.() ?? (engine.getSelected?.() ? [engine.getSelected().id] : []);
-          for (const id of ids) {
-            engine.toggleLockNode?.(id);
-          }
+          if (engine.toggleLockNodes) engine.toggleLockNodes(ids);
+          else for (const id of ids) engine.toggleLockNode?.(id);
           return true;
         }
         break;
