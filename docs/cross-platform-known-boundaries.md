@@ -122,3 +122,12 @@ Measured 2026-12-10 (WSL2, Windows host with an NVIDIA RTX 3090):
 - `glxinfo -B` on the WSLg display produced no output in this shell, so GLX
   itself is unverified; the WebGL evidence above comes from Chromium's ANGLE
   path.
+
+Canvas FPS at 1000 nodes, 2 s per scenario (same harness, `VOO_FPS_CHROMIUM_ARGS`
+selects the ANGLE flags):
+
+| Scenario | Software (SwiftShader) | Hardware (ANGLE/D3D12, RTX 3090) |
+| --- | --- | --- |
+| pan | 21.6 FPS, p95 100 ms | 60 FPS, p95 16.8 ms |
+| zoom | 40.3 FPS, p95 33.4 ms | 60 FPS, p95 16.7 ms |
+| drag | 36.7 FPS, p95 33.4 ms | 60 FPS, p95 16.7 ms |

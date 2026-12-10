@@ -4,6 +4,7 @@
 // VOO_FPS_NODES=1000,5000,20000 selects sizes; VOO_FPS_MS=2000 sets each sample.
 // VOO_FPS_COMPLEX_SCENE=1 mixes imported PNGs, effects and nested Frames.
 // VOO_FPS_SCENARIOS=zoom,drag isolates interactions for profiling.
+// VOO_FPS_CHROMIUM_ARGS="--enable-gpu ..." appends browser flags (e.g. hardware ANGLE in WSL).
 // VOO_FPS_PROFILE=/tmp/canvas.cpuprofile captures a Chrome CPU profile.
 // VOO_FPS_SCREENSHOT_DIR=/tmp/canvas-fps saves settled full-page PNGs.
 // Uses Playwright chromium and the `?voo-test=1` engine hook. If no dev server
@@ -39,9 +40,13 @@ const SCREENSHOT_DIR = process.env.VOO_FPS_SCREENSHOT_DIR;
 const EXPLICIT_URL = process.env.VOO_URL || null;
 const GPU_MODE = process.env.VOO_FPS_GPU || "hardware";
 if (!["hardware", "software"].includes(GPU_MODE)) throw new Error("Invalid VOO_FPS_GPU");
-const LAUNCH_ARGS = GPU_MODE === "software"
-  ? ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
-  : ["--no-sandbox"];
+const EXTRA_ARGS = (process.env.VOO_FPS_CHROMIUM_ARGS || "").split(/\s+/).filter(Boolean);
+const LAUNCH_ARGS = [
+  ...(GPU_MODE === "software"
+    ? ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+    : ["--no-sandbox"]),
+  ...EXTRA_ARGS,
+];
 
 function log(value) {
   process.stdout.write(`${typeof value === "string" ? value : JSON.stringify(value, null, 2)}\n`);
