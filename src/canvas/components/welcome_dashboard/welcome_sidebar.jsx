@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { moveEditorMenuFocus } from "../editor_menu_navigation.js";
 import "./welcome_mobile_layout.css";
 import {
   File,
@@ -265,6 +266,14 @@ export function WelcomeSidebar({
           <div
             role="menu"
             data-testid="sidebar-folder-menu"
+            onKeyDown={(event) => {
+              if (moveEditorMenuFocus(event, event.currentTarget)) return;
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                setFolderMenu(null);
+              }
+            }}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
             style={{ top: folderMenu.top, left: folderMenu.left }}
@@ -273,6 +282,7 @@ export function WelcomeSidebar({
             <button
               type="button"
               role="menuitem"
+              autoFocus
               onClick={(event) => {
                 setFolderMenu(null);
                 handleDeleteFolder(event, folderMenu.folder);
