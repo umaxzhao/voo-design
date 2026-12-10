@@ -10,6 +10,7 @@
  * --json prints a machine-readable report for CI.
  */
 import fs from "node:fs";
+import path from "node:path";
 import {
   DESIGN_SKILL_PRESETS,
   EXTERNAL_SKILL_PACKAGES,
@@ -26,6 +27,53 @@ import zh from "../src/shared/i18n/zh.js";
 
 const args = new Set(process.argv.slice(2));
 const asJson = args.has("--json");
+const asDiff = args.has("--diff");
+const statePath = process.env.SKILLS_CHECK_STATE || "node_modules/.cache/skills-check-last.json";
+
+const readState = () => {
+  try {
+    return JSON.parse(fs.readFileSync(statePath, "utf8"));
+  } catch {
+    return null;
+  }
+};
+const saveState = (state) => {
+  fs.mkdirSync(path.dirname(statePath), { recursive: true });
+  fs.writeFileSync(statePath, JSON.stringify(state, null, 2));
+};
+const diffState = (prev, next, checks) => {
+  if (!prev) return { baseline: true, changes: [] };
+  const changes = [];
+  for (const key of ["houseSkillBytes", "assembledChars"]) {
+    const from = prev.context?.[key];
+    const to = next.context?.[key];
+    if (from !== undefined && to !== undefined && from !== to) changes.push({ name: key, from, to });
+  }
+  if (checks === undefined) return { baseline: false, changes };
+  const before = new Map((prev.checks ?? []).map((entry) => [entry.name, entry.ok]));
+  const after = new Map(checks.map((entry) => [entry.name, entry.ok]));
+  for (const [name, ok] of after) {
+    if (!before.has(name)) changes.push({ name, from: "absent", to: ok ? "pass" : "fail" });
+    else if (before.get(name) !== ok) changes.push({ name, from: before.get(name) ? "pass" : "fail", to: ok ? "pass" : "fail" });
+  }
+  for (const [name, ok] of before) {
+    if (!after.has(name)) changes.push({ name, from: ok ? "pass" : "fail", to: "removed" });
+  }
+  return { baseline: false, changes };
+};
+const reportDiff = (prev, next, checks) => {
+  const diff = diffState(prev, next, checks);
+  if (asJson) {
+    console.log(JSON.stringify(diff, null, 2));
+  } else if (diff.baseline) {
+    console.log("diff: no previous run, baseline stored");
+  } else if (!diff.changes.length) {
+    console.log("diff: no changes");
+  } else {
+    for (const change of diff.changes) console.log(`~ ${change.name}: ${change.from} -> ${change.to}`);
+  }
+  saveState(next);
+};
 
 const contextReport = () => {
   const bytes = VOO_DESIGN_SKILL_CONTENT.length;
@@ -46,6 +94,11 @@ const contextReport = () => {
 
 if (args.has("--context-size")) {
   const report = contextReport();
+  if (asDiff) {
+    const prev = readState();
+    reportDiff(prev?.context ? { context: prev.context } : null, { ...(prev ?? {}), context: report }, undefined);
+    process.exit(0);
+  }
   if (asJson) {
     console.log(JSON.stringify({ contextSize: report }, null, 2));
   } else {
@@ -132,6 +185,10 @@ check(
 );
 
 const failures = checks.filter((entry) => !entry.ok);
+if (asDiff) {
+  reportDiff(readState(), { context, checks }, checks);
+  process.exit(failures.length ? 1 : 0);
+}
 if (asJson) {
   console.log(
     JSON.stringify(

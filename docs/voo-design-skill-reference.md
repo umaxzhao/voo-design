@@ -51,3 +51,19 @@ shortening the skill is not safe under this check, regardless of how small the r
 A same-prompt A/B on the local Qwen 4 model (2 styles, full vs 10,067 B) showed no visible
 quality collapse, but two samples cannot prove no degradation, and the regression test is
 the binding criterion. The content therefore stays inline at 11,690 B.
+
+## Decision: how to reach the 9-10KB target
+
+The context is 11,690 B against a 9-10 KiB target (9,216-10,240 B), i.e. 1,450 B over the
+upper bound. Three options, with their cost and evidence:
+
+| Option | Size | Cost | Evidence |
+|---|---:|---|---|
+| A. Keep 11,690 B | 11,690 B | Stays over target by 1,450 B; no functional risk. | Full suite green apart from unrelated upstream failures; no prompt change. |
+| B. Externalise part of the content | 10,067 B candidate | The model no longer sees the removed guidance at generation time (docs are not injected). Every removal, even the 416 B HTML example, breaks the local-context regression. | Trim to 10,067 B: `canvas_agent_local_context` fails with `expected 12135 to be less than 12135`. Remove only the HTML example (11,287 B): same failure. Exact line duplication against docs/other skills: 0. |
+| C. Accept the regression for a smaller context | 10,067 B (or less) | `trimMessagesForLocalContext` retry no longer shrinks an overflowing prompt; the test must be updated or the behaviour fixed. | A/B on Qwen 4, 2 styles, full vs 10,067 B: no visible quality collapse, but 2 samples cannot prove no degradation. |
+
+Recommendation: A until the compaction retry is understood or fixed. B is the least
+attractive: it loses guidance without fixing the underlying retry behaviour, and the only
+measured effect is a regression. C becomes reasonable once the retry boundary is fixed and
+the test can express the real contract (a smaller prompt on retry) instead of a fixed size.
