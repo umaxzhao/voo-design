@@ -300,3 +300,38 @@ describe("SVG visibility and display", () => {
     )).toHaveLength(0);
   });
 });
+
+describe("clipPath units and structure", () => {
+  it("maps clipPathUnits=objectBoundingBox onto the element box", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+        '<defs><clipPath id="c" clipPathUnits="objectBoundingBox"><rect width="0.5" height="1"/></clipPath></defs>' +
+        '<rect x="10" y="20" width="100" height="50" fill="#ff0000" clip-path="url(#c)"/></svg>',
+    );
+    const clip = nodes.find((node) => node.maskBase);
+    expect(clip).toMatchObject({ x: 10, y: 20, width: 50, height: 50 });
+  });
+
+  it("unions multiple clipPath children", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+        '<defs><clipPath id="c"><rect x="0" y="0" width="10" height="10"/><circle cx="30" cy="5" r="5"/></clipPath></defs>' +
+        '<rect width="50" height="50" clip-path="url(#c)"/></svg>',
+    );
+    const clip = nodes.find((node) => node.maskBase);
+    expect(clip.kind).toBe("boolean");
+    expect(clip.op).toBe("union");
+  });
+
+  it("chains a nested clipPath", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+        '<defs><clipPath id="a"><rect width="20" height="20"/></clipPath>' +
+        '<clipPath id="b"><rect x="5" y="5" width="30" height="30" clip-path="url(#a)"/></clipPath></defs>' +
+        '<rect width="50" height="50" clip-path="url(#b)"/></svg>',
+    );
+    const inner = nodes.find((node) => node.maskBase && node.clipTo);
+    expect(inner).toBeTruthy();
+    expect(nodes.find((node) => node.id === inner.clipTo)).toBeTruthy();
+  });
+});

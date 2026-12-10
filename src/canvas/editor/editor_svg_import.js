@@ -141,6 +141,19 @@ function applyTransformToPoint(x, y, matrix) {
 }
 
 /**
+ * The element's own box in user space, for clipPathUnits=objectBoundingBox.
+ * Containers (g, text, use) have no box here and keep user space units.
+ */
+function elementUserBounds(tag, attrs) {
+  const num = (name) => parseNum(attrs[name], 0);
+  if (tag === "rect") return { x: num("x"), y: num("y"), width: num("width"), height: num("height") };
+  if (tag === "circle") { const r = num("r"); return { x: num("cx") - r, y: num("cy") - r, width: 2 * r, height: 2 * r }; }
+  if (tag === "ellipse") { const rx = num("rx"); const ry = num("ry"); return { x: num("cx") - rx, y: num("cy") - ry, width: 2 * rx, height: 2 * ry }; }
+  if (tag === "line") return { x: Math.min(num("x1"), num("x2")), y: Math.min(num("y1"), num("y2")), width: Math.abs(num("x2") - num("x1")), height: Math.abs(num("y2") - num("y1")) };
+  return null;
+}
+
+/**
  * The viewport of a nested `<svg>` or a used `<symbol>`: its rectangle in the
  * parent space plus the matrix that maps viewBox content onto it.
  * A missing viewport dimension follows the viewBox aspect, as in SVG.
@@ -769,7 +782,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     return null;
   }
 
-  function resolveMaskOrClip(refAttr, matrix, parentClipId = null, ancestors = new Set()) {
+  function resolveMaskOrClip(refAttr, matrix, parentClipId = null, ancestors = new Set(), elementBounds = null) {
     if (!refAttr) return null;
     const match = /^url\(["']?#([^"')]+)["']?\)/i.exec(String(refAttr).trim());
     if (!match) return null;
@@ -778,7 +791,18 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     const stack = new Set([...ancestors, def]);
 
     const currentTransform = resolveTransformMatrix(parseTransform(def.attrs?.transform));
-    const defMatrix = matrix && currentTransform ? multiplyMatrix(matrix, currentTransform) : currentTransform || matrix;
+    let defMatrix = matrix && currentTransform ? multiplyMatrix(matrix, currentTransform) : currentTransform || matrix;
+    // objectBoundingBox units are fractions of the element's own box, applied
+    // inside its user space before the element transform.
+    if (
+      def.attrs?.clipPathUnits === "objectBoundingBox" &&
+      elementBounds &&
+      elementBounds.width > 0 &&
+      elementBounds.height > 0
+    ) {
+      const boxMatrix = [elementBounds.width, 0, 0, elementBounds.height, elementBounds.x, elementBounds.y];
+      defMatrix = defMatrix ? multiplyMatrix(defMatrix, boxMatrix) : boxMatrix;
+    }
 
     const shapes = [];
     function collect(children, inherited, transform, clipId) {
@@ -942,7 +966,8 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     const maskAttr = attrs["mask"] || style["mask"];
     const filterAttr = attrs.filter || style.filter;
     const filterBlur = preserveGaussianBlur ? resolveFilterBlur(filterAttr, defsMap) : 0;
-    const elemClipId = resolveMaskOrClip(clipAttr, matrix, currentClipId);
+    const bounds = elementUserBounds(tag, attrs);
+    const elemClipId = resolveMaskOrClip(clipAttr, matrix, currentClipId, new Set(), bounds);
     const elemMaskId = resolveMaskOrClip(maskAttr, matrix, elemClipId || currentClipId);
     const effectiveClipId = elemMaskId || elemClipId || currentClipId;
 
