@@ -379,6 +379,22 @@ PM 报告的真实 56k 图层 `.fig` 为 0.5–1.3 FPS。本机用同一个 FPS 
 - 剩余 artwork 成本主要是 picture paint 与每帧重建 `clippingResources` 数组，
   是下一个候选；本轮 FPS 均值差仍在噪声内，可复现的收益是订阅者耗时。
 
+### 5.10 后续：clippingResources 每帧重建
+
+上一轮之后 artwork 指纹已从 71.7 ms 降到 **16.4 ms**，其中 `clippingResources`
+14.3 ms（`getPaintBitmap` 8.9 ms、自身 3.1 ms、数组 push 1.7 ms）：
+每帧仍会遍历资源图层，并为 image paint 重新展开 `{ ...node, imageId, src }`。
+
+- 优化：按不可变节点数组缓存“查找描述表”（WeakMap，键是节点数组身份），
+  stand-in 对象只构造一次；每帧仍然实时读取 bitmap/mask，所以图片加载、
+  笔触、撤销等变化照常被 artwork 指纹发现。节点数组身份变化即失效。
+- 微基准（10,000 个混合节点，9 轮中位数）：`clippingResources`
+  **0.787 → 0.369 ms（2.13×）**。
+- 50k 混合平移：free artwork 订阅者 **54.2 ms**（pinned 修复后为 51.5 / 62.4 ms，
+  更早为 90.6 ms），FPS **51.38**，p95 16.8 ms；订阅者层面差异已在噪声内，
+  可复现的收益是函数级 2.13× 与每帧分配减少。
+- Skia 可见区域 SHA-256 保持 `a97f1630…58d0` 不变。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
@@ -452,6 +468,7 @@ Profile：Node `--cpu-prof`，10,000 节点，导入 10 轮 + 导出 10 轮，�
 | P2（已完成） | layout grid 候选与几何缓存 | `drawLayoutGrids` 90.5 ms → 0 | 每帧扫描成本 | 网格单测；50k profile |
 | P2（已完成） | Section/Region 候选缓存 | chrome 订阅者 95.7 → 16.1 ms | 每帧扫描成本 | 相关单测；50k 实测 |
 | P2（已完成） | pinned bitmap 跳过 LRU 重排与字节重算 | artwork 订阅者 90.6 → 51.5/62.4 ms | 每帧 bitmap 访问 | bitmap cache 单测；50k 实测 |
+| P2（已完成） | clippingResources 查找描述表缓存 | 函数 0.787 → 0.369 ms（2.13×） | 每帧分配与分类 | 50k 实测；微基准 |
 | P0 | 重写 Kiwi writer（预编译字段计划、Uint8Array 缓冲） | 导出 75% 采样，10k 约 139 ms | 导出的主要 CPU 时间 | 字节级 round-trip；10k 导出复测 |
 | P0（已完成） | 消除导入完成时的整页 `structuredClone`（共享中性 adjustments） | 10k 254 ms，> 映射 3.5 倍 | clone 254.1 → 13.5 ms，峰值 RSS −46% | 序列化哈希一致；figma 单测与 e2e |
 | P1 | 降低导入逐节点分配（共享默认 adjustments、惰性字段） | GC 19.1%，默认对象 6.1% | GC 与峰值 RSS | 10k 导入中位数/RSS |
