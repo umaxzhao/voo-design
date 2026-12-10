@@ -2347,6 +2347,8 @@ export default {
   "agent.error.retryAfter": "You can retry in {seconds}s.",
   "agent.error.networkInterrupted": "The connection dropped. Your draft is kept; retry when you are back online.",
   "agent.error.streamInterrupted": "The response stream was interrupted. Your draft is kept; retry to continue.",
+  "agent.error.agentStreamStalled": "The model stopped responding before it started. Check the queue or model service, then retry.",
+  "agent.error.agentNetworkError": "The model service could not be reached. Check the connection and retry.",
   "agent.error.agentStepLimit": "The assistant reached the tool-step limit. Increase Max tool steps in Agent settings and retry; plans or variables may have been saved without a finished design.",
   "agent.error.agentNoCanvasContent": "The assistant stopped without creating canvas content, even after a retry. Try another model or ask it to create a frame and text layers explicitly.",
   "agent.guard.privateAccountData": "I can't read bank accounts, passwords or other private account data. I can chart numbers you paste in, or design the screen around them instead.",
