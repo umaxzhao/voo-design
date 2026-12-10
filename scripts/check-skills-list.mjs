@@ -2,8 +2,10 @@
 /**
  * Fast, dependency-free checks for the unified skills list work.
  * Run: node scripts/check-skills-list.mjs
+ *      node scripts/check-skills-list.mjs --context-size
  *
  * Covers: skill list classification, context size and index consistency.
+ * --context-size only reports the house skill size against the 9-10KB target.
  */
 import fs from "node:fs";
 import {
@@ -19,6 +21,23 @@ import {
 import { VOO_DESIGN_SKILL_CONTENT } from "../src/shared/voo_design_skill.js";
 import en from "../src/shared/i18n/en.js";
 import zh from "../src/shared/i18n/zh.js";
+
+if (process.argv.includes("--context-size")) {
+  const bytes = VOO_DESIGN_SKILL_CONTENT.length;
+  const targetMin = 9 * 1024;
+  const targetMax = 10 * 1024;
+  const assembled = formatEnabledSkillsPrompt(resolveAgentSkills(undefined), {
+    userText: "优化选中区域的排版层次、间距和对齐",
+  });
+  const delta = bytes > targetMax ? `+${bytes - targetMax} over` : bytes < targetMin ? `-${targetMin - bytes} under` : "0 in";
+  console.log("context-size");
+  console.log(`  house skill: ${bytes} bytes (${VOO_DESIGN_SKILL_CONTENT.split("\n").length} lines)`);
+  console.log(`  target: ${targetMin}-${targetMax} bytes (9-10 KiB)`);
+  console.log(`  gap to target: ${delta} the upper bound`);
+  console.log(`  assembled context (sample query): ${assembled.length} chars`);
+  console.log("  note: content is kept as-is; see docs/voo-design-skill-reference.md");
+  process.exit(bytes > 16000 ? 1 : 0);
+}
 
 const failures = [];
 const rows = [];
