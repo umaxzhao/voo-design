@@ -36,9 +36,17 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     }
     expect(html).toContain('data-testid="community-styles-load-more"');
     expect(html).toContain('data-testid="community-style-cat-brand-dev-ai"');
+    expect(html).toContain('data-testid="community-style-kind-all"');
+    expect(html).toContain('data-testid="community-style-kind-design-style"');
+    expect(html).toContain('data-testid="community-style-kind-design-system"');
+    expect(html).toContain('data-style-kind="design-style"');
 
     const sbHtml = renderToStaticMarkup(<CommunityStylesGallery searchQuery="弥散冰玻" />);
     expect(sbHtml).toContain('data-testid="community-style-card-sb-aurora"');
+
+    const brandHtml = renderToStaticMarkup(<CommunityStylesGallery searchQuery="Figma" />);
+    expect(brandHtml).toContain('data-testid="community-style-card-brand-figma"');
+    expect(brandHtml).toContain('data-style-kind="design-system"');
   });
 
   it("renders a small responsive cover instead of the full-size desktop image", () => {

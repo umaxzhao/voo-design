@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import { COMMUNITY_STYLE_PRESETS } from "../../src/canvas/editor/design_system_presets.js";
+import {
+  COMMUNITY_STYLE_KINDS,
+  classifyCommunityStyle,
+  filterCommunityStylesByKind,
+} from "../../src/canvas/community_style_taxonomy.js";
+
+/**
+ * Independent expectation for the catalog: a style is a design system only
+ * when its preview set carries a large artifact (desktop screen or kit).
+ */
+function expectedKind(style) {
+  const labels = (style.previews ?? []).map((preview) => preview.label);
+  return labels.some((label) => label === "Desktop" || label === "Kit")
+    ? COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM
+    : COMMUNITY_STYLE_KINDS.DESIGN_STYLE;
+}
+
+function countByKind(styles) {
+  const counts = {
+    [COMMUNITY_STYLE_KINDS.DESIGN_STYLE]: 0,
+    [COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM]: 0,
+  };
+  for (const style of styles) counts[classifyCommunityStyle(style)] += 1;
+  return counts;
+}
+
+describe("community style taxonomy", () => {
+  it("classifies every existing style from its assets", () => {
+    const rows = COMMUNITY_STYLE_PRESETS.map((style) => ({
+      id: style.id,
+      actual: classifyCommunityStyle(style),
+      expected: expectedKind(style),
+    }));
+    for (const row of rows) {
+      expect(row.actual, `classification of ${row.id}`).toBe(row.expected);
+    }
+
+    // Full catalog: 629 styles -> 329 styles, 300 systems.
+    expect(countByKind(COMMUNITY_STYLE_PRESETS)).toEqual({
+      [COMMUNITY_STYLE_KINDS.DESIGN_STYLE]: 329,
+      [COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM]: 300,
+    });
+
+    // Per source: Stringers style cards, Stringers brand references, ScreenBench.
+    const stringersStyles = COMMUNITY_STYLE_PRESETS.filter(
+      (style) => !style.id.startsWith("brand-") && !style.id.startsWith("sb-"),
+    );
+    const stringersBrands = COMMUNITY_STYLE_PRESETS.filter((style) => style.id.startsWith("brand-"));
+    const screenbenchStyles = COMMUNITY_STYLE_PRESETS.filter((style) => style.id.startsWith("sb-"));
+    expect(stringersStyles).toHaveLength(301);
+    expect(stringersBrands).toHaveLength(300);
+    expect(screenbenchStyles).toHaveLength(28);
+    expect(countByKind(stringersStyles)).toEqual({
+      [COMMUNITY_STYLE_KINDS.DESIGN_STYLE]: 301,
+      [COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM]: 0,
+    });
+    expect(countByKind(stringersBrands)).toEqual({
+      [COMMUNITY_STYLE_KINDS.DESIGN_STYLE]: 0,
+      [COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM]: 300,
+    });
+    expect(countByKind(screenbenchStyles)).toEqual({
+      [COMMUNITY_STYLE_KINDS.DESIGN_STYLE]: 28,
+      [COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM]: 0,
+    });
+
+    // Spot checks across all three sources.
+    const byId = new Map(COMMUNITY_STYLE_PRESETS.map((style) => [style.id, style]));
+    expect(classifyCommunityStyle(byId.get("native"))).toBe(COMMUNITY_STYLE_KINDS.DESIGN_STYLE);
+    expect(classifyCommunityStyle(byId.get("brand-figma"))).toBe(COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM);
+    expect(classifyCommunityStyle(byId.get("brand-linear"))).toBe(COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM);
+    expect(classifyCommunityStyle(byId.get("sb-aurora"))).toBe(COMMUNITY_STYLE_KINDS.DESIGN_STYLE);
+  });
+
+  it("reads asset metadata instead of names or ids", () => {
+    expect(
+      classifyCommunityStyle({
+        id: "brand-like-name",
+        previews: [{ label: "Phones", src: "community/whatever-mobile.png" }],
+      }),
+    ).toBe(COMMUNITY_STYLE_KINDS.DESIGN_STYLE);
+    expect(
+      classifyCommunityStyle({
+        id: "style-like-name",
+        previews: [
+          { label: "Desktop", src: "community/whatever-desktop.png" },
+          { label: "Phones", src: "community/whatever-mobile.png" },
+        ],
+      }),
+    ).toBe(COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM);
+    // A kit alone also documents a system; a lone card cover stays a style.
+    expect(
+      classifyCommunityStyle({ previews: [{ label: "Kit", src: "community/whatever/kit.png" }] }),
+    ).toBe(COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM);
+    expect(classifyCommunityStyle({ coverImage: "community/whatever-cover.webp" })).toBe(
+      COMMUNITY_STYLE_KINDS.DESIGN_STYLE,
+    );
+    expect(classifyCommunityStyle({})).toBe(COMMUNITY_STYLE_KINDS.DESIGN_STYLE);
+  });
+
+  it("splits the gallery index into separately browseable lists", () => {
+    const all = filterCommunityStylesByKind(COMMUNITY_STYLE_PRESETS, "all");
+    const styles = filterCommunityStylesByKind(COMMUNITY_STYLE_PRESETS, "design-style");
+    const systems = filterCommunityStylesByKind(COMMUNITY_STYLE_PRESETS, "design-system");
+
+    expect(all.map((style) => style.id)).toEqual(COMMUNITY_STYLE_PRESETS.map((style) => style.id));
+    expect(styles).toHaveLength(329);
+    expect(systems).toHaveLength(300);
+    expect(styles.every((style) => classifyCommunityStyle(style) === "design-style")).toBe(true);
+    expect(systems.every((style) => classifyCommunityStyle(style) === "design-system")).toBe(true);
+
+    // The two lists are disjoint and together cover the whole catalog.
+    const styleIds = new Set(styles.map((style) => style.id));
+    const systemIds = new Set(systems.map((style) => style.id));
+    expect([...styleIds].filter((id) => systemIds.has(id))).toEqual([]);
+    expect(styleIds.size + systemIds.size).toBe(all.length);
+    // Filtering keeps catalog order, so the gallery pagination stays stable.
+    expect(styles.map((style) => style.id)).toEqual(
+      COMMUNITY_STYLE_PRESETS.filter((style) => expectedKind(style) === "design-style").map(
+        (style) => style.id,
+      ),
+    );
+  });
+});

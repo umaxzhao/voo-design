@@ -6,6 +6,11 @@ import { loadStringersCardMd } from "../editor/stringers_card_loader.js";
 import { STRINGERS_APP_TYPES } from "../stringers_styles_index.js";
 import { STRINGERS_BRAND_TYPES } from "../stringers_brands_index.js";
 import { filterDesignSystems } from "./settings_design_systems.jsx";
+import {
+  COMMUNITY_STYLE_KINDS,
+  classifyCommunityStyle,
+  filterCommunityStylesByKind,
+} from "../community_style_taxonomy.js";
 import CommunityCoverImage, { RetryableImage, coverImageProps } from "./community_cover_image.jsx";
 
 const PAGE_SIZE = 24;
@@ -258,23 +263,33 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
   const { t, locale } = useI18n();
   const [category, setCategory] = useState("all");
   const [mode, setMode] = useState("all");
+  const [kind, setKind] = useState("all");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [activeStyle, setActiveStyle] = useState(null);
 
   const filtered = useMemo(
-    () => filterDesignSystems(COMMUNITY_STYLE_PRESETS, { category, mode, query: searchQuery, t }),
-    [category, mode, searchQuery, t],
+    () =>
+      filterCommunityStylesByKind(
+        filterDesignSystems(COMMUNITY_STYLE_PRESETS, { category, mode, query: searchQuery, t }),
+        kind,
+      ),
+    [category, mode, kind, searchQuery, t],
   );
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [category, mode, searchQuery]);
+  }, [category, mode, kind, searchQuery]);
 
   const visible = filtered.slice(0, visibleCount);
   const modeOptions = [
     { id: "all", label: t("designSystems.modeAll") },
     { id: "light", label: t("designSystems.modeLight") },
     { id: "dark", label: t("designSystems.modeDark") },
+  ];
+  const kindOptions = [
+    { id: "all", label: t("welcome.community.styleKindAll") },
+    { id: COMMUNITY_STYLE_KINDS.DESIGN_STYLE, label: t("welcome.community.styleKindDesignStyle") },
+    { id: COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM, label: t("welcome.community.styleKindDesignSystem") },
   ];
 
   const [applyError, setApplyError] = useState(false);
@@ -328,7 +343,25 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="flex items-center gap-1 rounded-xl bg-white/[0.04] p-0.5"
+            role="group"
+            aria-label={t("welcome.community.styleKinds")}
+          >
+            {kindOptions.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={kind === opt.id}
+                data-testid={`community-style-kind-${opt.id}`}
+                onClick={() => setKind(opt.id)}
+                className={kind === opt.id ? CHIP_ACTIVE : CHIP_IDLE}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <div className="flex items-center gap-1 rounded-xl bg-white/[0.04] p-0.5" role="group">
             {modeOptions.map((opt) => (
               <button
@@ -367,6 +400,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
               return (
                 <article
                   key={style.id}
+                  data-style-kind={classifyCommunityStyle(style)}
                   className="group flex flex-col gap-2.5 text-left"
                 >
                   <button
