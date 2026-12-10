@@ -930,6 +930,10 @@ describe("validateSkillFields", () => {
 });
 
 describe("formatSkillMarkdown", () => {
+  it("rejects a frontmatter-only file on import", () => {
+    expect(() => parseSkillMarkdown("---\nname: Broken\n---")).toThrow("agent.skills.invalid");
+  });
+
   it("round-trips through parseSkillMarkdown", () => {
     const skill = { name: "My Skill", description: "Short desc", content: "# Body\nline" };
     expect(parseSkillMarkdown(formatSkillMarkdown(skill))).toEqual(skill);

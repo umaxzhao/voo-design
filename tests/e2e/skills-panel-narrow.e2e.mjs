@@ -316,6 +316,24 @@ await withEditorBrowser(
       "a duplicate import updates in place",
     );
 
+    // An invalid SKILL.md shows an import error and adds nothing.
+    const countBeforeInvalid = await page
+      .getByTestId("agent-skills-list")
+      .locator('[data-testid^="agent-skill-item-"]')
+      .count();
+    await page.locator('input[type="file"][accept=".md,.markdown,.txt"]').setInputFiles({
+      name: "broken.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("---\nname: Broken\n---"),
+    });
+    await page.getByTestId("agent-skills-error").waitFor({ timeout: 5_000 });
+    assert.match(await page.getByTestId("agent-skills-error").textContent(), /SKILL\.md/);
+    assert.equal(
+      await page.getByTestId("agent-skills-list").locator('[data-testid^="agent-skill-item-"]').count(),
+      countBeforeInvalid,
+      "an invalid import adds nothing",
+    );
+
     // A toggle survives a restart; a failed write rolls the UI back and retries.
     const rowSwitch = page.locator(`[data-testid="agent-skill-item-${id}"] [role="switch"]`);
     const checkedBeforeReload = await rowSwitch.getAttribute("aria-checked");

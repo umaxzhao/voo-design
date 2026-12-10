@@ -96,6 +96,7 @@ export default {
   "agent.skills.descriptionTooLong": "Descriptions are limited to 160 characters.",
   "agent.skills.duplicateName": "Another skill already uses this name.",
   "agent.skills.export": "Export .md",
+  "agent.skills.importInvalid": "Could not read that SKILL.md. Check its frontmatter and body.",
   "agent.skills.group.builtin": "Built-in",
   "agent.skills.group.installed": "Installed",
   "agent.skills.group.external": "External packs",

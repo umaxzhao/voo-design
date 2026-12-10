@@ -639,8 +639,8 @@ export default function AgentSkillsSettings() {
       );
       setError(null);
       setNotice(existing ? existing.name : null);
-    } catch (err) {
-      setError(skillErrorMessage(err));
+    } catch {
+      setError("agent.skills.importInvalid");
     }
   };
 

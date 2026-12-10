@@ -96,6 +96,7 @@ export default {
   "agent.skills.descriptionTooLong": "描述最多 160 个字符。",
   "agent.skills.duplicateName": "已存在同名 Skill。",
   "agent.skills.export": "导出 .md",
+  "agent.skills.importInvalid": "无法读取该 SKILL.md，请检查 frontmatter 与正文。",
   "agent.skills.group.builtin": "内置",
   "agent.skills.group.installed": "已安装",
   "agent.skills.group.external": "外部包",
