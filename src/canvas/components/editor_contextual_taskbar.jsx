@@ -1,8 +1,9 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Camera, Code2, Download, Film, Languages, LayoutTemplate, Palette, PenLine, Rotate3d, Sparkle, Timer, Volume2, VolumeX } from "lucide-react";
 import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconImage, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconPaint, IconPlay, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconChevronUp, IconChevronDown, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
 import { isSectionNode } from "../editor/frame-selection-unit.js";
+import { AI_ACTION, AI_CONTEXT, AI_CONTEXT_LABEL_KEYS, aiActionGroupsForContexts, resolveAiContexts } from "../editor/ai_toolbar_catalog.js";
 import { exportModel3dNodeGlb, snapshotModel3dNodeToImage } from "../editor/model3d_export.js";
 import { OperationIcon } from "./editor_properties/combine_section.jsx";
 import { BOOLEAN_OPERATIONS } from "../editor/scene_model.js";
@@ -130,6 +131,7 @@ function MoreMenuItem({
   shortcut,
   hint = null,
   disabled = false,
+  tabIndex,
   onClick,
 }) {
   return (
@@ -139,6 +141,7 @@ function MoreMenuItem({
       id={id}
       data-testid={`editor-taskbar-${id}`}
       disabled={disabled}
+      tabIndex={tabIndex}
       onClick={onClick}
       className="flex w-full items-start gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] text-neutral-200 transition-colors hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
     >
@@ -171,6 +174,15 @@ export function clampQuickbar(docRect, width, viewportWidth) {
     // Stay below the frame even when it extends beyond the visible viewport.
     top: docRect.y + docRect.height + EDITOR_PAGE_TOOLBAR_GAP,
   };
+}
+
+/** Roving focus target for the AI tools menu (wraps at both ends). */
+export function nextAiMenuIndex(length, current, direction) {
+  if (!length) return -1;
+  if (direction === "first") return 0;
+  if (direction === "last") return length - 1;
+  if (direction === "prev") return current <= 0 ? length - 1 : current - 1;
+  return current >= length - 1 ? 0 : current + 1;
 }
 
 export function reorderSelection(engine, ids, direction) {
@@ -890,112 +902,200 @@ function EditorContextualTaskBar({
     },
     ...extra,
   });
-  const aiToolItems = () => {
-    if (hasSelection && typeof onRepaint === "function") {
-      return [
-        toolItem("ai-sparkle", <QuickbarAiIcon />, label("repaint"), t("editor.taskbar.aiToolHints.repaint"), () => {
-          setAiInputMode("repaint");
-          setAiInputOpen(true);
-          setMoreOpen(false);
-          setAdjustOpen(false);
-        }),
-      ];
-    }
-    if (type === "image") {
-      return [
-        toolItem("ai-redesign", <LayoutTemplate size={14} strokeWidth={1.5} />, t("editor.taskbar.imageRedesign"), t("editor.taskbar.aiToolHints.imageRedesign"), () => openAiPromptMode("image-redesign")),
-        toolItem("ai-web-design", <Code2 size={14} strokeWidth={1.5} />, t("editor.taskbar.webDesign"), t("editor.taskbar.aiToolHints.webDesign"), () => openAiPromptMode("web-design")),
-        toolItem("ai-remove-bg", <IconMask size={14} strokeWidth={1.5} />, label("matting"), t("editor.taskbar.aiToolHints.matting"), () => { void removeBackground?.(); }, { disabled: maskBusy || !removeBackground }),
-        ...(onRepaint ? [toolItem("ai-repaint-btn", <IconPaint size={14} strokeWidth={1.5} />, label("repaint"), t("editor.taskbar.aiToolHints.repaint"), () => {
-          if (aiInputOpen && isRepaintInput) {
-            closeAiInput();
-            return;
-          }
-          setAiInputMode("repaint");
-          setAiInputOpen(true);
-          setMoreOpen(false);
-          setAdjustOpen(false);
-          setImageTo3dOpen(false);
-        }, { disabled: repaintBusy })] : []),
-        ...(onOutpaint ? [toolItem("ai-outpaint", <IconExpand size={14} strokeWidth={1.5} />, label("outpaint"), t("editor.taskbar.aiToolHints.outpaint"), () => { void onOutpaint(); }, { disabled: repaintBusy })] : []),
-        ...(onUpscale ? [toolItem("ai-upscale", <IconImageUpscale size={14} strokeWidth={1.5} />, t("editor.upscale.2x"), t("editor.taskbar.aiToolHints.upscale"), () => { void onUpscale(2); }, { disabled: upscaleBusy })] : []),
-        ...(onAutoEnhance ? [toolItem("ai-enhance", <IconWand size={14} strokeWidth={1.5} />, label("autoEnhance"), t("editor.taskbar.aiToolHints.enhance"), () => { void onAutoEnhance(); })] : []),
-        ...(onVectorize ? [toolItem("ai-vectorize", <IconBend size={14} strokeWidth={1.5} />, unlimitedSvgBusy ? t("editor.unlimitedSvg.cancel") : label("vectorize"), t("editor.taskbar.aiToolHints.vectorize"), () => {
-          setMoreOpen(false);
-          setAdjustOpen(false);
-          setImageTo3dOpen(false);
-          closeAiInput();
-          void runUnlimitedSvg();
-        })] : []),
-        ...(onImageTo3d ? [toolItem("ai-image-to-3d", <IconBox3 size={14} strokeWidth={1.5} />, t("hy3d.action"), t("editor.taskbar.aiToolHints.imageTo3d"), () => {
-          setImageTo3dOpen(true);
-          setMoreOpen(false);
-          setAdjustOpen(false);
-          closeAiInput();
-        }, { disabled: imageTo3dBusy })] : []),
-        toolItem("image-to-video", <Film size={14} strokeWidth={1.5} />, t("editor.taskbar.imageToVideo"), t("editor.taskbar.aiToolHints.imageToVideo"), () => {
-          dispatchToAgent({
-            prompt: t("editor.taskbar.imageToVideoPrompt"),
-            intent: "image-to-video",
-            context: extractNodeContext(node),
-            autoSend: true,
-            headless: true,
-          });
-        }),
-      ];
-    }
-    if (type === "text") {
-      return [
-        toolItem("ai-rewrite", <PenLine size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRewrite"), t("editor.taskbar.aiToolHints.rewrite"), () => openAiPromptMode("text-rewrite")),
-        toolItem("ai-polish", <IconWand size={14} strokeWidth={1.5} />, t("editor.taskbar.aiPolish"), t("editor.taskbar.aiToolHints.polish"), () => {
-          dispatch(t("editor.taskbar.aiPolishPrompt"), extractNodeContext(node), "text-polish");
-        }),
-        toolItem("ai-translate", <Languages size={14} strokeWidth={1.5} />, t("editor.taskbar.aiTranslate"), t("editor.taskbar.aiToolHints.translate"), () => openAiPromptMode("text-translate")),
-      ];
-    }
-    if (type === "frame") {
-      return [
-        toolItem("ai-redesign", <IconSparkles size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRedesign"), t("editor.taskbar.aiToolHints.redesign"), () => openAiPromptMode("frame-redesign")),
-        toolItem("ai-web-design", <Code2 size={14} strokeWidth={1.5} />, t("editor.taskbar.webDesign"), t("editor.taskbar.aiToolHints.webDesign"), () => openAiPromptMode("web-design")),
-        toolItem("ai-layout", <LayoutTemplate size={14} strokeWidth={1.5} />, t("editor.taskbar.aiSmartLayout"), t("editor.taskbar.aiToolHints.layout"), () => {
-          dispatch(t("editor.taskbar.aiSmartLayoutPrompt"), extractNodeContext(node), "frame-layout");
-        }),
-        toolItem("ai-restyle", <Palette size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRestyle"), t("editor.taskbar.aiToolHints.restyle"), () => openAiPromptMode("frame-restyle")),
-      ];
-    }
-    if (type === "shape") {
-      return [
-        toolItem("ai-edit-shape", <IconSparkles size={14} strokeWidth={1.5} />, t("editor.taskbar.aiEditShape"), t("editor.taskbar.aiToolHints.editShape"), () => openAiPromptMode("shape-edit")),
-        toolItem("ai-restyle", <Palette size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRestyle"), t("editor.taskbar.aiToolHints.restyle"), () => openAiPromptMode("shape-restyle")),
-        toolItem("ai-render-shape", <IconWand size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRenderShape"), t("editor.taskbar.aiToolHints.renderShape"), () => openAiPromptMode("shape-render")),
-      ];
-    }
-    if (type === "section" || type === "group" || type === "multi") {
-      return [
-        toolItem("ai-redesign", <IconSparkles size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRedesign"), t("editor.taskbar.aiToolHints.redesign"), () => openAiPromptMode("group-redesign")),
-        toolItem("ai-layout", <LayoutTemplate size={14} strokeWidth={1.5} />, t("editor.taskbar.aiSmartLayout"), t("editor.taskbar.aiToolHints.layout"), () => {
-          dispatch(t("editor.taskbar.aiSmartLayoutPrompt"), extractSelectionBundleContext(), "group-layout");
-        }),
-        toolItem("ai-restyle", <Palette size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRestyle"), t("editor.taskbar.aiToolHints.restyle"), () => openAiPromptMode("group-restyle")),
-        toolItem("ai-gen-image", <IconImage size={14} strokeWidth={1.5} />, t("editor.taskbar.aiGenImage"), t("editor.taskbar.aiToolHints.genImage"), () => openAiPromptMode("selection-to-image")),
-        toolItem("ai-gen-video", <Film size={14} strokeWidth={1.5} />, t("editor.taskbar.aiGenVideo"), t("editor.taskbar.aiToolHints.genVideo"), () => openAiPromptMode("selection-to-video")),
-        toolItem("ai-gen-html", <Code2 size={14} strokeWidth={1.5} />, t("editor.taskbar.aiGenHtml"), t("editor.taskbar.aiToolHints.genHtml"), () => openAiPromptMode("selection-to-html")),
-        toolItem("ai-gen-3d", <IconBox3 size={14} strokeWidth={1.5} />, t("editor.taskbar.aiGen3d"), t("editor.taskbar.aiToolHints.gen3d"), () => openAiPromptMode("selection-to-3d")),
-      ];
-    }
-    if (type === "video") {
-      return [
-        toolItem("video-to-video", <Sparkle size={14} strokeWidth={1.5} />, t("editor.taskbar.videoToVideo"), t("editor.taskbar.aiToolHints.videoEdit"), () => openAiPromptMode("video-edit")),
-      ];
-    }
-    if (type === "model3d") {
-      return [
-        toolItem("ai-edit-3d", <IconSparkles size={14} strokeWidth={1.5} />, t("editor.taskbar.aiEdit3d"), t("editor.taskbar.aiToolHints.edit3d"), () => openAiPromptMode("model3d-edit")),
-      ];
-    }
-    return [];
+  const aiContexts = resolveAiContexts({
+    node,
+    count,
+    pixelSelection: hasSelection && typeof onRepaint === "function",
+    maskEditing: Boolean(engine?.getMaskEdit?.()?.nodeId),
+  });
+  const aiContext = aiContexts[0];
+  const aiContextLabel = aiContexts
+    .map((context) => t(AI_CONTEXT_LABEL_KEYS[context]))
+    .join(" · ");
+  const focusAiMenuItem = (root, direction) => {
+    const items = Array.from(
+      root?.querySelectorAll?.('[role="menuitem"]:not([disabled])') ?? [],
+    );
+    if (!items.length) return;
+    const current =
+      typeof document === "undefined" ? -1 : items.indexOf(document.activeElement);
+    const next = nextAiMenuIndex(items.length, current, direction);
+    if (next >= 0) items[next]?.focus?.();
   };
-  const allAiTools = aiToolItems();
+  const focusAiMenuItemSoon = (direction) => {
+    const focus = () =>
+      focusAiMenuItem(
+        barRef.current?.querySelector?.(
+          '[data-testid="editor-taskbar-ai-tools-menu"]',
+        ),
+        direction,
+      );
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(focus);
+    else if (typeof setTimeout === "function") setTimeout(focus, 0);
+    else focus();
+  };
+  const handleAiToolsKeyDown = (event) => {
+    if (event.key === "Escape") {
+      if (!aiToolsOpen) return;
+      event.preventDefault();
+      setAiToolsOpen(false);
+      return;
+    }
+    const direction = {
+      ArrowDown: "first",
+      ArrowUp: "last",
+      Home: "first",
+      End: "last",
+    }[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    setAiToolsOpen(true);
+    focusAiMenuItemSoon(direction);
+  };
+  const handleAiMenuKeyDown = (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setAiToolsOpen(false);
+      barRef.current
+        ?.querySelector?.('[data-testid="editor-taskbar-ai-tools"]')
+        ?.focus?.();
+      return;
+    }
+    const direction = {
+      ArrowDown: "next",
+      ArrowUp: "prev",
+      Home: "first",
+      End: "last",
+    }[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    focusAiMenuItem(event.currentTarget, direction);
+  };
+  const aiItemFactories = {
+    [AI_ACTION.PIXEL_REPAINT]: () =>
+      typeof onRepaint === "function"
+        ? toolItem("ai-sparkle", <QuickbarAiIcon />, label("repaint"), t("editor.taskbar.aiToolHints.repaint"), () => {
+            setAiInputMode("repaint");
+            setAiInputOpen(true);
+            setMoreOpen(false);
+            setAdjustOpen(false);
+          })
+        : null,
+    [AI_ACTION.REDESIGN]: () =>
+      aiContext === AI_CONTEXT.IMAGE
+        ? toolItem("ai-redesign", <LayoutTemplate size={14} strokeWidth={1.5} />, t("editor.taskbar.imageRedesign"), t("editor.taskbar.aiToolHints.imageRedesign"), () => openAiPromptMode("image-redesign"))
+        : aiContext === AI_CONTEXT.FRAME
+          ? toolItem("ai-redesign", <IconSparkles size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRedesign"), t("editor.taskbar.aiToolHints.redesign"), () => openAiPromptMode("frame-redesign"))
+          : toolItem("ai-redesign", <IconSparkles size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRedesign"), t("editor.taskbar.aiToolHints.redesign"), () => openAiPromptMode("group-redesign")),
+    [AI_ACTION.WEB_DESIGN]: () =>
+      toolItem("ai-web-design", <Code2 size={14} strokeWidth={1.5} />, t("editor.taskbar.webDesign"), t("editor.taskbar.aiToolHints.webDesign"), () => openAiPromptMode("web-design")),
+    [AI_ACTION.LAYOUT]: () =>
+      aiContext === AI_CONTEXT.FRAME
+        ? toolItem("ai-layout", <LayoutTemplate size={14} strokeWidth={1.5} />, t("editor.taskbar.aiSmartLayout"), t("editor.taskbar.aiToolHints.layout"), () => {
+            dispatch(t("editor.taskbar.aiSmartLayoutPrompt"), extractNodeContext(node), "frame-layout");
+          })
+        : toolItem("ai-layout", <LayoutTemplate size={14} strokeWidth={1.5} />, t("editor.taskbar.aiSmartLayout"), t("editor.taskbar.aiToolHints.layout"), () => {
+            dispatch(t("editor.taskbar.aiSmartLayoutPrompt"), extractSelectionBundleContext(), "group-layout");
+          }),
+    [AI_ACTION.RESTYLE]: () =>
+      aiContext === AI_CONTEXT.SHAPE || aiContext === AI_CONTEXT.PATH
+        ? toolItem("ai-restyle", <Palette size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRestyle"), t("editor.taskbar.aiToolHints.restyle"), () => openAiPromptMode("shape-restyle"))
+        : aiContext === AI_CONTEXT.FRAME
+          ? toolItem("ai-restyle", <Palette size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRestyle"), t("editor.taskbar.aiToolHints.restyle"), () => openAiPromptMode("frame-restyle"))
+          : toolItem("ai-restyle", <Palette size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRestyle"), t("editor.taskbar.aiToolHints.restyle"), () => openAiPromptMode("group-restyle")),
+    [AI_ACTION.EDIT_SHAPE]: () =>
+      toolItem("ai-edit-shape", <IconSparkles size={14} strokeWidth={1.5} />, t("editor.taskbar.aiEditShape"), t("editor.taskbar.aiToolHints.editShape"), () => openAiPromptMode("shape-edit")),
+    [AI_ACTION.RENDER_SHAPE]: () =>
+      toolItem("ai-render-shape", <IconWand size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRenderShape"), t("editor.taskbar.aiToolHints.renderShape"), () => openAiPromptMode("shape-render")),
+    [AI_ACTION.REWRITE]: () =>
+      toolItem("ai-rewrite", <PenLine size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRewrite"), t("editor.taskbar.aiToolHints.rewrite"), () => openAiPromptMode("text-rewrite")),
+    [AI_ACTION.POLISH]: () =>
+      toolItem("ai-polish", <IconWand size={14} strokeWidth={1.5} />, t("editor.taskbar.aiPolish"), t("editor.taskbar.aiToolHints.polish"), () => {
+        dispatch(t("editor.taskbar.aiPolishPrompt"), extractNodeContext(node), "text-polish");
+      }),
+    [AI_ACTION.TRANSLATE]: () =>
+      toolItem("ai-translate", <Languages size={14} strokeWidth={1.5} />, t("editor.taskbar.aiTranslate"), t("editor.taskbar.aiToolHints.translate"), () => openAiPromptMode("text-translate")),
+    [AI_ACTION.REMOVE_BG]: () =>
+      aiContext === AI_CONTEXT.IMAGE || removeBackground
+        ? toolItem("ai-remove-bg", <IconMask size={14} strokeWidth={1.5} />, label("matting"), t("editor.taskbar.aiToolHints.matting"), () => { void removeBackground?.(); }, { disabled: maskBusy || !removeBackground })
+        : null,
+    [AI_ACTION.REPAINT]: () =>
+      onRepaint
+        ? toolItem("ai-repaint-btn", <IconPaint size={14} strokeWidth={1.5} />, label("repaint"), t("editor.taskbar.aiToolHints.repaint"), () => {
+            if (aiInputOpen && isRepaintInput) {
+              closeAiInput();
+              return;
+            }
+            setAiInputMode("repaint");
+            setAiInputOpen(true);
+            setMoreOpen(false);
+            setAdjustOpen(false);
+            setImageTo3dOpen(false);
+          }, { disabled: repaintBusy })
+        : null,
+    [AI_ACTION.OUTPAINT]: () =>
+      onOutpaint
+        ? toolItem("ai-outpaint", <IconExpand size={14} strokeWidth={1.5} />, label("outpaint"), t("editor.taskbar.aiToolHints.outpaint"), () => { void onOutpaint(); }, { disabled: repaintBusy })
+        : null,
+    [AI_ACTION.UPSCALE]: () =>
+      onUpscale
+        ? toolItem("ai-upscale", <IconImageUpscale size={14} strokeWidth={1.5} />, t("editor.upscale.2x"), t("editor.taskbar.aiToolHints.upscale"), () => { void onUpscale(2); }, { disabled: upscaleBusy })
+        : null,
+    [AI_ACTION.ENHANCE]: () =>
+      onAutoEnhance
+        ? toolItem("ai-enhance", <IconWand size={14} strokeWidth={1.5} />, label("autoEnhance"), t("editor.taskbar.aiToolHints.enhance"), () => { void onAutoEnhance(); })
+        : null,
+    [AI_ACTION.VECTORIZE]: () =>
+      onVectorize
+        ? toolItem("ai-vectorize", <IconBend size={14} strokeWidth={1.5} />, unlimitedSvgBusy ? t("editor.unlimitedSvg.cancel") : label("vectorize"), t("editor.taskbar.aiToolHints.vectorize"), () => {
+            setMoreOpen(false);
+            setAdjustOpen(false);
+            setImageTo3dOpen(false);
+            closeAiInput();
+            void runUnlimitedSvg();
+          })
+        : null,
+    [AI_ACTION.IMAGE_TO_3D]: () =>
+      onImageTo3d
+        ? toolItem("ai-image-to-3d", <IconBox3 size={14} strokeWidth={1.5} />, t("hy3d.action"), t("editor.taskbar.aiToolHints.imageTo3d"), () => {
+            setImageTo3dOpen(true);
+            setMoreOpen(false);
+            setAdjustOpen(false);
+            closeAiInput();
+          }, { disabled: imageTo3dBusy })
+        : null,
+    [AI_ACTION.IMAGE_TO_VIDEO]: () =>
+      toolItem("image-to-video", <Film size={14} strokeWidth={1.5} />, t("editor.taskbar.imageToVideo"), t("editor.taskbar.aiToolHints.imageToVideo"), () => {
+        dispatchToAgent({
+          prompt: t("editor.taskbar.imageToVideoPrompt"),
+          intent: "image-to-video",
+          context: extractNodeContext(node),
+          autoSend: true,
+          headless: true,
+        });
+      }),
+    [AI_ACTION.GEN_IMAGE]: () =>
+      toolItem("ai-gen-image", <IconImage size={14} strokeWidth={1.5} />, t("editor.taskbar.aiGenImage"), t("editor.taskbar.aiToolHints.genImage"), () => openAiPromptMode("selection-to-image")),
+    [AI_ACTION.GEN_VIDEO]: () =>
+      toolItem("ai-gen-video", <Film size={14} strokeWidth={1.5} />, t("editor.taskbar.aiGenVideo"), t("editor.taskbar.aiToolHints.genVideo"), () => openAiPromptMode("selection-to-video")),
+    [AI_ACTION.GEN_HTML]: () =>
+      toolItem("ai-gen-html", <Code2 size={14} strokeWidth={1.5} />, t("editor.taskbar.aiGenHtml"), t("editor.taskbar.aiToolHints.genHtml"), () => openAiPromptMode("selection-to-html")),
+    [AI_ACTION.GEN_3D]: () =>
+      toolItem("ai-gen-3d", <IconBox3 size={14} strokeWidth={1.5} />, t("editor.taskbar.aiGen3d"), t("editor.taskbar.aiToolHints.gen3d"), () => openAiPromptMode("selection-to-3d")),
+    [AI_ACTION.VIDEO_TO_VIDEO]: () =>
+      toolItem("video-to-video", <Sparkle size={14} strokeWidth={1.5} />, t("editor.taskbar.videoToVideo"), t("editor.taskbar.aiToolHints.videoEdit"), () => openAiPromptMode("video-edit")),
+    [AI_ACTION.EDIT_3D]: () =>
+      toolItem("ai-edit-3d", <IconSparkles size={14} strokeWidth={1.5} />, t("editor.taskbar.aiEdit3d"), t("editor.taskbar.aiToolHints.edit3d"), () => openAiPromptMode("model3d-edit")),
+  };
+  const aiToolGroups = aiActionGroupsForContexts(aiContexts)
+    .map(({ context, actionIds }) => ({
+      context,
+      items: actionIds.map((id) => aiItemFactories[id]?.()).filter(Boolean),
+    }))
+    .filter((group) => group.items.length > 0);
+  const allAiTools = aiToolGroups.flatMap((group) =>
+    group.items.map((item) => ({ ...item, context: group.context })),
+  );
   const imagePrimaryIds = new Set([
     "ai-remove-bg",
     "ai-repaint-btn",
@@ -1003,14 +1103,14 @@ function EditorContextualTaskBar({
     "ai-upscale",
   ]);
   const primaryImageTools =
-    type === "image"
+    aiContext === AI_CONTEXT.IMAGE
       ? allAiTools.filter((item) => imagePrimaryIds.has(item.id))
       : [];
   const secondaryImageTools =
-    type === "image"
+    aiContext === AI_CONTEXT.IMAGE
       ? allAiTools.filter((item) => !imagePrimaryIds.has(item.id))
       : [];
-  const aiTools = type === "image" ? secondaryImageTools : allAiTools;
+  const aiTools = aiContext === AI_CONTEXT.IMAGE ? secondaryImageTools : allAiTools;
   const primaryImageActions = primaryImageTools.length ? (
     <div
       data-testid="editor-taskbar-image-primary"
@@ -1026,7 +1126,7 @@ function EditorContextualTaskBar({
     </div>
   ) : null;
   const ai = aiTools.length ? (
-    <div data-testid="editor-taskbar-ai-group" className="flex items-center gap-0.5">
+    <div data-testid="editor-taskbar-ai-group" data-ai-contexts={aiContexts.join(" ")} className="flex items-center gap-0.5">
       <div className="relative">
         <button
           type="button"
@@ -1037,35 +1137,51 @@ function EditorContextualTaskBar({
           aria-pressed={aiToolsOpen}
           aria-haspopup="menu"
           aria-expanded={aiToolsOpen}
+          aria-controls="editor-taskbar-ai-tools-menu"
           onClick={toggleAiTools}
+          onKeyDown={handleAiToolsKeyDown}
           onContextMenu={(event) => {
             event.preventDefault();
             closeAiInput();
-            setAiToolsOpen((open) => !open);
+            const next = !aiToolsOpen;
+            setAiToolsOpen(next);
+            if (next) focusAiMenuItemSoon("first");
           }}
           className={aiToolsOpen ? ACTIVE_BUTTON : AI_BUTTON}
         >
           <IconSparkles size={14} strokeWidth={1.5} />
         </button>
         <div
+            id="editor-taskbar-ai-tools-menu"
             role="menu"
+            aria-label={t("editor.taskbar.aiToolsFor", { context: aiContextLabel })}
             data-testid="editor-taskbar-ai-tools-menu"
+            data-ai-contexts={aiContexts.join(" ")}
             hidden={!aiToolsOpen}
+            onKeyDown={handleAiMenuKeyDown}
             className={`${aiToolsOpen ? "" : "hidden "}absolute bottom-full left-0 z-50 mb-2 w-60 rounded-xl bg-neutral-900 p-1.5 shadow-pop`}
           >
             <div className="px-2.5 pb-1.5 pt-1" data-testid="editor-taskbar-ai-tools-guide">
               <p className="text-[11px] font-medium text-neutral-100">{t("editor.taskbar.aiTools")}</p>
+              <p className="mt-0.5 text-[10px] leading-snug text-neutral-500" data-testid="editor-taskbar-ai-context">{aiContextLabel}</p>
               <p className="mt-0.5 text-[10px] leading-snug text-neutral-500">{t("editor.taskbar.aiToolsHint")}</p>
             </div>
             <div className="mx-1.5 mb-1 h-px bg-white/10" />
             <div className="flex flex-col gap-0.5">
-              {aiTools.map((item) => (
-                <MoreMenuItem key={item.id} {...item} />
+              {aiTools.map((item, index) => (
+                <Fragment key={item.id}>
+                  {aiTools[index - 1]?.context !== item.context ? (
+                    <div role="presentation" data-testid={`editor-taskbar-ai-group-${item.context}`} className="px-2.5 pb-0.5 pt-1 text-[9px] uppercase tracking-wide text-neutral-500">
+                      {t(AI_CONTEXT_LABEL_KEYS[item.context])}
+                    </div>
+                  ) : null}
+                  <MoreMenuItem {...item} tabIndex={-1} />
+                </Fragment>
               ))}
             </div>
           </div>
       </div>
-      {!hasSelection && type === "image" ? moreButton : null}
+      {!hasSelection && aiContext === AI_CONTEXT.IMAGE ? moreButton : null}
     </div>
   ) : null;
   const islandDoc = timelineExpanded ? engine?.getDocument?.() : null;
@@ -1677,7 +1793,7 @@ function EditorContextualTaskBar({
     ) : null}
     <div ref={actionsRef} onScroll={updateScrollState} className="flex min-w-0 items-center gap-0.5 overflow-x-auto" data-testid={`editor-taskbar-${type}-actions`}>
     {transforming ? <>{action("applyTransform", <IconCheck size={14} strokeWidth={1.5} />, () => engine?.applySelectionTransform?.())}{action("cancelTransform", <IconClose size={14} strokeWidth={1.5} />, () => engine?.cancelSelectionTransform?.())}</> : pen ? <>{action("finishPath", <IconCheck size={14} strokeWidth={1.5} />, () => finishPenPathEditing(engine), { label: t("editor.pen.closeEdit") })}</> : hasSelection ? <>{action("transform", <IconCrop size={14} strokeWidth={1.5} />, () => engine?.beginSelectionTransform?.())}{action("invert", <IconSwap size={14} strokeWidth={1.5} />, () => engine?.invertPixelSelection?.())}{action("deselect", <IconClose size={14} strokeWidth={1.5} />, () => clearActivePixelSelection(engine))}{typeof onRepaint === "function" ? <><Divider />{ai}</> : null}</> : <>
-      {!node && !count && selectionTool ? <>{action("marquee", <IconCrop size={14} strokeWidth={1.5} />, () => engine?.setTool?.(TOOL.MARQUEE))}{action("lasso", <IconUnlink size={14} strokeWidth={1.5} />, () => engine?.setTool?.(TOOL.LASSO))}</> : <>
+      {!node && !count && selectionTool ? <>{action("marquee", <IconCrop size={14} strokeWidth={1.5} />, () => engine?.setTool?.(TOOL.MARQUEE))}{action("lasso", <IconUnlink size={14} strokeWidth={1.5} />, () => engine?.setTool?.(TOOL.LASSO))}{ai ? <><Divider />{ai}</> : null}</> : <>
       {webAiButtons}
       {type === "image" ? <>
         <input ref={fileRef} hidden type="file" accept="image/*" aria-label={label("replace")} onChange={event => {
