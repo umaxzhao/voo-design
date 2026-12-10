@@ -17,6 +17,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { gunzipSync } from "node:zlib";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDesignStore } from "../../src/store/design_store.js";
@@ -35,6 +37,7 @@ const PEAK_MEMORY_BUDGET_MB = 2048;
 
 const tempDir = mkdtempSync(join(tmpdir(), "voo-large-document-qa-"));
 const savedPath = join(tempDir, "large-document.voo");
+const memoryPath = join(tempDir, "memory-cycle.voo");
 
 afterAll(() => {
   vi.unstubAllGlobals();
@@ -282,6 +285,112 @@ describe("large-document persistence", () => {
       expect(saveMs).toBeLessThan(SAVE_BUDGET_MS);
       expect(reopenMs).toBeLessThan(REOPEN_BUDGET_MS);
       expect(peakDeltaMb).toBeLessThan(PEAK_MEMORY_BUDGET_MB);
+    },
+    180_000,
+  );
+
+  it(
+    "keeps retained heap flat across five open/save cycles",
+    async () => {
+      // --expose-gc when the runner provides it; otherwise the same flag via v8.
+      let gcFunction = null;
+      const forceGc = () => {
+        if (!gcFunction) {
+          gcFunction =
+            typeof globalThis.gc === "function"
+              ? globalThis.gc
+              : (() => {
+                  setFlagsFromString("--expose_gc");
+                  return runInNewContext("gc");
+                })();
+        }
+        gcFunction();
+      };
+      const measureHeap = () => {
+        forceGc();
+        forceGc();
+        return process.memoryUsage();
+      };
+
+      const baseDoc = readBaseFixture();
+      const sourceDoc = buildLargeDocument(baseDoc, COPIES);
+      const sourceBytes = new TextEncoder().encode(
+        JSON.stringify({
+          format: "voo-editor",
+          version: 2,
+          kind: "design",
+          document: sourceDoc,
+          assets: {},
+        }),
+      );
+      writeFileSync(memoryPath, sourceBytes);
+      vi.stubGlobal("window", {
+        electronAPI: {
+          saveFileDialog: async () => memoryPath,
+          writeFileBytes: async (path, data) => writeFileSync(path, data),
+          readFileBytes: async (path) => readFileSync(path),
+          statFile: async (path) => {
+            const info = statSync(path);
+            return { mtimeMs: info.mtimeMs, size: info.size };
+          },
+          renameFile: async (from, to) => renameSync(from, to),
+          deleteFile: async (path) => rmSync(path, { force: true }),
+        },
+      });
+      const initial = useDesignStore.getInitialState();
+
+      // One warm-up cycle so the recorded cycles all read the saved binary
+      // format and the lazy import/cache costs are already paid.
+      const runCycle = async () => {
+        const bytes = readFileSync(memoryPath);
+        const doc = await openBytes(bytes, "memory-cycle.voo");
+        const pageId = useDesignStore.getState().editingNodeId;
+        useDesignStore.setState({ filePath: memoryPath, fileName: "memory-cycle.voo" });
+        const engine = {
+          serialise: () => doc,
+          exportPng: () => null,
+          exportFullResPng: () => null,
+          flushTransforms: async () => {},
+          flushPaints: async () => {},
+          flushMasks: async () => {},
+          hasUnpersistedPixels: () => false,
+        };
+        const result = await saveVooProject({
+          store: useDesignStore.getState(),
+          enginesRef: { current: new Map([[pageId, { ready: true, engine }]]) },
+        });
+        expect(result.success).toBe(true);
+        // Drop every reference the cycle produced, then collect.
+        useDesignStore.setState(initial, true);
+      };
+
+      await runCycle();
+      measureHeap();
+      const samples = [];
+      for (let cycle = 1; cycle <= 5; cycle++) {
+        await runCycle();
+        const usage = measureHeap();
+        samples.push({
+          cycle,
+          heapMb: usage.heapUsed / 1024 / 1024,
+          externalMb: usage.external / 1024 / 1024,
+          arrayBuffersMb: usage.arrayBuffers / 1024 / 1024,
+        });
+      }
+      console.log(
+        `memory-stability: ${samples.map((sample) => `#${sample.cycle} heap=${sample.heapMb.toFixed(1)}MB external=${sample.externalMb.toFixed(1)}MB arrayBuffers=${sample.arrayBuffersMb.toFixed(1)}MB`).join(" | ")}`,
+      );
+
+      // Small threshold: 12 MB over five cycles (~2.4 MB/cycle), not a leak.
+      const HEAP_GROWTH_BUDGET_MB = 12;
+      const growthMb = samples[4].heapMb - samples[0].heapMb;
+      expect(growthMb).toBeLessThan(HEAP_GROWTH_BUDGET_MB);
+      // No single cycle may jump far beyond the whole budget either.
+      for (let index = 1; index < samples.length; index++) {
+        expect(samples[index].heapMb - samples[index - 1].heapMb).toBeLessThan(
+          HEAP_GROWTH_BUDGET_MB,
+        );
+      }
     },
     180_000,
   );
