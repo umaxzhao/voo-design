@@ -14,6 +14,8 @@ vi.mock("react-dom", async (original) => ({
 }));
 
 import SettingsDrawer from "../../src/canvas/components/settings_drawer.jsx";
+import AgentModelsSettings from "../../src/canvas/components/agent_models_settings.jsx";
+import AgentAssistantSettings from "../../src/canvas/components/agent_assistant_settings.jsx";
 
 const render = (tab) =>
   renderToStaticMarkup(<SettingsDrawer open initialTab={tab} onClose={() => {}} />);
@@ -23,6 +25,15 @@ describe("settings accessibility", () => {
     const html = render("general");
     expect(html).toContain('role="tabpanel"');
     expect(html).not.toMatch(/<main[^>]*role="tabpanel"/);
+  });
+
+  it("lets each model select's visible value be part of its accessible name", () => {
+    const html = renderToStaticMarkup(<><AgentModelsSettings /><AgentAssistantSettings /></>);
+    const pairs = [...html.matchAll(/<button[^>]*aria-label="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)]
+      .map((match) => ({ aria: match[1], text: match[2].replace(/<[^>]+>/g, "").trim() }))
+      .filter((pair) => /^settings\.assistant\.(agentModel|imageModel|imageSize)\b/.test(pair.aria));
+    expect(pairs.length).toBeGreaterThanOrEqual(3);
+    for (const pair of pairs) expect(pair.aria).toContain(pair.text);
   });
 
   it("includes the avatar's visible initials in its accessible name", () => {
