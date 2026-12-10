@@ -39,7 +39,9 @@ export function parseSkillPreview(raw) {
   let code = null;
   const flushText = () => {
     if (!buffer.length) return;
-    blocks.push({ type: "text", text: buffer.join("\n") });
+    const text = buffer.join("\n");
+    // Whitespace around fences (and an empty document) is not a visible block.
+    if (text.trim()) blocks.push({ type: "text", text });
     buffer = [];
   };
   for (const line of text.split("\n")) {

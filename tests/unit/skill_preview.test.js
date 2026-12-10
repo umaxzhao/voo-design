@@ -43,4 +43,23 @@ describe("parseSkillPreview", () => {
     expect(isSafePreviewUrl("file:///etc/passwd")).toBe(false);
     expect(isSafePreviewUrl("not a url")).toBe(false);
   });
+
+  it("drops empty and whitespace-only text blocks", () => {
+    expect(parseSkillPreview("")).toEqual([]);
+    expect(parseSkillPreview("   \n\n")).toEqual([]);
+    const blocks = parseSkillPreview("\n\n```js\nx\n```\n\n");
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toMatchObject({ type: "code", language: "js", text: "x" });
+  });
+
+  it("keeps long content whole instead of truncating it", () => {
+    const paragraph = `${"长内容段落 ".repeat(120)}\n`;
+    const raw = paragraph.repeat(20) + "```md\n" + "code line\n".repeat(200) + "```";
+    const blocks = parseSkillPreview(raw);
+    const text = blocks.filter((b) => b.type === "text").reduce((sum, b) => sum + b.text.length, 0);
+    const code = blocks.find((b) => b.type === "code");
+    expect(text).toBe(paragraph.length * 20 - 1);
+    expect(code.text.split("\n")).toHaveLength(200);
+    expect(blocks.every((b) => b.type !== "text" || b.text.trim())).toBe(true);
+  });
 });
