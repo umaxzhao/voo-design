@@ -521,6 +521,7 @@ export const EDITOR_MODULES = [
       "platform.dsh-plugin-market",
     ],
     suites: [
+      "settings-drawer-keyboard",
       "settings-drawer-sections-axe",
       "settings-drawer-axe",
       "settings-drawer-focus",
