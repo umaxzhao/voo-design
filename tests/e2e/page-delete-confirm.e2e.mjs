@@ -41,6 +41,22 @@ await withEditorBrowser(async ({ page, tool }) => {
     throw new Error(`Rename undo failed: ${JSON.stringify(renameCheck)}`);
   }
 
+  const reorderCheck = await page.evaluate(async () => {
+    const { useDesignStore } = await import("/src/store/design_store.js");
+    const state = useDesignStore.getState();
+    const id = state.editingNodeId;
+    const ids = state.nodes.map((node) => node.id);
+    const index = ids.indexOf(id);
+    const direction = index > 0 ? -1 : 1;
+    useDesignStore.getState().reorderEditorPage(id, direction);
+    const after = useDesignStore.getState().nodes.map((node) => node.id);
+    useDesignStore.getState().undo();
+    const restored = useDesignStore.getState().nodes.map((node) => node.id);
+    return { id, index, direction, moved: after.indexOf(id) === index + direction, restoredSame: restored.join() === ids.join() };
+  });
+  console.log("REORDER", JSON.stringify(reorderCheck));
+  if (!reorderCheck.moved || !reorderCheck.restoredSame) throw new Error(`Reorder undo failed: ${JSON.stringify(reorderCheck)}`);
+
   await requestDelete();
   await page.waitForTimeout(300);
   const dialog = page.getByTestId("confirm-delete-canvas");

@@ -331,9 +331,19 @@ export const useDesignStore = create((set, get) => {
       const index = state.nodes.findIndex((node) => node.id === id);
       const target = index + direction;
       if (index < 0 || ![-1, 1].includes(direction) || target < 0 || target >= state.nodes.length) return state;
+      const beforeNodes = state.nodes;
       const nodes = [...state.nodes];
       [nodes[index], nodes[target]] = [nodes[target], nodes[index]];
-      return { nodes, isDirty: true };
+      return {
+        nodes,
+        isDirty: true,
+        redoStack: [],
+        undoStack: [...(state.undoStack || []), {
+          actionId: "page.reorder",
+          undo: () => set({ nodes: beforeNodes }),
+          redo: () => set({ nodes }),
+        }],
+      };
     });
   },
 
