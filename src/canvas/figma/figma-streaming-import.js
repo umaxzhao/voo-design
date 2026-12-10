@@ -89,6 +89,7 @@ export async function figBytesToVooFileStreaming(bytes, options = {}) {
   }
   const names = new Map(canvases.map((canvas) => [canvas.key, canvas.name]));
   const backgrounds = new Map(canvases.map((canvas) => [canvas.key, canvas.background]));
+  const guides = new Map(canvases.map((canvas) => [canvas.key, canvas.guides]));
   const order = [...canvases.map((canvas) => canvas.key), ""];
   const activeKeys = order.filter((key) => byCanvas.has(key));
 
@@ -111,6 +112,7 @@ export async function figBytesToVooFileStreaming(bytes, options = {}) {
       width,
       height,
       roots: canvasRoots,
+      guides: guides.get(key),
     };
   });
 
@@ -185,6 +187,7 @@ export async function figBytesToVooFileStreaming(bytes, options = {}) {
     // Figma CANVAS is an unbounded root, not an artboard frame.
     sceneDoc.isCanvasRoot = true;
     sceneDoc.nodes = pageNodes;
+    if (meta.guides?.length) sceneDoc.guides = meta.guides;
     if (ctx.variablesV2) sceneDoc.variablesV2 = ctx.variablesV2;
     pages.push({
       id: meta.id,

@@ -635,6 +635,18 @@ it("keeps space-around and stretch when the schema knows them", async () => {
   expect(raw.stackCounterAlignItems).toBe("MIN");
 });
 
+it("keeps ruler guides and warns about layout grids", async () => {
+  const guides = [{ id: "g1", type: "v", pos: 120 }, { id: "g2", type: "h", pos: 40 }];
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000" }];
+  const container = buildFigContainer({ nodes, guides }, await createFigmaExportTemplate());
+  const canvas = container.message.nodeChanges.find((n) => n.type === "CANVAS");
+  expect(canvas.guides).toEqual([{ axis: "X", offset: 120 }, { axis: "Y", offset: 40 }]);
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.guides.map((g) => [g.type, g.pos])).toEqual([["v", 120], ["h", 40]]);
+  const grids = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ layoutGrids: [{ pattern: "GRID" }] })] }, new Map());
+  expect(grids.warnings.map((w) => w.message)).toContain("layout-grids-dropped");
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },

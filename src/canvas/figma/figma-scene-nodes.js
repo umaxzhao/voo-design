@@ -23,6 +23,8 @@ function applyCommon(node, ctx, layer) {
   if (opacity < 1) layer.opacity = Math.max(0, opacity);
   if (node.raw.visible === false) layer.visible = false;
   layer.blendMode = blendModeOf(node.raw);
+  // Per-layer layout grids have no editor counterpart.
+  if (asArray(node.raw.layoutGrids).length > 0) note(ctx, "layout-grids-dropped");
   // The editor models neither a hyperlink nor prototype interactions.
   if (node.raw.hyperlink) note(ctx, "hyperlink-dropped");
   if (asArray(node.raw.prototypeInteractions).length > 0) note(ctx, "interactions-dropped");

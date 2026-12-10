@@ -31,6 +31,15 @@ function readNode(change) {
   };
 }
 
+/** Native canvas guides as the editor's ruler guides (axis X is a vertical line). */
+function editorGuides(raw) {
+  return asArray(raw).map((entry) => {
+    const guide = asObject(entry);
+    const offset = asNumber(guide?.offset);
+    return Number.isFinite(offset) ? { id: crypto.randomUUID(), type: guide?.axis === "X" || guide?.axis === 0 ? "v" : "h", pos: offset } : null;
+  }).filter(Boolean);
+}
+
 function byPosition(a, b) {
   return a.position < b.position ? -1 : a.position > b.position ? 1 : 0;
 }
@@ -81,6 +90,7 @@ export function buildTopLevel(message) {
     key: node.key,
     name: node.name,
     background: canvasBackgroundHex(node.raw),
+    guides: editorGuides(node.raw.guides),
   }));
   return { roots: visibleRoots.sort(byPosition), canvases };
 }

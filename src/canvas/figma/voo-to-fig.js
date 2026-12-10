@@ -627,6 +627,11 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
     strokeWeight: 0,
     strokeAlign: "CENTER",
     strokeJoin: "BEVEL",
+    // Ruler guides belong to the page; the native record is on the canvas.
+    ...(Array.isArray(sceneDoc?.guides) && sceneDoc.guides.length
+      ? { guides: sceneDoc.guides.filter((guide) => Number.isFinite(guide.pos))
+        .map((guide) => ({ axis: guide.type === "v" ? "X" : "Y", offset: guide.pos })) }
+      : {}),
   };
 
   return {

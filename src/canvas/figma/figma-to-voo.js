@@ -27,11 +27,16 @@ export function figmaMessageToPages(message, images = new Map()) {
   }
   const names = new Map(canvases.map((canvas) => [canvas.key, canvas.name]));
   const backgrounds = new Map(canvases.map((canvas) => [canvas.key, canvas.background]));
+  const guides = new Map(canvases.map((canvas) => [canvas.key, canvas.guides]));
   const order = [...canvases.map((canvas) => canvas.key), ""];
   // One editor page per Figma canvas: its frames and loose shapes share one page.
   const pages = order
     .filter((key) => byCanvas.has(key))
-    .map((key) => canvasPage(byCanvas.get(key), names.get(key) || "Page 1", ctx, backgrounds.get(key) ?? "transparent"));
+    .map((key) => {
+      const page = canvasPage(byCanvas.get(key), names.get(key) || "Page 1", ctx, backgrounds.get(key) ?? "transparent");
+      if (guides.get(key)?.length) page.guides = guides.get(key);
+      return page;
+    });
   if (pages.length === 0) return null;
 
   const layerCount = pages.reduce((total, page) => total + page.nodes.length, 0);
