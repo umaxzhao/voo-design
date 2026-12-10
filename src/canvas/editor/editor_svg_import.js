@@ -956,7 +956,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             const useClip = viewportClipId(
               viewport,
               matrix,
-              attrs.overflow ?? style.overflow,
+              style.overflow ?? attrs.overflow,
               effectiveClipId,
             );
             activeUseTargets.add(target);
@@ -1000,7 +1000,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       const nextClip = viewportClipId(
         viewport,
         matrix,
-        attrs.overflow ?? style.overflow,
+        style.overflow ?? attrs.overflow,
         effectiveClipId,
       );
       for (const child of children) {

@@ -86,4 +86,26 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(rotatedEvidence.outside[3], 0, `rotated outside=${rotatedEvidence.outside}`);
   assert.ok(rotatedEvidence.beforeOutside[0] > 180 && rotatedEvidence.beforeOutside[3] > 0, `rotated before=${rotatedEvidence.beforeOutside}`);
   console.log("PASS rotated svg viewport clips to its quad mask");
+
+  // A rounded ancestor clip-path must intersect the viewport clip: the corner
+  // of the viewport sits outside the ancestor's rounded rect and must not leak.
+  const rounded = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+    '<defs><clipPath id="round"><rect x="0" y="0" width="100" height="100" rx="50"/></clipPath></defs>' +
+    '<g clip-path="url(#round)"><svg x="10" y="10" width="40" height="40" viewBox="0 0 10 10">' +
+    '<rect x="0" y="0" width="5" height="5" fill="#e0483f"/></svg></g></svg>';
+  const roundedEvidence = await page.evaluate(async (svgText) => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svgText));
+    const engine = window.__vooEditor;
+    engine.setDoc({ ...voo.document, isCanvasRoot: true });
+    engine.commitEditorDocument();
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return { corner: at(10, 10), edge: at(12, 12), deep: at(14, 14), middle: at(20, 20) };
+  }, rounded);
+  console.log("rounded pixels:", JSON.stringify(roundedEvidence));
+  assert.equal(roundedEvidence.corner[3], 0, `rounded corner=${roundedEvidence.corner}`);
+  assert.equal(roundedEvidence.edge[3], 0, `rounded edge=${roundedEvidence.edge}`);
+  assert.ok(roundedEvidence.middle[3] > 200, `rounded middle=${roundedEvidence.middle}`);
+  console.log("PASS rounded ancestor clip-path intersects the nested viewport");
 }, { mcpLink: true });

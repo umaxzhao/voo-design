@@ -162,3 +162,24 @@ describe("nested <svg> rotated viewport clipping", () => {
     expect(rect).toMatchObject({ x: 35, y: 10, width: 10, height: 10 });
   });
 });
+
+describe("nested <svg> overflow resolution", () => {
+  it("lets the style property win over the overflow attribute", () => {
+    const nodes = parseSvgStringToNodes(
+      `${SVG_OPEN}<svg x="10" y="10" width="40" height="40" viewBox="0 0 10 10"` +
+        ' overflow="visible" style="overflow: hidden">' +
+        '<rect x="8" y="8" width="5" height="5"/></svg></svg>',
+    ).nodes;
+    const rect = nodes.find((node) => node.kind === "rect" && node.width === 20);
+    expect(rect.clipTo).toBeTruthy();
+  });
+
+  it("does not inherit overflow from a group", () => {
+    const nodes = parseSvgStringToNodes(
+      `${SVG_OPEN}<g style="overflow: visible"><svg x="10" y="10" width="40" height="40" viewBox="0 0 10 10">` +
+        '<rect x="8" y="8" width="5" height="5"/></svg></g></svg>',
+    ).nodes;
+    const rect = nodes.find((node) => node.kind === "rect" && node.width === 20);
+    expect(rect.clipTo).toBeTruthy();
+  });
+});
