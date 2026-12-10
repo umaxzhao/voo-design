@@ -244,6 +244,9 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
     // Figma serializes the blur radius. Canvas2D stores Gaussian sigma.
     ...(effects.length ? { effects } : {}),
     strokeWeight: node.strokeWidth > 0 ? node.strokeWidth : 0,
+    // A child of an auto-layout frame keeps its stretch/grow sizing.
+    ...(node.layoutGrow > 0 ? { stackChildPrimaryGrow: node.layoutGrow } : {}),
+    ...(node.layoutAlign ? { stackChildAlignSelf: ({ start: "MIN", center: "CENTER", end: "MAX", stretch: "STRETCH" })[node.layoutAlign] } : {}),
     fillPaints: fillsOf(node, imageAssets),
     ...(node.maskBase ? { mask: true, maskType: node.maskType === "luminance" ? "LUMINANCE" : node.maskType === "outline" ? "OUTLINE" : "ALPHA" } : {}),
     strokePaints: node.strokeWidth > 0 ? solidPaints(node.stroke) : [],

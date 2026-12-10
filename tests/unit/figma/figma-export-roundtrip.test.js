@@ -89,3 +89,16 @@ it.each(["union", "subtract", "intersect", "exclude"])("exports the %s Boolean r
   expect(back.document.nodes[0]).toMatchObject({ kind: "path", pen: true, fill: "#ffffff", fillRule: "evenodd" });
   expect(back.document.nodes[0].points.length).toBeGreaterThan(3);
 });
+
+it("keeps auto-layout container and child sizing", async () => {
+  const nodes = [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200,
+      autoLayout: { direction: "horizontal", gap: 12, crossGap: 8, padding: { left: 10, top: 20, right: 30, bottom: 40 },
+        justifyContent: "space-between", alignItems: "center", widthMode: "hug", heightMode: "fixed", wrap: true } },
+    { id: "c", name: "Child", kind: "rect", parentId: "f", x: 0, y: 0, width: 50, height: 50, fill: "#ff0000", layoutGrow: 1, layoutAlign: "stretch" },
+  ];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  const [frame, child] = back.document.nodes;
+  expect(frame.autoLayout).toMatchObject({ direction: "horizontal", gap: 12, crossGap: 8, widthMode: "hug", heightMode: "fixed", wrap: true });
+  expect(child).toMatchObject({ layoutGrow: 1, layoutAlign: "stretch" });
+});
