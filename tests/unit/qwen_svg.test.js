@@ -64,6 +64,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await setQwenSvgEnabled(false);
+  await removeLocalQwenSvg();
   delete globalThis.window?.__vooEditor;
   vi.unstubAllGlobals();
 });
@@ -98,6 +99,30 @@ describe("Qwen-SVG experimental model entry", () => {
       redirect: "error",
     }));
     expect(await getLocalQwenSvg()).toBeNull();
+  });
+
+  it("uses the saved endpoint for generation", async () => {
+    await saveLocalQwenSvg({ baseUrl: DEFAULT_QWEN_SVG_BASE_URL, model: "Qwen-SVG" });
+    const fetchMock = vi.fn(async () => Response.json({ choices: [{ message: { content: SAMPLE } }] }));
+    const result = await requestQwenSvg({ prompt: "draw a mark", fetch: fetchMock });
+    expect(fetchMock.mock.calls[0][0]).toBe(DEFAULT_QWEN_SVG_BASE_URL + "/chat/completions");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).model).toBe("Qwen-SVG");
+    expect(result.svg).toBe(SAMPLE);
+  });
+
+  it.each(["https://remote.example/v1", "not a url", "http://127.0.0.1:10001/v1?token=secret"])(
+    "rejects an invalid local endpoint (%s)",
+    async (value) => {
+      await expect(saveLocalQwenSvg({ baseUrl: value })).rejects.toMatchObject({ code: "invalidLocalEndpoint" });
+    },
+  );
+
+  it("still reports missing weights when no endpoint is saved", async () => {
+    await removeLocalQwenSvg();
+    await expect(requestQwenSvg({ prompt: "draw" })).rejects.toMatchObject({
+      code: "qwenSvgModelNotAvailable",
+      message: expect.stringContaining("not available"),
+    });
   });
 
   it("stores endpoint-bound credentials and clears them on removal", async () => {

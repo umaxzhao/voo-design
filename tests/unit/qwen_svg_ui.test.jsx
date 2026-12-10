@@ -9,9 +9,9 @@ vi.mock("../../src/canvas/use_i18n.js", () => ({
 }));
 
 import EditorContextualTaskbar from "../../src/canvas/components/editor_contextual_taskbar.jsx";
-import QwenSvgSettingsRow, { applyQwenSvgToggle } from "../../src/canvas/components/qwen_svg_settings_row.jsx";
+import QwenSvgSettingsRow, { applyQwenSvgToggle, saveQwenSvgEndpoint } from "../../src/canvas/components/qwen_svg_settings_row.jsx";
 import { runQwenSvgPrompt } from "../../src/canvas/components/editor_hooks/use_qwen_svg_command.js";
-import { QWEN_SVG_ENABLED_KEY } from "../../src/shared/qwen_svg_local.js";
+import { QWEN_SVG_ENABLED_KEY, getLocalQwenSvg, removeLocalQwenSvg } from "../../src/shared/qwen_svg_local.js";
 import { getSetting, setSetting } from "../../src/shared/settings.js";
 import sceneEditorEn from "../../src/shared/i18n/scene-editor-en.js";
 import sceneEditorZh from "../../src/shared/i18n/scene-editor-zh.js";
@@ -32,6 +32,7 @@ function renderImageTaskbar() {
 
 afterEach(async () => {
   await setSetting(QWEN_SVG_ENABLED_KEY, false);
+  await removeLocalQwenSvg();
 });
 
 describe("Qwen-SVG vectorize menu entry", () => {
@@ -66,6 +67,26 @@ describe("Qwen-SVG settings switch", () => {
     await applyQwenSvgToggle(false);
     expect(getSetting(QWEN_SVG_ENABLED_KEY)).toBe(false);
     expect(renderImageTaskbar()).not.toContain("editor-taskbar-ai-vectorize-qwen");
+  });
+});
+
+describe("Qwen-SVG endpoint settings", () => {
+  it("renders the endpoint field and the unpublished-weights hint", () => {
+    const html = renderToStaticMarkup(<QwenSvgSettingsRow />);
+    expect(html).toContain('data-testid="settings-qwen-svg-endpoint"');
+    expect(html).toContain('data-testid="settings-qwen-svg-endpoint-save"');
+    expect(html).toContain("settings.assistant.qwenSvgHint");
+    expect(html).toContain("settings.assistant.qwenSvgEndpointHint");
+  });
+
+  it("saves a loopback endpoint and rejects an invalid URL without replacing it", async () => {
+    await expect(saveQwenSvgEndpoint("http://127.0.0.1:10001/v1")).resolves.toMatchObject({
+      baseUrl: "http://127.0.0.1:10001/v1",
+    });
+    await expect(saveQwenSvgEndpoint("https://remote.example/v1")).rejects.toMatchObject({
+      code: "invalidLocalEndpoint",
+    });
+    expect((await getLocalQwenSvg()).baseUrl).toBe("http://127.0.0.1:10001/v1");
   });
 });
 
