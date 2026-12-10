@@ -185,6 +185,7 @@ check(
 // 3) Index consistency
 const docsIndex = fs.readFileSync("docs/README.md", "utf8");
 check("docs index links the skill reference", docsIndex.includes("voo-design-skill-reference.md"));
+check("docs index links the skills guide", docsIndex.includes("skills-guide.md"));
 const usedKeys = [...fs.readFileSync("src/canvas/components/agent_skills_settings.jsx", "utf8").matchAll(/(?<![\w$])t\("([^"]+)"\)/g)].map(
   (match) => match[1],
 );

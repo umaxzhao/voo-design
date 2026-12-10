@@ -1422,3 +1422,19 @@ describe("packRefreshNotice", () => {
     expect(packRefreshNotice({ state: "unknown" }, false)).toBe("agent.skills.packUpdateFailed");
   });
 });
+
+describe("skills documentation", () => {
+  it("is indexed and only mentions real i18n keys", () => {
+    const index = fs.readFileSync(new URL("../../docs/README.md", import.meta.url), "utf8");
+    expect(index).toContain("skills-guide.md");
+    expect(index).toContain("voo-design-skill-reference.md");
+
+    const guide = fs.readFileSync(new URL("../../docs/skills-guide.md", import.meta.url), "utf8");
+    const keys = [...new Set([...guide.matchAll(/`(agent\.skills\.[A-Za-z.]+)`/g)].map((match) => match[1]))];
+    expect(keys.length).toBeGreaterThan(10);
+    for (const key of keys) {
+      expect(en[key], key).toBeTruthy();
+      expect(zh[key], key).toBeTruthy();
+    }
+  });
+});
