@@ -682,6 +682,22 @@ it("keeps blend and opacity per layer inside groups", async () => {
   expect(byName.C2).toMatchObject({ blendMode: "source-over", opacity: 1 });
 });
 
+it("keeps effects on an image fill layer", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 6, 6, 6]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const image = { hash, hashHex: Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join(""), bytes, name: "cover" };
+  const shadow = (blur) => ({ enabled: true, color: "#000000", blur, spread: 0, offsetX: 1, offsetY: 2, opacity: 50 });
+  const nodes = [{ id: "n", name: "Photo", kind: "image", imageId: "cover", x: 0, y: 0, width: 80, height: 60,
+    imageScaleMode: "crop", imageTransform: [0.5, 0, 0, 0.5, 0.25, 0.25],
+    effects: { shadows: [shadow(4), shadow(8)], innerShadows: [shadow(2)] }, layerBlur: 2 }];
+  const assets = new Map([["cover", image]]);
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate(), { imageAssets: assets });
+  const back = (await figBytesToVooFileStreaming(await serializeFigArchive(container, { name: "x", images: assets }))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ imageScaleMode: "crop", imageTransform: [0.5, 0, 0, 0.5, 0.25, 0.25], layerBlur: 2 });
+  expect(back.document.nodes[0].effects.shadows.map((s) => s.blur)).toEqual([4, 8]);
+  expect(back.document.nodes[0].effects.innerShadows.map((s) => s.blur)).toEqual([2]);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
