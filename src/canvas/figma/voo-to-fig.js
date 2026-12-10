@@ -219,14 +219,41 @@ function positionKey(index) {
 function maskOrderedChildren(list) {
   // Nothing is clipped: keep the list as it is.
   if (!list.some((node) => node.clipTo)) return list;
-  const pending = [...list];
+  // Same order as repeatedly taking the first ready layer, without rescanning:
+  // a layer waits until the mask it names is placed, then becomes ready.
+  const position = new Map(list.map((node, index) => [node.id, index]));
+  const waiting = new Map();
+  const ready = new Uint8Array(list.length);
+  const placed = new Uint8Array(list.length);
+  let cursor = list.length;
+  const markReady = (index) => {
+    if (placed[index] || ready[index]) return;
+    ready[index] = 1;
+    if (index < cursor) cursor = index;
+  };
+  list.forEach((node, index) => {
+    const target = node.clipTo && position.get(node.clipTo);
+    if (target === undefined) markReady(index);
+    else {
+      const bucket = waiting.get(node.clipTo);
+      if (bucket) bucket.push(index);
+      else waiting.set(node.clipTo, [index]);
+    }
+  });
   const out = [];
-  const placed = new Set();
-  while (pending.length) {
-    const index = pending.findIndex((node) => !node.clipTo || placed.has(node.clipTo)
-      || !pending.some((other) => other.id === node.clipTo));
-    out.push(...pending.splice(index < 0 ? 0 : index, 1));
-    placed.add(out.at(-1).id);
+  while (out.length < list.length) {
+    while (cursor < list.length && !ready[cursor]) cursor += 1;
+    if (cursor === list.length) {
+      // A clip cycle: break it at the first pending layer, as the scan did.
+      cursor = placed.indexOf(0);
+      ready[cursor] = 1;
+      continue;
+    }
+    const index = cursor;
+    ready[index] = 0;
+    placed[index] = 1;
+    out.push(list[index]);
+    for (const waiter of waiting.get(list[index].id) ?? []) markReady(waiter);
   }
   return out;
 }
