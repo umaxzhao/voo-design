@@ -233,6 +233,21 @@ describe("skills search ordering", () => {
     expect(ids.slice(2)).toEqual(["d1", "d2"]);
   });
 
+  it("keeps the input order for three equal prefix matches", () => {
+    const customSkills = ["Alpha Red", "Alpha Green", "Alpha Blue"].map((name, index) => ({
+      id: `id-${index}`,
+      name,
+      description: "",
+      content: "x",
+      enabled: true,
+    }));
+    expect(filterSkillsList({ query: "alpha", customSkills }).visibleCustomSkills.map((skill) => skill.name)).toEqual([
+      "Alpha Red",
+      "Alpha Green",
+      "Alpha Blue",
+    ]);
+  });
+
   it("keeps the input order for equal relevance", () => {
     const customSkills = [
       { id: "z", name: "Alpha One", description: "", content: "x", enabled: true },
@@ -697,6 +712,14 @@ describe("skills list performance", () => {
     console.log(`filterSkillsList: ${perOp.toFixed(3)} ms/op for 1000 skills`);
     expect(result.visibleCustomSkills).toHaveLength(1000);
     expect(perOp).toBeLessThan(10);
+
+    // Rapid typing: a 10-keystroke burst is one filter per prefix, far below a
+    // debounce threshold, so no debounce is warranted.
+    const burst = performance.now();
+    for (let i = 1; i <= 10; i += 1) filterSkillsList({ query: "hand layout".slice(0, i), customSkills: huge });
+    const burstMs = performance.now() - burst;
+    console.log(`10-keystroke burst over 1000 skills: ${burstMs.toFixed(2)} ms`);
+    expect(burstMs).toBeLessThan(50);
   });
 });
 
