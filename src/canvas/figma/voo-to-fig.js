@@ -111,11 +111,13 @@ function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", i
 }
 
 function fillsOf(node, imageAssets) {
+  // A stacked fill owns its own scale mode, crop and tile scale; fall back to the node's for a bare paint.
+  if (Array.isArray(node.fills)) return node.fills.flatMap((paint) =>
+    paintOf(paint.fill, paint.opacity, paint.visible, paint.blendMode, imageAssets.get(paint.imageId),
+      paint.imageScaleMode ? paint : node));
   if (node.kind === NODE_KIND.IMAGE && node.imageId) {
     return paintOf(null, 1, true, node.blendMode, imageAssets.get(node.imageId), node);
   }
-  if (Array.isArray(node.fills)) return node.fills.flatMap((paint) =>
-    paintOf(paint.fill, paint.opacity, paint.visible, paint.blendMode, imageAssets.get(paint.imageId), node));
   return paintOf(node.fill, node.fillOpacity ?? 1, node.fillHidden !== true, node.fillBlendMode,
     imageAssets.get(node.imageId), node);
 }
