@@ -201,6 +201,7 @@ export default {
   "welcome.dialog.cancel": "Cancel",
   "welcome.dialog.emptyTrashConfirm": "Are you sure you want to empty trash? All items will be permanently removed.",
   "welcome.recent.openFailed": "Could not open this document. {reason}",
+  "welcome.recent.pptxUnsupported": "PowerPoint (.pptx) import is not supported yet. Export the deck as PDF or images and import those.",
   "welcome.recent.draftMissing": "This unsaved draft is no longer available.",
   "welcome.recents.remove": "Remove from recents",
   "welcome.edited": "Edited ",

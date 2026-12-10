@@ -39,6 +39,7 @@ import { decodeVooBinary, encodeVooBinary, isVooBinary } from "./voo_binary.js";
 import {
   buildSnapshotZip,
   extractSnapshotZip,
+  isPptxPackage,
   isSnapshotZipName,
   isZipBytes,
 } from "./snapshot_io.js";
@@ -819,7 +820,10 @@ async function openVooSource({ store, bytes, name, path, handle }) {
   // regular envelope validation so Open accepts both formats.
   if (isSnapshotZipName(name) || isZipBytes(bytes)) {
     const snapshot = extractSnapshotZip(bytes);
-    if (!snapshot) throw new Error("Invalid snapshot package");
+    if (!snapshot) {
+      if (isPptxPackage(bytes)) throw new Error(t("welcome.recent.pptxUnsupported"));
+      throw new Error("Invalid snapshot package");
+    }
     bytes = snapshot.vooBytes;
     name = snapshot.name || String(name).replace(/\.zip$/i, ".voo");
   }
