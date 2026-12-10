@@ -137,6 +137,7 @@ export default {
   "welcome.community.copyContent": "复制内容",
   "welcome.community.designSpec": "DESIGN.md",
   "welcome.community.copied": "已复制",
+  "welcome.community.copyFailed": "复制失败",
   "welcome.community.like": "点赞",
   "welcome.community.save": "收藏",
   "welcome.community.saved": "已收藏",

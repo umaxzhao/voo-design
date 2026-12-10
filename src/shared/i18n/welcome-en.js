@@ -137,6 +137,7 @@ export default {
   "welcome.community.copyContent": "Copy",
   "welcome.community.designSpec": "DESIGN.md",
   "welcome.community.copied": "Copied",
+  "welcome.community.copyFailed": "Copy failed",
   "welcome.community.like": "Like",
   "welcome.community.save": "Save",
   "welcome.community.saved": "Saved",

@@ -224,6 +224,7 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
   const [promptText, setPromptText] = useState("");
   const [loadingPrompt, setLoadingPrompt] = useState(Boolean(style?.cardUrl));
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -266,10 +267,14 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
     if (!promptText) return;
     try {
       await navigator.clipboard?.writeText(promptText);
+      setCopyFailed(false);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // ignore clipboard errors
+      // The clipboard can be blocked (permissions, insecure context).
+      setCopied(false);
+      setCopyFailed(true);
+      setTimeout(() => setCopyFailed(false), 2500);
     }
   };
 
@@ -350,7 +355,9 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
                 className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-white disabled:opacity-40 max-sm:min-h-11"
               >
                 {copied ? <Check size={11} /> : <Copy size={11} />}
-                <span>{copied ? t("welcome.community.copied") : t("welcome.community.copyContent")}</span>
+                <span role={copyFailed ? "alert" : undefined} className={copyFailed ? "text-rose-400" : undefined}>
+                  {copied ? t("welcome.community.copied") : copyFailed ? t("welcome.community.copyFailed") : t("welcome.community.copyContent")}
+                </span>
               </button>
             </div>
             <pre
