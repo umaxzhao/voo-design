@@ -112,6 +112,11 @@ export function announcementText(announcement, translate = (key) => key) {
   return `${translate(message)}${revision % 2 ? "\u200B" : ""}`;
 }
 
+/** Announce an empty search once per transition, not on every keystroke. */
+export function shouldAnnounceEmptySearch({ empty, query, previouslyEmpty = false } = {}) {
+  return Boolean(empty && String(query ?? "").trim() && !previouslyEmpty);
+}
+
 /** Spoken label for a group header: its title and how many entries it holds. */
 export function groupHeaderLabel(title, count) {
   return `${String(title ?? "").trim()} (${Number(count) || 0})`;

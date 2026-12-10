@@ -36,6 +36,7 @@ import {
   resolveCollapsedGroups,
   skillPreviewMeta,
   skillWriteResult,
+  shouldAnnounceEmptySearch,
   SKILL_SOURCE_COLORS,
   sliceSkillsForRender,
   uninstallSkill,
@@ -1481,5 +1482,15 @@ describe("source badge contrast", () => {
         expect(value, `${source} on ${surface}`).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+});
+
+describe("shouldAnnounceEmptySearch", () => {
+  it("announces once per transition into an empty search", () => {
+    expect(shouldAnnounceEmptySearch({ empty: true, query: "zzz", previouslyEmpty: false })).toBe(true);
+    expect(shouldAnnounceEmptySearch({ empty: true, query: "zzzz", previouslyEmpty: true })).toBe(false);
+    expect(shouldAnnounceEmptySearch({ empty: false, query: "zzz", previouslyEmpty: false })).toBe(false);
+    expect(shouldAnnounceEmptySearch({ empty: true, query: "   ", previouslyEmpty: false })).toBe(false);
+    expect(shouldAnnounceEmptySearch()).toBe(false);
   });
 });

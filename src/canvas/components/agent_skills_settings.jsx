@@ -63,6 +63,7 @@ import {
   setExternalSkillPackVersion,
   skillGroupCounts,
   SKILL_SOURCE_COLORS,
+  shouldAnnounceEmptySearch,
   skillRowLabel,
   nextAnnouncement,
   nextCustomLimit,
@@ -829,9 +830,13 @@ export default function AgentSkillsSettings() {
     empty: skillsListEmpty,
   } = useMemo(() => filterSkillsList({ query, customSkills, translate: t }), [query, customSkills]);
   const groupCounts = skillGroupCounts({ visiblePresets, visibleCustomSkills, visiblePacks });
-  // A search that hides everything is announced, not just rendered.
+  // A search that hides everything is announced once, not on every keystroke.
+  const wasEmptyRef = useRef(false);
   useEffect(() => {
-    if (skillsListEmpty && query.trim()) announce("agent.skills.searchEmpty");
+    if (shouldAnnounceEmptySearch({ empty: skillsListEmpty, query, previouslyEmpty: wasEmptyRef.current })) {
+      announce("agent.skills.searchEmpty");
+    }
+    wasEmptyRef.current = skillsListEmpty;
   }, [skillsListEmpty, query]);
   // Every row costs render time; 1000 stored skills would render the whole list
   // on each keystroke. Show the first page and let the user expand it.
@@ -1350,12 +1355,12 @@ export default function AgentSkillsSettings() {
         </p>
       )}
       {versionNotice && (
-        <p data-testid="agent-skills-version-notice" className="text-[11px] text-neutral-400">
+        <p role="status" data-testid="agent-skills-version-notice" className="text-[11px] text-neutral-400">
           {t(versionNotice)}
         </p>
       )}
       {upgradedNotice && (
-        <p data-testid="agent-skills-upgraded" className="text-[11px] text-neutral-400">
+        <p role="status" data-testid="agent-skills-upgraded" className="text-[11px] text-neutral-400">
           {t("agent.skills.upgraded")}
         </p>
       )}
