@@ -961,7 +961,7 @@ function EditorContextualTaskBar({
           setImageTo3dOpen(false);
           closeAiInput();
           void onVectorize(vectorizeMode, { threshold: vectorizeThreshold, detail: vectorizeDetail });
-        }, { disabled: vectorizeBusy || type !== "image" })] : []),
+        }, { disabled: type !== "image" })] : []),
         ...(onImageTo3d ? [toolItem("ai-image-to-3d", <IconBox3 size={14} strokeWidth={1.5} />, t("hy3d.action"), t("editor.taskbar.aiToolHints.imageTo3d"), () => {
           setImageTo3dOpen(true);
           setMoreOpen(false);
@@ -992,7 +992,7 @@ function EditorContextualTaskBar({
           setImageTo3dOpen(false);
           closeAiInput();
           void onVectorize(vectorizeMode, { threshold: vectorizeThreshold, detail: vectorizeDetail });
-        }, { disabled: vectorizeBusy })];
+        })];
       }
     }
     if (type === "text") {
@@ -1047,6 +1047,7 @@ function EditorContextualTaskBar({
     return [];
   };
   const allAiTools = aiToolItems();
+  const batchVectorizeItem = type === "multi" ? allAiTools.find((item) => item.id === "ai-vectorize") ?? null : null;
   const imagePrimaryIds = new Set([
     "ai-remove-bg",
     "ai-repaint-btn",
@@ -1848,6 +1849,36 @@ function EditorContextualTaskBar({
     ) : null}
     {moreOpen && <div role="menu" data-testid="editor-taskbar-more-menu" className="absolute bottom-full right-0 z-50 mb-2 max-h-[70vh] w-56 overflow-y-auto rounded-xl bg-neutral-900 p-2 shadow-pop">
       <div className="flex flex-col gap-0.5">
+        {vectorizeBusy && onVectorize && type !== "image" ? <>
+          <MoreMenuItem
+            id="vectorize-cancel"
+            label={t("editor.vectorize.cancel")}
+            hint={vectorizeProgress ? `${t("editor.vectorize.progress")} ${vectorizeProgress.index + 1}/${vectorizeProgress.total}` : null}
+            icon={<IconBend size={14} strokeWidth={1.5} />}
+            onClick={() => {
+              void onVectorize(vectorizeMode, { threshold: vectorizeThreshold, detail: vectorizeDetail });
+              setMoreOpen(false);
+            }}
+          />
+          <div className="my-1 h-px bg-white/10" />
+        </> : null}
+        {batchVectorizeItem && !vectorizeBusy ? <>
+          <VectorizeMenuItemRow
+            item={batchVectorizeItem}
+            onSelect={() => {
+              batchVectorizeItem.onClick();
+              setMoreOpen(false);
+            }}
+            mode={vectorizeMode}
+            onModeChange={setVectorizeMode}
+            threshold={vectorizeThreshold}
+            detail={vectorizeDetail}
+            onThresholdChange={setVectorizeThreshold}
+            onDetailChange={setVectorizeDetail}
+            disabled={false}
+          />
+          <div className="my-1 h-px bg-white/10" />
+        </> : null}
         {type === "image" ? <>
           {secondaryImageTools.map((item) =>
             item.id === "ai-vectorize" ? (

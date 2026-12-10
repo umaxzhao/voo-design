@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeVectorizeMode } from "../../use_editor_setting.js";
+import { t } from "../../../shared/i18n.js";
 
 /**
  * The `vectorize_image` arguments for one toolbar choice. Fill keeps the
@@ -52,16 +53,23 @@ export async function runVectorizeQueue({ layerIds, run, signal, onProgress }) {
   };
 }
 
-/** Surfaces the batch outcome and leaves the failed layers selected for retry. */
-export function applyVectorizeOutcome(engine, outcome) {
+/**
+ * Surfaces the batch outcome and leaves the failed layers selected for retry.
+ * `translate` is injected so the helper stays testable without i18n state.
+ */
+export function applyVectorizeOutcome(engine, outcome, translate = (key) => key) {
   const failed = outcome.failed.map((entry) => entry.layerId);
+  const summary = translate("editor.vectorize.summary", {
+    succeeded: outcome.succeeded.length,
+    failed: failed.length,
+  });
   if (failed.length) {
     engine?.selectExactly?.(failed);
-    engine?.setRegionHint?.("editor.vectorize.partial", "error");
+    engine?.setRegionHint?.(summary, "error");
   } else {
-    engine?.setRegionHint?.("editor.vectorize.done");
+    engine?.setRegionHint?.(summary);
   }
-  return { succeeded: outcome.succeeded.length, failed: failed.length };
+  return { succeeded: outcome.succeeded.length, failed: failed.length, summary };
 }
 
 function selectedImageIds(engine, imageIds) {
@@ -108,7 +116,12 @@ export function useVectorizeImageCommand(engine, imageIds) {
         onProgress: (entry) => {
           if (controller.signal.aborted) return;
           setProgress(entry);
-          engine.setRegionHint?.("editor.vectorize.working");
+          engine.setRegionHint?.(
+            t("editor.vectorize.progressDetail", {
+              current: entry.index + 1,
+              total: entry.total,
+            }),
+          );
         },
         run: (layerId) =>
           runVectorizeImageCommand({
@@ -128,7 +141,7 @@ export function useVectorizeImageCommand(engine, imageIds) {
             },
           }),
       });
-      if (!controller.signal.aborted) applyVectorizeOutcome(engine, outcome);
+      if (!controller.signal.aborted) applyVectorizeOutcome(engine, outcome, t);
     } catch {
       if (controller.signal.aborted) return;
       engine.setRegionHint?.("editor.vectorize.failed", "error");

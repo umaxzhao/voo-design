@@ -413,10 +413,10 @@ export function EditorAiMenuSection({
             <div className="min-w-0 flex-1">
               <AiMenuItem
                 icon={IconBend}
-                label={t("editor.taskbar.vectorize")}
+                label={vectorizeBusy ? t("editor.vectorize.cancel") : t("editor.taskbar.vectorize")}
                 title={t("editor.taskbar.vectorizeHint")}
                 testId="more-vectorize"
-                disabled={vectorizeBusy || vectorizeDisabled}
+                disabled={vectorizeDisabled}
                 onClick={run(() =>
                   onVectorize(vectorizeMode, { threshold: vectorizeThreshold, detail: vectorizeDetail }),
                 )}

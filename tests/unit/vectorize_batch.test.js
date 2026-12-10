@@ -54,16 +54,22 @@ describe("batch vectorize queue", () => {
       failed: [{ layerId: "img-2", error: new Error("boom") }, { layerId: "img-3", error: new Error("boom") }],
       summary: "1 succeeded, 2 failed",
     };
-    expect(applyVectorizeOutcome(engine, outcome)).toEqual({ succeeded: 1, failed: 2 });
+    expect(applyVectorizeOutcome(engine, outcome)).toEqual({
+      succeeded: 1,
+      failed: 2,
+      summary: "editor.vectorize.summary",
+    });
     expect(engine.selectExactly).toHaveBeenCalledWith(["img-2", "img-3"]);
-    expect(engine.setRegionHint).toHaveBeenCalledWith("editor.vectorize.partial", "error");
+    expect(engine.setRegionHint).toHaveBeenCalledWith("editor.vectorize.summary", "error");
+    const translate = (key, params) => `${key}:${params.succeeded}/${params.failed}`;
+    expect(applyVectorizeOutcome(engine, outcome, translate).summary).toBe("editor.vectorize.summary:1/2");
   });
 
   it("reports success when nothing failed", () => {
     const engine = { selectExactly: vi.fn(), setRegionHint: vi.fn() };
     applyVectorizeOutcome(engine, { succeeded: ["img-1"], failed: [], summary: "1 succeeded, 0 failed" });
     expect(engine.selectExactly).not.toHaveBeenCalled();
-    expect(engine.setRegionHint).toHaveBeenCalledWith("editor.vectorize.done");
+    expect(engine.setRegionHint).toHaveBeenCalledWith("editor.vectorize.summary");
   });
 
   it("stops the queue when cancelled mid-run", async () => {
