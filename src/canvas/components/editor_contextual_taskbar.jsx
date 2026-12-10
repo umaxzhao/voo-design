@@ -1,7 +1,7 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Camera, Code2, Download, Film, Languages, LayoutTemplate, Palette, PenLine, Rotate3d, Sparkle, Timer, Volume2, VolumeX } from "lucide-react";
-import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconImage, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconPaint, IconPlay, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconChevronUp, IconChevronDown, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
+import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconFrame, IconImage, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconPaint, IconPlay, IconSection, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconChevronUp, IconChevronDown, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
 import { isSectionNode } from "../editor/frame-selection-unit.js";
 import { AI_ACTION, AI_CONTEXT, AI_CONTEXT_LABEL_KEYS, aiActionGroupsForContexts, resolveAiContexts } from "../editor/ai_toolbar_catalog.js";
 import { exportModel3dNodeGlb, snapshotModel3dNodeToImage } from "../editor/model3d_export.js";
@@ -903,21 +903,18 @@ function EditorContextualTaskBar({
     </>
   );
   const moreButton = (
-    <>
-      <Divider />
-      {action("more", <IconMore size={14} strokeWidth={1.5} />, () => {
-        setMoreOpen(!moreOpen);
-        setAiToolsOpen(false);
-        setAdjustOpen(false);
-        setImageTo3dOpen(false);
-        closeAiInput();
-      }, {
-        label: label("more"),
-        active: moreOpen,
-        "aria-haspopup": "menu",
-        "aria-expanded": moreOpen
-      })}
-    </>
+    action("more", <IconMore size={14} strokeWidth={1.5} />, () => {
+      setMoreOpen(!moreOpen);
+      setAiToolsOpen(false);
+      setAdjustOpen(false);
+      setImageTo3dOpen(false);
+      closeAiInput();
+    }, {
+      label: label("more"),
+      active: moreOpen,
+      "aria-haspopup": "menu",
+      "aria-expanded": moreOpen
+    })
   );
   const toolItem = (id, icon, labelText, hint, onClick, extra = {}) => ({
     id,
@@ -1214,7 +1211,6 @@ function EditorContextualTaskBar({
             </div>
           </div>
       </div>
-      {!hasSelection && aiContext === AI_CONTEXT.IMAGE ? moreButton : null}
     </div>
   ) : null;
   const islandDoc = timelineExpanded ? engine?.getDocument?.() : null;
@@ -1581,23 +1577,176 @@ function EditorContextualTaskBar({
   };
 
   const timelineAction = node?.id && type !== "multi" ? (
-    <>
-      <Divider />
-      {action("frame-timeline", <Timer size={14} strokeWidth={1.5} />, () => {
-        setMoreOpen(false);
-        setAdjustOpen(false);
-        setImageTo3dOpen(false);
-        closeAiInput();
-        setTimelineExpanded((open) => {
-          if (open) setTimelinePlaying(false);
-          return !open;
-        });
-      }, {
-        label: t("editor.motion.timeline"),
-        active: timelineExpanded,
-      })}
-    </>
+    action("frame-timeline", <Timer size={14} strokeWidth={1.5} />, () => {
+      setMoreOpen(false);
+      setAdjustOpen(false);
+      setImageTo3dOpen(false);
+      closeAiInput();
+      setTimelineExpanded((open) => {
+        if (open) setTimelinePlaying(false);
+        return !open;
+      });
+    }, {
+      label: t("editor.motion.timeline"),
+      active: timelineExpanded,
+    })
   ) : null;
+  const identityLabel = transforming
+    ? t("editor.taskbar.transform")
+    : pen
+      ? t("editor.taskbar.aiContext.path")
+      : hasSelection
+        ? t("editor.taskbar.aiContext.pixel")
+        : count > 1
+          ? t("editor.bottomBar.layerCount", { count })
+          : node
+            ? node.name || t(AI_CONTEXT_LABEL_KEYS[aiContext])
+            : null;
+  const identityIcon = transforming ? (
+    <IconCrop size={12} strokeWidth={1.5} />
+  ) : pen ? (
+    <IconBend size={12} strokeWidth={1.5} />
+  ) : hasSelection ? (
+    <IconMask size={12} strokeWidth={1.5} />
+  ) : count > 1 ? (
+    <IconLayers size={12} strokeWidth={1.5} />
+  ) : aiContext === AI_CONTEXT.IMAGE ? (
+    <IconImage size={12} strokeWidth={1.5} />
+  ) : aiContext === AI_CONTEXT.FRAME ? (
+    <IconFrame size={12} strokeWidth={1.5} />
+  ) : aiContext === AI_CONTEXT.SECTION ? (
+    <IconSection size={12} strokeWidth={1.5} />
+  ) : aiContext === AI_CONTEXT.TEXT ? (
+    <PenLine size={12} strokeWidth={1.5} />
+  ) : aiContext === AI_CONTEXT.PATH ? (
+    <IconBend size={12} strokeWidth={1.5} />
+  ) : aiContext === AI_CONTEXT.VIDEO ? (
+    <Film size={12} strokeWidth={1.5} />
+  ) : aiContext === AI_CONTEXT.MODEL3D ? (
+    <IconBox3 size={12} strokeWidth={1.5} />
+  ) : (
+    <IconSparkles size={12} strokeWidth={1.5} />
+  );
+  const identityChip = identityLabel ? (
+    <div
+      data-testid="editor-taskbar-identity"
+      title={identityLabel}
+      className="flex max-w-[120px] shrink-0 items-center gap-1 px-1 text-[10px] uppercase tracking-wide text-neutral-400"
+    >
+      <span aria-hidden="true" className="flex shrink-0 items-center">
+        {identityIcon}
+      </span>
+      <span className="truncate">{identityLabel}</span>
+      {node?.locked ? (
+        <span role="img" aria-label={t("editor.lock")} title={t("editor.lock")}>
+          <IconLock size={10} />
+        </span>
+      ) : null}
+      {node?.visible === false ? (
+        <span role="img" aria-label={t("editor.hide")} title={t("editor.hide")}>
+          <IconEyeOff size={10} />
+        </span>
+      ) : null}
+    </div>
+  ) : null;
+  const segment = (key, content, groupLabel = null) =>
+    content ? (
+      <div
+        role={groupLabel ? "group" : undefined}
+        aria-label={groupLabel || undefined}
+        data-testid={`editor-taskbar-${key}-segment`}
+        className="flex shrink-0 items-center gap-0.5"
+      >
+        {content}
+      </div>
+    ) : null;
+  const aiSegmentContent =
+    transforming || pen ? null : hasSelection ? (
+      ai
+    ) : !node && !count && selectionTool ? (
+      ai
+    ) : (
+      <>
+        {webAiButtons}
+        {type === "image" ? primaryImageActions : ai}
+      </>
+    );
+  const editSegmentContent = transforming ? (
+    <>
+      {action("applyTransform", <IconCheck size={14} strokeWidth={1.5} />, () => engine?.applySelectionTransform?.())}
+      {action("cancelTransform", <IconClose size={14} strokeWidth={1.5} />, () => engine?.cancelSelectionTransform?.())}
+    </>
+  ) : pen ? (
+    action("finishPath", <IconCheck size={14} strokeWidth={1.5} />, () => finishPenPathEditing(engine), { label: t("editor.pen.closeEdit") })
+  ) : hasSelection ? (
+    <>
+      {action("transform", <IconCrop size={14} strokeWidth={1.5} />, () => engine?.beginSelectionTransform?.())}
+      {action("invert", <IconSwap size={14} strokeWidth={1.5} />, () => engine?.invertPixelSelection?.())}
+      {action("deselect", <IconClose size={14} strokeWidth={1.5} />, () => clearActivePixelSelection(engine))}
+    </>
+  ) : (
+    <>
+      {!node && !count && selectionTool ? (
+        <>
+          {action("marquee", <IconCrop size={14} strokeWidth={1.5} />, () => engine?.setTool?.(TOOL.MARQUEE))}
+          {action("lasso", <IconUnlink size={14} strokeWidth={1.5} />, () => engine?.setTool?.(TOOL.LASSO))}
+        </>
+      ) : null}
+      {timelineAction}
+      {type === "frame" ? action("frame-preview", <IconPlay size={14} strokeWidth={1.5} />, () => {
+        window.dispatchEvent(new CustomEvent("voo:open-frame-preview", {
+          detail: { nodeId: node?.id },
+        }));
+      }, { label: t("toolbar.preview") }) : null}
+      {type === "video" ? action("mute-video", node?.media?.muted ? <VolumeX size={14} strokeWidth={1.5} /> : <Volume2 size={14} strokeWidth={1.5} />, () => {
+        edit({
+          media: {
+            ...(node?.media ?? {}),
+            muted: !node?.media?.muted,
+          },
+        });
+      }, { label: t("editor.taskbar.muteVideo"), active: Boolean(node?.media?.muted) }) : null}
+      {type === "model3d" ? (
+        <>
+          {action("rotate-3d", <Rotate3d size={14} strokeWidth={1.5} />, () => {
+            window.dispatchEvent(new CustomEvent("voo:toggle-model3d-orbit", {
+              detail: { nodeId: node?.id }
+            }));
+          }, { label: t("hy3d.orbitOnCanvas"), active: model3dOrbitActive })}
+          {action("snapshot-3d", <Camera size={14} strokeWidth={1.5} />, () => {
+            void snapshotModel3dNodeToImage(engine, node);
+          }, { label: t("hy3d.snapshotToImage") })}
+          {action("export-glb", <Download size={14} strokeWidth={1.5} />, () => {
+            void exportModel3dNodeGlb(node);
+          }, { label: t("hy3d.exportGlb") })}
+        </>
+      ) : null}
+    </>
+  );
+  const moreSegmentContent =
+    transforming || pen || hasSelection ? null : moreButton;
+  const imageFileInput = type === "image" ? (
+    <input ref={fileRef} hidden type="file" accept="image/*" aria-label={label("replace")} onChange={event => {
+      const file = event.target.files?.[0];
+      const id = node?.id;
+      if (file && id && engine?.replaceNodeBitmap) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          void engine.replaceNodeBitmap(id, reader.result, {
+            resetCrop: true
+          });
+        };
+        reader.readAsDataURL(file);
+      }
+      event.target.value = "";
+    }} />
+  ) : null;
+  const rowSegments = [
+    identityChip ? { key: "identity", content: identityChip } : null,
+    aiSegmentContent ? { key: "ai", content: segment("ai", aiSegmentContent, t("editor.bottomBar.aiGroup")) } : null,
+    editSegmentContent ? { key: "edit", content: segment("edit", editSegmentContent, t("editor.bottomBar.editGroup")) } : null,
+    moreSegmentContent ? { key: "more", content: segment("more", moreSegmentContent) } : null,
+  ].filter(Boolean);
   const handleIslandMouseEnter = () => {
     if (hoverCloseTimerRef.current) {
       clearTimeout(hoverCloseTimerRef.current);
@@ -1620,7 +1769,7 @@ function EditorContextualTaskBar({
       setAiInputMode(defaultAiInputMode());
     }, 220);
   };
-  const toolbar = <nav ref={barRef} data-testid="editor-contextual-taskbar" aria-label={label("ariaLabel")} onMouseEnter={handleIslandMouseEnter} onMouseLeave={handleIslandMouseLeave} style={docked ? {
+  const toolbar = <nav ref={barRef} data-testid="editor-contextual-taskbar" role="toolbar" aria-orientation="horizontal" aria-label={t("editor.bottomBar.actions")} onMouseEnter={handleIslandMouseEnter} onMouseLeave={handleIslandMouseLeave} style={docked ? {
     left: "50%",
     bottom: "3.25rem",
     maxWidth: "calc(100vw - 16px)"
@@ -1825,79 +1974,13 @@ function EditorContextualTaskBar({
       </button>
     ) : null}
     <div ref={actionsRef} onScroll={updateScrollState} className="flex min-w-0 items-center gap-0.5 overflow-x-auto" data-testid={`editor-taskbar-${type}-actions`}>
-    {transforming ? <>{action("applyTransform", <IconCheck size={14} strokeWidth={1.5} />, () => engine?.applySelectionTransform?.())}{action("cancelTransform", <IconClose size={14} strokeWidth={1.5} />, () => engine?.cancelSelectionTransform?.())}</> : pen ? <>{action("finishPath", <IconCheck size={14} strokeWidth={1.5} />, () => finishPenPathEditing(engine), { label: t("editor.pen.closeEdit") })}</> : hasSelection ? <>{action("transform", <IconCrop size={14} strokeWidth={1.5} />, () => engine?.beginSelectionTransform?.())}{action("invert", <IconSwap size={14} strokeWidth={1.5} />, () => engine?.invertPixelSelection?.())}{action("deselect", <IconClose size={14} strokeWidth={1.5} />, () => clearActivePixelSelection(engine))}{typeof onRepaint === "function" ? <><Divider />{ai}</> : null}</> : <>
-      {!node && !count && selectionTool ? <>{action("marquee", <IconCrop size={14} strokeWidth={1.5} />, () => engine?.setTool?.(TOOL.MARQUEE))}{action("lasso", <IconUnlink size={14} strokeWidth={1.5} />, () => engine?.setTool?.(TOOL.LASSO))}{ai ? <><Divider />{ai}</> : null}</> : <>
-      {webAiButtons}
-      {type === "image" ? <>
-        <input ref={fileRef} hidden type="file" accept="image/*" aria-label={label("replace")} onChange={event => {
-              const file = event.target.files?.[0];
-              const id = node?.id;
-              if (file && id && engine?.replaceNodeBitmap) {
-                const reader = new FileReader();
-                reader.onload = () => {
-                  void engine.replaceNodeBitmap(id, reader.result, {
-                    resetCrop: true
-                  });
-                };
-                reader.readAsDataURL(file);
-              }
-              event.target.value = "";
-            }} />
-        {primaryImageActions}
-        {timelineAction}
-        {moreButton}
-      </> : <>
-      {ai}
-      {timelineAction}
-      {type === "frame" && <>
-        <Divider />
-        {action("frame-preview", <IconPlay size={14} strokeWidth={1.5} />, () => {
-              window.dispatchEvent(new CustomEvent("voo:open-frame-preview", {
-                detail: { nodeId: node?.id },
-              }));
-            }, {
-              label: t("toolbar.preview"),
-            })}
-      </>}
-      {type === "video" && <>
-        <Divider />
-        {action("mute-video", node?.media?.muted ? <VolumeX size={14} strokeWidth={1.5} /> : <Volume2 size={14} strokeWidth={1.5} />, () => {
-              edit({
-                media: {
-                  ...(node?.media ?? {}),
-                  muted: !node?.media?.muted,
-                },
-              });
-            }, {
-              label: t("editor.taskbar.muteVideo"),
-              active: Boolean(node?.media?.muted),
-            })}
-      </>}
-      {type === "model3d" && <>
-        <Divider />
-        {action("rotate-3d", <Rotate3d size={14} strokeWidth={1.5} />, () => {
-              window.dispatchEvent(new CustomEvent("voo:toggle-model3d-orbit", {
-                detail: { nodeId: node?.id }
-              }));
-            }, {
-              label: t("hy3d.orbitOnCanvas"),
-              active: model3dOrbitActive
-            })}
-        {action("snapshot-3d", <Camera size={14} strokeWidth={1.5} />, () => {
-              void snapshotModel3dNodeToImage(engine, node);
-            }, {
-              label: t("hy3d.snapshotToImage")
-            })}
-        {action("export-glb", <Download size={14} strokeWidth={1.5} />, () => {
-              void exportModel3dNodeGlb(node);
-            }, {
-              label: t("hy3d.exportGlb")
-            })}
-      </>}
-      {moreButton}
-      </>}
-      </>}
-    </>}
+      {imageFileInput}
+      {rowSegments.map((item, index) => (
+        <Fragment key={item.key}>
+          {index > 0 ? <Divider /> : null}
+          {item.content}
+        </Fragment>
+      ))}
     </div>
     {canScrollRight ? (
       <button
