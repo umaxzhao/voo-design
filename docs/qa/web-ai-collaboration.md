@@ -273,3 +273,16 @@ agent_multi_bot_models: PASS
 ### 9.10 每个 Bot 的草稿隔离
 
 e2e 新增场景：同一窗口里 Voo 输入 `draft for Voo`，切到 Hex 时输入框为空、输入 `draft for Hex`，再切回 Voo 读回原草稿、切回 Hex 读回自己的草稿。随后以 Voo 身份发送（用被路由拦截的 SSE mock 代替云端模型，不消耗积分），断言输入框清空、只删除 `voo.agent.composerDraft.general`，Hex 的草稿仍在，切到 Hex 后面板仍显示 `draft for Hex`。e2e 连续两次 PASS（`PASS per-bot drafts stay isolated and sending clears only the sender`）。
+
+### 9.11 对话历史跨 Bot：共享而非隔离
+
+复查代码后确认这是**有意共享**，不是遗漏：会话存储是面板级的纯列表（`src/canvas/agent/session_history.js` 注释明确说明“minus its per-Agent-node namespaces”，`createEmptySession` 只有 id/title/messages/history，没有 botId 字段）；`startNewSession` 直接替换当前会话（`canvas_agent_panel.jsx`），`handleSelectBot` 只切换人格（`canvas_agent_panel.jsx`），切换 Bot 不会重新加载会话。
+
+因此断言的是“预期的共享行为”而不是隔离：
+
+- Voo 发送 `message from Voo`（云端模型用路由拦截的 SSE mock，不消耗积分），切到 Hex 后历史里仍能看到这条消息和回复。
+- Hex 再发送 `message from Hex`，切回 Voo 后两条消息都在。
+- 画布同样共享：Voo 创建 `Shared-layer`，切到 Hex 后 `window.__vooEditor.getDocument()` 里仍有该图层。
+- e2e 连续两次 PASS（`PASS conversation history is shared across bots while the canvas is shared too`）。
+
+如果产品想要每个 Bot 独立历史，需要给 session 增加 botId（或按 Bot 命名空间）并在切换时保存/恢复；当前 UI 与存储都没有这一层次。

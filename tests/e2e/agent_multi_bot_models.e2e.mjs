@@ -496,6 +496,74 @@ async function runDraftIsolation(browser) {
   }
 }
 
+/**
+ * One conversation, two bots: the session list is panel-level (no per-bot
+ * namespace), so switching bots keeps the history while the canvas stays
+ * shared. This pins that intended behaviour.
+ */
+async function runSharedHistory(browser) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  try {
+    await context.addInitScript((user) => {
+      localStorage.setItem("voo.auth.token", "qa-mock-token");
+      localStorage.setItem("voo.credits.available", "true");
+      localStorage.setItem("voo.user.account", JSON.stringify(user));
+      localStorage.setItem("agent.modelByBot", JSON.stringify({ general: "credits::gpt-6-luna", designer: "credits::gpt-6-luna" }));
+      localStorage.setItem("voo.agent.activePersonaId", "general");
+      localStorage.setItem("voo.agent.dockBotIds", JSON.stringify(["general", "designer"]));
+    }, MOCK_USER);
+    await context.route("https://voo.run/**", (route) => route.fulfill({ status: 404, body: "" }));
+    await context.route("https://voo.run/v1/ai/openai/**", (route) =>
+      route.fulfill({
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+        body: 'data: {"id":"mock","choices":[{"index":0,"delta":{"content":"mock reply"}}]}\n\ndata: [DONE]\n\n',
+      }),
+    );
+
+    const page = await context.newPage();
+    page.on("pageerror", (error) => pageErrors.push(error.stack ?? String(error)));
+    await page.goto(`${origin}/?voo-test=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await page.waitForTimeout(2500);
+    await openEditorAndPanel(page);
+    const panel = page.locator('[data-testid="agent-panel"]');
+    const textarea = panel.locator("textarea");
+    const send = async (text) => {
+      await textarea.fill(text);
+      await panel.locator('form button[type="submit"]').click();
+      await page.waitForFunction(() => !document.querySelector('[data-testid="agent-cancel"]'), null, { timeout: 60000 });
+      await page.waitForTimeout(400);
+    };
+
+    await send("message from Voo");
+    await setActiveBot(page, "designer");
+    await page.waitForTimeout(800);
+    assert.match(await panel.innerText(), /message from Voo/, "Hex sees the shared conversation");
+    await send("message from Hex");
+    const hexHistory = await panel.innerText();
+    assert.match(hexHistory, /message from Voo/);
+    assert.match(hexHistory, /message from Hex/);
+    await setActiveBot(page, "general");
+    await page.waitForTimeout(800);
+    const vooHistory = await panel.innerText();
+    assert.match(vooHistory, /message from Voo/);
+    assert.match(vooHistory, /message from Hex/);
+
+    // The canvas is shared too: a layer created under Voo is visible to Hex.
+    await page.evaluate(async () => {
+      const { executeCanvasTool, resolveToolEditor } = await import("/src/canvas/agent/canvas_tools.js");
+      await executeCanvasTool("create_shape", { kind: "rect", x: 30, y: 30, width: 40, height: 40, fill: "#3b82f6", name: "Shared-layer" }, { editor: resolveToolEditor() });
+    });
+    await setActiveBot(page, "designer");
+    await page.waitForTimeout(800);
+    const sharedLayer = await page.evaluate(() => window.__vooEditor.getDocument().nodes.some((node) => node.name === "Shared-layer"));
+    assert.equal(sharedLayer, true, "the canvas is shared across bots");
+    console.log("PASS conversation history is shared across bots while the canvas is shared too");
+  } finally {
+    await context.close();
+  }
+}
+
 try {
   browser = await launchBrowser();
   const windowA = await openWindow("general");
@@ -556,6 +624,9 @@ try {
 
   // 9. Drafts are per bot, and a send clears only its own.
   await runDraftIsolation(browser);
+
+  // 10. Conversation history is panel-level and shared across bots.
+  await runSharedHistory(browser);
 
   assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join("\n")}`);
   console.log("agent_multi_bot_models: PASS");
