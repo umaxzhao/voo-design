@@ -126,12 +126,13 @@ describe("draft-format crash recovery", () => {
       new TextDecoder().decode(row.bytes.subarray(12, 12 + headerLength)),
     );
     expect(header.document.adjustmentsOmitted).toEqual([1]);
-    expect(header.document.pages[0].sceneDoc.adjustmentsOmitted).toEqual([1]);
-    const pageNodesInHeader = header.document.pages[0].sceneDoc.nodes;
-    expect(pageNodesInHeader.find((node) => node.id === "qa-draft-rect").adjustments).toBeUndefined();
-    expect(pageNodesInHeader.find((node) => node.id === "qa-plain-rect").adjustments).toBeUndefined();
-    expect(decodeVooBinary(row.bytes).document.pages[0].sceneDoc.nodes[0].adjustments)
-      .toBeDefined();
+    // The focused page shares the root node array, so it carries no separate
+    // marker or node list in the header; decode restores both.
+    expect(header.document.pages[0].sceneDoc.nodes).toBeUndefined();
+    const decodedDraft = decodeVooBinary(row.bytes).document.pages[0].sceneDoc.nodes;
+    expect(decodedDraft[0].adjustments).toBeDefined();
+    expect(decodedDraft.find((node) => node.id === "qa-draft-rect").adjustments).toBeDefined();
+    expect(decodedDraft.find((node) => node.id === "qa-plain-rect").adjustments).toBeUndefined();
 
     // Crash: drop every module-level cache, keeping only the persisted draft.
     vi.resetModules();

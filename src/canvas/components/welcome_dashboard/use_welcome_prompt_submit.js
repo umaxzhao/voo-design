@@ -18,6 +18,7 @@ export function useWelcomePromptSubmit({
   locale,
   t,
   openAgentSettings,
+  handleCreateNew,
 }) {
   const handlePromptSubmit = async (event) => {
     event?.preventDefault();
@@ -36,6 +37,10 @@ export function useWelcomePromptSubmit({
     setSubmitting(true);
     setConfigNotice("");
     try {
+      if (!userPrompt && !attachments.some((item) => item.kind === "image")) {
+        handleCreateNew?.();
+        return;
+      }
       const { composerGenerationIntent, designSystemById } =
         await import("./generation_intent.js");
       let designMdOverride = null;

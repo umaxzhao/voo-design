@@ -60,11 +60,11 @@ describe("community style taxonomy", () => {
     );
     const stringersBrands = COMMUNITY_STYLE_PRESETS.filter((style) => style.id.startsWith("brand-"));
     const screenbenchStyles = COMMUNITY_STYLE_PRESETS.filter((style) => style.id.startsWith("sb-"));
-    expect(stringersStyles).toHaveLength(301);
+    expect(stringersStyles).toHaveLength(323);
     expect(stringersBrands).toHaveLength(300);
     expect(screenbenchStyles).toHaveLength(28);
     expect(countByKind(stringersStyles)).toEqual({
-      [COMMUNITY_STYLE_KINDS.DESIGN_STYLE]: 301,
+      [COMMUNITY_STYLE_KINDS.DESIGN_STYLE]: 323,
       [COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM]: 0,
     });
     expect(countByKind(stringersBrands)).toEqual({

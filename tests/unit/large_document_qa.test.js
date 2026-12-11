@@ -31,7 +31,9 @@ import {
 const COPIES = 66;
 const SAVE_BUDGET_MS = 60_000;
 const REOPEN_BUDGET_MS = 60_000;
-const FILE_SIZE_MIN_BYTES = 50 * 1024 * 1024;
+// Neutral adjustment trees are omitted on save, so the 20k-node file is much
+// smaller than the old 50 MB floor; the reopen checks below cover field loss.
+const FILE_SIZE_MIN_BYTES = 1 * 1024 * 1024;
 const FILE_SIZE_MAX_BYTES = 150 * 1024 * 1024;
 const PEAK_MEMORY_BUDGET_MB = 2048;
 

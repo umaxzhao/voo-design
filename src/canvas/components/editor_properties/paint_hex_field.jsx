@@ -1,5 +1,5 @@
 import PropTypes from "prop-types";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isComposingEvent } from "../../../shared/ime.js";
 
 /** `<input type="color">` only accepts full 6-digit hex, not names or rgba(). */
@@ -34,14 +34,25 @@ export function HexField({
   const valid = HEX_COLOUR.test(value ?? "");
   const [draft, setDraft] = useState(valid ? value : "");
   const [invalid, setInvalid] = useState(false);
+  // Enter commits and then blurs; the blur must not commit the same value twice.
+  const lastCommittedRef = useRef(null);
+  const skipBlurCommitRef = useRef(false);
   useEffect(() => {
     setDraft(valid ? value : "");
     setInvalid(false);
+    lastCommittedRef.current = null;
   }, [value, valid]);
   const commit = () => {
+    if (skipBlurCommitRef.current) {
+      skipBlurCommitRef.current = false;
+      return;
+    }
     const state = hexDraftState(draft);
     setInvalid(state.invalid);
-    if (state.hex && state.hex !== value) onCommit(state.hex);
+    if (state.hex && state.hex !== value && state.hex !== lastCommittedRef.current) {
+      lastCommittedRef.current = state.hex;
+      onCommit(state.hex);
+    }
   };
   return <input type="text" value={draft} spellCheck={false} aria-label={ariaLabel} aria-invalid={invalid || undefined} title={invalid ? "Enter a hex colour like #A1B2C3" : undefined} onChange={event => {
     setDraft(event.target.value);
@@ -51,7 +62,9 @@ export function HexField({
     if (event.key === "Enter") {
       event.preventDefault();
       commit();
+      event.currentTarget.blur();
     } else if (event.key === "Escape") {
+      skipBlurCommitRef.current = true;
       setDraft(valid ? value : "");
       setInvalid(false);
       event.currentTarget.blur();

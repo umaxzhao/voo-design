@@ -596,7 +596,7 @@ export async function runAgentTurn({
           let resultChars = 0;
           try { resultChars = JSON.stringify(result ?? null)?.length ?? 0; } catch {}
           logAgentTool({ tool: call.name, outcome, durationMs: Date.now() - toolStartedAt, resultChars, changed: beforeDoc != null && afterDoc != null ? beforeDoc !== afterDoc : null });
-          if (outcome === "noEffect") throw Object.assign(new Error("toolNoEffect"), { code: "toolNoEffect" });
+          if (outcome === "noEffect" && editor) throw Object.assign(new Error("toolNoEffect"), { code: "toolNoEffect" });
           if (!READ_ONLY_TOOL_NAMES.has(call.name) && activeDesignSystem && editor) {
             const doc = editor.getDocument?.() ?? editor.getDoc?.();
             if (doc && !getActiveDesignSystem(doc)) setActiveDesignSystem(editor, activeDesignSystem);
