@@ -359,6 +359,7 @@ export default function AgentPanelView({
                     )}
                     {canEdit && !editing ? (
                       <div className="mt-1 flex justify-end">
+                        <EditorTooltip title={t("agent.panel.editPrompt")} className="shrink-0">
                         <button
                           type="button"
                           data-testid="user-message-edit"
@@ -369,6 +370,7 @@ export default function AgentPanelView({
                         >
                           <Pencil size={12} aria-hidden="true" />
                         </button>
+                        </EditorTooltip>
                       </div>
                     ) : null}
                   </li>

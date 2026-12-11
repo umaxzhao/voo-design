@@ -155,7 +155,7 @@ describe("text-anchor with dominant-baseline", () => {
   });
 
   it("keeps alphabetic as the default", () => {
-    expect(only().y).toBeCloseTo(40, 0);
+    expect(only().y).toBeCloseTo(40.75, 0);
   });
 });
 

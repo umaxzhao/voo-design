@@ -11,8 +11,8 @@ const COMPONENTS = fileURLToPath(new URL("../../src/canvas/components", import.m
  * shared EditorTooltip, which gives them a focusable group and description.
  */
 const MIGRATED = [
-  ["src/canvas/components/storyboard_review.jsx", 8],
-  ["src/canvas/components/presentation/presentation_viewer.jsx", 2],
+  ["src/canvas/components/storyboard_review.jsx", 9],
+  ["src/canvas/components/presentation/presentation_viewer.jsx", 4],
   ["src/canvas/components/presentation/presentation_export_dialog.jsx", 1],
 ];
 

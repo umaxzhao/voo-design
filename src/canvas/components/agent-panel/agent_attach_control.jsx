@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import PropTypes from "prop-types";
 import { Plus } from "lucide-react";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Composer image picker, disabled with an explanation for text-only models. */
 export default function AgentAttachControl({ references, supported = true, message = "", t }) {
@@ -22,6 +23,7 @@ export default function AgentAttachControl({ references, supported = true, messa
           event.target.value = "";
         }}
       />
+      <EditorTooltip title={label} className="shrink-0">
       <button
         type="button"
         disabled={!supported}
@@ -33,6 +35,7 @@ export default function AgentAttachControl({ references, supported = true, messa
       >
         <Plus size={15} />
       </button>
+      </EditorTooltip>
     </>
   );
 }

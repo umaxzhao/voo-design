@@ -90,7 +90,8 @@ export default function EditorLayersHeader({
           />
         </button>
       </EditorTooltip> : null}
-      {onClosePanels ? <button
+      {onClosePanels ? <EditorTooltip title={t("editor.panels.hide")} className="shrink-0">
+      <button
         type="button"
         data-testid="editor-hide-panels"
         onClick={onClosePanels}
@@ -99,9 +100,11 @@ export default function EditorLayersHeader({
         className="editor-panel-close flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
       >
         <IconClose size={13} />
-      </button> : null}
+      </button>
+      </EditorTooltip> : null}
     </div>
     {onMobileToggleExpanded ? <EditorTooltip title={t(mobileExpanded ? "editor.mobile.panels.collapseLayers" : "editor.mobile.panels.expandLayers")} className="shrink-0">
+      <EditorTooltip title={t(mobileExpanded ? "editor.mobile.panels.collapseLayers" : "editor.mobile.panels.expandLayers")} className="shrink-0">
       <button
       type="button"
       className="editor-mobile-panel-toggle hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg text-neutral-300 hover:bg-white/10"
@@ -115,6 +118,7 @@ export default function EditorLayersHeader({
         className={mobileExpanded ? "" : "rotate-180"}
       />
     </button>
+      </EditorTooltip>
     </EditorTooltip> : null}
   </div>;
   const searchField = showSearch ? <input

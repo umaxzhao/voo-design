@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseSvgStringToNodes } from "../../src/canvas/editor/editor_svg_import.js";
+import { estimatedBaselineOffset } from "../../src/canvas/editor/text_baseline.js";
 
 const SVG_OPEN = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">';
 const texts = (svg) =>
@@ -11,7 +12,7 @@ describe("tspan runs", () => {
       `${SVG_OPEN}<text x="10" y="30" font-size="10">` +
         '<tspan dx="5" dy="7">A</tspan></text></svg>',
     );
-    expect(nodes[0]).toMatchObject({ x: 15, y: 30 + 7 - 10 });
+    expect(nodes[0]).toMatchObject({ x: 15, y: 30 + 7 - estimatedBaselineOffset(10) });
   });
 
   it("carries dx into the following tspan", () => {

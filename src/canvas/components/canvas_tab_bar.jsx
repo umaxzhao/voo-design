@@ -301,6 +301,7 @@ export default function CanvasTabBar() {
                       </span>
                     ) : null}
                   </button>
+                  <EditorTooltip title={t("canvasTabs.close")} className="shrink-0">
                   <button
                     type="button"
                     aria-label={`${t("canvasTabs.close")}: ${label}`}
@@ -322,6 +323,7 @@ export default function CanvasTabBar() {
                   >
                     <X size={13} aria-hidden="true" />
                   </button>
+                  </EditorTooltip>
                 </div>
               );
             })}

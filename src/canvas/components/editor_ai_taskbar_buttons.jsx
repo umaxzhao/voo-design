@@ -186,8 +186,8 @@ export function VectorizeModeToggle({ mode = "fill", onChange, disabled = false 
       className="flex shrink-0 items-center rounded-md bg-white/[0.06] p-0.5"
     >
       {["fill", "line"].map((value) => (
+        <EditorTooltip key={value} title={t(`editor.vectorize.mode.${value}`)} className="shrink-0">
         <button
-          key={value}
           type="button"
           data-testid={`vectorize-mode-${value}`}
           aria-pressed={mode === value}
@@ -205,6 +205,7 @@ export function VectorizeModeToggle({ mode = "fill", onChange, disabled = false 
         >
           {t(`editor.vectorize.mode.${value}`)}
         </button>
+        </EditorTooltip>
       ))}
     </div>
   );

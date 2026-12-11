@@ -6,6 +6,7 @@ import PropTypes from "prop-types";
 import { Check, MessageSquare, MessageSquarePlus, X } from "lucide-react";
 import { label, authorName, formatWhen, pointText, CommentAvatar } from "./comment_view_helpers.jsx";
 import { commentViewModelType } from "./comment_view_types.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 export default function EditorCommentsPanel({ model, t, open, addMode, onClose, onToggleAddMode, swapSide = false, isNarrow = false }) {
   const { openCount, list, filter, setFilter, threads, selectedId, focusThread, unreadIds } = model;
@@ -40,6 +41,7 @@ export default function EditorCommentsPanel({ model, t, open, addMode, onClose, 
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-0.5">
+                <EditorTooltip title={label(t, "editor.comments.addMode", "Comment mode")} className="shrink-0">
                 <button
                   type="button"
                   data-testid="editor-comments-add-mode"
@@ -55,6 +57,7 @@ export default function EditorCommentsPanel({ model, t, open, addMode, onClose, 
                 >
                   <MessageSquarePlus size={13} />
                 </button>
+                </EditorTooltip>
                 <button
                   ref={closeRef}
                   type="button"

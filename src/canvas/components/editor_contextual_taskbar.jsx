@@ -1528,6 +1528,7 @@ function EditorContextualTaskBar({
     <div data-testid="editor-taskbar-ai-group" data-ai-contexts={aiContexts.join(" ")} className="flex items-center gap-0.5">
       <div className="relative flex items-center">
         <div className="flex items-center overflow-hidden rounded-lg">
+        <EditorTooltip title={t("editor.bottomBar.askAi")} className="shrink-0">
         <button
           type="button"
           id="ai-tools"
@@ -1545,6 +1546,8 @@ function EditorContextualTaskBar({
         >
           <IconSparkles size={14} strokeWidth={1.5} />
         </button>
+        </EditorTooltip>
+        <EditorTooltip title={t("editor.bottomBar.aiMenu")} className="shrink-0">
         <button
           type="button"
           data-testid="editor-taskbar-ai-menu"
@@ -1559,6 +1562,7 @@ function EditorContextualTaskBar({
         >
           <IconChevronDown size={10} strokeWidth={2} />
         </button>
+        </EditorTooltip>
         </div>
         <div
             id="editor-taskbar-ai-tools-menu"
