@@ -322,3 +322,27 @@ patchMap.set(item.id, { ...(patchMap.get(item.id) ?? {}), ...patch });
 - 连续运行两次均通过（`Passed: 3 mobile screens of 393x852 side by side, each with an editable title and button`）。
 
 顺带修复的平凡问题：`DesignBotDock` 在 Bot 归位时传 `mood="happy"`，但 `DesignBotAvatar` 的 PropTypes 只允许 idle/thinking，会在浏览器 console 报 prop 契约错误并让 e2e 收尾失败。已在 Avatar 的允许值中加入 `happy`（当前渲染等同 idle），`design_bots.test.jsx` 10 个用例仍通过。
+
+## 第十一轮：长会话 10 轮编辑 e2e（本地构建）
+
+新增 `tests/e2e/long_session_edits.e2e.mjs`：在本地 Vite 编辑器里挂载真实 Agent 面板与真实画布工具，先用 `build_layout` 建一张 Card（含 Title 文本与 Chip 矩形），再在**同一会话、同一文档**上连续执行 10 轮编辑。每轮都断言：
+
+1. 文档指纹与轮前不同（不是空写入）；
+2. 目标属性从文档读回后等于指令要求。
+
+模型步骤由 `agent_provider.js` 的 mock 脚本给出（确定性），因此验证的是每轮的写入路径与回执，而不是真实模型的记忆；真实模型的长上下文记忆已在第 2 项的线上/本地 10 轮运行中验证。
+
+| 轮 | 指令 | 文档变化 | 属性读回 |
+|----|------|----------|----------|
+| 2 | Card 填充 #101010 | changed | matches |
+| 3 | Card 移到 x=120, y=80 | changed | matches |
+| 4 | Card 改为 420×320 | changed | matches |
+| 5 | Title 文案改为 Welcome | changed | matches |
+| 6 | Title 字号 32 | changed | matches |
+| 7 | Chip 填充 #FF0000 | changed | matches |
+| 8 | Chip 圆角 8 | changed | matches |
+| 9 | Card 圆角 24 | changed | matches |
+| 10 | Title 填充 #00AA00 | changed | matches |
+| 11 | 新增 Subtitle 文本 Sub，填充 #888888 | changed | matches |
+
+最终文档断言：Card {fill #101010, x 120, y 80, 420×320, r24}、Title {Welcome, 32px, #00AA00}、Chip {#FF0000, r8}、Subtitle {Sub, #888888}。连续两次运行通过（`Passed: 10/10 rounds landed and the final document matches every instruction`）。
