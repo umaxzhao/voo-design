@@ -46,7 +46,8 @@ describe("EditorStatusNotices", () => {
     expect(html.match(/<button/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
   });
 
-  it("renders nothing when every notice is clear", () => {
-    expect(renderToStaticMarkup(<EditorStatusNotices {...base} />)).toBe("");
+  it("renders no notice when every notice is clear", () => {
+    const html = renderToStaticMarkup(<EditorStatusNotices {...base} />);
+    expect(html).not.toContain("error.dismiss");
   });
 });

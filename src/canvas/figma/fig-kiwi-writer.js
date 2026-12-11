@@ -205,7 +205,7 @@ function orderedFields(definition, record) {
     lastShape.set(definition, { keys, fields });
     return fields;
 }
-function writeDefinition(writer, schema, definition, value) {
+function writeDefinitionGeneric(writer, schema, definition, value) {
     const record = valueRecord(value);
     if (definition.kind === "STRUCT") {
         definition.fields.forEach((field) => {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { ArrowUp, ChevronDown, History, PanelLeft, Pencil, Plus } from "lucide-react";
-import { getDesignBotById, getDesignBotRole } from "../../../shared/agent_persona.js";
+import { getDesignBotById, getDesignBotRole, getDesignBots } from "../../../shared/agent_persona.js";
 import ToolCallCard from "../tool_call_card.jsx";
 import AgentModelLabel from "./agent_model_label.jsx";
 import AgentModelMenu from "./agent_model_menu.jsx";
@@ -74,6 +74,7 @@ export default function AgentPanelView({
   onRetryStuck, onResume, canResume = false,
   onCancelTurn, onRetryLastReply, onEditLastPrompt,
 }) {
+  const stageBots = getDesignBots("stage");
   const composerRef = useRef(null);
   const historyIndexRef = useRef(-1);
   const historyDraftRef = useRef("");
@@ -519,7 +520,6 @@ export default function AgentPanelView({
       )}
       <form ref={composerRef} onSubmit={onSubmit} onPaste={references?.onPaste} className="prompt-composer agent-composer relative mx-3 shrink-0 mb-3 rounded-2xl p-3">
         {references && <PromptImageAttachments references={references} t={t} />}
-        {references && <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple tabIndex={-1} aria-label={t("welcome.prompt.addAttachment")} className="sr-only" onChange={(event) => { void references.addFiles(event.target.files); event.target.value = ""; }} />}
         <AgentContextChip context={activeContext} onDetach={() => setActiveContext(null)} t={t} />
         {modelMenuOpen && (
           <AgentModelMenu currentModel={currentModel} groups={modelGroups}
@@ -559,6 +559,7 @@ export default function AgentPanelView({
               <AgentModelLabel modelId={currentModel} size={12} />
             </button>
           )}
+          {references && <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple tabIndex={-1} aria-label={t("welcome.prompt.addAttachment")} className="sr-only" onChange={(event) => { void references.addFiles(event.target.files); event.target.value = ""; }} />}
           {references && <EditorTooltip title={t("welcome.prompt.addAttachment")} className="shrink-0">
   <button type="button" onClick={() => fileInputRef.current?.click()} aria-label={t("welcome.prompt.addAttachment")} title={t("welcome.prompt.addAttachment")} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-200"><Plus size={15} /></button>
           </EditorTooltip>}

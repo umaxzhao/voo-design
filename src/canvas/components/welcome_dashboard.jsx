@@ -401,11 +401,11 @@ export default function WelcomeDashboard() {
                 onSelectDesignStyle={(style) => {
                   handleSelectDesignSystem(style.id);
                   void saveDefaultDesignSystemId(style.id).catch(() => {});
-                  setActiveTab("home");
+                  setActiveTab("recents");
                 }}
               />
             </Suspense>
-          </section>
+          </div>
         )}
 
       </section>

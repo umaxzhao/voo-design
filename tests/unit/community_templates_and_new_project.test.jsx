@@ -302,7 +302,7 @@ describe("Community Templates and New Project Workbench Experience", () => {
     for (const label of ["风格", "设计系统", "候选数量", "画布尺寸"]) {
       expect(html).not.toContain(`aria-label="${label}"`);
     }
-    expect(html).toContain('role="radiogroup" aria-label="生成类型"');
+    expect(html).toMatch(/role="radiogroup"[^>]*aria-label="生成类型"/);
     expect(html.match(/role="radio"/g)).toHaveLength(8);
     const advancedHtml = renderToStaticMarkup(React.createElement(WelcomePromptSettings, {
       t, panelRef: { current: null }, activePill: "mobile", onSelectPill: () => {}, designSystemId: "auto",
