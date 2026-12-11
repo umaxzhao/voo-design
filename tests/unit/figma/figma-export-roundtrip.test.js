@@ -947,6 +947,22 @@ it("warns when text font features cannot be kept", () => {
   expect(plain.warnings.map((w) => w.message)).not.toContain("text-features-dropped");
 });
 
+it("keeps an outline mask through maskIsOutline", async () => {
+  const nodes = [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 200, height: 200 },
+    { id: "m", name: "Mask", kind: "rect", parentId: "f", x: 0, y: 0, width: 50, height: 50, fill: "#000000", maskBase: true, maskType: "outline" },
+    { id: "c", name: "Clipped", kind: "rect", parentId: "f", x: 10, y: 10, width: 20, height: 20, fill: "#ff0000", clipTo: "m" },
+  ];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  const rawMask = container.message.nodeChanges.find((n) => n.name === "Mask");
+  expect(rawMask).toMatchObject({ mask: true, maskType: "OUTLINE", maskIsOutline: true });
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes.find((n) => n.name === "Mask")).toMatchObject({ maskBase: true, maskType: "outline" });
+  // A newer file may only set maskIsOutline.
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ name: "OutlineOnly", mask: true, maskIsOutline: true })] }, new Map());
+  expect(out.pages[0].nodes[0]).toMatchObject({ maskBase: true, maskType: "outline" });
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
