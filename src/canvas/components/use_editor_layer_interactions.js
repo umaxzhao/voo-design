@@ -1,5 +1,5 @@
-import { resolveCurrentTreeKey, computeActiveDescendantId, getTreeSelectionSignature, handleTreeNavigationKeyDown, controlOwnsListKey } from "./editor_canvas_tree_nav.js";
-import { useEffect } from "react";
+import { resolveCurrentTreeKey, computeActiveDescendantId, getTreeSelectionSignature, handleTreeNavigationKeyDown, controlOwnsListKey, revealSelectionInTree } from "./editor_canvas_tree_nav.js";
+import { useEffect, useRef } from "react";
 import { usePropertyCommit } from "./editor_properties/use_property_commit.js";
 import {
   collectLayerRowNodeIds,
@@ -92,6 +92,23 @@ export default function useEditorLayerInteractions(model) {
     fallbackTreeKey
   });
   const listActiveDescendantDomId = computeActiveDescendantId(visibleTreeItems, currentTreeKey);
+  // A canvas selection can land inside a collapsed group. Reveal it once per
+  // selection change; collapsing a group afterwards must stay collapsed.
+  const revealedSelectionRef = useRef("");
+  useEffect(() => {
+    const signature = `${effectiveCanvasId}:${selectedGroupId || ""}:${selectedIds.join(",")}`;
+    if (signature === revealedSelectionRef.current) return;
+    revealedSelectionRef.current = signature;
+    if (selectedIds.length === 0) return;
+    setCollapsedGroupIdsByCanvas?.(current =>
+      revealSelectionInTree(current, {
+        objects,
+        canvasId: effectiveCanvasId,
+        selectedIds,
+        selectedGroupId,
+      }),
+    );
+  }, [effectiveCanvasId, objects, selectedGroupId, selectedIds, setCollapsedGroupIdsByCanvas]);
   useEffect(() => {
     if (!listActiveDescendantDomId || typeof document === "undefined") return;
     const row = document.getElementById(listActiveDescendantDomId);

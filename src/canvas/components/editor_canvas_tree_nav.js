@@ -1,5 +1,49 @@
 import { wouldCreateCanvasCycle } from "../editor/canvas-instance-graph.js";
 
+/**
+ * Expands only the collapsed groups that hide the current selection.
+ *
+ * The canvas can select a layer whose ancestors are collapsed in the Layers
+ * tree, which leaves no visible row to highlight. Walking each selected
+ * node's parent chain drops those ancestors from the collapsed set. The
+ * group row that is itself the selection stays collapsed, and an unchanged
+ * tree returns the same Map so a React effect can bail out.
+ */
+export function revealSelectionInTree(
+  collapsedByCanvas,
+  { objects = [], canvasId, selectedIds = [], selectedGroupId = null } = {},
+) {
+  if (!collapsedByCanvas || !canvasId || selectedIds.length === 0) {
+    return collapsedByCanvas;
+  }
+  const collapsed = collapsedByCanvas.get(canvasId);
+  if (!collapsed || collapsed.size === 0) return collapsedByCanvas;
+
+  const byId = new Map(objects.map((node) => [node.id, node]));
+  const hidden = new Set();
+  for (const id of selectedIds) {
+    let node = byId.get(id);
+    const seen = new Set();
+    while (node?.parentId && !seen.has(node.parentId)) {
+      seen.add(node.parentId);
+      if (node.parentId !== selectedGroupId) hidden.add(node.parentId);
+      node = byId.get(node.parentId);
+    }
+  }
+
+  let next = null;
+  for (const id of hidden) {
+    if (!collapsed.has(id)) continue;
+    if (!next) next = new Set(collapsed);
+    next.delete(id);
+  }
+  if (!next) return collapsedByCanvas;
+
+  const map = new Map(collapsedByCanvas);
+  map.set(canvasId, next);
+  return map;
+}
+
 export function getTreeSelectionSignature({
   canvasId,
   selectedIds = [],
