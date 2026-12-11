@@ -303,6 +303,29 @@ describe("first use as a guest", () => {
     expect(html).not.toContain("agent.firstUse.guest");
   });
 
+  it.each(["providerUnauthorized", "notSignedIn", "loginRequired"])(
+    "does not promise an account-free trial next to the sign-in hint for %s",
+    (errorCode) => {
+      // The error already says this route needs an account; "you can try VOO
+      // Cloud without an account" would contradict it on the same screen.
+      const html = render({
+        isEmpty: true, signedIn: false, transcript: [],
+        error: "Something failed", errorCode,
+      });
+      expect(html).toContain("agent.guestHint.signIn");
+      expect(html).not.toContain('data-testid="agent-first-use-hint"');
+    },
+  );
+
+  it("still greets a guest whose failure is not about an account", () => {
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      error: "Offline", errorCode: "networkInterrupted",
+    });
+    expect(html).toContain("agent.guestHint.network");
+    expect(html).toContain('data-testid="agent-first-use-hint"');
+  });
+
   it("keeps the trial greeting on the free trial model", () => {
     const html = render({ isEmpty: true, signedIn: false, transcript: [], shownModelId: "credits::voo-trial" });
     expect(html).toContain("agent.firstUse.guest");

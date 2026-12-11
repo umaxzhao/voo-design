@@ -76,6 +76,15 @@ const SIGN_IN_ERROR_CODES = new Set([
   "providerUnauthorized",
 ]);
 
+/**
+ * Hints that already say an account is required or the trial is over. The
+ * first-use greeting promises account-free use, so it must not stack on them.
+ */
+const ACCOUNT_REQUIRED_HINTS = new Set([
+  "agent.guestHint.credits",
+  "agent.guestHint.signIn",
+]);
+
 export default function AgentPanelView({
   t, activeTitle, activeBot, botMenuOpen, setBotMenuOpen, handleSelectBot,
   historyOpen, setHistoryOpen, setModelMenuOpen,
@@ -305,7 +314,7 @@ export default function AgentPanelView({
               creditsBalance == null &&
               !creditsError &&
               !needsAccountModel &&
-              guestHintKey(errorCode) !== "agent.guestHint.credits" ? (
+              !ACCOUNT_REQUIRED_HINTS.has(guestHintKey(errorCode)) ? (
                 <p
                   data-testid="agent-first-use-hint"
                   className="max-w-[280px] text-[11px] leading-snug text-neutral-400"
