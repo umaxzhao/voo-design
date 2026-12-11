@@ -36,7 +36,7 @@ export const DEFAULT_GRADIENT_GEOMETRY = {
 
 export function isCssGradient(value) {
   return (
-    /^(?:linear|radial|conic)-gradient\(/i.test(value?.trim() ?? "") ||
+    /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/i.test(value?.trim() ?? "") ||
     isDiamondGradient(value) ||
     isMeshGradient(value)
   );

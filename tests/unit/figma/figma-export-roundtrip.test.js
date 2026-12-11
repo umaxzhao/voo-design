@@ -781,6 +781,16 @@ it("keeps a flipped rect as flipped", async () => {
   expect(back.document.nodes[0].y).toBe(0);
 });
 
+it("keeps a repeating gradient's stops", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50,
+    fill: "repeating-linear-gradient(45deg, #ff0000 0%, #0000ff 100%)" }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  expect(container.message.nodeChanges.at(-1).fillPaints[0].type).toBe("GRADIENT_LINEAR");
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(String(back.document.nodes[0].fill)).toContain("#ff0000");
+  expect(String(back.document.nodes[0].fill)).toContain("#0000ff");
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
