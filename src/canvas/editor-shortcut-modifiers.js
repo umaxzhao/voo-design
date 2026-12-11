@@ -247,13 +247,13 @@ export function handleModifierShortcut(event, context) {
         if (onZoomToFit) onZoomToFit();
         else engine.zoomToFit();
         return true;
-      case "Digit1":
+      // Cmd/Ctrl+1..7 switch tool sub-modes in the tool stage; only the
+      // numpad keeps its zoom bindings here.
       case "Numpad1":
         event.preventDefault();
         if (onZoomToHundred) onZoomToHundred();
         else engine.zoomToHundred();
         return true;
-      case "Digit2":
       case "Numpad2":
         event.preventDefault();
         engine.zoomToSelection?.();
