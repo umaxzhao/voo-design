@@ -318,6 +318,33 @@ describe("parseSkillPreview angle-bracket autolinks", () => {
   });
 });
 
+describe("parseSkillPreview nested link labels", () => {
+  it("links a label that holds a nested bracket pair", () => {
+    const [block] = parseSkillPreview("See [a [b] c](https://example.com/x) now");
+    expect(block.segments).toEqual([
+      { type: "text", text: "See " },
+      { type: "link", label: "a [b] c", href: "https://example.com/x" },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  it("links an outer label closed by a balanced inner pair", () => {
+    const [block] = parseSkillPreview("[[a]](https://example.com/x)");
+    expect(block.segments).toEqual([
+      { type: "link", label: "[a]", href: "https://example.com/x" },
+    ]);
+  });
+
+  it("does not wrap a finished link in an outer label", () => {
+    const [block] = parseSkillPreview("[a [b](https://example.com/b) c](https://example.com/a)");
+    expect(block.segments).toEqual([
+      { type: "text", text: "[a " },
+      { type: "link", label: "b", href: "https://example.com/b" },
+      { type: "text", text: " c](https://example.com/a)" },
+    ]);
+  });
+});
+
 describe("parseSkillPreview images", () => {
   it("keeps an image literal instead of a stray bang plus a link", () => {
     const raw = "![diagram](https://example.com/x.png)";

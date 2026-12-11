@@ -25,10 +25,8 @@ export function isSafePreviewUrl(url) {
 // An optional title ("Docs", 'Docs' or (Docs)) may follow the destination, as
 // in CommonMark; it is display-only, so it is matched but not captured. Only
 // spaces and tabs are allowed around it, so a link never spans two lines.
-// A label may hold a backslash-escaped bracket (\[ or \]); an unescaped bracket
-// still ends it, so a stray escaped bracket cannot swallow a later link.
-const LINK_PATTERN =
-  /\[((?:\\[\[\]]|[^\[\]])+)\]\((<[^<>\n]*>|(?:\\[()]|[^()\s]|\([^()\s]*\))+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*\)/g;
+const DEST_PATTERN =
+  /\((<[^<>\n]*>|(?:\\[()]|[^()\s]|\([^()\s]*\))+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*\)/y;
 
 // <https://example.com> is a CommonMark autolink: the URL is both the label
 // and the destination. Only http(s) is matched, the only scheme the renderer
@@ -95,17 +93,66 @@ function inRanges(ranges, index) {
   return ranges.some(([start, end]) => index >= start && index < end);
 }
 
-/** Every markdown link and autolink in `text`, in source order. */
-function linkMatches(text) {
+/** The destination of an inline link that starts at `index` (a "("), or null. */
+function readDestination(text, index) {
+  if (text[index] !== "(") return null;
+  DEST_PATTERN.lastIndex = index;
+  const match = DEST_PATTERN.exec(text);
+  return match ? { length: match[0].length, href: unescapeDestination(match[1]) } : null;
+}
+
+/**
+ * Every markdown link and autolink in `text`, in source order.
+ *
+ * Labels are read with a bracket stack, not a bracket-excluding pattern: a
+ * CommonMark label may nest ([a [b] c](url)), so the innermost open bracket is
+ * tried first and the outer one closes the label only once the inner one has no
+ * destination. A bracket inside an inline code span is sample text, and after a
+ * link is made the earlier openers are dropped, because a link cannot contain
+ * another link.
+ */
+function linkMatches(text, codeRanges) {
   const matches = [];
-  for (const match of text.matchAll(LINK_PATTERN)) {
+  const openers = [];
+  let rangeIndex = 0;
+  for (let i = 0; i < text.length; ) {
+    while (rangeIndex < codeRanges.length && i >= codeRanges[rangeIndex][1]) rangeIndex += 1;
+    if (rangeIndex < codeRanges.length && i >= codeRanges[rangeIndex][0]) {
+      i = codeRanges[rangeIndex][1];
+      continue;
+    }
+    const char = text[i];
+    // A backslash escapes the next character, so \[ and \\ are read as atoms.
+    if (char === "\\") {
+      i += 2;
+      continue;
+    }
+    if (char === "[") {
+      openers.push(i);
+      i += 1;
+      continue;
+    }
+    if (char !== "]" || !openers.length) {
+      i += 1;
+      continue;
+    }
+    const open = openers.pop();
+    const destination = readDestination(text, i + 1);
+    // No destination: this bracket is literal text and its opener is spent.
+    if (!destination) {
+      i += 1;
+      continue;
+    }
+    const end = i + 1 + destination.length;
     matches.push({
-      index: match.index,
-      length: match[0].length,
-      raw: match[0],
-      label: unescapeLabel(match[1]),
-      href: unescapeDestination(match[2]),
+      index: open,
+      length: end - open,
+      raw: text.slice(open, end),
+      label: unescapeLabel(text.slice(open + 1, i)),
+      href: destination.href,
     });
+    openers.length = 0;
+    i = end;
   }
   for (const match of text.matchAll(AUTOLINK_PATTERN)) {
     matches.push({ index: match.index, length: match[0].length, raw: match[0], label: match[1], href: match[1] });
@@ -118,7 +165,7 @@ function withSegments(block) {
   const segments = [];
   const codeRanges = inlineCodeRanges(block.text);
   let last = 0;
-  for (const link of linkMatches(block.text)) {
+  for (const link of linkMatches(block.text, codeRanges)) {
     // A match that starts before the previous one ended is inside it; an
     // autolink in an angle-bracket destination must not be read twice.
     if (link.index < last) continue;
