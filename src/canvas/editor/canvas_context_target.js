@@ -20,3 +20,16 @@ export function isCanvasContextMenuTarget(target) {
   if (!target || typeof target.closest !== "function") return true;
   return target.closest(CANVAS_CONTEXT_MENU_EXCLUSIONS) === null;
 }
+
+/**
+ * Where focus goes after the canvas context menu closes: the control inside the
+ * canvas that had focus, otherwise the canvas surface itself. `<body>` is never
+ * a useful return target because focusing it drops keyboard users out of the
+ * editor.
+ */
+export function canvasContextReturnTarget(active, canvas, body = active?.ownerDocument?.body) {
+  if (active && typeof active.focus === "function" && active !== body && canvas?.contains?.(active)) {
+    return active;
+  }
+  return canvas;
+}

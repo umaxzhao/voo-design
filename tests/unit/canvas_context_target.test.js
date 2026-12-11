@@ -1,7 +1,7 @@
 // Right-clicking inspector controls must not open the canvas object menu:
 // the canvas contextmenu handler sits on an ancestor of the floating panels.
 import { describe, expect, it } from "vitest";
-import { CANVAS_CONTEXT_MENU_EXCLUSIONS, isCanvasContextMenuTarget } from "../../src/canvas/editor/canvas_context_target.js";
+import { CANVAS_CONTEXT_MENU_EXCLUSIONS, canvasContextReturnTarget, isCanvasContextMenuTarget } from "../../src/canvas/editor/canvas_context_target.js";
 
 const targetIn = (selector) => ({
   closest(requested) {
@@ -48,5 +48,22 @@ describe("canvas context menu target", () => {
     ]) {
       expect(isCanvasContextMenuTarget(targetIn(selector))).toBe(false);
     }
+  });
+});
+
+describe("canvas context menu return focus", () => {
+  const body = { tag: "body", focus() {} };
+  const canvas = { tag: "canvas", focus() {}, contains: (node) => node?.insideCanvas === true };
+  const inside = { tag: "button", insideCanvas: true, focus() {} };
+  const outside = { tag: "button", insideCanvas: false, focus() {} };
+
+  it("returns to the focused control inside the canvas", () => {
+    expect(canvasContextReturnTarget(inside, canvas, body)).toBe(inside);
+  });
+
+  it("falls back to the canvas surface instead of <body>", () => {
+    expect(canvasContextReturnTarget(body, canvas, body)).toBe(canvas);
+    expect(canvasContextReturnTarget(outside, canvas, body)).toBe(canvas);
+    expect(canvasContextReturnTarget(null, canvas, body)).toBe(canvas);
   });
 });

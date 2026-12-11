@@ -1,5 +1,5 @@
 import { WORKSPACE_BACKGROUND } from "../editor/render_canvas_base.js";
-import { isCanvasContextMenuTarget } from "../editor/canvas_context_target.js";
+import { canvasContextReturnTarget, isCanvasContextMenuTarget } from "../editor/canvas_context_target.js";
 import { isFolderSelectionRow } from "../editor/layer_selection.js";
 import { exportTargetName } from "../editor/export_filename.js";
 import { patchForMultiResize } from "../editor/multi_selection_patch.js";
@@ -355,8 +355,6 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const [exitPrompt, setExitPrompt] = useState(false);
   /** Right-click menu position, or null when closed. */
   const [contextMenu, setContextMenu] = useState(null);
-  /** Last focused control before a pointer gesture; menus hand focus back to it. */
-  const contextMenuInvokerRef = useRef(null);
   /** Pending touch long-press that opens the same canvas menu. */
   const canvasLongPressRef = useRef(null);
   /** Press-and-hold "compare with original" preview state. */
@@ -424,17 +422,17 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   useEffect(() => () => cancelCanvasLongPress(), [cancelCanvasLongPress]);
 
   const contextMenuReturnFocusRef = useRef(null);
-  const openCanvasContextMenu = useCallback((clientX, clientY) => {
+  const openCanvasContextMenu = useCallback((clientX, clientY, { fromLongPress = false } = {}) => {
     if (!contextMenuReturnFocusRef.current) {
       // Return to whatever was focused inside the canvas, or to the canvas
       // itself - not to an unrelated toolbar button that happened to hold
       // focus before the long-press.
-      const active = document.activeElement;
       const canvas = document.querySelector('[data-testid="editor-pages"]');
-      contextMenuReturnFocusRef.current =
-        active instanceof HTMLElement && active !== document.body && canvas?.contains(active)
-          ? active
-          : canvas;
+      contextMenuReturnFocusRef.current = canvasContextReturnTarget(
+        document.activeElement,
+        canvas,
+        document.body,
+      );
     }
     const point = engine?.toDocPoint(clientX, clientY);
     if (point) {
@@ -443,7 +441,17 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         engine.select(hit.id);
       }
     }
-    setContextMenu({ x: clientX, y: clientY, invoker: contextMenuInvokerRef.current });
+    // The menu restores focus to its invoker on Escape. Use the resolved
+    // canvas target: the raw activeElement can be <body>, which would drop
+    // keyboard focus out of the editor when the menu closes.
+    setContextMenu({
+      x: clientX,
+      y: clientY,
+      invoker: contextMenuReturnFocusRef.current,
+      // Lifting the finger after a long press synthesises a click at the same
+      // point, which would now land on the menu that just opened under it.
+      suppressInitialClick: fromLongPress,
+    });
   }, [engine]);
   const closeCanvasContextMenu = useCallback((fromKeyboard = false) => {
     setContextMenu(null);
@@ -469,7 +477,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     const { pointerId, clientX, clientY } = event;
     const timer = window.setTimeout(() => {
       canvasLongPressRef.current = null;
-      openCanvasContextMenu(clientX, clientY);
+      openCanvasContextMenu(clientX, clientY, { fromLongPress: true });
       navigator.vibrate?.(10);
     }, 500);
     canvasLongPressRef.current = { pointerId, startX: clientX, startY: clientY, timer };
@@ -1617,8 +1625,6 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       className={`absolute bottom-0 left-0 right-0 top-0 z-50 flex flex-col overflow-hidden rounded-b-2xl ${isNarrow ? "editor-narrow" : ""} ${compactRail ? "editor-compact-rail" : ""} ${visible ? "" : "invisible pointer-events-none"}`}
       {...dropHandlers}
       onPointerDownCapture={(event) => {
-        contextMenuInvokerRef.current =
-          document.activeElement instanceof HTMLElement ? document.activeElement : null;
         mobileCanvasGestures.onPointerDownCapture(event);
         onMobilePanelPointerDownCapture(event);
       }}
@@ -3702,6 +3708,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             x={contextMenu.x}
             y={contextMenu.y}
             returnFocusTo={contextMenu.invoker}
+            suppressInitialClick={contextMenu.suppressInitialClick}
             engine={engine}
             selectedCount={engine ? engine.getSelectedIds().length : 0}
             onClose={closeCanvasContextMenu}
