@@ -90,6 +90,8 @@ export function paintTextBody(ctx, node) {
           ctx.save();
           ctx.translate(colX, y);
           ctx.rotate(Math.PI / 2);
+          // Centre the rotated Latin glyph across the column as well.
+          ctx.textBaseline = "middle";
         }
         if (strokeWidth > 0) {
           ctx.strokeStyle = resolvePaintStyle(

@@ -49,6 +49,26 @@ const CASES = [
     y: 30,
   }],
   ["vertical CJK (short column)", VERTICAL_CJK_SHORT],
+  ["vertical mixed orientation", {
+    text: "AB 12",
+    fontSize: 20,
+    direction: "vertical",
+    textOrientation: "mixed",
+    boxWidth: 0,
+    width: 25,
+    height: 40,
+    x: 30,
+    y: 30,
+  }],
+  ["horizontal Latin", {
+    text: "Hello VOO 123",
+    fontSize: 20,
+    boxWidth: 0,
+    width: 200,
+    height: 40,
+    x: 20,
+    y: 30,
+  }],
   ["vertical CJK (long paragraph)", VERTICAL_CJK],
 ];
 
@@ -68,8 +88,12 @@ function measureContext() {
     shadowBlur: 0,
     shadowOffsetX: 0,
     shadowOffsetY: 0,
-    save() {},
-    restore() {},
+    transform: { x: 0, y: 0, rotation: 0 },
+    transformStack: [],
+    save() { this.transformStack.push({ ...this.transform }); },
+    restore() { this.transform = this.transformStack.pop() ?? { x: 0, y: 0, rotation: 0 }; },
+    translate(x, y) { this.transform = { ...this.transform, x, y }; },
+    rotate(rotation) { this.transform = { ...this.transform, rotation }; },
     measureText(text) {
       const size = Number(/([\d.]+)px/.exec(this.font)?.[1]) || 16;
       const width = [...String(text)].reduce((sum, ch) => {
@@ -94,6 +118,7 @@ function measureContext() {
         textAlign: this.textAlign,
         textBaseline: this.textBaseline,
         fillStyle: this.fillStyle,
+        transform: { ...this.transform },
       });
     },
     strokeText() {},
@@ -139,7 +164,11 @@ async function compareInChromium(node) {
         context.textAlign = call.textAlign;
         context.textBaseline = call.textBaseline;
         context.fillStyle = call.fillStyle;
+        context.save();
+        context.translate(call.transform.x, call.transform.y);
+        context.rotate(call.transform.rotation);
         context.fillText(call.text, call.x, call.y);
+        context.restore();
       }
 
       const image = new Image();
