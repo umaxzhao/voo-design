@@ -238,3 +238,21 @@ Authoritative summary; details are in the sections above and in
 | r8 acceptance sealing | r8 acceptance owner ([r8 checklist](r8-acceptance-sealing-checklist.md)) |
 | `_NET_WM_ICON` absence | upstream GTK/Tauri behavior; documented |
 | `component_property_apply` x3, `voo_design_skill_migration` x3 unit failures | the agents who refactored `component_properties.js` and `agent_skills.js` |
+
+## Visual regression baselines (Linux)
+
+`tests/e2e/ui-audit.e2e.mjs` keeps screenshots per platform under
+`tests/e2e/ui-baselines/<platform>/` (darwin was the only one).
+
+- `UPDATE_UI_BASELINES=1 node tests/e2e/ui-audit.e2e.mjs` created 46 Linux
+  baselines (`baselinesCreated: 46`). They are real renders, not blank or
+  crashed frames: dimensions match the configured widths (390x844, 768x1000,
+  1440x1000), with e.g. `editor-empty.en.dark.1440` 1440x1000 / 1556 colors /
+  mean 0.299 and light-theme frames around mean 0.54-0.75, 686-1923 colors.
+- Gate rerun (`node tests/e2e/ui-audit.e2e.mjs`): `visualChanges: 0`,
+  `screenshotsCompared: 46`, max pixel ratio 0.000082 -> the visual gate is
+  green.
+- The audit still exits 1 on 35 pre-existing layout findings (touch targets
+  below 44 px, e.g. `agent-context-detach` 20x20, "Back to canvas" 101x28) and
+  four not-applicable states (`editor-tool-options-menu`). Those are CSS issues
+  in the shared tree, not a baseline problem.
