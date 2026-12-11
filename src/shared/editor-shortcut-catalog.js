@@ -29,6 +29,8 @@ export const DESIGN_SHORTCUT_GROUPS = Object.freeze([
     titleKey: "editor.shortcuts.group.tools",
     shortcuts: Object.freeze([
       Object.freeze({ key: "V / A", labelKey: "editor.tool.select" }),
+      Object.freeze({ key: "F", labelKey: "editor.tool.frame" }),
+      Object.freeze({ key: "⇧S", labelKey: "editor.tool.section" }),
       Object.freeze({ key: "⌘T / Q", labelKey: "editor.tool.transform" }),
       Object.freeze({ key: "Z", labelKey: "editor.tool.region" }),
       Object.freeze({ key: "M", labelKey: "editor.tool.marquee" }),
@@ -74,6 +76,7 @@ export const DESIGN_SHORTCUT_GROUPS = Object.freeze([
       Object.freeze({ key: "[", labelKey: "editor.shortcut.sendBackward" }),
       Object.freeze({ key: "⌘]", labelKey: "editor.shortcut.toFront" }),
       Object.freeze({ key: "⌘[", labelKey: "editor.shortcut.toBack" }),
+      Object.freeze({ key: "⌘R", labelKey: "editor.layer.rename" }),
       Object.freeze({ key: "Delete / ⌫", labelKey: "editor.menu.delete" }),
       Object.freeze({ key: "⌘/Ctrl+A", labelKey: "editor.menu.selectAll" }),
       Object.freeze({ key: "⌘S", labelKey: "editor.shortcut.apply" }),

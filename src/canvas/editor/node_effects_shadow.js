@@ -6,6 +6,12 @@
 
 import { resolveCornerRadii } from "./scene_model_core.js";
 
+/** Device pixels per document unit. Canvas shadow lengths ignore the transform. */
+function deviceScaleOf(ctx) {
+  const matrix = ctx.getTransform?.();
+  return matrix ? Math.hypot(matrix.a, matrix.b) || 1 : 1;
+}
+
 /**
  * Builds a Path2D for the node's silhouette, in document space.
  *
@@ -116,6 +122,13 @@ export function nodeOutlinePath(ctx, node) {
       // paintShadowBehind paint the real body (glyphs / bitmap pixels) with shadow.
       return null;
     default:
+      // A frame is a group, so it used to fall through with no outline. The
+      // shadow pass then painted the opaque body and cast a full-strength
+      // shadow, ignoring the effect opacity.
+      if (node.isFrame || node.frame || node.containerType === "frame") {
+        return nodeOutlinePath(ctx, { ...node, kind: "rect" });
+      }
+      return null;
   }
 }
 
@@ -153,10 +166,14 @@ export function booleanSourceBoxPath(source, nodeX, nodeY) {
 export function paintShadowBehind(ctx, node, effect, paintBody) {
   ctx.save();
   ctx.globalCompositeOperation = "source-over";
+  // Canvas shadow lengths are device pixels. The node is drawn under the
+  // viewport transform, so a blur stored in document units would shrink with
+  // the zoom and disappear on a scaled-out canvas.
+  const scale = deviceScaleOf(ctx);
   ctx.shadowColor = effect.color;
-  ctx.shadowBlur = effect.blur;
-  ctx.shadowOffsetX = effect.offsetX ?? 0;
-  ctx.shadowOffsetY = effect.offsetY ?? 0;
+  ctx.shadowBlur = (effect.blur ?? 0) * scale;
+  ctx.shadowOffsetX = (effect.offsetX ?? 0) * scale;
+  ctx.shadowOffsetY = (effect.offsetY ?? 0) * scale;
 
   const outline = nodeOutlinePath(ctx, node);
   const alpha = (effect.opacity ?? 100) / 100;

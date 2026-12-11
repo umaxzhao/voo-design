@@ -32,7 +32,7 @@ const toolButtonClass = (active) =>
   }`;
 
 /** The shape family uses the shared secondary icon bar below the toolbar. */
-export default function ShapeToolsMenu({ tool, onTool }) {
+export default function ShapeToolsMenu({ tool, onTool, onPlaceMedia = null }) {
   const { t } = useI18n();
   const isActive = SHAPE_TOOLS.includes(tool);
 
@@ -63,14 +63,14 @@ export default function ShapeToolsMenu({ tool, onTool }) {
               : t("editor.tool.shapes");
 
   // The chevron lists every shapes choice, so the properties panel does not have to.
-  const items = familyMenuItems(TOOL_FAMILIES.shapes, { tool, onTool });
+  const items = familyMenuItems(TOOL_FAMILIES.shapes, { tool, onTool, onPlaceMedia });
 
   return (
     <EditorFamilyMenu menuId="shapes" items={items}>
       <EditorTooltip title={currentLabel} shortcut="R" side="top">
         <button
           type="button"
-          onClick={() => onTool(TOOL.RECT)}
+          onClick={() => onTool(isActive ? tool : TOOL.RECT)}
           aria-label={currentLabel}
           aria-pressed={isActive}
           className={toolButtonClass(isActive)}
@@ -85,4 +85,5 @@ export default function ShapeToolsMenu({ tool, onTool }) {
 ShapeToolsMenu.propTypes = {
   tool: PropTypes.oneOf(Object.values(TOOL)).isRequired,
   onTool: PropTypes.func.isRequired,
+  onPlaceMedia: PropTypes.func,
 };

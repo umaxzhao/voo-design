@@ -12,7 +12,8 @@ describe("pie menu family coverage", () => {
   it("includes Object select in the marquee family", () => {
     const ids = TOOL_FAMILIES.marquee.items.map((item) => item.id);
     expect(ids).toContain("region");
-    expect(ids).toEqual(["region", "rect", "ellipse", "wand"]);
+    // Rectangular marquee leads; Object select (AI) is the last entry.
+    expect(ids).toEqual(["rect", "ellipse", "wand", "region"]);
   });
 
   it("defaults each family key to a member of that family", () => {

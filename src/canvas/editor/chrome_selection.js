@@ -38,16 +38,19 @@ const HANDLE_RING_WIDTH = 2;
 function strokeBox(x, y, width, height, align = "center", strokeWidth = 0) {
   const half = align === "center" ? 0 : Math.max(0, Number(strokeWidth) || 0) / 2;
   const outward = align === "outside" ? half : align === "inside" ? -half : 0;
-  // A 1px stroke is crisp only when its centre sits on a half pixel. Snap a
-  // centreline that landed on an integer; leave one that is already centred.
-  const crisp = (centre) => {
+  // A 1px stroke is crisp only when its centre sits on a half pixel, and the
+  // selection frame hugs the node from the inside: the stroke's outer edge
+  // lands on the integer boundary. Snap a centreline that landed on an
+  // integer inward from that side; leave one that is already centred.
+  const crisp = (centre, side) => {
     const rounded = Math.round(centre);
-    return Math.abs(centre - rounded) < 1e-6 ? rounded + FRAME_WIDTH / 2 : centre;
+    if (Math.abs(centre - rounded) >= 1e-6) return centre;
+    return side === "max" ? rounded - FRAME_WIDTH / 2 : rounded + FRAME_WIDTH / 2;
   };
-  const left = crisp(x - outward);
-  const top = crisp(y - outward);
-  const right = crisp(x + width + outward);
-  const bottom = crisp(y + height + outward);
+  const left = crisp(x - outward, "min");
+  const top = crisp(y - outward, "min");
+  const right = crisp(x + width + outward, "max");
+  const bottom = crisp(y + height + outward, "max");
   return {
     left,
     top,

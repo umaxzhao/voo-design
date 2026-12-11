@@ -2,6 +2,7 @@ import {
   componentVariants,
   duplicateComponentMaster,
   newComponentId,
+  parseVariantName,
   variantGroupOf,
   variantNameOf,
 } from "./component_variants.js";
@@ -29,13 +30,28 @@ export function createComponentVariantBatch(host, source, propertySets) {
   const components = { ...(host.components ?? {}), [sourceId]: { ...canonicalSource, variantGroupId: groupId, variantName: sourceName } };
   const existingNames = new Set(componentVariants(host, canonicalSource).map(variantNameOf).filter(Boolean));
   const namesInBatch = new Set();
+  // A component named Default (or anything that is not key=value) cannot share
+  // a property axis with its copies, so the inspector has no State dropdown.
+  // The source joins the set as Variant=Default, or takes the first set when
+  // that set already names the default variant.
+  let sourceNeedsName = parseVariantName(sourceName) === null;
   const results = propertySets.map((properties, index) => {
     try {
       const variantName = variantNameFromProperties(properties);
+      if (sourceNeedsName) {
+        sourceNeedsName = false;
+        const [rawAxis, rawValue] = Object.entries(properties)[0];
+        const axis = String(rawAxis).trim();
+        const adoptsSet = String(rawValue).trim().toLowerCase() === "default";
+        const assignedName = adoptsSet ? variantName : `${axis}=Default`;
+        components[sourceId] = { ...components[sourceId], variantGroupId: groupId, variantName: assignedName };
+        existingNames.add(assignedName);
+        if (adoptsSet) return { index, status: "created", componentId: sourceId, variantName };
+      }
       if (existingNames.has(variantName) || namesInBatch.has(variantName)) throw new Error(`Variant ${variantName} already exists`);
       namesInBatch.add(variantName);
       const componentId = newComponentId();
-      const document = duplicateComponentMaster(canonicalSource, { componentId, variantGroupId: groupId, variantName });
+      const document = duplicateComponentMaster(components[sourceId], { componentId, variantGroupId: groupId, variantName });
       components[componentId] = document;
       return { index, status: "created", componentId, variantName };
     } catch (error) {

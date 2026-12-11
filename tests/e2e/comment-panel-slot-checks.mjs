@@ -13,9 +13,17 @@ export async function checkCommentPanelSlot(page) {
     const launcher = page.getByTestId("editor-comments-toggle");
     assert.equal(await launcher.count(), 1);
     const button = await launcher.boundingBox();
-    const actions = await page.getByTestId("editor-top-bar-actions").boundingBox();
-    assert.ok(button.x >= actions.x && button.x + button.width <= actions.x + actions.width && button.x + button.width <= width);
-    assert.ok(Math.abs(button.y + button.height / 2 - actions.y - actions.height / 2) < 2);
+    if (width > 640) {
+      // Wide layouts host the launcher in the title-bar actions beside Share.
+      const actions = await page.getByTestId("editor-top-bar-actions").boundingBox();
+      assert.ok(button.x >= actions.x && button.x + button.width <= actions.x + actions.width && button.x + button.width <= width);
+      assert.ok(Math.abs(button.y + button.height / 2 - actions.y - actions.height / 2) < 2);
+    } else {
+      // The top toolbar is hidden on phones; the entry moves by the mobile tools button.
+      assert.ok(button.width >= 32 && button.height >= 32, `Mobile comments target ${JSON.stringify(button)}`);
+      assert.ok(button.x + button.width <= width && button.y + button.height <= 900,
+        "Comments stay reachable on mobile");
+    }
     if (width === 1600) {
       await page.locator('[data-page-switcher-trigger]').click();
       await page.getByTestId("page-switcher").locator("section").waitFor();

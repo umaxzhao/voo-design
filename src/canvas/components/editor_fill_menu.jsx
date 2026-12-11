@@ -36,7 +36,7 @@ export default function EditorFillMenu({ tool, onTool }) {
       >
         <button
           type="button"
-          onClick={() => onTool(TOOL.FILL)}
+          onClick={() => onTool(isActive ? tool : TOOL.FILL)}
           aria-label={currentLabel}
           aria-pressed={isActive}
           className={toolButtonClass(isActive)}

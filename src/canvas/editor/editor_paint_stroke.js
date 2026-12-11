@@ -3,12 +3,14 @@
 import { findNode } from "./scene_model.js";
 import { toNodeLocal } from "./scene_geometry.js";
 import { imageCropCanvasTransform } from "./image_layer_crop.js";
+import { isImagePaint } from "./render-paint-style.js";
 import { stampQuadraticSegment } from "./scene_renderer.js";
 import {
   resolvePressureOpacity,
   resolvePressureSize,
 } from "./brush_pressure.js";
 import {
+  isShapeFillPaintTarget,
   midOf,
   normalizeStrokeOptions,
   resolvePaintTarget,
@@ -21,7 +23,9 @@ import {
   expandPaintLayer,
   findPaintLayer,
   isPaintOpaqueAt,
+  brushFillOf,
   materialisePaintLayer,
+  materialiseShapeFill,
   trimPaintLayer,
 } from "./editor_paint_layer.js";
 import { stamp } from "./editor_paint_stamps.js";
@@ -34,6 +38,7 @@ export function createPaintStroke({
   setDraftRender = () => {},
   requestRender,
   paintCanvases,
+  cache,
   paintCanvasOf,
   releaseBitmap,
   markPaintDirty,
@@ -48,6 +53,7 @@ export function createPaintStroke({
     setDoc,
     select,
     paintCanvases,
+    cache,
     releaseBitmap,
     markPaintDirty,
     queuePaintPersist,
@@ -185,6 +191,24 @@ export function createPaintStroke({
       paintEdit.nodeId = node.id;
     }
     if (!node) return;
+    // A selected shape keeps the stroke: its solid fill becomes a picture
+    // fill, clipped to the shape, instead of a new layer above it.
+    if (isShapeFillPaintTarget(node) && !paintCanvasOf(node)) {
+      const paints = Array.isArray(node.fills) ? node.fills : [];
+      const hasPicture = Boolean(
+        brushFillOf(node) ||
+          node.imageId ||
+          isImagePaint(node.fill) ||
+          paints.some((paint) => paint?.imageId || isImagePaint(paint?.fill)),
+      );
+      const editsPicture =
+        paintEdit.mode === "erase" || RETOUCH_MODES.has(paintEdit.mode);
+      if (paintEdit.mode === "paint" || (editsPicture && hasPicture)) {
+        node = materialiseShapeFill(layerContext, node);
+        if (!node) return;
+        paintEdit.nodeId = node.id;
+      }
+    }
     // The layer the user is painting stays as it was picked: a stroke must
     // not yank the selection onto the paint target (the brush works on the
     // current layer, whatever that is). The one exception is materialising a

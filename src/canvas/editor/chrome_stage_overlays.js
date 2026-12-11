@@ -138,6 +138,8 @@ export function drawSelectionTransformBox(ctx, box, viewport) {
 
 export const SMART_GUIDE_COLOR = "#E5B2FF";
 export const SPACING_GUIDE_COLOR = SMART_GUIDE_COLOR;
+/** Alignment guides use purple where Figma uses red, kept off the selection mint. */
+export const ALIGNMENT_GUIDE_COLOR = "#C084FC";
 export const GAP_GUIDE_COLOR = SPACING_GUIDE_COLOR;
 
 /**
@@ -333,10 +335,10 @@ export function drawGuides(ctx, guides, viewport, dpr = 1) {
     }
   }
 
-  // 1. Draw standard alignment guides in the smart-guide purple.
+  // 1. Draw standard alignment guides (purple, distinct from the selection mint)
   if (standardGuides.length > 0) {
     ctx.save();
-    ctx.strokeStyle = SMART_GUIDE_COLOR;
+    ctx.strokeStyle = ALIGNMENT_GUIDE_COLOR;
     ctx.lineWidth = 1;
     ctx.setLineDash([]);
 

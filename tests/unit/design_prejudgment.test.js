@@ -173,7 +173,9 @@ describe("design_prejudgment (Juice-style one-shot pre-judgment)", () => {
       maxSkills: 3,
     });
     expect(promptWithCustom).toContain("My Brand");
-    expect((promptWithCustom.match(/### Skill:/g) || []).length).toBe(3);
+    expect(promptWithCustom).toContain("VOO Design");
+    expect(promptWithCustom).toContain("VOO Design Skill v4.6");
+    expect((promptWithCustom.match(/### Skill:/g) || []).length).toBe(4);
 
     // Custom motion skills should lead on motion briefs, not hijack static page prompts.
     const vooDesign = {

@@ -8,8 +8,8 @@ import { createInterface } from "node:readline";
 import { readBody, withCanvasWebKit } from "./gpui-canvas-webkit.mjs";
 
 const [source, ...extra] = process.argv.slice(2);
-if (process.platform !== "darwin" || !source || extra.length || !/\.fig$/i.test(source)) {
-  throw new Error("Usage on macOS: node scripts/gpui-canvas-detail.mjs source.fig");
+if (!["darwin", "win32"].includes(process.platform) || !source || extra.length || !/\.fig$/i.test(source)) {
+  throw new Error("Usage on macOS or Windows: node scripts/gpui-canvas-detail.mjs source.fig");
 }
 const maxSide = 8192, maxPixels = 16 * 1024 * 1024;
 const abort = new AbortController();

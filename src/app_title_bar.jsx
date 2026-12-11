@@ -9,7 +9,9 @@ import { useDesignStore } from "./store/design_store.js";
 import { useI18n } from "./canvas/use_i18n.js";
 import CollabAvatars from "./canvas/components/collab_avatars.jsx";
 import { CommentLauncherHost } from "./canvas/components/comment_launcher_host.jsx";
-import SettingsDrawer from "./canvas/components/settings_drawer.jsx";
+import LazyModule from "./canvas/components/lazy_module.jsx";
+// The settings drawer (and every tab in it) loads the first time it opens.
+const loadSettingsDrawer = () => import("./canvas/components/settings_drawer.jsx");
 import {
   requestWelcomeNew,
   WELCOME_MENU_ACTION_EVENT,
@@ -328,10 +330,13 @@ export default function AppTitleBar() {
       )}
 
       {/* Settings Modal Drawer */}
-      <SettingsDrawer
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        initialTab={settingsTab}
+      <LazyModule
+        loader={loadSettingsDrawer}
+        componentProps={{
+          open: settingsOpen,
+          onClose: () => setSettingsOpen(false),
+          initialTab: settingsTab,
+        }}
       />
     </>
   );

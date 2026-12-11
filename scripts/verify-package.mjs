@@ -38,6 +38,7 @@ export function verifyPackage(appDir, modelCatalog = expectedDesktopModels()) {
   const files = new Set(listPackage(archive).map(normalizeArchiveEntry));
   const required = [
     'electron/main.cjs', 'electron/preload.cjs', 'dist/index.html',
+    'src/canvas/collab/room.js',
     'dist/canvaskit.js', 'dist/canvaskit.wasm', 'dist/EULA.md',
     'dist/LICENSE', 'dist/THIRD_PARTY_NOTICES.json', 'dist/NOTICE', 'NOTICE',
     ...['jsep.wasm', 'jsep.mjs'].map(ext => `dist/ort/ort-wasm-simd-threaded.${ext}`),

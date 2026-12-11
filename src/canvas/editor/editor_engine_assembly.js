@@ -138,6 +138,13 @@ export function assembleEngineControllers({
 
   const exporter = createExport({
     getDoc,
+    // Component instances render from their source document. Without this the
+    // raster export keeps the instance placeholder and the component is blank.
+    resolveCanvas: (canvasId) => {
+      const doc = getDoc();
+      if (doc?.canvasId === canvasId) return doc;
+      return doc?.components?.[canvasId] ?? null;
+    },
     videoFrameOf,
     model3dFrameOf,
     cache,

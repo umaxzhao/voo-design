@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Brush,
   Circle,
@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { TOOL } from "../editor/editor_constants.js";
 import ScrubField from "./scrub_field.jsx";
+import { useDialogA11y } from "./editor_hooks/use_dialog_a11y.js";
 import { useI18n } from "../use_i18n.js";
 
 const MOBILE_TOOLS = [
@@ -95,9 +96,15 @@ function buildDisplayLayers(nodes) {
  * - Top: single horizontal icon-only scrollable toolbar + Undo/Redo
  * - Bottom split: Left = Layers tree, Right = Properties inspector (all visible on one page)
  */
-export default function MobileEditSheet() {
+export default function MobileEditSheet({ onClose = null }) {
   const { t } = useI18n();
   const [snap, setSnap] = useState(readEditorSnapshot);
+  const sheetRef = useRef(null);
+  useDialogA11y({
+    dialogRef: sheetRef,
+    onClose,
+    returnFocusSelector: '[data-testid="mobile-tools-toggle"]',
+  });
 
   useEffect(() => {
     const sync = () => setSnap(readEditorSnapshot());
@@ -126,9 +133,13 @@ export default function MobileEditSheet() {
 
   return (
     <section
+      ref={sheetRef}
+      role="dialog"
+      aria-modal="true"
+      tabIndex={-1}
       data-testid="mobile-edit-sheet"
       aria-label={t("mobile.edit.tabTools")}
-      className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl bg-neutral-900 text-neutral-200"
+      className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl bg-neutral-900 text-neutral-200 outline-none"
     >
       {/* Top single-row icon-only scrollable toolbar + pinned Undo/Redo */}
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-white/[0.06] px-2">

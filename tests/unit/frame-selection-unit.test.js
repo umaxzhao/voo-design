@@ -92,7 +92,7 @@ describe("Frame selection boundaries", () => {
 
 describe("Level-by-level canvas selection", () => {
   const page = { ...frame, id: "page" };
-  const section = { ...frame, id: "section", parentId: "page" };
+  const section = { ...frame, id: "section", parentId: "page", isSection: true, containerType: "section" };
   const card = { ...frame, id: "card", parentId: "section" };
   const title = { ...first, id: "title", parentId: "card" };
   const other = { ...frame, id: "other", parentId: "page", x: 500 };

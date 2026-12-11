@@ -20,7 +20,7 @@ function findElement(element, predicate) {
 }
 
 describe("Frame tool", () => {
-  it("exists and renders between Select and Crop", () => {
+  it("exists and renders between Select and Brush", () => {
     expect(TOOL.FRAME).toBe("frame");
     const markup = renderToStaticMarkup(
       React.createElement(EditorToolbar, {
@@ -33,8 +33,10 @@ describe("Frame tool", () => {
     // Crop lives in the Select family menu, not as a separate toolbar button.
     // The Frame button must stay before that menu's trigger in the toolbar.
     const selectMenuIndex = markup.indexOf('aria-haspopup="menu"');
+    const brushIndex = markup.indexOf('aria-label="editor.tool.brush"');
     expect(selectIndex).toBeLessThan(frameIndex);
     expect(selectMenuIndex).toBeLessThan(frameIndex);
+    expect(frameIndex).toBeLessThan(brushIndex);
   });
 
   it("passes TOOL.FRAME to onTool when clicked and exposes Section in its dropdown", () => {

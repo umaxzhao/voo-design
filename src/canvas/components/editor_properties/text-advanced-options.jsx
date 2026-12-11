@@ -1,23 +1,49 @@
 /** Less frequent text properties stay in one compact disclosure. */
 import PropTypes from "prop-types";
 import { Baseline, MoveHorizontal, MoveVertical, Pilcrow, Spline } from "lucide-react";
-import FlatSelect from "../flat_select.jsx";
 import { useI18n } from "../../use_i18n.js";
 import { TextField, TextMetricField, TextOptionsDisclosure, TextSegmentedGroup, TextToggleButton } from "./text-typography-controls.jsx";
+
+function HorizontalTextIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
+      <path d="M2 3.25h9M2 6.5h9M2 9.75h6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function VerticalTextIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
+      <path d="M3.25 2v9M6.5 2v9M9.75 2v6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+const TEXT_CASES = [
+  ["original", "Aa"],
+  ["upper", "AA"],
+  ["lower", "aa"],
+  ["title", "Tt"],
+];
 
 export default function TextAdvancedOptions({ object, edit, editAndCommit, commitNow, mixedBaselineShift }) {
   const { t } = useI18n();
   const metricProps = { onCommit: commitNow, scrubHint: t("editor.props.dragToAdjust") };
+  const textCase = object.textCase ?? "original";
   return (
     <TextOptionsDisclosure
       storageKey={`textStyle.more.${object.kind}`}
       title={t("editor.props.moreTextOptions")}
       defaultOpen={Boolean(object.textPath)}
     >
-      <div className="grid grid-cols-2 gap-1.5 max-sm:grid-cols-1">
+      <div className="grid grid-cols-2 gap-1.5">
         <TextField label={t("editor.props.textDirection")}>
           <TextSegmentedGroup>
-            {["horizontal", "vertical"].map((value) => (
+            {[
+              ["horizontal", HorizontalTextIcon],
+              ["vertical", VerticalTextIcon],
+            ].map(([value, Icon]) => (
               <TextToggleButton
                 key={value}
                 active={(object.direction ?? "horizontal") === value}
@@ -30,17 +56,21 @@ export default function TextAdvancedOptions({ object, edit, editAndCommit, commi
           </TextSegmentedGroup>
         </TextField>
         <TextField label={t("editor.props.textCase")}>
-          <FlatSelect
-            value={object.textCase ?? "original"}
-            onChange={(value) => editAndCommit({ textCase: value })}
-            label={t("editor.props.textCase")}
-            options={["original", "upper", "lower", "title"].map((value) => ({ value, label: t(`editor.props.textCase.${value}`) }))}
-            triggerClassName="!h-7 !w-full !rounded-xl !bg-neutral-800 !px-2.5 !text-[11px] !font-mono !text-neutral-100 max-sm:!h-11 hover:!bg-neutral-800/80 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-            widthClass="w-full"
-          />
+          <TextSegmentedGroup>
+            {TEXT_CASES.map(([value, mark]) => (
+              <TextToggleButton
+                key={value}
+                active={textCase === value}
+                onClick={() => editAndCommit({ textCase: value })}
+                label={t(`editor.props.textCase.${value}`)}
+              >
+                <span className="font-mono text-[10px] leading-none">{mark}</span>
+              </TextToggleButton>
+            ))}
+          </TextSegmentedGroup>
         </TextField>
       </div>
-      <div className="grid grid-cols-2 gap-1.5 max-sm:grid-cols-1">
+      <div className="grid grid-cols-2 gap-1.5">
         <TextMetricField
           {...metricProps}
           label={t("editor.props.paragraphSpacing")}

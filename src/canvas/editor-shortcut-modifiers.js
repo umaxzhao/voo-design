@@ -86,6 +86,13 @@ export function handleModifierShortcut(event, context) {
           onDuplicateCanvas();
         }
         return true;
+      case "KeyR":
+        if (!event.shiftKey && !event.altKey && context.onRenameSelection) {
+          event.preventDefault();
+          context.onRenameSelection();
+          return true;
+        }
+        break;
       case "KeyL":
         if (event.shiftKey) {
           event.preventDefault();

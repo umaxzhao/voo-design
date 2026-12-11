@@ -122,7 +122,7 @@ export default function EditorFreePage({ page }) {
           // type colour; the others show just the name.
           className={`absolute left-0 ${FRAME_TITLE_HIT_AREA} ${pageTitleActions ? "z-40" : ""} flex max-w-full items-center gap-1.5 text-[11px] font-mono leading-none transition-colors ${
             focused ? "text-[#a7ffd4]" : "text-neutral-400 hover:text-neutral-200"
-          } ${titlePanHandlers ? "cursor-grab touch-none" : "cursor-pointer"}`}
+          } ${titlePanHandlers ? "cursor-default touch-none" : "cursor-default"}`}
           {...titlePanHandlers}
           onDoubleClick={startRename}
         >

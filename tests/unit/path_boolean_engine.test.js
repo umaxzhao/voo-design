@@ -246,9 +246,9 @@ describe("path_boolean_engine Unit Tests: High-Level Public API", () => {
     expect(res.pen).toBe(true);
     expect(res.fill).toBe("#ff0000");
     expect(res.stroke).toBe("#000000");
-    // When strokeWidth is 2, penAnchorsBounds includes strokeWidth (150 + 2 = 152)
-    expect(res.width).toBeCloseTo(152, 0.5);
-    expect(res.height).toBeCloseTo(102, 0.5);
+    // The curve's own extent: penAnchorsBounds no longer pads by the stroke.
+    expect(res.width).toBeCloseTo(150, 0.5);
+    expect(res.height).toBeCloseTo(100, 0.5);
     expect(res.rotation).toBe(0);
     expect(res.shear).toBe(0);
   });

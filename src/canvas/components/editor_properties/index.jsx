@@ -17,6 +17,7 @@ import ToolPropertiesSection from "./tool_properties_section.jsx";
 import { usePropertyCommit } from "./use_property_commit.js";
 import { TOOL } from "../../editor/editor_constants.js";
 import { useI18n } from "../../use_i18n.js";
+import { useRailA11y } from "../editor_hooks/use_rail_a11y.js";
 import PropertiesPanelTabs from "./properties_panel_tabs.jsx";
 import PropertiesPanelHeader from "./properties_panel_header.jsx";
 import PropertiesPanelMaskToolbar from "./properties_panel_mask_toolbar.jsx";
@@ -92,6 +93,7 @@ function EditorProperties({
   onDeleteCanvas = null,
 }) {
   const { t } = useI18n();
+  const rail = useRailA11y("editor-properties-content");
   const sideClass = swapSide ? "left-4" : "right-4";
   const panelRef = useRef(null);
   const dynamicPanelClass = `flex flex-col [&>div:first-child]:shrink-0 absolute ${sideClass} top-1/2 z-30 ${PROPERTIES_PANEL_MAX_HEIGHT_CLASS} max-sm:inset-x-3 max-sm:w-auto sm:w-72 -translate-y-1/2 rounded-3xl bg-black/95 p-3 shadow-panel backdrop-blur-md font-mono text-neutral-200`;
@@ -217,13 +219,16 @@ function EditorProperties({
     return (
       <aside
         data-testid="editor-properties-panel"
+        {...rail.railProps}
+        data-rail-label={t("editor.properties")}
+        tabIndex={0}
         className={dynamicPanelClass}
         style={panelStyle}
         ref={panelRef}
         onMouseOver={promoteTitleOnHover}
       >
         {header}
-        <div className={contentClass}>
+        <div id="editor-properties-content" className={contentClass}>
           {toolProps ? <ToolPropertiesSection tool={tool} {...toolProps} /> : null}
         </div>
       </aside>
@@ -234,12 +239,15 @@ function EditorProperties({
     return (
       <aside
         data-testid="editor-properties-panel"
+        {...rail.railProps}
+        data-rail-label={t("editor.properties")}
+        tabIndex={0}
         className={dynamicPanelClass}
         style={panelStyle}
         onMouseOver={promoteTitleOnHover}
       >
         {header}
-        <div className={backgroundContentClass}>
+        <div id="editor-properties-content" className={backgroundContentClass}>
           <BackgroundSection
             backgroundColor={backgroundColor}
             onSetBackgroundColor={onSetBackgroundColor}
@@ -270,13 +278,16 @@ function EditorProperties({
     return (
       <aside
         data-testid="editor-properties-panel"
+        {...rail.railProps}
+        data-rail-label={t("editor.properties")}
+        tabIndex={0}
         className={dynamicPanelClass}
         style={panelStyle}
         ref={panelRef}
         onMouseOver={promoteTitleOnHover}
       >
         {header}
-        <div className={contentClass}>{maskToolbar}</div>
+        <div id="editor-properties-content" className={contentClass}>{maskToolbar}</div>
       </aside>
     );
   }
@@ -287,13 +298,16 @@ function EditorProperties({
     return (
       <aside
         data-testid="editor-properties-panel"
+        {...rail.railProps}
+        data-rail-label={t("editor.properties")}
+        tabIndex={0}
         className={dynamicPanelClass}
         style={panelStyle}
         ref={panelRef}
         onMouseOver={promoteTitleOnHover}
       >
         {header}
-        <div className={contentClass}>
+        <div id="editor-properties-content" className={contentClass}>
           <EditorPenSubbar
             subTool={engine?.getPenSubTool?.() ?? "move"}
             onSubTool={(mode) => engine?.setPenSubTool?.(mode)}
@@ -318,6 +332,9 @@ function EditorProperties({
   return (
     <aside
       data-testid="editor-properties-panel"
+      {...rail.railProps}
+      data-rail-label={t("editor.properties")}
+      tabIndex={0}
       className={dynamicPanelClass}
       style={panelStyle}
       ref={panelRef}
@@ -334,7 +351,7 @@ function EditorProperties({
         t={t}
       />
       {header}
-      <div className={contentClass}>
+      <div id="editor-properties-content" className={contentClass}>
         {canInspect && inspectOpen ? (
           <InspectPanel
             object={object}

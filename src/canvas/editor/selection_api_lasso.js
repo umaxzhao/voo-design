@@ -63,7 +63,7 @@ export function createSelectionApiLasso(
     startPolygonLasso(hostId, point, mode = "replace") {
       if (!hostId) return false;
       const node = findNode(getDoc(), hostId);
-      if (!node || node.kind !== NODE_KIND.IMAGE) return false;
+      if (!node || node.locked || node.lockImagePixels) return false;
       const [start] = clampContoursToRect(
         [[[point.x, point.y]]],
         nodeRect(node),

@@ -47,7 +47,7 @@ export default function EditorCommentsSurface(props) {
       <EditorCommentPins model={model} t={t} />
       <EditorCommentDraft model={model} t={t} />
       <EditorCommentThread model={model} t={t} />
-      <EditorCommentsLauncher visible={launcherVisible} open={open} onOpen={onOpen} unreadCount={model.unreadCount} openCount={model.openCount} t={t} />
+      <EditorCommentsLauncher visible={launcherVisible} open={open} onOpen={onOpen} onClose={onClose} unreadCount={model.unreadCount} openCount={model.openCount} t={t} />
       <EditorCommentsPanel swapSide={swapSide} model={model} t={t} open={open} addMode={addMode} onClose={onClose} onToggleAddMode={onToggleAddMode} isNarrow={isNarrow} />
     </div>
   );

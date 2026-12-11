@@ -83,6 +83,7 @@ export default function EditorCanvasInstances({
             <div className="pointer-events-none absolute inset-0">
               <CanvasInstanceContent
                 sourceDoc={sourceDoc}
+                componentProperties={node.componentProperties}
                 selectedNodeId={childSelected ? selectedInstanceChild.nodeId : null}
                 selectedNodeIds={
                   childSelected

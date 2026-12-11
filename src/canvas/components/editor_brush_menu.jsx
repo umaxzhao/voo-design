@@ -27,6 +27,8 @@ export default function EditorBrushMenu({
   onTool,
   brushMode = "normal",
   onBrushMode,
+  /** Smudge, blur and the other retouch modes only appear for a selected image. */
+  imageEditing = false,
 }) {
   const { t } = useI18n();
   const isActive = tool === TOOL.BRUSH;
@@ -45,29 +47,37 @@ export default function EditorBrushMenu({
     onTool,
     onBrushMode,
     brushMode,
-  });
+  }).filter((item) => imageEditing || item.key === "normal");
+
+  const button = (
+    <EditorTooltip
+      title={label}
+      shortcut={TOOL_SHORTCUTS[TOOL.BRUSH] || "B"}
+      side="top"
+    >
+      <button
+        type="button"
+        data-testid="editor-brush-tool"
+        onClick={() => {
+          if (!isActive) onBrushMode?.("normal");
+          onTool(TOOL.BRUSH);
+        }}
+        aria-label={label}
+        aria-pressed={isActive}
+        className={toolButtonClass(isActive)}
+      >
+        <ActiveIcon size={16} />
+      </button>
+    </EditorTooltip>
+  );
+
+  // A single Normal entry does not need a menu. Retouch modes join it once
+  // a picture is selected, because those strokes cannot create a layer.
+  if (items.length < 2) return button;
 
   return (
     <EditorFamilyMenu menuId="brush" items={items}>
-      <EditorTooltip
-        title={label}
-        shortcut={TOOL_SHORTCUTS[TOOL.BRUSH] || "B"}
-        side="top"
-      >
-        <button
-          type="button"
-          data-testid="editor-brush-tool"
-          onClick={() => {
-            onBrushMode?.("normal");
-            onTool(TOOL.BRUSH);
-          }}
-          aria-label={label}
-          aria-pressed={isActive}
-          className={toolButtonClass(isActive)}
-        >
-          <ActiveIcon size={16} />
-        </button>
-      </EditorTooltip>
+      {button}
     </EditorFamilyMenu>
   );
 }
@@ -77,4 +87,5 @@ EditorBrushMenu.propTypes = {
   onTool: PropTypes.func.isRequired,
   brushMode: PropTypes.string,
   onBrushMode: PropTypes.func,
+  imageEditing: PropTypes.bool,
 };
