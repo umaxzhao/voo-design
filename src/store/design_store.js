@@ -2,6 +2,7 @@ import { createEditorPanelActions } from "./editor-panel-actions.js";
 import { WORKSPACE_BACKGROUND } from "../canvas/editor/render_canvas_base.js";
 import { forgetPageCamera, pageCameraCache } from "../canvas/page_camera.js";
 import { createCameraRafBatcher } from "../canvas/camera_raf.js";
+import { markCameraMotion } from "../canvas/editor/camera_motion.js";
 import { create } from "zustand";
 import { createDocument, CANVAS_TYPE } from "../canvas/editor/scene_doc_factory.js";
 import { promoteFixedPageToFrame } from "../canvas/editor/page_to_canvas_root.js";
@@ -58,7 +59,12 @@ import { validatePresentationMetadata } from "../canvas/presentation/presentatio
 export const useDesignStore = create((set, get) => {
   const cameraBatcher = createCameraRafBatcher({
     getCamera: () => get().editorCamera,
-    setCamera: (editorCamera) => set({ editorCamera }),
+    // Every continuous pan goes through the batcher, so this is the one place
+    // that sees a gesture's camera writes before they reach subscribers.
+    setCamera: (editorCamera) => {
+      markCameraMotion();
+      set({ editorCamera });
+    },
     requestAnimationFrame: (callback) => typeof globalThis.requestAnimationFrame === 'function' ? globalThis.requestAnimationFrame(callback) : callback(),
   });
   return {
@@ -624,6 +630,7 @@ export const useDesignStore = create((set, get) => {
   // Viewport / Camera actions
   setEditorCamera: (camera) => {
     cameraBatcher.flush();
+    markCameraMotion();
     set((state) => ({
       editorCamera: {
         ...state.editorCamera,
@@ -641,6 +648,7 @@ export const useDesignStore = create((set, get) => {
   },
 
   setEditorViewport: ({ panX, panY, zoom }) => {
+    markCameraMotion();
     set((state) => ({
       editorCamera: {
         panX: panX !== undefined ? panX : state.editorCamera.panX,
@@ -692,7 +700,10 @@ export const useDesignStore = create((set, get) => {
   },
 
   getGroupCamera: () => get().editorCamera,
-  saveGroupCamera: (_, camera) => set({ editorCamera: camera }),
+  saveGroupCamera: (_, camera) => {
+    markCameraMotion();
+    set({ editorCamera: camera });
+  },
 
   // Image storage in memory state
   putImageState: (id, dataUrl) => {
