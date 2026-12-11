@@ -852,6 +852,12 @@
   border: 0;
 }
 
+/* The zoom bar is a light surface, so the global neutral-300 ring vanishes on
+   it; keep the same ring geometry but paint it dark. */
+.viewport-tools :focus-visible {
+  outline-color: #171717 !important;
+}
+
 .node-chip {
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 999px;
