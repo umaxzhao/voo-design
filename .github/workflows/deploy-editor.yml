@@ -35,7 +35,7 @@ jobs:
       - run: npm run lint:design
       - run: npm run build
       - name: Install Linux window-test tools
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends openbox xvfb xdotool
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends openbox xvfb xdotool fonts-noto-cjk
       - name: Verify actual Linux desktop chrome
         env:
           VOO_WINDOW_ARTIFACT_DIR: ${{ runner.temp }}/voo-window-evidence
