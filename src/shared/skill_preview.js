@@ -16,22 +16,11 @@ export function isSafePreviewUrl(url) {
   }
 }
 
-// A destination may contain one balanced parenthesis pair (a Wikipedia URL
-// like .../Foo_(bar)), so stop at the closing paren only when it is unmatched.
-// A backslash-escaped parenthesis (\)) is a literal character, not a delimiter,
-// so it is consumed as one atom and unescaped before the URL is used.
-// A destination wrapped in angle brackets (<...>) is the CommonMark form that
-// may contain spaces; the brackets are delimiters, not part of the URL.
-// An optional title ("Docs", 'Docs' or (Docs)) may follow the destination, as
-// in CommonMark; it is display-only, so it is matched but not captured. A
-// backslash escapes the next character inside a title (\" in a "..." title),
-// so an escaped delimiter does not end it early. Only spaces and tabs are
-// allowed around it, so a link never spans two lines.
+// CommonMark title forms: "Docs", 'Docs' or (Docs). A backslash escapes the
+// next character inside a title (\" in a "..." title), so an escaped delimiter
+// does not end it early. Used by a link reference definition; the inline link
+// scanner reads its own title.
 const TITLE_PATTERN = String.raw`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\))`;
-const DEST_PATTERN = new RegExp(
-  String.raw`\((<[^<>\n]*>|(?:\\[()]|[^()\s]|\([^()\s]*\))+)(?:[ \t]+${TITLE_PATTERN})?[ \t]*\)`,
-  "y",
-);
 
 // <https://example.com> is a CommonMark autolink: the URL is both the label
 // and the destination. Only http(s) is matched, the only scheme the renderer
@@ -142,12 +131,70 @@ function inRanges(ranges, index) {
   return ranges.some(([start, end]) => index >= start && index < end);
 }
 
-/** The destination of an inline link that starts at `index` (a "("), or null. */
+/**
+ * The destination of an inline link that starts at `index` (a "("), or null.
+ *
+ * A scanner, not a pattern: CommonMark lets a bare destination nest balanced
+ * parentheses arbitrarily (foo(and(bar))), which a regular expression cannot
+ * count, and it allows spaces around the destination and title. The angle form
+ * (<...>) may contain spaces; a backslash escapes the next character in both.
+ */
 function readDestination(text, index) {
   if (text[index] !== "(") return null;
-  DEST_PATTERN.lastIndex = index;
-  const match = DEST_PATTERN.exec(text);
-  return match ? { length: match[0].length, href: unescapeDestination(match[1]) } : null;
+  let i = index + 1;
+  const skipSpaces = () => {
+    while (text[i] === " " || text[i] === "\t") i += 1;
+  };
+  skipSpaces();
+  let href;
+  if (text[i] === "<") {
+    const start = i;
+    i += 1;
+    while (i < text.length && text[i] !== ">") {
+      if (text[i] === "\n" || text[i] === "<") return null;
+      i += text[i] === "\\" ? 2 : 1;
+    }
+    if (text[i] !== ">") return null;
+    i += 1;
+    href = unescapeDestination(text.slice(start, i));
+  } else {
+    const start = i;
+    let depth = 0;
+    while (i < text.length) {
+      const char = text[i];
+      if (char === "\\") {
+        i += 2;
+        continue;
+      }
+      if (char === "(") {
+        depth += 1;
+        i += 1;
+        continue;
+      }
+      if (char === ")") {
+        if (depth === 0) break;
+        depth -= 1;
+        i += 1;
+        continue;
+      }
+      if (/\s/.test(char)) break;
+      i += 1;
+    }
+    if (depth !== 0) return null;
+    href = unescapeDestination(text.slice(start, i));
+  }
+  skipSpaces();
+  // An optional title follows the destination; it is display-only here.
+  if (text[i] === '"' || text[i] === "'" || text[i] === "(") {
+    const close = text[i] === "(" ? ")" : text[i];
+    i += 1;
+    while (i < text.length && text[i] !== close) i += text[i] === "\\" ? 2 : 1;
+    if (text[i] !== close) return null;
+    i += 1;
+    skipSpaces();
+  }
+  if (text[i] !== ")") return null;
+  return { length: i - index + 1, href };
 }
 
 /**
