@@ -23,10 +23,15 @@ export function isSafePreviewUrl(url) {
 // A destination wrapped in angle brackets (<...>) is the CommonMark form that
 // may contain spaces; the brackets are delimiters, not part of the URL.
 // An optional title ("Docs", 'Docs' or (Docs)) may follow the destination, as
-// in CommonMark; it is display-only, so it is matched but not captured. Only
-// spaces and tabs are allowed around it, so a link never spans two lines.
-const DEST_PATTERN =
-  /\((<[^<>\n]*>|(?:\\[()]|[^()\s]|\([^()\s]*\))+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*\)/y;
+// in CommonMark; it is display-only, so it is matched but not captured. A
+// backslash escapes the next character inside a title (\" in a "..." title),
+// so an escaped delimiter does not end it early. Only spaces and tabs are
+// allowed around it, so a link never spans two lines.
+const TITLE_PATTERN = String.raw`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\))`;
+const DEST_PATTERN = new RegExp(
+  String.raw`\((<[^<>\n]*>|(?:\\[()]|[^()\s]|\([^()\s]*\))+)(?:[ \t]+${TITLE_PATTERN})?[ \t]*\)`,
+  "y",
+);
 
 // <https://example.com> is a CommonMark autolink: the URL is both the label
 // and the destination. Only http(s) is matched, the only scheme the renderer
@@ -54,8 +59,9 @@ function normalizeLabel(label) {
 // [label]: destination "optional title" - a link reference definition. The
 // destination is a non-space run (with balanced parentheses) or <...>, and the
 // title may be in double quotes, single quotes or parentheses.
-const DEFINITION_PATTERN =
-  /^ {0,3}\[((?:\\.|[^\\[\]])+)\]:[ \t]*(<[^<>\n]+>|\S+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$/;
+const DEFINITION_PATTERN = new RegExp(
+  String.raw`^ {0,3}\[((?:\\.|[^\\[\]])+)\]:[ \t]*(<[^<>\n]+>|\S+)(?:[ \t]+${TITLE_PATTERN})?[ \t]*$`,
+);
 
 /**
  * A link reference definition on its own line, or null. Definitions are

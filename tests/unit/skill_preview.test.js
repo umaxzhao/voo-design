@@ -49,6 +49,22 @@ describe("parseSkillPreview", () => {
     ]);
   });
 
+  it("links a destination whose quoted title contains an escaped quote", () => {
+    const [block] = parseSkillPreview('See [docs](https://example.com/a "the \\"design\\" guide") now');
+    expect(block.segments).toEqual([
+      { type: "text", text: "See " },
+      { type: "link", label: "docs", href: "https://example.com/a" },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  it("links a destination whose single-quoted title contains an escaped quote", () => {
+    const [block] = parseSkillPreview("[docs](https://example.com/a 'it\\'s')");
+    expect(block.segments).toEqual([
+      { type: "link", label: "docs", href: "https://example.com/a" },
+    ]);
+  });
+
   it("does not join a link across two lines", () => {
     const [block] = parseSkillPreview('[a](https://example.com\n"title") next');
     expect(block.segments.every((segment) => segment.type === "text")).toBe(true);
@@ -455,6 +471,15 @@ describe("parseSkillPreview reference links", () => {
     const blocks = parseSkillPreview("```md\n[x]: https://example.com/f\n```\n\n[x]");
     expect(blocks[0]).toMatchObject({ type: "code", text: "[x]: https://example.com/f" });
     expect(blocks[1].segments.every((segment) => segment.type === "text")).toBe(true);
+  });
+
+  it("reads a definition whose title contains an escaped quote", () => {
+    const blocks = parseSkillPreview('[a][x]\n\n[x]: https://example.com/g "the \\"design\\" guide"');
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].segments).toEqual([
+      { type: "link", label: "a", href: "https://example.com/g" },
+      { type: "text", text: "\n" },
+    ]);
   });
 
   it("keeps an unsafe reference destination literal", () => {
