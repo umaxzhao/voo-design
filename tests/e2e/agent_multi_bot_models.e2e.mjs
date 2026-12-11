@@ -809,6 +809,16 @@ async function runKeyboardModel(browser) {
     assert.match(await panel.innerText(), /mock reply/);
     assert.equal(await focusedTag(), "TEXTAREA", "focus should return to the composer after a reply");
 
+    // Up/Down recall: only at the caret edges, and the draft comes back down.
+    await textarea.fill("my draft");
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await textarea.inputValue(), "my draft", "Up at the end must not recall");
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await textarea.inputValue(), "keyboard send", "Up at the start recalls the last prompt");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await textarea.inputValue(), "my draft", "Down restores the draft");
+    await textarea.fill("");
+
     // Escape cancels a running turn instead of closing the panel.
     await textarea.fill("cancel this one");
     await page.keyboard.press("Enter");
@@ -822,7 +832,7 @@ async function runKeyboardModel(browser) {
     // Escape when idle closes the panel.
     await page.keyboard.press("Escape");
     await panel.waitFor({ state: "detached", timeout: 5000 });
-    console.log("PASS keyboard model: Enter sends, Shift+Enter newlines, Escape cancels/closes, Cmd+K and reply focus");
+    console.log("PASS keyboard model: Enter sends, Shift+Enter newlines, Up/Down recall, Escape cancels/closes, Cmd+K and reply focus");
   } finally {
     await context.close();
   }

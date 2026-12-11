@@ -18,6 +18,7 @@ import StaleDocumentNotice from "./stale_document_notice.jsx";
 import MessageBotBadge from "./message_bot_badge.jsx";
 import ComposerBotIdentity from "./composer_bot_identity.jsx";
 import { composerKeyAction } from "./composer_keyboard.js";
+import { promptHistoryFromTranscript, promptRecallAction, recallPrompt } from "./composer_history.js";
 
 /** Starter prompts shown on an empty conversation; each fills the composer. */
 const SUGGESTION_KEYS = [
@@ -70,6 +71,8 @@ export default function AgentPanelView({
   onSubmit, input, onKeyDown, turnRef, references, onCancelTurn
 }) {
   const composerRef = useRef(null);
+  const historyIndexRef = useRef(-1);
+  const historyDraftRef = useRef("");
   const fileInputRef = useRef(null);
   const modelTriggerRef = useRef(null);
   const botTriggerRef = useRef(null);
@@ -107,6 +110,43 @@ export default function AgentPanelView({
   const gpuQueue = useGpuQueue({ active: busy });
   const resolvedBot = activeBot ?? getDesignBotById("general");
   const suggestionKeys = resolvedBot.bot?.suggestionKeys ?? SUGGESTION_KEYS;
+  const handleComposerChange = (event) => {
+    historyIndexRef.current = -1;
+    historyDraftRef.current = "";
+    setInput(event.target.value);
+  };
+  const handleComposerKeyDown = (event) => {
+    const action = promptRecallAction({
+      key: event.key,
+      selectionStart: event.target.selectionStart ?? 0,
+      selectionEnd: event.target.selectionEnd ?? 0,
+      valueLength: input.length,
+      menuOpen: Boolean(modelMenuOpen || botMenuOpen || historyOpen),
+    });
+    if (action) {
+      if (action === "older" && historyIndexRef.current === -1) historyDraftRef.current = input;
+      const next = recallPrompt({
+        history: promptHistoryFromTranscript(transcript),
+        index: historyIndexRef.current,
+        draft: historyDraftRef.current,
+        direction: action,
+      });
+      historyIndexRef.current = next.index;
+      event.preventDefault();
+      if (next.value !== null) setInput(next.value);
+      requestAnimationFrame(() => {
+        const field = composerRef.current?.querySelector("textarea");
+        if (field) field.setSelectionRange(field.value.length, field.value.length);
+      });
+      return;
+    }
+    onKeyDown(event);
+  };
+  useEffect(() => {
+    if (input !== "") return;
+    historyIndexRef.current = -1;
+    historyDraftRef.current = "";
+  }, [input]);
   return (
     <section
       data-testid="agent-panel"
@@ -368,8 +408,8 @@ export default function AgentPanelView({
             aria-label={t("agent.panel.placeholder")}
             placeholder={t(activeContext ? "agent.panel.selectionPlaceholder" : "agent.panel.placeholder")}
             value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={onKeyDown}
+            onChange={handleComposerChange}
+            onKeyDown={handleComposerKeyDown}
             rows={3}
             className="w-full resize-none bg-transparent pl-16 text-xs max-sm:text-[15px] leading-relaxed text-neutral-100 placeholder-neutral-400 focus:outline-none"
           />

@@ -322,3 +322,16 @@ e2e 新增场景：同一窗口里 Voo 输入 `draft for Voo`，切到 Hex 时�
 - 回复结束后（busy true→false）焦点自动回到输入框。
 
 测试：`tests/unit/agent_composer_keyboard.test.js` 覆盖三种按键分支；e2e 新场景验证 Shift+Enter 不发送、Cmd/Ctrl+K 聚焦、Enter 发送并在回复后回焦、Escape 取消进行中的 turn 且不关闭面板、空闲 Escape 关闭面板。相关单测连续两次 41 文件 / 390 用例通过；e2e 连续两次 PASS（`PASS keyboard model: ...`）。
+
+### 9.16 输入框 Up/Down 召回历史提示词
+
+新增 `src/canvas/components/agent-panel/composer_history.js` 并接入 `agent_panel_view.jsx`：
+
+- **Up** 只在光标位于开头（`selectionStart === 0` 且 `selectionEnd === 0`）时召回；从最近的用户提示词开始向更早的提示词走。**Down** 只在光标位于末尾时向更新的方向走，越过最新一条后恢复第一次按 Up 前的草稿。
+- 模型菜单 / Bot 菜单 / 对话记录打开时（`modelMenuOpen || botMenuOpen || historyOpen`）不召回，交给菜单自己的键盘导航。
+- 召回只改输入框显示（`setInput`），不会覆盖该 Bot 已持久化的草稿；光标在召回后移到末尾。用户手动编辑输入框会重置召回游标。
+
+测试：
+- 单测 `agent_composer_history.test.js`：光标边界与菜单打开时不召回、Up/Down 走历史并恢复草稿、从 transcript 提取用户提示词（忽略空内容、合并连续重复）。
+- e2e 键盘场景：收到 mock 回复后输入 `my draft`，在末尾按 Up 不召回；移到开头按 Up 召回 `keyboard send`；按 Down 恢复 `my draft`。
+- 相关单测连续两次 42 文件 / 393 用例通过；e2e 连续两次 PASS。
