@@ -565,3 +565,50 @@ Fixes in this round (each committed after its failing run):
 Still not verified: Linux packaging, native dialogs, Linux GUI
 rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
 host.
+
+## Acceptance VIII - code-level only (2026-12-12, no WSL, branch `work/linux-viii-1907`)
+
+Same environment limit as V, VI and VII: macOS arm64 (Darwin 25.5.0), no
+`wsl.exe`, no `/mnt`, no Linux GUI toolchain and no Linux container/VM
+runtime. **No Linux build, window, dialog, IME or GPU step was run or is
+claimed as passed here.** The real-WSL records above still stand at their
+revisions.
+
+Branch state: `origin/release/consolidate-3` merged in twice (the second time
+for the Playwright CI install and the canvas-perf harness); the merges were
+textually clean but produced one semantic conflict, below.
+
+Gap found: `src/canvas/components/editor_contextual_ai_input.jsx` declared
+`isComposingEvent` twice. `73c039c20` added the import for the key handler and
+`9e0ae9aee` (on the release branch) added the same import again after the
+i18n import; git merged both lines. The module therefore failed to transform,
+which took down `contextual_island`, the three taskbar suites, and
+`ime_inputs_composition` (its Vite harness page returns 500 and every case
+times out at 30 s). Root cause of it not being caught: the design gate
+(`npm run lint:design`) is the only lint over this tree, and it filtered
+ESLint messages by `ruleId === RULE_ID`. A parse error has no `ruleId`, so the
+gate printed `design: clean` on a file that cannot compile.
+
+Fixes in this round:
+
+- `design/lint.cjs` + `scripts/check-design.mjs`: fatal (parse) messages are
+  reported as a `syntax` finding instead of being dropped, through one shared
+  `toFinding` mapping used by both the path and the tree code paths.
+- The duplicated import in `editor_contextual_ai_input.jsx` was removed (the
+  single import at line 6 stays).
+- `tests/unit/design_gate_syntax_errors.test.js` pins both paths with a
+  duplicated-import snippet; it failed before the change (`expected [] to have
+  a length of 1`) and passes after.
+
+| Check | Result | Command |
+| --- | --- | --- |
+| Design gate on the whole tree, before | PASS (wrong): `design: clean - 1720 file(s)` with an uncompilable file | `node scripts/check-design.mjs` |
+| Design gate with the duplicate re-inserted, after | FAIL: `8:10 syntax Parsing error: Identifier 'isComposingEvent' has already been declared`, exit 1 | same |
+| Design gate on the whole tree, after | PASS: `design: clean - 1720 file(s)` | same |
+| Design gate self-test | PASS, 4/4 fault injections | `node scripts/check-design.mjs --self-test` |
+| Affected unit files, twice in a row | PASS, 6 files / 39 tests each run | `npx vitest run tests/unit/design_gate_syntax_errors.test.js tests/unit/contextual_island.test.jsx tests/unit/editor_taskbar_web_ai.test.jsx tests/unit/editor_taskbar_selection_context.test.jsx tests/unit/editor_contextual_taskbar_repaint.test.jsx tests/unit/ime_inputs_composition.test.js` |
+| `ime_composition_overlay`, `design_indexes_check` | PASS, 2 files / 3 tests | `npx vitest run tests/unit/ime_composition_overlay.test.js tests/unit/design_indexes_check.test.js` |
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host.
