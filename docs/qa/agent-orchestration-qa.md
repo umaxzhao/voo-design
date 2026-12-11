@@ -646,3 +646,14 @@ CLI 会话为什么停止产出事件（子进程卡住、上游模型无响应�
 原先"图层与属性面板同时并排"的断言与"一次只展开一个抽屉"的移动设计冲突，已移除。连续两次运行通过（7 项全部 passed）。
 
 `agent-authoring` 的流水线问题保持上一轮的记录，未处理。
+
+## 第二十八轮：agent-authoring 的落层位置已定位（harness 分类漂移）
+
+追踪 HTML 流水线输出到画布写入的链路后，找到图层"消失"的确切位置：
+
+- e2e 的合成 SSE 服务器用 `prompt.includes("Art direct a finished page")` 区分方向生成请求。实际的方向 system prompt 是 `You are an award-winning creative director … Art direct a finished ${formatNoun} …`，`formatNoun` 不一定是 "page"，所以该请求没有被识别，被当成 HTML 生成流（`output`）保持打开。
+- 于是流水线永远卡在 directions 阶段，`streamer.start()` 从未执行：文档 0 个节点、没有 "Generated page" 画框、没有 iframe、`done=false`、`error=null`。这不是增量落层（CanvasStreamer）的问题。
+- 修复 e2e：先按 `Output ONLY raw HTML` 识别 HTML 生成请求，再按 `award-winning creative director` 识别方向请求，其余请求直接报错而不是静默挂起。轮询 HTML 流的等待从 2 s 放宽到 30 s。
+- 修复后：第一段 HTML 的 `#ff0000` 图层成功落进文档，`authoringPixels().first` 为 `[255,0,0]`。
+- 仍未通过：下一条断言 `cursorPixels() > 20` 得到 0。authoring 帧里确实记录到光标（18 帧有 cursor，最后为 x=44,y=40），但 harness 用 `drawAgentCursorOverlay` 同步采样的 700×500 画布没有紫色像素，属于另一处独立漂移（光标绘制/采样时机），本轮未继续追。
+- 结论：落层链路本身是可用的，之前是 e2e 请求分类错误导致的假象；剩余失败是光标像素断言。

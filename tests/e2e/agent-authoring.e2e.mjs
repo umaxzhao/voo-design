@@ -20,11 +20,16 @@ await withEditorBrowser(async ({ page, tool }) => {
     response.setHeader("Content-Type", "text/event-stream");
     response.flushHeaders();
     const prompt = messages[0].content;
-    if (prompt.includes("Art direct a finished page")) {
+    // The HTML request also talks about art direction, so it is matched first.
+    if (prompt.includes("Output ONLY raw HTML")) {
+      output = response;
+    } else if (prompt.includes("award-winning creative director")) {
       response.end(`data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify(directions) } }] })}\n\ndata: [DONE]\n\n`);
     } else if (prompt.includes("Critique this finished canvas")) {
       response.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '{"score":5,"issues":[]}' } }] })}\n\ndata: [DONE]\n\n`);
-    } else output = response;
+    } else {
+      throw new Error(`Unexpected model request in authoring e2e: ${String(prompt).slice(0, 120)}`);
+    }
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -44,7 +49,7 @@ await withEditorBrowser(async ({ page, tool }) => {
       harness.startAuthoringHarness(url);
     }, baseUrl);
     // Poll a synchronous page predicate; never hide unfinished async work in waitForFunction.
-    for (let attempt = 0; !output && attempt < 100; attempt++) await page.waitForTimeout(20);
+    for (let attempt = 0; !output && attempt < 1500; attempt++) await page.waitForTimeout(20);
     assert.ok(output, "HTML SSE request must start");
   };
   const first = '<html><body style="margin:0;width:600px;height:400px;background:white"><div data-voo-id="first" style="position:absolute;left:20px;top:20px;width:120px;height:80px;background:#ff0000"></div>';
