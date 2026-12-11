@@ -36,6 +36,7 @@ export function isSvgString(str) {
 
 const XML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 function decodeXml(value) {
+  if (!value.includes("&")) return value;
   return value.replace(/&(amp|lt|gt|quot|apos|#x[\da-f]+|#\d+);/gi, (match, entity) => {
     if (entity[0] !== "#") return XML_ENTITIES[entity] ?? match;
     const hex = entity[1].toLowerCase() === "x";

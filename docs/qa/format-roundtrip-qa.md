@@ -180,10 +180,38 @@ sha256 `158903695a779eadb2977ffabfe6015bf78ae53b0b462a012f050ff434ae008e`。
 
 回归：22 个 SVG/布尔/渐变测试文件共 330 个用例，连续两次全部通过（3.49s / 2.92s）。
 
+## SVG 导入性能（10k 节点）
+
+合成一个确定性的 10k 元素 SVG（rect/circle/ellipse/path/polyline/text/group，882,070 字节），
+用 `svgBytesToVooFile()` 连续导入 9 次取中位数，并在 `--expose-gc` 下测保留堆。导入得到
+9900 个节点（100 个无 id 的 `<g>` 默认被扁平化）；id 用确定性 UUID 生成器固定后，整份
+文档与几何的 hash 在优化前后一致：document `8d25576897109dc2baece80c95274c5113b7f66eba7da636f5672ce8ad29c5de`，
+geometry `c24131019fb7345152ffbe4a3650b0b3a5db8472b34a00686790ff2d26441d05`，保留堆 39.8MB。
+
+profile（`--cpu-prof --cpu-prof-interval=100`，40 次导入）热点：GC 33.6%、
+`createDefaultAdjustments` 13.4%、`parseAttributes` 8.2%、`decodeXml` 6.5%、
+`parseSvgTree` 4.2%、`walk` 3.7%。
+
+优化（本次一处）：`decodeXml` 先检查值中是否含 `&`，不含时直接返回，跳过实体正则；
+SVG 的绝大多数属性值没有实体。
+
+| | 中位导入 | 最小导入 |
+| --- | --- | --- |
+| 优化前 | ~38.1ms | ~31.4ms |
+| 优化后 | ~31.6ms | ~27.2ms |
+| 变化 | ~-17% | ~-13% |
+
+`decodeXml` 自耗时从 6.5% 降到 0.5%，导入文档的 document/geometry hash 不变。剩余 >10% 的
+项是 GC 与 `createDefaultAdjustments`：后者为每个节点构造独立的默认 adjustments 对象图，
+共享或延迟都会让节点之间的编辑互相泄漏或改变文档形状，而复制实测更慢（20k 次：字面量
+14.5ms vs JSON.parse 172ms vs structuredClone 410ms），因此保持原样。
+
+回归：22 个 SVG/布尔/渐变测试文件共 330 个用例，连续两次全部通过（1.55s / 1.31s）。
+
 ## 改动文件
 
 - `src/canvas/editor/svg-boolean.js`（包含树前序 + 完整操作序列，所有布尔可标记）
-- `src/canvas/editor/editor_svg_import.js`（按序列重建布尔链，成环时保留 path）
+- `src/canvas/editor/editor_svg_import.js`（按序列重建布尔链，成环时保留 path；decodeXml 无实体值时直接返回）
 - `tests/unit/format_roundtrip_qa.test.js`（嵌套 even-odd、包含树前序、普通布尔、嵌套布尔 mask 基座、单环告警）
 - `src/canvas/editor/editor_svg_shapes.js`（texture key 只在确有 texture 时序列化）
 - `docs/qa/format-roundtrip-qa.md`（本报告）
