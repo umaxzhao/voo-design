@@ -390,3 +390,31 @@ patchMap.set(item.id, { ...(patchMap.get(item.id) ?? {}), ...patch });
 - 第 10 轮时界面上出现了本轮的恢复 UI：`The local model queue is unreachable, so this run cannot continue. Retry after starting the engine, or cancel it.`，并带 `Retry last prompt` 与 `Cancel` 按钮（脚本点击的是 Cancel）。
 - 最终文档：Card {#101010, 120, 80, 420×320, r24}、Title {Welcome, 32px, #F5F4EC}、Chip {#FF0000, r8}、无 subtitle。即 10 条指令中 8 条已生效，第 10、11 条未完成。
 - 与上一轮真实运行（10/10，名字检查误报 1 次）相比：按值断言能直接指出真正未落地的轮次（#00AA00 仍是旧值 #F5F4EC），不会再被图层名干扰；本次未完成的原因是队列不可达卡住，而不是写入丢失。
+
+## 第十五轮：Queue unavailable 根因调查
+
+### 结论
+
+`Queue unavailable` 是本地引擎状态的标签，不是运行卡死的原因；卡死的原因是 CLI 传输在停止产出事件后仍等待 15 分钟的 bridge 超时。本轮没有证据表明本地引擎崩溃。
+
+### 证据
+
+- 本地引擎不存在/未运行：`127.0.0.1:1234` 连接被拒（health exit 7）；机器上没有 VOO Local Engine 应用、二进制或日志（`~/Library/Logs`、`~/Library/Application Support` 无相关目录）。仓库里的 `native/voo-engine` 是画布 WASM 引擎，与 AI 队列无关。因此无法收集引擎崩溃日志。
+- 标签来源 `src/canvas/components/agent-panel/use_gpu_queue.js`：
+  `const res = await fetch(`${base}/queue`, { cache: "no-store" }); … catch { setState(prev => ({ ...prev, known: false })) }`
+  任何一次失败（或根本没有已连接端点）都会把 `known` 置为 false，`gpuQueueLabel` 于是显示 `Queue unavailable`。
+- 卡死路径 `src/canvas/components/agent-panel/web-cli-bridge.js`：
+  `reject(new Error("cli.bridgeTimeout")); }, [ADVANCE, RUN_TEXT].includes(channel) ? 15 * 60 * 1000 : …`
+  即 `advance` 请求最多挂 15 分钟。
+- 两次真实运行都只靠 Cancel 结束：线上第 9 轮（150 s 仍未结束）和本地第 10 轮（181 s 仍未结束）。本地 bridge 日志（`bridge6.log`）只有启动行，没有报错或退出记录。
+- 怀疑点：CLI 子进程/会话停止产出事件，而 `advance` 请求一直没有被释放（不是队列端点超时）。
+
+### 修复
+
+`codex_transport.js` 增加客户端停顿看门狗：`DEFAULT_CLI_STALL_TIMEOUT_MS = 180000`（可配置 `stallTimeoutMs`），事件到达时重置计时；超时后以 `agentStreamStalled` 失败并触发清理，面板即可显示错误与 Retry/Cancel，而不是等 15 分钟。
+
+- 测试 `tests/unit/codex_transport_stall.test.js`：先红（永不返回的 advance 使测试超时）后绿；第二个用例证明持续有事件时不会误杀。连续两次通过，`cli_bridge_protocol` 12 个用例、队列 UI 2 个用例也通过。
+
+### 仍待确认
+
+CLI 会话为什么停止产出事件（子进程卡住、上游模型无响应、还是事件没有转发）需要完整桌面端/引擎日志才能定论；当前的 15 分钟超时和看门狗只是把"无限等待"变成"可读错误 + 可重试"。

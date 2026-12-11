@@ -37,12 +37,21 @@ export async function closeCodexSession(signal) {
 }
 
 /** Adapt native CLI/MCP turns to the existing VOO model-step interface. */
+/**
+ * A CLI turn that produces no event for this long is treated as stalled.
+ * The bridge itself only rejects `advance` after 15 minutes, which reads as a
+ * hung run; this watchdog names the stall much sooner and lets the panel show
+ * an error with Retry/Cancel.
+ */
+export const DEFAULT_CLI_STALL_TIMEOUT_MS = 180000;
+
 export async function* streamCodexCompletion({
   messages,
   tools = [],
   model,
   reasoningEffort,
   signal,
+  stallTimeoutMs = DEFAULT_CLI_STALL_TIMEOUT_MS,
 }) {
   // Desktop IPC, or the loopback CLI bridge when this is a browser.
   const bridge = await ensureLocalCliBridge();
@@ -71,7 +80,24 @@ export async function* streamCodexCompletion({
   let wake = null;
   let finished = false;
   let failed = false;
+  let stallTimer = null;
+  const clearStall = () => {
+    if (stallTimer) clearTimeout(stallTimer);
+    stallTimer = null;
+  };
+  const armStall = () => {
+    clearStall();
+    if (!(Number(stallTimeoutMs) > 0)) return;
+    stallTimer = setTimeout(() => {
+      push({
+        error: Object.assign(new Error("agentStreamStalled"), {
+          code: "agentStreamStalled",
+        }),
+      });
+    }, Number(stallTimeoutMs));
+  };
   const push = (item) => {
+    if (item?.text || item?.result || item?.error) clearStall();
     queue.push(item);
     wake?.();
     wake = null;
@@ -90,6 +116,7 @@ export async function* streamCodexCompletion({
   try {
     // IPC can throw before returning a promise during a renderer teardown.
     // Keep submission inside the same cleanup boundary as streaming failures.
+    armStall();
     const pending = bridge.advance({
       requestId,
       cliId,
@@ -112,6 +139,7 @@ export async function* streamCodexCompletion({
       const item = queue.shift();
       if (item.error) throw item.error;
       if (item.text) {
+        armStall();
         const offset = item.offset ?? entry.textLength;
         // Keep contiguous text only; the boundary snapshot fills missing events.
         const text =
@@ -161,6 +189,7 @@ export async function* streamCodexCompletion({
     failed = true;
     throw error;
   } finally {
+    clearStall();
     unsubscribe();
     signal?.removeEventListener("abort", abort);
     // Cancel only an unfinished turn. A completed turn has nothing to tear down,
