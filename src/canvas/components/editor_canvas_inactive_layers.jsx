@@ -123,7 +123,7 @@ export default function EditorCanvasInactiveLayers({
                         event.stopPropagation();
                       }
                     }}
-                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:text-neutral-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:text-neutral-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]"
                   >
                     {isCollapsed ? (
                       <IconChevronRight
@@ -139,7 +139,7 @@ export default function EditorCanvasInactiveLayers({
                   </button>
                 </EditorTooltip>
               ) : (
-                <span className="w-4 shrink-0" aria-hidden="true" />
+                <span className="w-6 shrink-0" aria-hidden="true" />
               )}
 
               <button
