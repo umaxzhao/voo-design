@@ -830,6 +830,22 @@ it("keeps a stroke on an image layer", async () => {
   expect(back.document.nodes[0].strokeOpacity).toBeCloseTo(0.5, 5);
 });
 
+it("keeps stacked strokes with no primary width", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 9, 9, 9]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const image = { hash, hashHex: Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join(""), bytes, name: "cover" };
+  const nodes = [{ id: "n", name: "N", kind: "image", imageId: "cover", x: 0, y: 0, width: 50, height: 50,
+    strokes: [{ stroke: "#000000", strokeWidth: 2 }, { stroke: "#0000ff", strokeWidth: 2, strokeOpacity: 0.5, blendMode: "multiply" }] }];
+  const assets = new Map([["cover", image]]);
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate(), { imageAssets: assets });
+  const raw = container.message.nodeChanges.at(-1);
+  expect(raw.strokeWeight).toBe(2);
+  expect(raw.strokePaints).toHaveLength(2);
+  const back = (await figBytesToVooFileStreaming(await serializeFigArchive(container, { name: "x", images: assets }))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ stroke: "#000000", strokeWidth: 2 });
+  expect(back.document.nodes[0].strokes).toMatchObject([{ stroke: "#000000" }, { stroke: "#0000ff", strokeOpacity: 0.5, blendMode: "multiply" }]);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },

@@ -341,6 +341,9 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
     ? node : { ...node, x: Number.isFinite(node.x) ? node.x : 0, y: Number.isFinite(node.y) ? node.y : 0,
       width: Number.isFinite(node.width) ? node.width : 0, height: Number.isFinite(node.height) ? node.height : 0 };
   const exportSettings = (Array.isArray(node.exportPresets) ? node.exportPresets : []).map(exportSettingOf).filter(Boolean);
+  // A stacked stroke list may carry the width when the primary field is absent.
+  const strokeWidth = node.strokeWidth > 0 ? node.strokeWidth
+    : (Array.isArray(node.strokes) ? node.strokes.find((stroke) => stroke?.strokeWidth > 0)?.strokeWidth : undefined);
   const base = {
     guid,
     phase: "CREATED",
@@ -357,13 +360,13 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
       y: isText ? Math.max(placed.height, fontSize * 1.2, 1) : placed.height,
     },
     transform: nativeLayerTransform(placed, frame),
-    ...(node.strokeWidth > 0 ? { strokeWeight: node.strokeWidth } : {}),
+    ...(strokeWidth > 0 ? { strokeWeight: strokeWidth } : {}),
     fillPaints: fillsOf(node, imageAssets),
     strokePaints: strokePaintsOf(node),
     ...(exportSettings.length ? { exportSettings } : {}),
   };
   // Optional fields are set only when present: no empty spread object per layer.
-  if (node.strokeWidth > 0) Object.assign(base, nativeStrokeFields(node));
+  if (strokeWidth > 0) Object.assign(base, nativeStrokeFields({ ...node, strokeWidth }));
   // Figma serializes the blur radius. Canvas2D stores Gaussian sigma.
   if (effects.length) base.effects = effects;
   if (node.cornerSmoothing > 0) base.cornerSmoothing = node.cornerSmoothing;
