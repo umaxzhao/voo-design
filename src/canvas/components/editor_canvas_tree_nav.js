@@ -1,4 +1,5 @@
 import { wouldCreateCanvasCycle } from "../editor/canvas-instance-graph.js";
+import { isContainerNode } from "../editor/scene_model.js";
 
 /**
  * Expands only the collapsed groups that hide the current selection.
@@ -81,6 +82,29 @@ export function controlOwnsListKey(target, key) {
   if (!target?.closest) return false;
   if (target.closest("input, textarea, select, [contenteditable]")) return true;
   return Boolean(target.closest("button")) && (key === "Enter" || key === " ");
+}
+
+/**
+ * What a double-click on the body of a layer row does. A container row drills
+ * into the group, matching a canvas double-click; every other row starts a
+ * rename, matching its name button. The name button stops its own
+ * double-click, so this only runs for the rest of the row.
+ */
+export function layerRowDoubleClickAction({
+  node,
+  onEnterGroup,
+  onStartRename,
+} = {}) {
+  if (!node) return null;
+  if (isContainerNode(node) && typeof onEnterGroup === "function") {
+    onEnterGroup(node.id);
+    return "enter-group";
+  }
+  if (typeof onStartRename === "function") {
+    onStartRename(node.id);
+    return "rename";
+  }
+  return null;
 }
 
 /** Returns the localized error key when an insert would create a canvas cycle. */

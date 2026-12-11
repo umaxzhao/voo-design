@@ -5,6 +5,7 @@ import EditorLayerName from "./editor_layer_name.jsx";
 import EditorLayerLocks from "./editor_layer_locks.jsx";
 import EditorLayerSublists from "./editor_layer_sublists.jsx";
 import { layerIndentPx } from "./editor_layer_indent.js";
+import { layerRowDoubleClickAction } from "./editor_canvas_tree_nav.js";
 import { layerPanelModelType } from "./editor_layers_contract.js";
 import { layerRowType } from "./editor_layers_contract.js";
 import EditorTooltip from "./editor_tooltip.jsx";
@@ -35,7 +36,10 @@ export default function EditorLayerRow({
     t,
     onToggle,
     pickRow,
-    onSelect
+    onSelect,
+    onEnterGroup,
+    setRenamingId,
+    cancelRenameRef
   } = model;
   const {
     node: object,
@@ -129,6 +133,23 @@ export default function EditorLayerRow({
           // thumbnail. Buttons (eye, lock, rename) own their own clicks.
           if (event.target.closest?.("button, input, textarea, select, [data-no-drag]")) return;
           pickRow?.(object, index, event);
+        }}
+        onDoubleClick={(event) => {
+          // The name button renames (or opens an instance) on its own and
+          // stops the event; here the row body drills into a container or
+          // starts a rename for a plain layer.
+          if (event.target.closest?.("button, input, textarea, select, [data-no-drag]")) return;
+          const action = layerRowDoubleClickAction({
+            node: object,
+            onEnterGroup,
+            onStartRename: (id) => {
+              cancelRenameRef.current = false;
+              setRenamingId(id);
+            }
+          });
+          if (!action) return;
+          event.preventDefault();
+          event.stopPropagation();
         }}
         className={`group/layer relative flex h-8 select-none items-center gap-1.5 overflow-visible rounded-lg py-1 transition-colors ${dragId === object.id ? "opacity-40 " : ""}${
         overId === object.id ? "bg-[#a7ffd4]/15 text-neutral-100" : rowSelected ? "bg-neutral-800 text-neutral-100 shadow-[inset_2px_0_0_#a7ffd4]" : "bg-transparent text-neutral-300 hover:bg-white/[0.06]"} ${draggable ? (dragId ? "touch-none " : "touch-pan-y ") + "cursor-default" : ""}`}
