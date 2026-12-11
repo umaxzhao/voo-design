@@ -21,6 +21,9 @@ export default function WelcomeModelSelect({
 }) {
   const { t } = useI18n();
   const signedIn = useUserStore((state) => Boolean(state.user?.isLoggedIn));
+  // The trial balance is cached from the last reply's header, so a guest who
+  // comes back to this screen still knows the trial is spent.
+  const creditsBalance = useUserStore((state) => state.creditsBalance);
   const options = modelGroups.flatMap((group) =>
     group.models.map((model) => {
       const parts = getModelDisplayParts(model.id, modelGroups);
@@ -74,6 +77,22 @@ export default function WelcomeModelSelect({
     String(selectedModel ?? "").startsWith(`${PROVIDER_ID.CREDITS}::`) &&
     !String(selectedModel).endsWith(`::${VOO_TRIAL_MODEL_ID}`) &&
     !options.some((option) => option.value === selectedModel);
+  // The trial is the only VOO Cloud route a guest can run, and this screen has
+  // no balance line: once it is spent the picker is the one place that can say
+  // so before a submit that cannot succeed. The agent panel shows it already.
+  const trialSelected =
+    String(selectedModel ?? "").endsWith(`::${VOO_TRIAL_MODEL_ID}`) ||
+    selectedModel === VOO_TRIAL_MODEL_ID;
+  const trialSpent =
+    !signedIn &&
+    trialSelected &&
+    typeof creditsBalance === "number" &&
+    creditsBalance <= 0;
+  const signInHint = selectedNeedsAccount
+    ? "agent.guestHint.signIn"
+    : trialSpent
+      ? "agent.guestHint.credits"
+      : null;
   return (
     <>
       <FlatSelect
@@ -87,15 +106,17 @@ export default function WelcomeModelSelect({
         panelClassName="!z-[400]"
         portal
       />
-      {selectedNeedsAccount ? (
+      {signInHint ? (
         <button
           type="button"
           data-testid="welcome-model-signin"
-          title={t("agent.guestHint.signIn")}
+          data-hint={signInHint}
+          title={t(signInHint)}
+          aria-label={t(signInHint)}
           onClick={() => openSignIn()}
           className="shrink-0 rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
         >
-          {t("user.signIn")}
+          {trialSpent ? t("credits.signInToContinue") : t("user.signIn")}
         </button>
       ) : null}
     </>
