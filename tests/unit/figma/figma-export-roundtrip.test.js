@@ -880,6 +880,12 @@ it("reports blend modes Figma cannot express", async () => {
   expect(figSaveLosses({ nodes: [{ ...nodes[0], blendMode: "multiply" }] })).not.toContainEqual(expect.objectContaining({ key: "fig.save.lossBlendModes" }));
 });
 
+it("reports a baseline shift as a save loss", async () => {
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 100, height: 20, text: "Hi", fontSize: 16, fill: "#000000", baselineShift: 5 }];
+  expect(figSaveLosses({ nodes })).toContainEqual({ key: "fig.save.lossBaselineShift", params: { count: 1 } });
+  expect(figSaveLosses({ nodes: [{ ...nodes[0], baselineShift: 0 }] })).not.toContainEqual(expect.objectContaining({ key: "fig.save.lossBaselineShift" }));
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },

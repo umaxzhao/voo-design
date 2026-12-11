@@ -234,6 +234,9 @@ export function figSaveLosses(sceneDoc, { pageCount } = {}) {
   // Vertical writing has no native field; the text is saved horizontal.
   const verticalText = nodes.filter(node => node.kind === NODE_KIND.TEXT && node.direction === "vertical").length;
   if (verticalText) losses.push({ key: "fig.save.lossVerticalText", params: { count: verticalText } });
+  // Baseline shift is editor-only; the text is saved on its baseline.
+  const baselineShift = nodes.filter(node => node.kind === NODE_KIND.TEXT && Number.isFinite(node.baselineShift) && node.baselineShift !== 0).length;
+  if (baselineShift) losses.push({ key: "fig.save.lossBaselineShift", params: { count: baselineShift } });
   return losses;
 }
 

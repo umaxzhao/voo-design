@@ -2360,6 +2360,7 @@ export default {
   "fig.save.lossPsdTextPixels": "{count} 个 PSD 文字图层将使用字体重新排版，原始字形像素可能不同",
   "fig.save.lossVerticalText": "{count} 个竖排文字图层将保存为横排文字",
   "fig.save.lossBlendModes": "{count} 个图层使用了 Figma 无法表达的混合模式，将保存为正常模式",
+  "fig.save.lossBaselineShift": "{count} 个带基线偏移的文字图层将保存为基线对齐",
   "fig.save.lossFills": "{count} 个图层的渐变或特殊填充将保存为无填充",
   "pen.save.lossBackground": "画布背景色无法写入 .pen 文件",
   "pen.save.lossKinds": "{kinds} 图层暂时无法写入 .pen 文件",
