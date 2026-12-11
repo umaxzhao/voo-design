@@ -481,3 +481,17 @@ At 390px the contextual selection taskbar is not rendered, but mobile users stil
 | Bot switcher | PASS - axe violations=0 | PASS - axe violations=0 |
 
 **Finding:** the bot switcher (`role="listbox"`) contained the pin button, which is not an option, so axe reported `aria-required-children` (critical) in both themes. It was changed to a `menu` with `menuitemradio` bot rows and a `menuitemcheckbox` pin (and the trigger now declares `aria-haspopup="menu"`); `tests/unit/surfaces_a11y.test.jsx` covers it with a red test first and two green runs (9 tests). Fix commit `cee042d2`. All four mobile AI surfaces are now axe-clean in dark and light; the agent panel, bot perch and model picker were already clean.
+
+## AI composer accessibility and keyboard audit (local branch)
+
+Axe on the AI composer, its attachment chip and the busy/stop state at 1440 and 390 in dark and light, plus keyboard checks.
+
+| Surface | 1440 dark | 1440 light | 390 dark | 390 light |
+|---|---|---|---|---|
+| Composer (textarea + send) | PASS | PASS | PASS | PASS |
+| Composer with attachment chip | PASS | PASS | PASS | PASS |
+| Composer busy / stop state | PASS | PASS | PASS | PASS |
+
+Keyboard: the textarea has the accessible name "Describe what to create on the canvas", accepts typing and Shift+Enter newlines, enables Send, and the attachment chip remove button is focusable and removed by Enter (C3/C4 PASS).
+
+**Defect fixed:** while the agent was busy in dark theme, the GPU queue label ("Queue unavailable") used text-neutral-500 on #171717 (3.78:1). It now uses text-neutral-400; commit `ee7e70cd`, red test first then tests/unit/surfaces_a11y.test.jsx green twice (10 tests). All composer rows are now 0 violations in both widths and themes.
