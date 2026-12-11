@@ -249,3 +249,36 @@ flow 13 PASS。初始的 FAIL 是测试误报，不是同步路径的产品缺�
 
 说明: 变量/mode UI 在本版本存在（Variables 面板），不需要按 “if present” 跳过。
 本轮没有发现新的产品缺陷，因此没有新增失败测试；flow 12 的失败保持原样，等待另一分支合入。
+
+## 第五轮: 文本宽度模式、评论删除、组件变体
+
+同一 harness 扩展到 **35 个流程**: **34 PASS / 1 FAIL**（仅 13b），连续两次运行一致。
+新增流程:
+
+| # | 流程 | 结果 | 关键证据 |
+|---|------|------|----------|
+| 4c | 文本 auto/fixed width 缩放 | PASS | 单行文本 605×40；切 Fixed width 并把文本框宽设为 120 后高度 280（自动换行）；切回 Auto width 恢复 605×40 |
+| 14c | 评论删除 + 撤销 | PASS | 删除前 1 条；点击 Delete comment 后 0 条；`Cmd+Z` 恢复 1 条。注意：删除没有确认框（`confirmVisible:false`），靠撤销兜底 |
+| 13b | 组件 variant 创建与切换 | **FAIL** | 在 master 上创建 `State=Default` / `State=Hover` 成功（master engine 可见），但实例的 State 下拉只有 `Default`，store 中的 master 组件快照没有任何 variant，见问题 7 |
+
+### 问题 7 - [Medium] master 页上的 variant 编辑没有同步到 store 的组件快照，实例看不到
+
+**影响**: 用户在组件 master 页新增 variant 后，回到实例只能看到旧的 `Default`，无法切换；
+variant 的编辑实际上只存在于 master 页的 engine 里。
+
+**最小复现**:
+1. 画一个 Frame 并在里面放一个矩形，选中 Frame，`Cmd+Alt+K` 创建组件。
+2. 选中实例，点 “Edit shared master”。
+3. 选中 master 的 Frame，在 Variants 里添加属性 `State`，值 `Default, Hover`。
+4. 点 “Return to instance”，选中实例，打开 `State` 下拉。
+
+**证据**:
+
+```
+options=["Default"]
+masterEngineVariants=["State=Default","State=Hover"]
+storeVariants=[]
+```
+
+即 master engine 有 2 个 variant，而 `node.data.editorDoc.components`（实例解析变体所用的 store 快照）仍是空的。
+这一轮没有修复：需要把 master 页的组件文档变更写回 store（或让实例从 live master engine 解析），不是局部小改。

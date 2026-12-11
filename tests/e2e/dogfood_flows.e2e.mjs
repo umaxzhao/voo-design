@@ -75,7 +75,21 @@ await withEditorBrowser(async ({ page, errors }) => {
     };
   });
   const nodeById = async (id) => (await state()).nodes.find((node) => node.id === id) ?? null;
-  const screenOf = (x, y) => page.evaluate(([x, y]) => window.__vooEditor.toScreenPoint(x, y), [x, y]);
+  // The page engine's own viewport has pan 0 in the shared free canvas; the
+  // artboard is positioned by the workspace layout and shared camera, so the
+  // engine's toScreenPoint alone misses both after pages are reordered.
+  const screenOf = (x, y) => page.evaluate(([x, y]) => {
+    const stage = document.querySelector('[data-testid="editor-pages"]');
+    const rect = stage.getBoundingClientRect();
+    const state = window.__liveStore.getState();
+    const camera = state.editorCamera ?? { panX: 0, panY: 0, zoom: 1 };
+    const layouts = state.editorArtboardLayouts;
+    const layout = (layouts instanceof Map ? layouts.get(state.editingNodeId) : layouts?.[state.editingNodeId]) ?? { x: 0, y: 0 };
+    return {
+      x: rect.left + (x + (layout.x ?? 0)) * camera.zoom + (camera.panX ?? 0),
+      y: rect.top + (y + (layout.y ?? 0)) * camera.zoom + (camera.panY ?? 0),
+    };
+  }, [x, y]);
   const dragDoc = async (x1, y1, x2, y2) => {
     const a = await screenOf(x1, y1);
     const b = await screenOf(x2, y2);
@@ -427,6 +441,33 @@ await withEditorBrowser(async ({ page, errors }) => {
     const after = (await state()).nodes.length;
     assert.equal(after, count, "cancelling an empty text leaves no empty layer");
     return { draft, committed: nodeSummary(textNode), nodesBeforeEmpty: count, nodesAfterEmpty: after };
+  });
+
+  // ---------------------------------------------------------------- flow 4c
+  await flow("4c. text auto/fixed width resize", async () => {
+    await press("t");
+    await clickDoc(300, 700);
+    const overlay = page.locator("textarea[data-canvas-text-overlay]");
+    await overlay.waitFor({ state: "visible", timeout: 15000 });
+    await page.keyboard.type("The quick brown fox jumps over the lazy dog");
+    await press("Escape");
+    await overlay.waitFor({ state: "detached" });
+    const text = (await state()).nodes.filter((node) => node.kind === "text").at(-1);
+    assert.ok(text.width > 200, `a single-line text layer was created: ${JSON.stringify(nodeSummary(text))}`);
+    const autoHeight = text.height;
+    await page.getByRole("button", { name: "Fixed width", exact: true }).click();
+    await page.waitForFunction((id) => (window.__focusedEngine().getNode(id)?.boxWidth ?? 0) > 0, text.id, { timeout: 10000 });
+    const widthInput = page.locator('input[aria-label="Text box width"]');
+    await widthInput.fill("120");
+    await widthInput.press("Enter");
+    await page.waitForFunction((id) => Math.abs((window.__focusedEngine().getNode(id)?.boxWidth ?? 0) - 120) < 1, text.id, { timeout: 10000 });
+    const wrapped = await nodeById(text.id);
+    assert.ok(wrapped.height > autoHeight, `narrow fixed width wraps the text: ${JSON.stringify({ autoHeight, wrapped: nodeSummary(wrapped) })}`);
+    await page.getByRole("button", { name: "Auto width", exact: true }).click();
+    await page.waitForFunction((id) => !((window.__focusedEngine().getNode(id)?.boxWidth ?? 0) > 0), text.id, { timeout: 10000 });
+    const unwrapped = await nodeById(text.id);
+    assert.ok(Math.abs(unwrapped.height - autoHeight) <= 1, `auto width returns to the single-line box: ${JSON.stringify({ autoHeight, unwrapped: nodeSummary(unwrapped) })}`);
+    return { autoHeight, wrapped: nodeSummary(wrapped), unwrapped: nodeSummary(unwrapped) };
   });
 
   // ---------------------------------------------------------------- flow 3
@@ -1284,6 +1325,43 @@ await withEditorBrowser(async ({ page, errors }) => {
     return { collectionId, modes: modeIds, variable, originalFill, boundFill, defaultFill, switchedBackFill };
   });
 
+  // ---------------------------------------------------------------- flow 14c
+  await flow("14c. comment delete then undo", async () => {
+    const commentList = () => page.evaluate(async () => {
+      const { normalizeComments } = await import("/src/canvas/comments/comment_model.js");
+      return normalizeComments(window.__vooEditor.getDocument().comments).map((comment) => ({ id: comment.id, body: comment.messages?.[0]?.body }));
+    });
+    const before = await commentList();
+    assert.ok(before.length >= 1, "the comment from flow 14 exists");
+    const panel = page.getByTestId("editor-comments-panel");
+    if (!(await panel.isVisible().catch(() => false))) await page.getByTestId("editor-comments-toggle").click();
+    await panel.waitFor({ state: "visible", timeout: 15000 });
+    await panel.getByRole("button").filter({ hasText: "Dogfood comment" }).first().click();
+    const thread = page.getByTestId("editor-comment-thread");
+    await thread.waitFor({ state: "visible", timeout: 15000 });
+    await thread.getByRole("button", { name: "Delete comment", exact: true }).click();
+    // Record whether deletion asks first; today it does not.
+    const confirmVisible = await page.getByTestId("confirm-action").isVisible().catch(() => false);
+    await page.waitForFunction(async () => {
+      const { normalizeComments } = await import("/src/canvas/comments/comment_model.js");
+      return normalizeComments(window.__vooEditor.getDocument().comments).length === 0;
+    }, null, { timeout: 10000 });
+    const after = await commentList();
+    await press("Meta+z");
+    await page.waitForFunction(async (count) => {
+      const { normalizeComments } = await import("/src/canvas/comments/comment_model.js");
+      return normalizeComments(window.__vooEditor.getDocument().comments).length === count;
+    }, before.length, { timeout: 10000 });
+    const restored = await commentList();
+    for (let attempt = 0; attempt < 3 && await panel.isVisible().catch(() => false); attempt += 1) {
+      await press("Escape");
+      await page.waitForTimeout(200);
+    }
+    assert.equal(after.length, before.length - 1, "delete removes the comment");
+    assert.equal(restored.length, before.length, "undo restores the deleted comment");
+    return { before: before.length, confirmVisible, after: after.length, restored: restored.length };
+  });
+
   // ---------------------------------------------------------------- flow 13
   await flow("13. component create and instance override", async () => {
     await press("Escape");
@@ -1333,9 +1411,134 @@ await withEditorBrowser(async ({ page, errors }) => {
     const overridden = await nodeById(instance.id);
     await page.locator('[data-testid="editor-instance-reset-overrides"]').click();
     await page.waitForFunction((id) => Object.keys(window.__focusedEngine().getNode(id)?.instance?.overrides?.nodes ?? {}).length === 0, instance.id, { timeout: 10000 });
-    await press("Meta+z");
-    await page.waitForFunction((id) => Object.keys(window.__focusedEngine().getNode(id)?.instance?.overrides?.nodes ?? {}).length > 0, instance.id, { timeout: 10000 });
-    return { instance: nodeSummary(instance), masterPagesAdded: pagesAfter - beforeSnapshot.pages, overrideRows: rowCount, overrides: overridden.instance?.overrides, afterUndoReset: (await nodeById(instance.id)).instance?.overrides };
+    // No Cmd+Z here: the component-creation store entry deliberately outranks
+    // the following engine edits, so undo would remove the master page that
+    // flow 13b needs.
+    return { instance: nodeSummary(instance), masterPagesAdded: pagesAfter - beforeSnapshot.pages, overrideRows: rowCount, overrides: overridden.instance?.overrides };
+  });
+
+  // ---------------------------------------------------------------- flow 13b
+  await flow("13b. component variant create and switch", async () => {
+    const openSwitcher = async () => {
+      if (await page.locator("[data-page-id]").first().isVisible().catch(() => false)) return;
+      await page.locator("[data-page-switcher-trigger]").click();
+      await page.locator("[data-page-id]").first().waitFor({ state: "visible" });
+    };
+    const focusPage = async (id) => {
+      await openSwitcher();
+      await page.locator(`[data-page-id="${id}"] button`).first().click();
+      await page.waitForFunction((id) => window.__liveStore.getState().editingNodeId === id, id, { timeout: 15000 });
+      await page.waitForFunction(() => document.querySelector('[data-testid="design-editor"] [data-open-guard]')?.getAttribute("data-open-guard") === "off", null, { timeout: 30000 }).catch(() => {});
+      await page.waitForTimeout(300);
+    };
+    // Variants belong to frame-based components: build a frame with a child,
+    // turn it into a component, then edit it on its master page.
+    const variablesPanel = page.getByTestId("editor-variables-panel");
+    if (await variablesPanel.isVisible().catch(() => false)) {
+      await variablesPanel.getByRole("button", { name: "Close variables", exact: true }).click().catch(() => {});
+      await variablesPanel.waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
+    }
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await press("v");
+    await press("f");
+    const beforeFrame = (await state()).nodes.map((node) => node.id);
+    await dragDoc(100, 400, 300, 550);
+    await page.waitForFunction((count) => window.__focusedEngine().getDocument().nodes.length === count + 1, beforeFrame.length, { timeout: 10000 }).catch(async () => {
+      const point = await screenOf(120, 420);
+      const hit = await page.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return { tag: el?.tagName, testid: el?.getAttribute?.("data-testid"), cls: String(el?.className).slice(0, 100) }; }, [point.x, point.y]);
+      throw new Error(`drawing the component frame added no node; hit=${JSON.stringify(hit)} variablesPanel=${await variablesPanel.isVisible().catch(() => false)} nodes=${JSON.stringify((await state()).nodes.map((node) => ({ kind: node.kind, isFrame: node.isFrame })))} tool=${await page.evaluate(() => window.__focusedEngine().getTool())}`);
+    });
+    const frame = (await state()).nodes.find((node) => !beforeFrame.includes(node.id));
+    assert.ok(frame?.isFrame, `a frame was drawn: ${JSON.stringify(nodeSummary(frame))}`);
+    await press("r");
+    await dragDoc(frame.x + 60, frame.y + 80, frame.x + 150, frame.y + 150);
+    await page.waitForFunction((count) => window.__focusedEngine().getDocument().nodes.length === count + 2, beforeFrame.length, { timeout: 10000 }).catch(async () => {
+      throw new Error(`drawing the child rect added no node; frame=${JSON.stringify(nodeSummary((await state()).nodes.find((node) => node.id === frame.id)))} nodes=${JSON.stringify((await state()).nodes.map((node) => ({ kind: node.kind, parent: node.parentId })))} tool=${await page.evaluate(() => window.__focusedEngine().getTool())}`);
+    });
+    await press("v");
+    const frameRow = page.locator(`[id="layer-row-${frame.id}"]`);
+    if (await frameRow.count()) await frameRow.click();
+    else await clickDoc(frame.x + 20, frame.y - 10);
+    await page.waitForFunction((id) => window.__focusedEngine().getSelectedIds().includes(id), frame.id, { timeout: 10000 }).catch(async () => {
+      throw new Error(`the frame could not be selected; selected=${JSON.stringify(await page.evaluate(() => window.__focusedEngine().getSelectedIds()))} rows=${JSON.stringify(await page.evaluate(() => [...document.querySelectorAll("[id^=layer-row-]")].map((el) => el.id.slice(0, 24))))}`);
+    });
+    const instancesBefore = (await state()).nodes.filter((node) => node.kind === "canvasInstance").map((node) => node.id);
+    await press("Meta+Alt+k");
+    await page.waitForFunction((count) => window.__focusedEngine().getDocument().nodes.filter((node) => node.kind === "canvasInstance").length === count + 1, instancesBefore.length, { timeout: 30000 }).catch(async () => {
+      throw new Error(`creating the frame component left no instance; nodes=${JSON.stringify((await state()).nodes.map((node) => node.kind))}`);
+    });
+    const instance = (await state()).nodes.find((node) => node.kind === "canvasInstance" && !instancesBefore.includes(node.id));
+    const masterCanvasId = instance.sourceCanvasId;
+    const componentPage = await page.evaluate((masterId) => window.__liveStore.getState().nodes.find((node) => node.data?.editorDoc?.canvasId === masterId)?.id, masterCanvasId);
+    assert.ok(componentPage, "the master component page is in the workspace");
+    // "Edit shared master" opens the master beside the host instead of
+    // replacing it, which is what makes the master count as in use.
+    await clickNode(instance.id);
+    await page.getByText("Edit shared master", { exact: true }).click({ timeout: 10000 });
+    await page.waitForFunction((id) => window.__liveStore.getState().editingNodeId === id, componentPage, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector('[data-testid="design-editor"] [data-open-guard]')?.getAttribute("data-open-guard") === "off", null, { timeout: 30000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    const masterNodes = (await state()).nodes;
+    const masterFrame = masterNodes.find((node) => node.isFrame) ?? masterNodes.find((node) => !node.parentId);
+    assert.ok(masterFrame, `the master keeps the frame: ${JSON.stringify(masterNodes.map((node) => ({ kind: node.kind, isFrame: node.isFrame, parentId: node.parentId, name: node.name })))}`);
+    const masterRow = page.locator(`[id="layer-row-${masterFrame.id}"]`);
+    if (await masterRow.count()) await masterRow.click();
+    else await clickDoc(masterFrame.x + 20, masterFrame.y - 10);
+    const section = page.getByTestId("editor-variants-section");
+    await section.waitFor({ state: "visible", timeout: 15000 }).catch(async () => {
+      const text = await page.getByTestId("editor-properties-panel").innerText().catch(() => "");
+      throw new Error(`variants section is not reachable on the master frame; master=${JSON.stringify(masterNodes.map((node) => ({ kind: node.kind, isFrame: node.isFrame, name: node.name })))} selected=${JSON.stringify(await page.evaluate(() => window.__focusedEngine().getSelectedIds()))} row=${await masterRow.count().catch(() => "?")} panel=${text.replace(/\s+/g, " ").slice(0, 300)}`);
+    });
+    await section.getByRole("textbox", { name: "Property", exact: true }).fill("State");
+    await section.getByRole("textbox", { name: "Value, value", exact: true }).fill("Default, Hover");
+    await section.getByRole("button", { name: "Add variant property", exact: true }).click();
+    await page.waitForFunction((masterId) => {
+      const doc = window.__focusedEngine().getDocument();
+      const master = doc.canvasId === masterId ? doc : doc.components?.[masterId];
+      return Object.values(master?.components ?? {}).some((component) => component.variantName?.includes("State=Hover"));
+    }, masterCanvasId, { timeout: 15000 }).catch(async () => {
+      throw new Error(`no Hover variant was created: ${JSON.stringify(await page.evaluate((masterId) => {
+        const doc = window.__focusedEngine().getDocument();
+        const master = doc.canvasId === masterId ? doc : doc.components?.[masterId];
+        return { group: master?.variantGroupId, variants: Object.values(master?.components ?? {}).map((component) => component.variantName) };
+      }, masterCanvasId))}`);
+    });
+    const variants = await page.evaluate((masterId) => {
+      const doc = window.__focusedEngine().getDocument();
+      const master = doc.canvasId === masterId ? doc : doc.components?.[masterId];
+      return Object.values(master?.components ?? {}).filter((component) => component.variantGroupId === master?.variantGroupId).map((component) => ({ canvasId: component.canvasId, variantName: component.variantName }));
+    }, masterCanvasId);
+    const hostPage = await page.evaluate((instanceId) => window.__liveStore.getState().nodes.find((node) => node.data?.editorDoc?.nodes?.some((entry) => entry.id === instanceId))?.id, instance.id);
+    assert.ok(hostPage, "the instance host page exists");
+    const returnToInstance = page.getByTestId("editor-return-to-instance");
+    if (await returnToInstance.count()) await returnToInstance.click({ timeout: 10000 });
+    else await focusPage(hostPage);
+    await page.waitForFunction((id) => window.__liveStore.getState().editingNodeId === id, hostPage, { timeout: 15000 });
+    await page.waitForTimeout(500);
+    await clickNode(instance.id);
+    const sourceBefore = (await nodeById(instance.id)).sourceCanvasId;
+    const storeVariants = await page.evaluate((sourceId) => {
+      const state = window.__liveStore.getState();
+      const master = state.nodes.find((node) => node.data?.editorDoc?.canvasId === sourceId);
+      return Object.values(master?.data?.editorDoc?.components ?? {}).map((component) => component.variantName).filter(Boolean);
+    }, sourceBefore);
+    const variantSelect = page.locator('[data-inspector-control="select"][aria-label="State"]');
+    await variantSelect.click({ timeout: 10000 });
+    const options = await page.locator('[role="listbox"][aria-label="State"] [role="option"]').allInnerTexts();
+    await press("Escape");
+    let switched = null;
+    if (options.includes("Hover")) {
+      await variantSelect.click({ timeout: 10000 });
+      await page.getByRole("option", { name: "Hover", exact: true }).click();
+      await page.waitForFunction(({ id, source }) => window.__focusedEngine().getNode(id)?.sourceCanvasId !== source, { id: instance.id, source: sourceBefore }, { timeout: 10000 });
+      switched = await nodeById(instance.id);
+      await page.locator('[data-inspector-control="select"][aria-label="State"]').click();
+      await page.getByRole("option", { name: "Default", exact: true }).click();
+      await page.waitForFunction(({ id, source }) => window.__focusedEngine().getNode(id)?.sourceCanvasId === source, { id: instance.id, source: sourceBefore }, { timeout: 10000 });
+    }
+    assert.ok(options.includes("Hover"), `the Hover variant is switchable from the instance: options=${JSON.stringify(options)} masterEngineVariants=${JSON.stringify(variants.map((variant) => variant.variantName))} storeVariants=${JSON.stringify(storeVariants)}`);
+    assert.ok(switched && switched.sourceCanvasId !== sourceBefore, "the instance source changes when the variant is switched");
+    return { variants, storeVariants, options, sourceBefore, switchedTo: switched.sourceCanvasId };
   });
 
   // ---------------------------------------------------------------- flow 12
