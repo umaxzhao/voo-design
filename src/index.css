@@ -205,8 +205,8 @@
     outline-offset: 0;
   }
 
-  /* The layers list shows its selection on the rows, not as a frame around the list. */
-  [data-layers-list]:focus-visible {
+  /* The layers list shows its selection on the rows, not as a frame around the list. When no row is active there is nothing to show, so keep the frame. */
+  [data-layers-list]:focus-visible[aria-activedescendant] {
     outline: none !important;
   }
 

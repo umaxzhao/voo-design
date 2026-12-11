@@ -104,7 +104,7 @@ export default function SelectionColorsSection({ selectedNodes = [], engine }) {
               className="group flex min-h-7 items-center gap-2 rounded-xl bg-neutral-800 px-2.5 transition-colors hover:bg-neutral-800/80"
             >
               <label
-                className={`relative h-3.5 w-3.5 shrink-0 overflow-hidden rounded-full ${isHex ? "cursor-pointer" : ""}`}
+                className={`relative h-3.5 w-3.5 shrink-0 overflow-hidden rounded-full focus-within:ring-2 focus-within:ring-[#a7ffd4] focus-within:ring-offset-1 focus-within:ring-offset-neutral-800 ${isHex ? "cursor-pointer" : ""}`}
                 title={isHex ? t("editor.props.customColour") : undefined}
                 style={{ background: entry.colour, backgroundSize: "100% 100%" }}
               >
