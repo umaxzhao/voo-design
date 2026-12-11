@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { LINE_TRACE_DEFAULTS, coverageStrokeWidth, traceBitmapToCenterlines } from "../../src/canvas/agent/image_centerline_trace.js";
+import { LINE_TRACE_DEFAULTS, MAX_SOURCE_PIXELS, assertSourceSize, coverageStrokeWidth, traceBitmapToCenterlines } from "../../src/canvas/agent/image_centerline_trace.js";
 import { traceBitmapToPaths } from "../../src/canvas/agent/image_trace.js";
 
 /* --------------------------------------------------------------- fixtures */
@@ -76,6 +76,16 @@ describe("traceBitmapToCenterlines input contract", () => {
   it("rejects missing pixel data", () => {
     expect(() => traceBitmapToCenterlines({ width: 2, height: 2 })).toThrow(/data/);
     expect(() => traceBitmapToCenterlines({ data: null, width: 2, height: 2 })).toThrow(/data/);
+  });
+
+  it("guards oversized sources with a clear message", () => {
+    expect(() => assertSourceSize(4096, 4096)).not.toThrow();
+    expect(() => assertSourceSize(8192, 8192)).toThrow(/8192x8192 is too large/);
+    expect(() => assertSourceSize(8192, 8192, 64 * 1024 * 1024)).not.toThrow();
+    expect(MAX_SOURCE_PIXELS).toBe(32 * 1024 * 1024);
+    expect(() =>
+      traceBitmapToCenterlines({ data: { length: 8192 * 8192 * 4 }, width: 8192, height: 8192 }),
+    ).toThrow(/8192x8192 is too large/);
   });
 
   it("rejects negative or non-finite dimensions", () => {

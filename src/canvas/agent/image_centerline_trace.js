@@ -40,6 +40,10 @@ const BUCKET_LEVELS = 1 << BUCKET_BITS;
 const BUCKET_SHIFT = 8 - BUCKET_BITS;
 
 const DEFAULT_MAX_PIXELS = 1024 * 1024;
+// 4096x4096 measures ~1.8s and ~230MB peak RSS on the reference machine;
+// 8192x8192 already takes ~24s, so bigger sources are refused instead of
+// silently hanging a worker.
+export const MAX_SOURCE_PIXELS = 32 * 1024 * 1024;
 const DEFAULT_MAX_PATHS = 2000;
 
 // Tuned on the three PGM fixtures plus real icons: 192/6 sits at the knee of
@@ -84,6 +88,7 @@ export function traceBitmapToCenterlines(input, options = {}) {
   }
   const width = normalizeDimension(rawWidth, "width");
   const height = normalizeDimension(rawHeight, "height");
+  assertSourceSize(width, height, options?.maxSourcePixels);
   const expectedLength = width * height * 4;
   if (data.length !== expectedLength) {
     throw new Error(
@@ -182,6 +187,21 @@ export function traceBitmapToCenterlines(input, options = {}) {
   result.color = dominantInkColor(ink);
   result.paths = paths;
   return result;
+}
+
+/**
+ * Refuses sources above the measured work budget. The tracer samples anything
+ * above `maxPixels` down to a bounded grid, but strided reads over a
+ * multi-hundred-megabyte bitmap still cost seconds; an explicit message is
+ * better than a stalled worker.
+ */
+export function assertSourceSize(width, height, limit = MAX_SOURCE_PIXELS) {
+  const pixels = width * height;
+  if (pixels <= limit) return;
+  throw new RangeError(
+    `traceBitmapToCenterlines: ${width}x${height} is too large (${pixels} pixels); ` +
+      `the line tracer supports up to ${limit} pixels. Downscale the image before tracing.`,
+  );
 }
 
 /* ------------------------------------------------------- option normalization */
