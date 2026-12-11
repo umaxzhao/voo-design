@@ -116,10 +116,14 @@ async function runBrowser(name, browserType, { root, outDir, origin }) {
     const prompt = page.locator(`#${RELOAD_PROMPT_ID}`);
     await prompt.waitFor();
     result.prompt = true;
-    await page.waitForFunction(async (expected) => {
-      const keys = await caches.keys();
-      return keys.length === 1 && keys[0] === expected;
-    }, second.cache);
+    await page.evaluate(() => {
+      window.__vooReadCacheKeys = () => caches.keys().then((keys) => { window.__vooCacheKeys = keys; });
+    });
+    await page.waitForFunction((expected) => {
+      window.__vooReadCacheKeys?.();
+      const keys = window.__vooCacheKeys;
+      return Array.isArray(keys) && keys.length === 1 && keys[0] === expected;
+    }, second.cache, { timeout: 10000 });
     result.replaced = true;
 
     // The prompt reloads into the new build, and that build also works offline.

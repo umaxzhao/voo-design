@@ -30,10 +30,11 @@ await withEditorBrowser(async ({ page }) => {
   // Save and exit runs the real save/apply path.
   let dialog = await openPrompt();
   await dialog.getByRole("button").nth(0).click();
-  await page.waitForFunction(async () => {
+  await page.evaluate(async () => {
     const { useDesignStore } = await import("/src/store/design_store.js");
-    return useDesignStore.getState().isDirty === false;
-  }, null, { timeout: 15000 });
+    window.__vooGetIsDirty = () => useDesignStore.getState().isDirty;
+  });
+  await page.waitForFunction(() => window.__vooGetIsDirty?.() === false, null, { timeout: 15000 });
   const afterSave = await state();
 
   // Keep editing leaves the session and the layer alone.
