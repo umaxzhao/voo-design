@@ -22,6 +22,9 @@ await withEditorBrowser(async ({ page }) => {
   await page.waitForTimeout(150);
   assert.equal(await page.evaluate(() => Boolean(window.__vooEditor.getNode("target").locked)), false, "lock undoes");
 
+  await page.evaluate(() => window.__vooEditor.setTool("select"));
+  await page.keyboard.press("q"); await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => window.__vooEditor.getTool()), "perspective", "Q is the perspective tool");
   await page.keyboard.press(`${modifier}+/`);
   await page.waitForTimeout(300);
   const sheet = page.getByRole("dialog");
@@ -29,6 +32,8 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(await sheet.getByText("⇧L", { exact: true }).count() > 0, true, "cheatsheet lists ⇧L");
   assert.equal(await sheet.getByText("Arrow", { exact: true }).count() > 0, true, "cheatsheet lists Arrow");
   await sheet.getByText("Arrow", { exact: true }).first().waitFor({ timeout: 10000 });
+  assert.equal(await sheet.getByText("⌘T / Q", { exact: true }).count(), 0, "Q is not documented as transform");
+  assert.ok(await sheet.getByText("Perspective", { exact: true }).count() > 0, "Q is documented as perspective");
   assert.ok(await sheet.getByText("Requires an image or shape selection", { exact: false }).count() > 0, "gated entries carry a note");
   assert.ok(await sheet.getByText("Requires a colour tool", { exact: false }).count() > 0, "X explains its colour-tool context");
   console.log(JSON.stringify({ passed: ["⇧L switches to Arrow", "⇧L does not lock", "modified Shift+L locks and undoes", "cheatsheet shows ⇧L Arrow", "gated note shown only for gated tools"] }));
