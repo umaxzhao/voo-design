@@ -44,6 +44,17 @@ describe("editor menu keyboard ownership", () => {
     expect(ownerDocument.activeElement).toBe(items[0]);
   });
 
+  it("wraps to the last entry with ArrowUp when no entry is focused", () => {
+    const { items, menu, event, ownerDocument } = fixture();
+    // Focus sat on a hidden entry (or was lost) while the menu stayed open.
+    ownerDocument.activeElement = null;
+    expect(moveEditorMenuFocus(event("ArrowUp", items[1]), menu)).toBe(true);
+    expect(ownerDocument.activeElement).toBe(items[3]);
+    ownerDocument.activeElement = null;
+    moveEditorMenuFocus(event("ArrowDown", items[1]), menu);
+    expect(ownerDocument.activeElement).toBe(items[0]);
+  });
+
   it("closes on Escape and returns focus to the invoker", () => {
     const invoker = { focus: vi.fn() };
     const onClose = vi.fn();
