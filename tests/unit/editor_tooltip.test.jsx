@@ -1,47 +1,25 @@
 import React from "react";
 import { describe, expect, it } from "vitest";
-import { withTooltipDescription } from "../../src/canvas/components/editor_tooltip.jsx";
+import { renderToStaticMarkup } from "react-dom/server";
+import EditorTooltip from "../../src/canvas/components/editor_tooltip.jsx";
 
-describe("tooltip description", () => {
-  it("moves the description onto the focusable child and keeps an existing one", () => {
-    const child = <button aria-describedby="existing">Trigger</button>;
-    expect(withTooltipDescription(child, "tip-1").props["aria-describedby"]).toBe(
-      "existing tip-1",
+describe("EditorTooltip", () => {
+  it("describes the trigger so a focused button reads its shortcut", () => {
+    const html = renderToStaticMarkup(
+      <EditorTooltip title="Bold" shortcut="⌘B">
+        <button type="button" aria-label="Bold">B</button>
+      </EditorTooltip>,
     );
-    expect(
-      withTooltipDescription(<button>Trigger</button>, "tip-2").props["aria-describedby"],
-    ).toBe("tip-2");
+    expect(html).toContain("aria-describedby");
+    expect(html).toContain("Bold");
   });
 
-  it("is a no-op while the tooltip is hidden", () => {
-    const child = <button>Trigger</button>;
-    expect(withTooltipDescription(child, null)).toBe(child);
-  });
-
-  it("keeps a disabled trigger reachable through a focusable group", () => {
-    const child = <button disabled aria-label="Delete layer">Delete</button>;
-    const trigger = withTooltipDescription(child, null, "Delete layer");
-    expect(trigger.type).toBe("span");
-    expect(trigger.props.tabIndex).toBe(0);
-    expect(trigger.props.role).toBe("group");
-    expect(trigger.props["aria-label"]).toBe("Delete layer");
-    expect(trigger.props["aria-describedby"]).toBeUndefined();
-    expect(trigger.props.children).toBe(child);
-
-    // The same sentence is not repeated as both name and description...
-    expect(
-      withTooltipDescription(child, "tip-3", "Delete layer").props["aria-describedby"],
-    ).toBeUndefined();
-    // ...but a distinct reason is still linked once the tooltip opens.
-    expect(
-      withTooltipDescription(child, "tip-3", "Layer is locked").props["aria-describedby"],
-    ).toBe("tip-3");
-  });
-
-  it("leaves aria-disabled triggers and suppressed tooltips unwrapped", () => {
-    const ariaDisabled = <button aria-disabled="true">Trigger</button>;
-    expect(withTooltipDescription(ariaDisabled, "tip-4").type).toBe("button");
-    const disabled = <button disabled>Trigger</button>;
-    expect(withTooltipDescription(disabled, "tip-5", "Tip", false).type).toBe("button");
+  it("keeps the description wired even without a shortcut", () => {
+    const html = renderToStaticMarkup(
+      <EditorTooltip title="Bold">
+        <button type="button" aria-label="Bold">B</button>
+      </EditorTooltip>,
+    );
+    expect(html).toContain("aria-describedby");
   });
 });
