@@ -216,7 +216,10 @@ function fillsOf(node, imageAssets) {
     paintOf(paint.fill, paint.opacity, paint.visible, paint.blendMode, imageAssets.get(paint.imageId),
       paint.imageScaleMode ? paint : node));
   if (node.kind === NODE_KIND.IMAGE && node.imageId) {
-    return paintOf(null, node.fillOpacity ?? 1, node.fillHidden !== true, node.blendMode, imageAssets.get(node.imageId), node);
+    // The paint has its own blend mode, separate from the layer's. Older
+    // documents only carry the layer mode, so fall back to it.
+    const blend = node.fillBlendMode ?? node.blendMode;
+    return paintOf(null, node.fillOpacity ?? 1, node.fillHidden !== true, blend, imageAssets.get(node.imageId), node);
   }
   return paintOf(node.fill, node.fillOpacity ?? 1, node.fillHidden !== true, node.fillBlendMode,
     imageAssets.get(node.imageId), node);

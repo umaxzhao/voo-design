@@ -1128,6 +1128,22 @@ it("keeps an image layer's fill opacity", async () => {
   expect(back.document.nodes[0]).toMatchObject({ fillOpacity: 0.5, fillBlendMode: "multiply" });
 });
 
+it("keeps an image paint's own blend mode through the save path", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 3, 4, 5]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const image = { hash, hashHex: Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join(""), bytes, name: "cover" };
+  const assets = new Map([["cover", image]]);
+  // The paint has its own blend mode; the layer does not. Figma stores them
+  // separately, so the paint must not inherit the layer's mode on save.
+  const nodes = [{ id: "n", name: "N", kind: "image", imageId: "cover", x: 0, y: 0, width: 50, height: 50, fillBlendMode: "multiply" }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate(), { imageAssets: assets });
+  const layer = container.message.nodeChanges.at(-1);
+  expect(layer.blendMode).toBeUndefined();
+  expect(layer.fillPaints[0]).toMatchObject({ blendMode: "MULTIPLY" });
+  const back = (await figBytesToVooFileStreaming(await serializeFigArchive(container, { name: "x", images: assets }))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ blendMode: "source-over", fillBlendMode: "multiply" });
+});
+
 it("warns when a text align cannot be kept", () => {
   const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT",
     textData: { characters: "Hi" }, textAlignHorizontal: "JUSTIFIED" })] }, new Map());
