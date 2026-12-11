@@ -6,6 +6,7 @@ import { loadStringersCardMd } from "../editor/stringers_card_loader.js";
 import { STRINGERS_APP_TYPES } from "../stringers_styles_index.js";
 import { STRINGERS_BRAND_TYPES } from "../stringers_brands_index.js";
 import { filterDesignSystems } from "./settings_design_systems.jsx";
+import EmptyState from "./ui/empty_state.jsx";
 
 const PAGE_SIZE = 24;
 const CHIP_BASE =
@@ -528,9 +529,11 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
         </p>
       ) : null}
       {filtered.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl bg-neutral-900 px-6 py-12 text-center text-xs text-neutral-400">
-          <span role="status">{t("designSystems.noMatch")}</span>
-          {query || category !== "all" || mode !== "all" ? (
+        <EmptyState
+          testId="community-style-empty"
+          className="gap-3 rounded-xl bg-neutral-900 px-6 py-12 text-xs text-neutral-400"
+          message={<span role="status">{t("designSystems.noMatch")}</span>}
+          action={query || category !== "all" || mode !== "all" ? (
             <button
               type="button"
               data-testid="community-style-clear-filters"
@@ -545,7 +548,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
               {t("welcome.community.clearFilters")}
             </button>
           ) : null}
-        </div>
+        />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-x-5 gap-y-6 md:grid-cols-3 xl:grid-cols-4">

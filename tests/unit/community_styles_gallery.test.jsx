@@ -92,6 +92,7 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(html).toContain('role="status"');
     expect(html).toContain("designSystems.noMatch");
     expect(html).toContain('data-testid="community-style-clear-filters"');
+    expect(html).toMatch(/data-testid="community-style-empty"[^>]*><span><span role="status">/);
   });
 
   it("shows cn-* Chinese styles with their reference preview", () => {
