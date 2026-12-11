@@ -109,9 +109,16 @@ await withEditorBrowser(
     await page.keyboard.press("Enter");
     await page.getByTestId(`agent-skill-external-status-${packIdForFocus}`).waitFor({ timeout: 5_000 });
     assert.equal(await active(), `agent-skill-copy-${packIdForFocus}`, "installing focuses the command actions");
-    await packRow.getByRole("button", { name: /Cancel|取消/ }).focus();
+    // A pending request survives a restart.
+    await page.reload();
+    await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
+    await openSkillsTab();
+    await page.getByTestId(`agent-skill-external-status-${packIdForFocus}`).waitFor({ timeout: 5_000 });
+    const packRowAfterReload = page.getByTestId(`agent-skill-external-${packIdForFocus}`);
+    await packRowAfterReload.getByRole("button", { name: /Cancel|取消/ }).focus();
     await page.keyboard.press("Enter");
-    await installForFocus.waitFor({ timeout: 5_000 });
+    const installAfterReload = page.getByTestId(`agent-skill-install-${packIdForFocus}`);
+    await installAfterReload.waitFor({ timeout: 5_000 });
     assert.equal(await active(), `agent-skill-install-${packIdForFocus}`, "cancelling returns focus to install");
 
     // A storage failure while refreshing a pack rolls the version back.
@@ -745,6 +752,11 @@ await withEditorBrowser(
     );
     await page.getByTestId("agent-skills-clear-history").click();
     assert.equal(await page.getByTestId("agent-skills-recent").count(), 0, "clearing history hides the chips");
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem("agent.skillSearchHistory")),
+      "[]",
+      "cleared history is persisted as an empty list",
+    );
 
     console.log(`skills panel e2e passed at ${width}px`);
   },
