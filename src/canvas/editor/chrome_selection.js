@@ -10,6 +10,7 @@ import {
   handlePoints,
   nodeAABB,
   nodeCorners,
+  nodeStrokeOutset,
   rectCornerRadiusHandles,
   selectionHandlePoints,
 } from "./scene_geometry.js";
@@ -35,9 +36,9 @@ const HANDLE_RING_WIDTH = 2;
  * inside stroke hangs inward, and an outside stroke hangs outward. Corner
  * squares then sit on that same line.
  */
-function strokeBox(x, y, width, height, align = "center", strokeWidth = 0) {
+function strokeBox(x, y, width, height, align = "center", strokeWidth = 0, includesStroke = false) {
   const half = align === "center" ? 0 : Math.max(0, Number(strokeWidth) || 0) / 2;
-  const outward = align === "outside" ? half : align === "inside" ? -half : 0;
+  const outward = includesStroke ? 0 : align === "outside" ? half : align === "inside" ? -half : 0;
   // A 1px stroke is crisp only when its centre sits on a half pixel. Snap a
   // centreline that landed on an integer; leave one that is already centred.
   const crisp = (centre) => {
@@ -68,14 +69,14 @@ function selectionStroke(node) {
   return { align, width };
 }
 
-function strokeCrispRect(ctx, x, y, width, height, stroke) {
-  const box = strokeBox(x, y, width, height, stroke?.align, stroke?.width);
+function strokeCrispRect(ctx, x, y, width, height, stroke, includesStroke = false) {
+  const box = strokeBox(x, y, width, height, stroke?.align, stroke?.width, includesStroke);
   ctx.strokeRect(box.left, box.top, box.width, box.height);
 }
 
 /** Put a handle on the same centreline as the stroked selection frame. */
-function frameCentre(point, screen, stroke) {
-  const box = strokeBox(screen.x, screen.y, screen.width, screen.height, stroke?.align, stroke?.width);
+function frameCentre(point, screen, stroke, includesStroke = false) {
+  const box = strokeBox(screen.x, screen.y, screen.width, screen.height, stroke?.align, stroke?.width, includesStroke);
   const onLeft = point.x <= screen.x + 0.01;
   const onRight = point.x >= screen.x + screen.width - 0.01;
   const onTop = point.y <= screen.y + 0.01;
@@ -189,9 +190,12 @@ export function drawSelection(
   } else {
     const screen = docToScreenRect(rect, viewport);
     const stroke = selectionStroke(node);
-    strokeCrispRect(ctx, screen.x, screen.y, screen.width, screen.height, stroke);
+    // `rect` is already the painted AABB, so the stroke overhang is only
+    // applied when the box is still the bare geometry (inside strokes).
+    const includesStroke = Boolean(node && nodeStrokeOutset(node) > 0);
+    strokeCrispRect(ctx, screen.x, screen.y, screen.width, screen.height, stroke, includesStroke);
     // Same centreline the frame was stroked on, including the far edges.
-    screenHandles = handlePoints(screen).map((point) => frameCentre(point, screen, stroke));
+    screenHandles = handlePoints(screen).map((point) => frameCentre(point, screen, stroke, includesStroke));
   }
 
   // Figma hides the resize handles once the selection is too small on screen to

@@ -10,6 +10,7 @@ import { renderEngineStage } from "../../src/canvas/editor/editor_engine_render.
 import { createEngineGroups } from "../../src/canvas/editor/editor_engine_groups.js";
 import { frameSelectionUnit } from "../../src/canvas/editor/frame-selection-unit.js";
 import { nodeAABB } from "../../src/canvas/editor/scene_geometry.js";
+import { drawSelection } from "../../src/canvas/editor/chrome_selection.js";
 
 const shape = (id, x, overrides = {}) => ({
   id,
@@ -103,5 +104,22 @@ describe("selection bounds include stroke", () => {
     });
     const options = draw.mock.calls.at(-1)[1];
     expect(options.selectionRect).toEqual({ x: 92, y: 92, width: 96, height: 76 });
+  });
+});
+
+describe("selection chrome follows the painted stroke", () => {
+  it("does not put the frame outside an outside stroke it already contains", () => {
+    const strokes = [];
+    const ctx = {
+      save() {}, restore() {}, fillRect() {},
+      strokeRect(...rect) { strokes.push({ rect, width: this.lineWidth }); },
+    };
+    const node = stroked("a", 100, "outside");
+    drawSelection(ctx, nodeAABB(node), { zoom: 1, panX: 0, panY: 0 }, true, node);
+    const [x, , width] = strokes[0].rect;
+    // The painted stroke starts at 92; the 1px frame is centred on that edge.
+    expect(x).toBeGreaterThanOrEqual(92);
+    expect(x).toBeLessThan(93);
+    expect(x + width).toBeLessThanOrEqual(188.5);
   });
 });
