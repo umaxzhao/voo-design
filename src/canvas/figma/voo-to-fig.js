@@ -207,6 +207,11 @@ export function figSaveLosses(sceneDoc, { pageCount } = {}) {
   // its expanded pattern and stops following later stroke-width changes.
   const dashPresets = nodes.filter((node) => [STROKE_DASH.DASHED, STROKE_DASH.DOTTED].includes(normalizeDash(node.strokeDash))).length;
   if (dashPresets > 0) losses.push({ key: "fig.save.lossDashPresets", params: { count: dashPresets } });
+  // Figma's BlendMode enum has no PSD-only mode: those paints are saved as Normal.
+  const lostBlend = (mode) => Boolean(mode) && mode !== "source-over" && figmaBlendMode(mode) === "NORMAL";
+  const blendLosses = nodes.filter((node) => lostBlend(node.blendMode) || lostBlend(node.fillBlendMode)
+    || (Array.isArray(node.fills) && node.fills.some((paint) => lostBlend(paint.blendMode)))).length;
+  if (blendLosses) losses.push({ key: "fig.save.lossBlendModes", params: { count: blendLosses } });
   let straight = 0, relayout = 0;
   for (const node of nodes) {
     if (node.kind !== NODE_KIND.TEXT || !node.textPath) continue;

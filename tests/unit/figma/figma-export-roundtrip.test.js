@@ -769,6 +769,13 @@ it("keeps stroke join, cap and miter limit", async () => {
   expect(back.document.nodes[0]).toMatchObject({ strokeJoin: "round", strokeCap: "square", strokeMiterLimit: 7 });
 });
 
+it("reports a blend mode Figma cannot express", () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ff0000", blendMode: "dissolve" }];
+  expect(figSaveLosses({ nodes })).toContainEqual({ key: "fig.save.lossBlendModes", params: { count: 1 } });
+  expect(figSaveLosses({ nodes: [{ ...nodes[0], blendMode: "multiply" }] })).not.toContainEqual(expect.objectContaining({ key: "fig.save.lossBlendModes" }));
+  expect(figSaveLosses({ nodes: [{ ...nodes[0], blendMode: "source-over", fillBlendMode: "subtract" }] })).toContainEqual({ key: "fig.save.lossBlendModes", params: { count: 1 } });
+});
+
 it("reports a dash preset as a save loss", async () => {
   const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ff0000", stroke: "#000000", strokeWidth: 2, strokeDash: "dashed" }];
   // A .fig stores only the numeric dash lengths, so reopening yields [6, 4], not the preset.

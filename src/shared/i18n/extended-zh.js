@@ -2372,6 +2372,7 @@ export default {
   "fig.save.lossKinds": "{kinds} 图层暂时无法写入 .fig",
   "fig.save.lossStrokeWidthProfiles": "{profiles} 笔宽配置暂时无法写入 .fig",
   "fig.save.lossDashPresets": "{count} 个虚线预设将保存为固定虚线长度",
+  "fig.save.lossBlendModes": "{count} 个图层使用了 Figma 无法表达的混合模式，将保存为正常模式",
   "fig.save.lossPathGlyphs": "{count} 个路径文字图层的原始字形数据不可用，重新打开时将按字体排版",
   "fig.save.lossTextPath": "{count} 个路径文字图层将保存为普通直排版文字",
   "fig.save.lossPsdTextPixels": "{count} 个 PSD 文字图层将使用字体重新排版，原始字形像素可能不同",
