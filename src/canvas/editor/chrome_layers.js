@@ -17,6 +17,7 @@ import { createFrameClipContext } from "./frame-clip-context.js";
 import { withFrameClips } from "./render-frame-clips.js";
 import { paintedNodeBounds } from "./painted-node-bounds.js";
 import { containerPaintNode, containerMaskNode, createContainerOpacityPlan } from "./container-opacity.js";
+import { maskBasePaint } from "./mask-base.js";
 import { drawIsolatedAdjustment } from "./render-isolated-adjustment.js";
 import { cachedClippingChain, rememberClippingChain, clippingResources, sameClippingResources } from "./clipping-chain-cache.js";
 
@@ -176,7 +177,7 @@ export function drawClippingChain(
     if (base.adjustments)
       applyAdjustmentsToCanvas(maskCanvas, base.adjustments);
   } else {
-    withFrameClips(maskCtx, frameClips.framesOf(base), () => drawNode(maskCtx, base, bitmapOf, maskOf, gpu, bypassAdjustments, {
+    withFrameClips(maskCtx, frameClips.framesOf(base), () => drawNode(maskCtx, maskBasePaint(base), bitmapOf, maskOf, gpu, bypassAdjustments, {
       docVersion,
       backdropGeneration: `${docVersion}:mask`,
       outputKey: `${maskCanvas.width}x${maskCanvas.height}|mask`,

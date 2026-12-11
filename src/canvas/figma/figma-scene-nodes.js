@@ -60,6 +60,21 @@ function note(ctx, message) {
 }
 
 /** A single painted leaf: text, image, ellipse or rectangle (approximations included). */
+/** A single painted leaf: text, image, ellipse or rectangle (approximations included). */
+function strokePaintsOf(raw) {
+  const width = asNumber(raw.strokeWeight);
+  if (!(width > 0)) return [];
+  return asArray(raw.strokePaints).filter((paint) => paint && paint.visible !== false).map((paint) => {
+    // Opacity is kept on the paint entry, as the fill importer does.
+    const stroke = solidPaintHex([{ ...paint, opacity: 1 }]) ?? gradientPaintFill([paint]);
+    if (!stroke) return null;
+    return {
+      stroke, strokeWidth: width, strokeOpacity: asNumber(paint.opacity, 1), visible: true,
+      ...(paint.blendMode && paint.blendMode !== "NORMAL" ? { blendMode: blendModeOf(paint) } : {}),
+    };
+  }).filter(Boolean);
+}
+
 function buildLeaf(node, box, ctx) {
   const fills = node.raw.fillPaints;
   const strokes = node.raw.strokePaints;
@@ -127,12 +142,16 @@ function buildLeaf(node, box, ctx) {
   }
 
   const fill = solidPaintHex(fills) ?? gradientPaintFill(fills) ?? "transparent";
-  const strokeColor = solidPaintHex(strokes);
+  // Keep every visible stroke paint, not just the first solid one: Figma
+  // stacks strokes, and they may be gradients or carry their own blend mode.
+  const strokePaints = strokePaintsOf(node.raw);
+  const strokeColor = strokePaints[0]?.stroke ?? null;
   const stroke = strokeColor ?? "transparent";
   const strokeWidth = strokeColor && asNumber(node.raw.strokeWeight) > 0 ? asNumber(node.raw.strokeWeight) : 0;
+  const layered = strokePaints.length > 1 ? { strokes: strokePaints } : {};
 
   if (ELLIPSE_TYPES.has(node.type)) {
-    return applyCommon(node, ctx, { ...createEllipseNode({ ...box, fill, stroke, strokeWidth }), name: node.name });
+    return applyCommon(node, ctx, { ...createEllipseNode({ ...box, fill, stroke, strokeWidth }), ...layered, name: node.name });
   }
 
   if (!RECT_TYPES.has(node.type) && !CONTAINER_TYPES.has(node.type) && !VECTOR_TYPES.has(node.type)) {
@@ -141,7 +160,7 @@ function buildLeaf(node, box, ctx) {
   const rect = createRectNode({ ...box, fill, stroke, strokeWidth });
   const radius = asNumber(node.raw.cornerRadius);
   if (radius > 0) rect.cornerRadius = radius;
-  return applyCommon(node, ctx, { ...rect, name: node.name });
+  return applyCommon(node, ctx, { ...rect, ...layered, name: node.name });
 }
 
 /**
@@ -211,6 +230,7 @@ export function emitChildren(children, originX, originY, parentId, out, ctx, emi
         activeMask.maskBase = true;
         // NodeChange.maskType is the MaskType enum: ALPHA, OUTLINE, LUMINANCE.
         if (child.raw.maskType === "LUMINANCE") activeMask.maskType = "luminance";
+        else if (child.raw.maskType === "OUTLINE") activeMask.maskType = "outline";
         note(ctx, "mask-applied");
       }
       continue;

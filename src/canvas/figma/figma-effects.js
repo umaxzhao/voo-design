@@ -106,13 +106,25 @@ function grainOf(effect) {
 export function effectsOf(raw) {
   const shadows = {};
   const node = {};
+  // Figma allows several shadows on one layer; the editor model keeps the
+  // first in the legacy single fields and every one in the arrays.
+  const dropShadows = [];
+  const innerShadows = [];
   for (const effect of Array.isArray(raw.effects) ? raw.effects : []) {
     if (!effect || effect.visible === false) continue;
-    if (effect.type === 'DROP_SHADOW' && !shadows.shadow) shadows.shadow = shadowOf(effect);
-    else if (effect.type === 'INNER_SHADOW' && !shadows.innerShadow) shadows.innerShadow = shadowOf(effect);
+    if (effect.type === 'DROP_SHADOW') dropShadows.push(shadowOf(effect));
+    else if (effect.type === 'INNER_SHADOW') innerShadows.push(shadowOf(effect));
     else if (effect.type === 'FOREGROUND_BLUR' && !node.layerBlur) node.layerBlur = radiusOf(effect) / 2;
     else if (effect.type === 'BACKGROUND_BLUR' && !node.backgroundBlur) node.backgroundBlur = radiusOf(effect);
     else if ((effect.type === 'NOISE' || effect.type === 'GRAIN') && !node.noise) node.noise = grainOf(effect);
+  }
+  if (dropShadows.length) {
+    shadows.shadow = dropShadows[0];
+    shadows.shadows = dropShadows;
+  }
+  if (innerShadows.length) {
+    shadows.innerShadow = innerShadows[0];
+    shadows.innerShadows = innerShadows;
   }
   return { effects: normalizeEffects(shadows), ...node };
 }

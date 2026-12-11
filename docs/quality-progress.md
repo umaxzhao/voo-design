@@ -48,6 +48,17 @@
 - **可配置短超时**：`config.idleTimeoutMs` 的短超时由 `tests/unit/llm_turn_diagnostics.test.js` 覆盖；生产界面未暴露该配置，故未在 Windows 应用内实测。相关单测 `gpu_lease`、`gpu_queue_label`、`llm_turn_diagnostics` 共 13 项全部通过。
 - **未验证**：整夜队列（未启动、未改动）、其他 GPU 型号、需要鉴权的远程 `/queue`、真实界面中的超时设置。控制台、网络与截图证据保存在 Windows `C:\Data\evidence_task`、`C:\Data\evidence_recovery` 及本机 `tmp/win_task/evidence/`。
 
+## 2026-12-09 FIG 保存重开与 32 位 PSD 复核
+
+在 `aa4a19b0` 基线上用公开样本复算。`gold-preview.fig`（SHA-256 `8e54efe5…2da33`，550,091 B）打开 → 另存 `.voo` → 新会话冷重开，两种导出路径结果不同：
+- `exportFullResPng`：927/927 个节点、序列化文档 0 字段差异、1270×760 画面 0 个像素不同。
+- 交接文档的 `renderSelectionPng` 脚本复算：**58,117 / 965,200** 超阈值像素（文档基线 `ee14c130` 为 9,623）。
+- 同一文档用直接 API 捕获四条对照（selection 冷/热、full、保存前后）均为 **0 差异**，所以 58,117 不可复现。该脚本重开的是保存后的 `.voo` 字节但沿用 `.fig` 文件名；把文件名改为 `.voo` 重跑时打开超时，未能证实这是原因。
+
+结论：没有可复现的保存重开显示缺口，58,117 暂不能确认为产品缺口，也不能确认为纯测量伪差。首次导入对缩略图：`gold-preview.fig` 18,047 / 95,600，`circle-text.fig` 17,919 / 160,000（文档基线 17,450 和 16,893；FigCraft 为 12,706 和 30,501）。
+
+`vector-mask.psd` 复算为 exactDiff 525、over2 **395**、max 31（与 `ee14c130` 基线完全相同）；`2layers.psd` 为 812/0/1。把矢量蒙版覆盖率采样从每轴 4 次提高到 8 次只把 395 降到 387、max 仍为 31，说明瓶颈不是覆盖率采样，已回退该改动。任何修复都必须同时守住“未编辑另存字节不变、编辑后 8 位重开不新增差异”的现有约束。原始命令与阈值见[复测附录](audits/fig-psd-reproduction.md)。
+
 ## 2026-12-07 GPUI 放大后的矢量与原图细节
 
 `canvas.gpui-viewport-detail`、`compositing.detail-clip-sampling` 在主线基准 `8906d06c` 的 4,854 节点原稿上完成同稿检查。8.32 至 64 像素/文档单位的六个视口共 1,001,728 像素，与独立读取原稿的系统 WebKit 参考逐字节一致。矢量、文字、位图和普通蒙版已覆盖。冷导入、单视口像素预算、特殊空间滤镜及其他显示设备的限制见[实测与证据](performance/README.md#2026-12-07-gpui-高倍率视口清晰度)。

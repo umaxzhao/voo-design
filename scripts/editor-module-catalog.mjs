@@ -270,7 +270,7 @@ export const EDITOR_MODULES = [
       "vectors.psd-shapes", "vectors.psd-pen-save", "vectors.psd-linked-knots", "vectors.native-fig-properties", "vectors.fig-region-fills", "vectors.import-subscriptions", "vectors.modifier-bend",
     ],
     suites: [
-      "pen-midpoint-insertion", "boolean-stroke-export", "boolean-resize", "destructive-boolean", "image-svg-parity", "figma-import-fidelity",
+      "pen-midpoint-insertion", "boolean-stroke-export", "boolean-resize", "destructive-boolean", "image-svg-parity", "figma-import-fidelity", "figma-fidelity-visual",
       "html2nodes", "pen_join_rotation", "pen_join_cold_reopen", "browser-html-root-background", "browser-html-root-background-cold-reopen", "gradient-shape-svg-export", "shape-gradient-image-blend", "composite-shape-export", "vector-vs-raster-svg", "rect-image-fill-svg", "image-fill-modes", "complex-fill-modes", "masked-image-fill-svg",
     ],
     remaining: [

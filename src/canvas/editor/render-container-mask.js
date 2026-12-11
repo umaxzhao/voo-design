@@ -3,6 +3,7 @@ import { isHiddenByGroup } from "./scene_model.js";
 import { drawNode } from "./render_nodes.js";
 import { withFrameClips } from "./render-frame-clips.js";
 import { containerMaskNode } from "./container-opacity.js";
+import { maskBasePaint } from "./mask-base.js";
 
 /** Mask the completed subtree, never just the Frame surface beneath its children. */
 export function applyContainerMask(ctx, container, options, seen = new Set()) {
@@ -17,7 +18,7 @@ export function applyContainerMask(ctx, container, options, seen = new Set()) {
     mask.setTransform(ctx.getTransform());
     if (base && !seen.has(base.id) && base.visible !== false && !isHiddenByGroup(doc, base)) {
       seen.add(base.id);
-      const paint = containerMaskNode(base, isolatedContainers, opacityPlan);
+      const paint = maskBasePaint(containerMaskNode(base, isolatedContainers, opacityPlan));
       withFrameClips(mask, frameClips.framesOf(base), () => drawNode(mask, paint,
         bitmapOf, maskOf, gpu, bypassAdjustments, { docVersion, outputKey: `${canvas.width}x${canvas.height}|container-mask` }));
       if (base.maskType === "luminance") {
