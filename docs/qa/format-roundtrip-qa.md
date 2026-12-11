@@ -333,6 +333,39 @@ document 上，并记录“本来就没有 adjustments”的节点下标，只�
 同时验证旧格式 draft（显式 adjustments、无 marker）解码后保持不变。回归：56 个文件
 609 个用例，连续两次全部通过（4.02s / 3.88s）。
 
+## 100-image autosave window（内容寻址资产）
+
+合成 100 张 512px 图片（每张 200KB 原始像素，data URL 共 27.3MB）的文档，用真实
+`writeDraftSnapshot` 测量（draft_store 用内存替身，只记录实际写入的字节）。
+
+- 方案选择：先量 `structuredClone(vooFile)` = 5.2–10.7ms（中位 ~8ms），远大于优化后的
+  热路径 0.2ms，所以 (b) 移到 worker 不划算；采用 (a) 内容寻址资产。
+- 实现：资产行 `asset:<sha256>` 与 draft 行存在同一个 key-value store；draft 行只存
+  document skeleton + `assetRefs`（asset id -> hash）。`prepareDraftPayload` /
+  `hydrateDraftPayload` 负责拆分与重建，`loadDraftBytes` 在打开时重建完整 `.voo` bytes；
+  旧 draft 行没有 `assetRefs`，原样返回。删除 draft 时清理无引用资产。
+
+| | 首次 autosave | 后续 autosave（中位） | 单次 draft 行 | 5 次 autosave 后总存储 |
+| --- | --- | --- | --- | --- |
+| 前 | ~85ms | ~73ms | 20,519,562 B | 102,597,810 B |
+| 后 | ~25ms | 0.2ms | 33,232 B + 27,309,000 B 资产（一次） | 27,342,232 B |
+| 变化 | ~-70% | ~-99.7% | -99.8% | -73% |
+
+- 恢复语义：`saveDraftPayload` → `loadDraftBytes` → `decodeVooBinary` 的 document JSON
+  与写入前完全一致（测试断言）；旧格式 draft（显式 adjustments、无 refs）仍原样解码。
+- 资产以 data URL 存储（27.3MB），比嵌入二进制的 20.5MB 大（base64），但只存一次；
+  资产按内容去重，删除最后一个引用它的 draft 时清除。
+- 100 次连续 autosave 的存储曲线（同一 100 图夹具）：
+
+  | cycle | asset 行数 | asset 字节 | draft 行字节 | 合计 |
+  | --- | --- | --- | --- | --- |
+  | 1 | 100 | 27,309,000 | 33,232 | 27,342,232 |
+  | 2 / 10 / 25 / 50 / 100 | 100 | 27,309,000 | 33,232 | 27,342,232 |
+
+  第一次写入后不再增长（去重成立），draft 行始终 <200KB；第 100 次后从 draft 重建的
+  document 节点与原始 100 图文档内容一致（规范 hash 相同），删除 draft 后 asset 行归零。
+- 回归：59 个文件 630 个用例，连续两次全部通过（10.07s / 11.30s）。
+
 ## 改动文件
 
 - `src/canvas/editor/svg-boolean.js`（包含树前序 + 完整操作序列，所有布尔可标记）
