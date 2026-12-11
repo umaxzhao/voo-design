@@ -1907,6 +1907,51 @@ impl Document {
         Snap { dx: snap_dx, dy: snap_dy, guides, spacings }
     }
 
+    /// Like [`Document::snap_move`], but fills an axis that no edge or spacing
+    /// snap claimed with the page grid. Both box edges and the centre are
+    /// candidates (as in the web editor's rectangular grid snapping); the
+    /// nearest grid line within `threshold` wins. A non-positive or
+    /// non-finite `grid` disables the fallback.
+    pub fn snap_move_to_grid(&self, moving: &HashSet<String>, dx: f32, dy: f32, threshold: f32, grid: f32) -> Snap {
+        let mut snap = self.snap_move(moving, dx, dy, threshold);
+        if !(grid.is_finite() && grid > 0.0) { return snap; }
+        let roots: HashSet<String> = self.selection_roots(moving).into_iter()
+            .filter(|id| self.nodes.iter().any(|node| &node.id == id))
+            .collect();
+        if roots.is_empty() { return snap; }
+        let bounds: Vec<&Node> = self.nodes.iter().filter(|node| roots.contains(&node.id)).collect();
+        let left = bounds.iter().map(|node| node.x).fold(f32::INFINITY, f32::min);
+        let top = bounds.iter().map(|node| node.y).fold(f32::INFINITY, f32::min);
+        let right = bounds.iter().map(|node| node.x + node.width).fold(f32::NEG_INFINITY, f32::max);
+        let bottom = bounds.iter().map(|node| node.y + node.height).fold(f32::NEG_INFINITY, f32::max);
+        let grid_adjust = |edges: [f32; 3]| -> Option<f32> {
+            let mut best: Option<(f32, f32)> = None;
+            for edge in edges {
+                let near = (edge / grid).round() * grid;
+                let distance = (near - edge).abs();
+                if distance <= threshold && best.is_none_or(|(best_distance, _)| distance < best_distance) {
+                    best = Some((distance, near - edge));
+                }
+            }
+            best.map(|(_, adjust)| adjust)
+        };
+        let x_claimed = snap.guides.iter().any(|guide| guide.vertical)
+            || snap.spacings.iter().any(|spacing| spacing.horizontal);
+        if !x_claimed {
+            if let Some(adjust) = grid_adjust([left + dx, (left + right) / 2.0 + dx, right + dx]) {
+                snap.dx += adjust;
+            }
+        }
+        let y_claimed = snap.guides.iter().any(|guide| !guide.vertical)
+            || snap.spacings.iter().any(|spacing| !spacing.horizontal);
+        if !y_claimed {
+            if let Some(adjust) = grid_adjust([top + dy, (top + bottom) / 2.0 + dy, bottom + dy]) {
+                snap.dy += adjust;
+            }
+        }
+        snap
+    }
+
     /// Equalize the gaps between selected roots along one axis. The first and
     /// last keep their positions, middle nodes are redistributed.
     pub fn distribute_nodes(&mut self, ids: &HashSet<String>, horizontal: bool) -> Result<(), String> {
@@ -2835,6 +2880,33 @@ mod tests {
         assert_eq!(far.dx, -100.0);
         assert!(!far.guides.iter().any(|guide| guide.vertical));
         assert!(document.nodes.iter().any(|node| node.id == fixed));
+    }
+
+    #[test]
+    fn grid_snapping_fills_an_axis_that_no_edge_snap_claimed() {
+        let mut document = Document::new(800.0, 600.0);
+        document.add(Node::rect(100.0, 100.0, 50.0, 50.0));
+        let moving = document.add(Node::rect(300.0, 500.0, 20.0, 20.0));
+        let ids = HashSet::from([moving]);
+        let plain = document.snap_move(&ids, -197.0, 3.0, 6.0);
+        let grid = document.snap_move_to_grid(&ids, -197.0, 3.0, 6.0, 8.0);
+        // x is already claimed by the sibling's 125 edge; the grid must not override it.
+        assert!((grid.dx - plain.dx).abs() < 0.001);
+        assert!(grid.guides.iter().any(|guide| guide.vertical));
+        // y has no target nearby: 503/513/523 snap to the nearest grid lines, 504 winning.
+        assert_eq!(plain.dy, 3.0);
+        assert!((grid.dy - 4.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn grid_snapping_is_off_for_a_non_positive_step() {
+        let mut document = Document::new(800.0, 600.0);
+        let moving = document.add(Node::rect(103.0, 51.0, 20.0, 20.0));
+        let ids = HashSet::from([moving]);
+        let plain = document.snap_move(&ids, 4.0, 6.0, 6.0);
+        let grid = document.snap_move_to_grid(&ids, 4.0, 6.0, 6.0, 0.0);
+        assert_eq!(grid.dx, plain.dx);
+        assert_eq!(grid.dy, plain.dy);
     }
 
     #[test]

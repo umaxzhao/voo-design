@@ -2094,7 +2094,9 @@ impl EditorView {
                 let (snap, roots) = {
                     let document = self.history.document();
                     let roots = document.selection_roots(&ids);
-                    (document.snap_move(&ids, dx, dy, 6.0 / self.zoom), roots)
+                    // Cmd/Ctrl temporarily disables snapping, as in the web editor.
+                    let grid = if event.modifiers.control || event.modifiers.platform { 0.0 } else { 8.0 };
+                    (document.snap_move_to_grid(&ids, dx, dy, 6.0 / self.zoom, grid), roots)
                 };
                 if self.history.document_mut().move_nodes(&roots, snap.dx, snap.dy).is_ok() {
                     drag.guides = snap.guides;

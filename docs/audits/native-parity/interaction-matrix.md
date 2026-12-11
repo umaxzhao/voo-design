@@ -17,7 +17,7 @@ cd native/gpui-editor && cargo test
 | 点选 / Shift 加选 / 框选 | `editor/move-gesture-start.js`、`editor_pointer_marquee.js` | `view.rs::on_mouse_down`、`click_selection`、`on_mouse_up` | 已覆盖；Cmd/Ctrl 深层选择缺 |
 | 四角变换 | `editor_pointer_shapes.js`、`components/editor_resize_handles.jsx` | `view.rs::resize_box` + `Handle` | 已修：Shift 锁比例、Alt 中心缩放 |
 | 角点旋转 | Figma 手感（Web 由交互层处理） | `view.rs::rotation_zone`、`rotation_handle_at` | 已加四角旋转区；多选以整体选择框为中心旋转（`Document::rotate_selection`） |
-| 智能对齐 / 等距吸附 | `editor/scene_snapping.js`、`shape_snapping.js` | `document.rs::snap_move`、`SpacingGuide` | 边对齐与等距已覆盖；网格吸附缺 |
+| 智能对齐 / 等距吸附 | `editor/scene_snapping.js`、`shape_snapping.js` | `document.rs::snap_move`、`snap_move_to_grid`、`SpacingGuide` | 边对齐、等距与 8px 网格（Cmd/Ctrl 关闭）已覆盖 |
 | Alt 测量 | `editor/alt_distance_guides.js` | `document.rs::measure_gaps`、`view.rs::alt_measures` | 已加拖拽时 Alt 测量；悬停测量缺 |
 | 深层选择 / 进组 | `move-gesture-start.js`（meta/ctrl）、`editor_pointer_events.js`（双击进组）、`frame-selection-unit.js` | `document.rs::hit_test`、`view.rs::on_mouse_down`（双击仅进文本） | **不一致，未修** |
 | Auto Layout | `editor/scene_auto_layout.js`、`auto-layout-reflow.js` | `document.rs::reflow` + `--frame` | 核心流式/包裹/填充有单测；交互式改尺寸未验 |
@@ -54,7 +54,11 @@ cd native/gpui-editor && cargo test
   等距时给出两条 `SpacingGuide`。
 - 测试：`document::tests::snapping_aligns_a_moving_node_to_a_sibling_edge_and_reports_a_guide`、
   `spacing_snaps_center_a_box_between_neighbours`。
-- 差异：Web 的网格吸附（`shape_snapping.js`）未在原生移动路径中启用。
+- 网格：`snap_move_to_grid` 在边/等距未命中的轴上把选择框的左/中/右、上/中/下
+  对齐到最近的 8px 网格线（阈值内），与 Web `scene_snapping.js` 的矩形网格候选一致；
+  移动拖拽中按住 Cmd/Ctrl 关闭，对应 Web `isSnapToGridActive` 的 meta/ctrl 行为。
+- 测试：`document::tests::grid_snapping_fills_an_axis_that_no_edge_snap_claimed`、
+  `document::tests::grid_snapping_is_off_for_a_non_positive_step`。
 
 ### 4. Alt 测量
 
@@ -98,4 +102,4 @@ cd native/gpui-editor && cargo test
 
 - 本矩阵是代码与单测级证据，**不证明 GPU 窗口下的专业手感**；当前机器无法在
   Windows session 0 打开 DirectX 窗口，帧时间与真实指针手感仍需在有桌面会话的机器上验证。
-- 深层选择、网格吸附、悬停 Alt 测量仍与 Web 编辑器不一致，按上表继续。
+- 深层选择、悬停 Alt 测量仍与 Web 编辑器不一致，按上表继续。
