@@ -6,6 +6,7 @@ import { figBytesToVooFileStreaming, figmaMessageToPages } from "../../../src/ca
 import { buildFigContainer, figSaveLosses } from "../../../src/canvas/figma/voo-to-fig.js";
 import { createFigmaExportTemplate, loadFigmaSchema } from "../../../src/canvas/figma/figma-schema.js";
 import { encodeBinarySchema, encodeKiwiMessage } from "../../../src/canvas/figma/fig-kiwi-writer.js";
+import { parseGradient } from "../../../src/canvas/color_picker/gradient_fill.js";
 import { parseFigFile, serializeFigArchive, serializeFigFile } from "../../../src/canvas/figma/fig-file.js";
 
 const summary = (doc) => (doc.nodes ?? []).map((n) => `${n.name}:${n.kind}:${n.blendMode ?? "source-over"}`).sort();
@@ -892,6 +893,13 @@ it("keeps stacked strokes on text", async () => {
   const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
   expect(back.document.nodes[0]).toMatchObject({ stroke: "#000000", strokeWidth: 2 });
   expect(back.document.nodes[0].strokes).toMatchObject([{ stroke: "#000000" }, { stroke: "#0000ff", strokeOpacity: 0.5 }]);
+});
+
+it("keeps a gradient's centre through export", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50,
+    fill: "linear-gradient(90deg, #ff0000 0%, #0000ff 100%) /* voo-gradient-center: 30% 40% */" }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(parseGradient(back.document.nodes[0].fill).geometry).toMatchObject({ centerX: 30, centerY: 40 });
 });
 
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {

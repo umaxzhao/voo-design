@@ -154,10 +154,12 @@ function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", i
         m02: (g.centerX ?? 50) / 100 - width / 2, m12: (g.centerY ?? 50) / 100 - height / 2 } }];
   }
   if (g.startX === undefined) {
+    // A line with no endpoints is centred on the gradient's centre, not 50%.
+    const centerX = g.centerX ?? 50, centerY = g.centerY ?? 50;
     const radians = parseFloat(gradient.angle) * Math.PI / 180;
     const dx = Math.sin(radians), dy = -Math.cos(radians);
-    g.startX = 50 - dx * 50; g.endX = 50 + dx * 50;
-    g.startY = 50 - dy * 50; g.endY = 50 + dy * 50;
+    g.startX = centerX - dx * 50; g.endX = centerX + dx * 50;
+    g.startY = centerY - dy * 50; g.endY = centerY + dy * 50;
   }
   const sx = (g.startX ?? 0) / 100, sy = (g.startY ?? 50) / 100;
   const ex = (g.endX ?? 100) / 100, ey = (g.endY ?? 50) / 100;
