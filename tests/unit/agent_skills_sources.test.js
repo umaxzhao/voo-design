@@ -1709,6 +1709,14 @@ describe("search history", () => {
     expect(resolveSearchHistory(["Cafe\u0301", "Café"])).toEqual(["Café"]);
   });
 
+  it("treats a final sigma as one search, like the filter", () => {
+    // The filter, the highlight and ranking share one fold (one sigma), so a
+    // search typed with a final sigma finds the same skills. History must not
+    // remember that same search twice.
+    expect(pushSearchHistory(["\u03bf\u03b4\u03bf\u03c2"], "\u03bf\u03b4\u03bf\u03c3")).toEqual(["\u03bf\u03b4\u03bf\u03c3"]);
+    expect(resolveSearchHistory(["\u039f\u0394\u039f\u03a3", "\u03bf\u03b4\u03bf\u03c2"])).toEqual(["\u039f\u0394\u039f\u03a3"]);
+  });
+
   it("sanitises stored history", () => {
     expect(resolveSearchHistory(undefined)).toEqual([]);
     expect(resolveSearchHistory("poster")).toEqual([]);

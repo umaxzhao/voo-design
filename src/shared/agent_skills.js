@@ -148,8 +148,11 @@ export function resolveSearchHistory(stored) {
   for (const entry of list) {
     if (typeof entry !== "string") continue;
     const value = normalizeSearchHistoryEntry(entry);
-    if (!value || seen.has(value.toLowerCase())) continue;
-    seen.add(value.toLowerCase());
+    // Key on the same fold the filter matches with: lowercasing alone keeps a
+    // final sigma distinct, so one search would fill two chips.
+    const key = foldSearchText(value);
+    if (!value || seen.has(key)) continue;
+    seen.add(key);
     out.push(value);
     if (out.length >= MAX_SEARCH_HISTORY) break;
   }
