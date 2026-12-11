@@ -70,6 +70,20 @@ describe("live-filter row target sizes", () => {
     expect(tag).not.toContain("focus-visible:outline-none focus-visible:ring-0");
   });
 
+  // The title is the row's primary action: it opens the parameter editor.
+  // A plain text line box is ~13px tall, so it was the last control in the
+  // row still below the same 24px contract as the icon actions beside it.
+  it("makes the row title a 24px-high target that keeps its ellipsis", () => {
+    const tag = buttonTag(html, "live-filter-open-blur");
+    expect(tag).toBeDefined();
+    expect(sizeOf(tag, "h")).toBeGreaterThanOrEqual(MIN_HIT_PX);
+    const inner =
+      html.match(
+        /<button[^>]*data-testid="live-filter-open-blur"[^>]*>([\s\S]*?)<\/button>/,
+      )?.[1] ?? "";
+    expect(inner).toMatch(/<span[^>]*class="[^"]*\btruncate\b/);
+  });
+
   it("keeps the enable switch's status dot an 8px mark", () => {
     const toggle = buttonTag(html, "live-filter-toggle-blur");
     expect(toggle).not.toContain("size-2 ");

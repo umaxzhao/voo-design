@@ -369,11 +369,12 @@ export default function LiveFilterStack({
                     if (nextId) onOpenEntry?.(entry.id);
                   }}
                   aria-expanded={isEditing}
-                  className={`min-w-0 flex-1 truncate text-left text-[11px] font-mono uppercase transition-colors focus-visible:outline-none ${
+                  data-testid={`live-filter-open-${entry.kind}`}
+                  className={`flex h-6 min-w-0 flex-1 items-center text-left text-[11px] font-mono uppercase transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
                     entry.enabled ? "text-neutral-200 hover:text-white" : "text-neutral-500"
                   }`}
                 >
-                  {t(adjustmentLabelKey(entry.kind))}
+                  <span className="truncate">{t(adjustmentLabelKey(entry.kind))}</span>
                 </button>
               </div>
               <div className="flex shrink-0 items-center gap-0.5">
