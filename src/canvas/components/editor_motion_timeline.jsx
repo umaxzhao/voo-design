@@ -48,6 +48,20 @@ export function snapMotionTime(time, targets, threshold) {
   return best;
 }
 
+/** Seek step for keys the editor pipeline yields to the timeline. */
+export function motionSeekForKey(key, { time = 0, duration = 0, fps = 30, shiftKey = false } = {}) {
+  const rate = fps > 0 ? fps : 30;
+  const clamp = (value) => Math.min(duration, Math.max(0, value));
+  const frames = shiftKey ? 10 : 1;
+  switch (key) {
+    case "ArrowLeft": return clamp((Math.round(time * rate) - frames) / rate);
+    case "ArrowRight": return clamp((Math.round(time * rate) + frames) / rate);
+    case "Home": return 0;
+    case "End": return clamp(duration);
+    default: return null;
+  }
+}
+
 function buildRulerTicks(duration) {
   const safe = Math.max(0.5, Number(duration) || 5);
   const step = safe <= 2 ? 0.5 : safe <= 10 ? 1 : safe <= 30 ? 5 : 10;
@@ -214,6 +228,14 @@ export default function EditorMotionTimeline({
         pasteKeyframes();
         return;
       }
+      if (event.target?.closest?.('[data-testid="editor-motion-timeline"]')) {
+        const nextTime = motionSeekForKey(event.key, { time, duration, fps, shiftKey: event.shiftKey });
+        if (nextTime !== null && nextTime !== time) {
+          event.preventDefault();
+          seek(nextTime);
+          return;
+        }
+      }
       if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
         deleteSelectedKeyframes();
@@ -231,7 +253,7 @@ export default function EditorMotionTimeline({
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [playing, time, duration]);
+  }, [playing, time, duration, fps]);
 
   function seek(nextValue) {
     const next = Math.min(duration, Math.max(0, Number(nextValue) || 0));

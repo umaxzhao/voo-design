@@ -147,13 +147,13 @@ export const EDITOR_MODULES = [
     features: [
       "canvas.camera", "canvas.world-coordinates", "canvas.snapping", "canvas.performance", "canvas.zoom-preview",
       "canvas.vector-scene-culling",
-      "canvas.motion-timeline", "canvas.workspace-grid", "canvas.panel-hover-reveal",
+      "canvas.motion-timeline", "canvas.motion-timeline-keyboard", "canvas.workspace-grid", "canvas.panel-hover-reveal",
       "canvas.gpui-camera-preview", "canvas.gpui-viewport-detail",
     ],
     suites: [
       "editor-canvas-navigation", "editor-snapping", "drag-outside-canvas", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
       "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "canvas-drag-camera", "canvas-touch-pan", "canvas-touch-inertia", "canvas-large-document", "canvas-handle-boundary",
-      "editor-motion-timeline", "motion-multi-retime-undo", "bezier-keyboard", "four-corner-handles", "resume-export", "editor-grid-panels",
+      "editor-motion-timeline", "motion-multi-retime-undo", "motion-timeline-seek-keys", "bezier-keyboard", "four-corner-handles", "resume-export", "editor-grid-panels",
     ],
     remaining: [
       "Hardware FPS/memory gates run separately; passing geometry tests does not establish performance parity.",
