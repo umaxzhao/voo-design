@@ -135,10 +135,9 @@ export function EditorZoom({
         data-testid="editor-zoom-percent"
         onClick={() => onZoomReset?.()}
         title={t("editor.shortcut.zoom100")}
-        aria-live="polite"
         className="flex h-6 min-w-[2.25rem] items-center justify-center rounded-lg px-0.5 text-center text-[10px] tabular-nums text-black outline-none transition-opacity hover:opacity-60 focus-visible:ring-1 focus-visible:ring-black/30"
       >
-        {`${zoomPercent}%`}
+        <span aria-live="polite" aria-atomic="true">{`${zoomPercent}%`}</span>
       </button>
       <button
         type="button"

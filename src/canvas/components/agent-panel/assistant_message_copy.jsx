@@ -18,7 +18,7 @@ export default function AssistantMessageCopy({ content, t }) {
 
   return (
     <div className="mt-1.5 flex min-h-6 items-center justify-end gap-1.5">
-      <span aria-live="polite" className="text-[10px] text-neutral-500">
+      <span role="status" aria-live="polite" aria-atomic="true" className="text-[10px] text-neutral-500">
         {status === "copied" ? t("agent.panel.copied") : status === "failed" ? t("agent.panel.copyFailed") : ""}
       </span>
       <button
