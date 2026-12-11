@@ -286,14 +286,14 @@ async function renderExportAudio(doc, duration, signal, { audioTrackIndex = 0 } 
 }
 
 /** Encode an offline mix with WebCodecs AAC into the MP4 muxer. */
-export async function encodeExportAudio(buffer, muxer) {
+export async function encodeExportAudio(buffer, muxer, codec = "aac") {
   const sampleRate = buffer.sampleRate;
   const channels = Math.min(2, buffer.numberOfChannels);
   const config = {
-    codec: "mp4a.40.2",
+    codec: codec === "opus" ? "opus" : "mp4a.40.2",
     sampleRate,
     numberOfChannels: channels,
-    bitrate: 192_000,
+    bitrate: codec === "opus" ? 128_000 : 192_000,
   };
   const support = await globalThis.AudioEncoder?.isConfigSupported?.(config).catch(() => null);
   if (!support?.supported) return false;
