@@ -1625,6 +1625,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       aria-hidden={!visible}
       style={{ backgroundColor: canvasBackgroundColor }}
       data-compact-rail={compactRail ? "true" : "false"}
+      data-swap-panels={swapPanels ? "true" : "false"}
       className={`absolute bottom-0 left-0 right-0 top-0 z-50 flex flex-col overflow-hidden rounded-b-2xl ${isNarrow ? "editor-narrow" : ""} ${compactRail ? "editor-compact-rail" : ""} ${visible ? "" : "invisible pointer-events-none"}`}
       {...dropHandlers}
       onPointerDownCapture={(event) => {

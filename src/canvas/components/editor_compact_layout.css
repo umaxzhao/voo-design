@@ -318,6 +318,23 @@
   left: auto;
 }
 
+/* A saved swap preference moves the panels to the other edge (and Fit mirrors
+   its insets), so the pills follow it: otherwise the Layers pill and the
+   comments column, which follows swapSide, would share one edge. */
+[data-testid="design-editor"].editor-compact-rail[data-swap-panels="true"]
+  [data-testid="editor-layers-panel"]:not([data-rail-static="true"]) {
+  left: auto;
+  right: 0.75rem;
+}
+
+[data-testid="design-editor"].editor-compact-rail[data-swap-panels="true"]
+  [data-testid="editor-properties-panel"]:not([data-rail-static="true"]),
+[data-testid="design-editor"].editor-compact-rail[data-swap-panels="true"]
+  [data-testid="editor-history-panel"]:not([data-rail-static="true"]) {
+  right: auto;
+  left: 0.75rem;
+}
+
 /* The visible grabber: a short rounded bar, no text. */
 [data-testid="design-editor"].editor-compact-rail
   [data-testid="editor-layers-panel"]:not([data-rail-static="true"])::after,

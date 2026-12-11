@@ -113,6 +113,36 @@ describe("compact rail layout (tablet band)", () => {
     expect(fitCall).toContain("commentsOpen");
   });
 
+  it("moves the resting pills to the swapped edge with the panels", () => {
+    // The rail CSS pins each pill to a side. A saved swap preference moves
+    // the panels (and Fit mirrors the insets), so a pinned pill would leave
+    // Layers and the comments column on the same edge and overlap them.
+    const editor = readFileSync("src/canvas/components/image_editor.jsx", "utf8");
+    expect(editor).toContain('data-swap-panels={swapPanels ? "true" : "false"}');
+    const css = readFileSync("src/canvas/components/editor_compact_layout.css", "utf8")
+      .replace(/\s+/g, " ");
+    const block = (...needles) =>
+      css.split("}").find((rule) => needles.every((needle) => rule.includes(needle))) || "";
+    const layers = block('[data-swap-panels="true"]', '[data-testid="editor-layers-panel"]');
+    expect(layers).toContain("right: 0.75rem");
+    expect(layers).toContain("left: auto");
+    const inspector = block('[data-swap-panels="true"]', '[data-testid="editor-properties-panel"]');
+    expect(inspector).toContain("left: 0.75rem");
+    expect(inspector).toContain("right: auto");
+    const history = block('[data-swap-panels="true"]', '[data-testid="editor-history-panel"]');
+    expect(history).toContain("left: 0.75rem");
+    // Fit reserves the inspector column on the same edge the comments shell
+    // takes, so the Layers pill must be on the other one.
+    const { insets } = editorPanelLayout({
+      stageWidth: 900,
+      compactRail: true,
+      commentsOpen: true,
+      swapped: true,
+    });
+    expect(insets.left).toBe(EDITOR_PANEL_INSET + ADD_CANVAS_ALLOWANCE);
+    expect(insets.right).toBe(COMPACT_RAIL_INSET);
+  });
+
   it("opts only the comments inspector out of the rail, not Layers", () => {
     const css = readFileSync("src/canvas/components/editor_compact_layout.css", "utf8")
       .replace(/\s+/g, " ");
