@@ -284,6 +284,7 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/scene_model_core.js", "src/canvas/editor/scene_styles.js",
       "tests/e2e/native-text-fidelity-checks.mjs", "tests/unit/figma/figma-text-fidelity.test.js", "tests/unit/figma/testing/native-text.js",
       "src/canvas/editor/editor_annotations.js", "src/canvas/editor/*text*", "src/canvas/editor/*font*", "src/canvas/editor/drawing_api_shapes.js",
+      "tests/unit/text_overlay_visibility.test.js", "tests/e2e/text-overlay-keyboard.e2e.mjs",
       "src/canvas/components/editor_text*", "src/canvas/components/editor_properties/text*", "tests/unit/text_section_compact.test.jsx",
       "tests/unit/tools_text_pen_shape.test.jsx", "tests/unit/affinity_tool_properties_panel.test.jsx", "tests/unit/text_on_path_engine_ops.test.js",
       "tests/unit/text-spacing-probe.test.js",
@@ -297,7 +298,7 @@ export const EDITOR_MODULES = [
       "text.edit", "text.box-sizing", "text.typography", "text.font-loading", "text.placement-transactions", "text.spacing-probe",
     ],
     suites: [
-      "agent-paint-text", "text-creation-boundaries",
+      "agent-paint-text", "text-creation-boundaries", "text-overlay-keyboard",
     ],
     remaining: [
       "Physical IME composition, installed-font differences, RTL and arbitrary variable fonts need dedicated acceptance.",

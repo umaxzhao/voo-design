@@ -3,6 +3,7 @@ import { isFigmaFontAvailable } from "../figma/figma-text.js";
 import PropTypes from "prop-types";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LINE_HEIGHT_RATIO } from "../editor/scene_model_core.js";
+import { textOverlayMaxHeight, textOverlayShift } from "../editor/text_overlay_visibility.js";
 import { createUnmountGuard } from "./agent-panel/unmount_guard.js";
 
 /**
@@ -27,6 +28,9 @@ export default function EditorTextOverlay({
   const missingFont = family && !genericFamily && !isFigmaFontAvailable(family);
   const ref = useRef(null);
   const [value, setValue] = useState(node.text ?? "");
+  /** Shift applied to keep the editor above an on-screen keyboard. */
+  const [keyboard, setKeyboard] = useState({ shift: 0, visibleTop: 0, visibleBottom: 0 });
+  const shiftRef = useRef(0);
   /** The live value, so the blur handler cannot commit a stale one. */
   const valueRef = useRef(value);
   valueRef.current = value;
@@ -54,6 +58,46 @@ export default function EditorTextOverlay({
     element.scrollLeft = 0;
   }, []);
 
+  // Mobile browsers shrink only the visual viewport when the on-screen
+  // keyboard opens. Keep the textarea (and therefore the caret) inside it.
+  useEffect(() => {
+    const element = ref.current;
+    const visual = typeof window !== "undefined" ? window.visualViewport : null;
+    if (!element || !visual) return undefined;
+    let frame = 0;
+    const sync = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const rect = element.getBoundingClientRect();
+        // The rect already contains the current shift; measure from the node.
+        const top = rect.top + shiftRef.current;
+        const bottom = rect.bottom + shiftRef.current;
+        const visibleTop = visual.offsetTop;
+        const visibleBottom = visual.offsetTop + visual.height;
+        const shift = textOverlayShift({ top, bottom, visibleTop, visibleBottom });
+        shiftRef.current = shift;
+        setKeyboard((previous) =>
+          previous.shift === shift && previous.visibleTop === visibleTop && previous.visibleBottom === visibleBottom
+            ? previous
+            : { shift, visibleTop, visibleBottom },
+        );
+      });
+    };
+    sync();
+    visual.addEventListener("resize", sync);
+    visual.addEventListener("scroll", sync);
+    window.addEventListener("resize", sync);
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(sync) : null;
+    observer?.observe(element);
+    return () => {
+      cancelAnimationFrame(frame);
+      visual.removeEventListener("resize", sync);
+      visual.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", sync);
+      observer?.disconnect();
+    };
+  }, []);
+
   // StrictMode's simulated unmount must not close a just-opened editor.
   // A real unmount still commits once; empty drafts finish through blur.
   useEffect(() => {
@@ -77,7 +121,7 @@ export default function EditorTextOverlay({
           className="absolute z-20 rounded-lg bg-neutral-900 px-2 py-0.5 text-[11px] text-neutral-200 shadow-pop"
           style={{
             left: Math.max(0, node.x * viewport.zoom + viewport.panX),
-            top: Math.max(0, node.y * viewport.zoom + viewport.panY - 32),
+            top: Math.max(0, node.y * viewport.zoom + viewport.panY - 32 - keyboard.shift),
             pointerEvents: "none",
           }}
         >
@@ -127,7 +171,7 @@ export default function EditorTextOverlay({
         }`}
         style={{
           left: node.x * viewport.zoom + viewport.panX,
-          top: node.y * viewport.zoom + viewport.panY,
+          top: node.y * viewport.zoom + viewport.panY - keyboard.shift,
           // A fixed box never widens under the caret; the canvas draws the same
           // box so editing must not reframe it.
           width: fixedBox
@@ -138,6 +182,16 @@ export default function EditorTextOverlay({
           // no shorter than that last measured height.
           height: "auto",
           minHeight: Math.max(node.height * viewport.zoom, fontSize * lineHeight),
+          ...(keyboard.shift > 0
+            ? {
+                maxHeight: textOverlayMaxHeight({
+                  visibleTop: keyboard.visibleTop,
+                  visibleBottom: keyboard.visibleBottom,
+                  lineHeight: fontSize * lineHeight,
+                }),
+                overflowY: "auto",
+              }
+            : {}),
           margin: 0,
           padding: 0,
           border: 0,
