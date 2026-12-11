@@ -13,6 +13,7 @@ import StepWorkspace from "./step_workspace.jsx";
 import StepLocalDetect from "./step_local_detect.jsx";
 import StepReady from "./step_ready.jsx";
 import AgentModelsSettings from "../agent_models_settings.jsx";
+import { useModalFocus } from "../use_modal_focus.js";
 import {
   GUIDE_STEP,
   LIGHTWEIGHT_WEB_PLATFORM,
@@ -125,6 +126,7 @@ const AGENT_MODE_STEPS = Object.freeze([
 
 export default function OnboardingGuide({ open, onClose, steps }) {
   const { t } = useI18n();
+  const dialogRef = useRef(null);
   const isElectron = ElectronWorkspaceDriver.isAvailable();
   const [selectedMode, setSelectedMode] = useState(() => {
     const draft = loadDraft();
@@ -313,18 +315,7 @@ export default function OnboardingGuide({ open, onClose, steps }) {
     }
   }, [stepIndex]);
 
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        handleSkip();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, handleSkip]);
-
+  useModalFocus({ open, dialogRef, onClose: handleSkip });
   if (!open) return null;
 
   const safeStepIndex = Math.min(stepIndex, activeSteps.length - 1);
@@ -334,6 +325,7 @@ export default function OnboardingGuide({ open, onClose, steps }) {
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="onboarding-guide-title"

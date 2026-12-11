@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useI18n } from "../use_i18n.js";
 import { useDesignStore } from "../../store/design_store.js";
 import { clearCrashDraft, loadLatestCrashDraft } from "../../shared/crash_recovery.js";
+import { useModalFocus } from "./use_modal_focus.js";
 
 export async function resolveCrashRecovery(draft, restore, store = useDesignStore.getState(), onClose = () => {}) {
   if (restore) store.restoreCrashDraft(draft);
@@ -12,26 +13,12 @@ export async function resolveCrashRecovery(draft, restore, store = useDesignStor
 export function CrashRecoveryDialog({ draft, onRestore, onDiscard, busy = false }) {
   const { t } = useI18n();
   const panel = useRef(null);
-  useEffect(() => {
-    if (!draft) return;
-    const previous = document.activeElement;
-    panel.current?.querySelector("button")?.focus();
-    return () => previous?.focus?.();
-  }, [draft]);
+  // Escape must not discard a crash draft; the two explicit actions own closing.
+  useModalFocus({ open: Boolean(draft), dialogRef: panel, onClose: undefined });
   if (!draft) return null;
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-6 backdrop-blur-sm">
       <section ref={panel} role="dialog" aria-modal="true" aria-labelledby="crash-recovery-title" aria-describedby="crash-recovery-body"
-        onKeyDown={(event) => {
-          if (event.key !== "Tab") return;
-          const buttons = [...panel.current.querySelectorAll("button:not(:disabled)")];
-          if (!buttons.length) { event.preventDefault(); return; }
-          const next = event.shiftKey ? buttons[0] : buttons[buttons.length - 1];
-          if (document.activeElement === next) {
-            event.preventDefault();
-            (event.shiftKey ? buttons[buttons.length - 1] : buttons[0]).focus();
-          }
-        }}
         className="w-full max-w-md rounded-3xl bg-neutral-900/95 p-7 text-neutral-200 shadow-panel backdrop-blur-md">
         <h2 id="crash-recovery-title" className="text-[15px] font-medium text-white">{t("app.crashRecovery.title")}</h2>
         <p id="crash-recovery-body" className="mt-2 text-xs leading-relaxed text-neutral-400">{t("app.crashRecovery.body")}</p>

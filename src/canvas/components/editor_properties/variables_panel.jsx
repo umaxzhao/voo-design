@@ -23,6 +23,7 @@ import { HexField } from "./colour_swatch.jsx";
 import { IconAdd, IconClose, IconTrash } from "../../icons.jsx";
 import variablesEn from "../../../shared/i18n/variables-en.js";
 import CustomSelect from "../custom_select.jsx";
+import { useModalFocus } from "../use_modal_focus.js";
 
 /** Translation with a local fallback until `en.js`/`zh.js` import these keys. */
 function usePanelText() {
@@ -212,6 +213,7 @@ export default function VariablesPanel({
   // every parent render (a re-focus would steal focus from a field mid-edit).
   const closeRef = useRef(actions.close);
   closeRef.current = actions.close;
+  useModalFocus({ open, dialogRef, onClose: () => closeRef.current?.() });
   const collections = model?.collections ?? [];
   const [collectionId, setCollectionId] = useState(collections[0]?.id ?? null);
   const [addType, setAddType] = useState(supportedTypes[0] ?? "color");
@@ -226,19 +228,6 @@ export default function VariablesPanel({
       setCollectionId(collections[0].id);
     }
   }, [collections, collectionId]);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        closeRef.current?.();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    dialogRef.current?.focus?.();
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
 
   if (!open || typeof document === "undefined") return null;
 

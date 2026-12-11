@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import PropTypes from "prop-types";
 import { Check, Copy, Download, RefreshCw, X } from "lucide-react";
 import { assetUrl } from "../asset_url.js";
 import { useI18n } from "../use_i18n.js";
 import { ProviderLogo } from "./provider_icons.jsx";
+import { useModalFocus } from "./use_modal_focus.js";
 
 const EXTENSIONS_URL = "chrome://extensions";
 const EXTENSION_ZIP_PATH = "downloads/voo-chrome-extension.zip";
@@ -19,20 +20,16 @@ export default function ChromeExtensionGuideModal({
   const [copied, setCopied] = useState(false);
   const [checking, setChecking] = useState(false);
   const [notFoundHint, setNotFoundHint] = useState(false);
+  const dialogRef = useRef(null);
+  useModalFocus({ open, dialogRef, onClose });
 
   useEffect(() => {
-    if (!open) {
-      setCopied(false);
-      setChecking(false);
-      setNotFoundHint(false);
-      return undefined;
-    }
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") onClose?.();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+    if (open) return undefined;
+    setCopied(false);
+    setChecking(false);
+    setNotFoundHint(false);
+    return undefined;
+  }, [open]);
 
   if (!open || typeof document === "undefined") return null;
 
@@ -69,6 +66,7 @@ export default function ChromeExtensionGuideModal({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t("extensionGuide.title")}

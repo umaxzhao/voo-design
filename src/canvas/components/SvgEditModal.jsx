@@ -4,6 +4,7 @@ import { memo, useEffect, useState, useRef, useCallback } from "react";
 import { IconClose, IconCode, IconCopy, IconCheck } from "../icons.jsx";
 import { useI18n } from "../use_i18n.js";
 import { isSvgString } from "../editor/editor_svg.js";
+import { useModalFocus } from "./use_modal_focus.js";
 
 export function handleSvgTextareaKeyDown(
   event,
@@ -41,6 +42,8 @@ function SvgEditModal({
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
   const textareaRef = useRef(null);
+  const dialogRef = useRef(null);
+  useModalFocus({ open: isOpen, dialogRef, onClose, initialFocus: "textarea" });
 
   useEffect(() => {
     if (isOpen) {
@@ -104,6 +107,7 @@ function SvgEditModal({
 
   const surface = (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={t("editor.svgModal.title")}
