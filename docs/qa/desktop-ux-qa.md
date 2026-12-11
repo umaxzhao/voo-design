@@ -453,3 +453,18 @@ Regression test: `tests/unit/surfaces_a11y.test.jsx` (7 tests), green twice. Com
 | Import warning toast (PPTX) | PASS - axe violations=0 |
 
 The only violation was the comment thread button in the comments panel: its `aria-label` ("Comment thread: ...") did not contain all of the visible text (author and timestamp). The label was removed so the visible content names the button; `tests/unit/surfaces_a11y.test.jsx` now covers it (8 tests, green twice). Fix commit `c6dcac76`. The presentation page menu, prototype panel, design systems page and import warning toast were already axe-clean.
+
+## Bottom AI toolbar accessibility audit (local branch)
+
+Axe on the bottom toolbar surfaces in dark/light at 1440 and 390 widths.
+
+| Surface | 1440 dark | 1440 light | 390 dark | 390 light |
+|---|---|---|---|---|
+| Bottom AI toolbar | PASS - axe violations=0 | PASS - axe violations=0 | N/A - surface not present: [data-testid=editor-contextual-taskbar] | N/A - surface not present: [data-testid=editor-contextual-taskbar] |
+| More menu | PASS - axe violations=0 | PASS - axe violations=0 | N/A - More trigger not visible at this width | N/A - More trigger not visible at this width |
+| AI tools menu (model picker host) | N/A - surface not present: #qa-ai-menu | N/A - surface not present: #qa-ai-menu | N/A - AI tools trigger not visible at this width | N/A - AI tools trigger not visible at this width |
+| Model picker / Qwen-SVG menu | N/A - no separate model-picker or Qwen-SVG menu in this branch build; AI tools menu has 0 actions | N/A - no separate model-picker or Qwen-SVG menu in this branch build; AI tools menu has 0 actions | N/A - surfaces not present in this branch build | N/A - surfaces not present in this branch build |
+
+Two real defects were found and fixed in the More menu (both themes, 1440): the grid toggle was a `menuitemcheckbox` carrying both `aria-checked` and `aria-pressed` (aria-pressed is not allowed there), and the zoom-to-fit row had an `aria-label` that omitted its visible zoom percentage and shortcut text. Commit `9db00c60`; `tests/unit/taskbar_a11y.test.jsx` covers both (green twice).
+
+The AI tools menu could not be opened in the automated pass and the model picker / Qwen-SVG menu is not present in this branch build, so those rows are N/A rather than PASS. At 390 width the contextual taskbar is not rendered at all, so its menus cannot be audited on mobile.
