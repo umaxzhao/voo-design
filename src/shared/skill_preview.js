@@ -53,6 +53,18 @@ function isEscaped(text, index) {
 }
 
 /**
+ * End of the paragraph that contains `index`. A code span cannot contain a
+ * blank line (CommonMark), so a closer is only searched for before the next
+ * blank line; a whitespace-only line is a blank line too.
+ */
+function paragraphEnd(text, index) {
+  const blank = /\n[ \t]*\n/g;
+  blank.lastIndex = index;
+  const match = blank.exec(text);
+  return match ? match.index : text.length;
+}
+
+/**
  * Half-open ranges of inline code spans, where markdown is literal. A span
  * opens on a backtick run and closes on a run of the same length (CommonMark),
  * so ``a ` b`` is one span; an unmatched run is plain text and covers nothing.
@@ -69,7 +81,8 @@ function inlineCodeRanges(text) {
     let run = 0;
     while (text[i + run] === "`") run += 1;
     let close = -1;
-    for (let j = i + run; j < text.length && close < 0; ) {
+    const limit = paragraphEnd(text, i + run);
+    for (let j = i + run; j < limit && close < 0; ) {
       if (text[j] !== "`") {
         j += 1;
         continue;

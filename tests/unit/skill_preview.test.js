@@ -284,6 +284,25 @@ describe("parseSkillPreview inline code spans", () => {
     ]);
   });
 
+  it("does not let a code span cross a blank line", () => {
+    const [block] = parseSkillPreview(
+      "Use `x here.\n\nThen see [docs](https://example.com) and close `y`.",
+    );
+    expect(block.segments).toEqual([
+      { type: "text", text: "Use `x here.\n\nThen see " },
+      { type: "link", label: "docs", href: "https://example.com" },
+      { type: "text", text: " and close `y`." },
+    ]);
+  });
+
+  it("still matches a code span across a single line break", () => {
+    const [block] = parseSkillPreview("Use `a\nb` and [y](https://example.com/y)");
+    expect(block.segments).toEqual([
+      { type: "text", text: "Use `a\nb` and " },
+      { type: "link", label: "y", href: "https://example.com/y" },
+    ]);
+  });
+
   it("links after an unmatched backtick, which is literal text", () => {
     const [block] = parseSkillPreview("`x then [y](https://example.com/y)");
     expect(block.segments).toEqual([
