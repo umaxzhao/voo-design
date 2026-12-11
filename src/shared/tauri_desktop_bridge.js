@@ -9,11 +9,7 @@
  */
 
 function tauriInvoke(cmd, args = {}, options) {
-  // Keep the two-argument call shape for plain invokes so spies and the Rust
-  // command surface see exactly what they did before headers were supported.
-  return options === undefined
-    ? window.__TAURI_INTERNALS__.invoke(cmd, args)
-    : window.__TAURI_INTERNALS__.invoke(cmd, args, options);
+  return window.__TAURI_INTERNALS__.invoke(cmd, args, options);
 }
 
 function detectPlatform() {
