@@ -769,6 +769,31 @@ welcome 标题在 88 ms 可见，first paint 24 ms。
 - 风险：保护窗口（第一次手势 + 300 ms 双击窗口）与原意一致；只缩短了有手势后的等待。
   若未来面板在双击窗口之后才挂载，仍需依赖 800 ms 兜底或重新武装。
 
+### 5.27 后续：guard 释放后的 338 ms 里有什么
+
+第 5.26 节的表里 `editorDom → editorInteractive` 是 338 ms。拆分如下：
+
+| 组成 | 估计 ms | 说明 |
+| --- | ---: | --- |
+| 点击手势派发（pointerdown/move/up） | ~5 | 空画布上只是框选起止 |
+| 双击窗口（`OPEN_GUARD_AFTER_GESTURE_MS`） | 300 | 有意等待，保护第二次点击 |
+| rAF / React 提交 | ~33 | 状态更新到 `data-open-guard="off"` |
+
+任务列出的工作其实**已经在 guard 期间完成**（第 5.25 节的阶段表，相对点击 New）：
+
+| 工作 | 完成时间 | 与 338 ms 窗口的关系 |
+| --- | ---: | --- |
+| 字体就绪 | 点击前（绝对 66 ms） | 已完成 |
+| editor 首帧绘制 | +79 ms | 已完成 |
+| engine ready | +84 ms | 已完成 |
+| CanvasKit host ready | +138 ms | 已完成 |
+
+- 结论：没有可以再提前的部分 - engine 首帧、CanvasKit、字体都早于 guard 释放；
+  剩下的 300 ms 是双击窗口，不是计算。
+- 残余风险：300 ms 小于常见的系统双击阈值（macOS 默认约 500 ms）。本次没有改这个
+  常量；若双击保护要更保守，可提高到 500 ms（`editorInteractive` 会相应增加约
+  200 ms）。本轮不做代码改动。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
