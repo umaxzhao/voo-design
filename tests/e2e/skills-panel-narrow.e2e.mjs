@@ -9,13 +9,19 @@ const height = width < 600 ? 844 : 1000;
 
 await withEditorBrowser(
   async ({ page }) => {
-    await page.getByRole("button", { name: "Settings" }).first().click();
-    await page.waitForTimeout(300);
-    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
-    await page.waitForTimeout(300);
-    await page.getByTestId("mcp-skills-tab-skills").focus();
-    await page.keyboard.press("Enter");
-    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    const openSkillsTab = async () => {
+      const settings = page.getByRole("button", { name: "Settings" }).first();
+      await settings.waitFor({ state: "visible", timeout: 10_000 });
+      await settings.click();
+      await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
+      const tab = page.getByTestId("mcp-skills-tab-skills");
+      await tab.waitFor({ state: "visible", timeout: 10_000 });
+      await tab.focus();
+      await page.keyboard.press("Enter");
+      await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    };
+
+    await openSkillsTab();
     const active = () =>
       page.evaluate(() => document.activeElement?.getAttribute("data-testid") || document.activeElement?.tagName || "NONE");
 
@@ -117,13 +123,7 @@ await withEditorBrowser(
     );
     await page.reload();
     await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
-    await page.getByRole("button", { name: "Settings" }).first().click();
-    await page.waitForTimeout(300);
-    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
-    await page.waitForTimeout(300);
-    await page.getByTestId("mcp-skills-tab-skills").focus();
-    await page.keyboard.press("Enter");
-    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    await openSkillsTab();
     const versionLine = page.getByTestId(`agent-skill-external-version-${packId}`);
     assert.match(await versionLine.textContent(), /v1\.0\.0/, "the outdated version is shown");
     await page.evaluate(() => {
@@ -149,13 +149,7 @@ await withEditorBrowser(
     }, packId);
     await page.reload();
     await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
-    await page.getByRole("button", { name: "Settings" }).first().click();
-    await page.waitForTimeout(300);
-    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
-    await page.waitForTimeout(300);
-    await page.getByTestId("mcp-skills-tab-skills").focus();
-    await page.keyboard.press("Enter");
-    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    await openSkillsTab();
 
     const report = await page.evaluate(() => {
       const box = (el) => {
@@ -368,13 +362,7 @@ await withEditorBrowser(
     assert.equal(await page.getByTestId("agent-skills-group-builtin").getAttribute("aria-expanded"), "false");
     await page.reload();
     await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
-    await page.getByRole("button", { name: "Settings" }).first().click();
-    await page.waitForTimeout(300);
-    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
-    await page.waitForTimeout(300);
-    await page.getByTestId("mcp-skills-tab-skills").focus();
-    await page.keyboard.press("Enter");
-    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    await openSkillsTab();
     assert.equal(
       await page.getByTestId("agent-skills-group-builtin").getAttribute("aria-expanded"),
       "false",
@@ -597,13 +585,7 @@ await withEditorBrowser(
     assert.notEqual(checkedAfterClick, checkedBeforeReload, "the row switch toggles");
     await page.reload();
     await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
-    await page.getByRole("button", { name: "Settings" }).first().click();
-    await page.waitForTimeout(300);
-    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
-    await page.waitForTimeout(300);
-    await page.getByTestId("mcp-skills-tab-skills").focus();
-    await page.keyboard.press("Enter");
-    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    await openSkillsTab();
     const reopenedSwitch = page.locator(`[data-testid="agent-skill-item-${id}"] [role="switch"]`);
     assert.equal(
       await reopenedSwitch.getAttribute("aria-checked"),
@@ -647,13 +629,7 @@ await withEditorBrowser(
     await page.waitForTimeout(150);
     await page.reload();
     await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
-    await page.getByRole("button", { name: "Settings" }).first().click();
-    await page.waitForTimeout(300);
-    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
-    await page.waitForTimeout(300);
-    await page.getByTestId("mcp-skills-tab-skills").focus();
-    await page.keyboard.press("Enter");
-    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    await openSkillsTab();
     assert.equal(await page.getByTestId(toggleA).getAttribute("aria-pressed"), "false", "the first rapid toggle persisted");
     assert.equal(await page.getByTestId(toggleB).getAttribute("aria-pressed"), "false", "the second rapid toggle persisted");
 
@@ -670,6 +646,8 @@ await withEditorBrowser(
     await page.getByTestId("agent-skills-group-builtin").focus();
     await page.keyboard.press("Control+f");
     assert.equal(await active(), "agent-skills-search", "Cmd/Ctrl+F focuses the search field");
+    const labelledSearch = page.getByLabel(/Search skills|搜索 Skill/).first();
+    assert.equal(await labelledSearch.getAttribute("data-testid"), "agent-skills-search", "the search field has an accessible name");
 
     // IME composition must not filter until the text is committed.
     const ensureExpanded = async (group) => {
@@ -716,13 +694,7 @@ await withEditorBrowser(
     assert.deepEqual(await headerOrder(), ["external", "builtin", "installed"], "moving up reorders the visible groups");
     await page.reload();
     await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
-    await page.getByRole("button", { name: "Settings" }).first().click();
-    await page.waitForTimeout(300);
-    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
-    await page.waitForTimeout(300);
-    await page.getByTestId("mcp-skills-tab-skills").focus();
-    await page.keyboard.press("Enter");
-    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 20_000 });
+    await openSkillsTab();
     assert.deepEqual(await headerOrder(), ["external", "builtin", "installed"], "the group order survives a reload");
     await page.getByTestId("agent-skills-search").fill("frontend");
     assert.deepEqual(await headerOrder(), ["builtin"], "filtering hides groups without matches");

@@ -1336,6 +1336,7 @@ export default function AgentSkillsSettings() {
           ref={searchRef}
           data-testid="agent-skills-search"
           aria-describedby={resultCountId}
+          aria-label={t("agent.skills.searchPlaceholder")}
           className={SETTINGS_INPUT_CLASS}
           value={query}
           onChange={(event) => {
