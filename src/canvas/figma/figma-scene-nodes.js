@@ -178,7 +178,14 @@ function buildLeaf(node, box, ctx) {
         // One image can fill many layers; encode its data URL once per asset.
         ctx.assets[imageId] ??= imageBytesToDataUrl(bytes);
       }
-      return applyCommon(node, ctx, createImageNode({ ...box, imageId, name: node.name }));
+      // An image layer keeps its stroke (and stacked strokes) like any leaf.
+      const imageStrokes = strokePaintsOf(node.raw);
+      const imageStroke = imageStrokes[0]?.stroke;
+      return applyCommon(node, ctx, {
+        ...createImageNode({ ...box, imageId, name: node.name }),
+        ...(imageStroke ? { stroke: imageStroke, strokeWidth: imageStrokes[0].strokeWidth, strokeOpacity: imageStrokes[0].strokeOpacity ?? 1 } : {}),
+        ...(imageStrokes.length > 1 ? { strokes: imageStrokes } : {}),
+      });
     }
     note(ctx, "image-fill-missing");
   }
