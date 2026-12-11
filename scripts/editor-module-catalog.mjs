@@ -436,7 +436,7 @@ export const EDITOR_MODULES = [
     suites: [
       "inspector-controls", "ui-inspector-interaction", "ui-responsive-editor", "ui-global-interaction", "settings-i18n", "locale-lifecycle",
       "taskbar-mobile-reachability", "mobile-bottom-spacing", "toolbar-hover-menu", "impeccable-polish", "mobile-control-targets", "command_palette",
-      "canvas_long_press_menu", "editor_keyboard_focus", "mobile_a11y", "mobile_touch_targets", "mobile_breakpoint_surfaces",
+      "canvas_long_press_menu", "editor_keyboard_focus", "mobile_a11y", "mobile_touch_targets", "mobile_breakpoint_surfaces", "mobile-suggestions-focus",
       "design_tokens", "parameter-sliders", "export-preview-bounds", "opacity-undo", "layer-rename-inputs", "inspector-export-formats", "export-raster-hint", "numeric-field-interactions", "transform-field-controls", "numeric-field-keyboard-paste", "special-values", "selection-gated-controls", "mixed-kinds-panel", "sticky-sections", "sticky-sections-stack", "properties-search", "props-zoom-200", "align-toolbar", "align-entry-parity", "comments-mobile", "comment-pan-renders",
     ],
     remaining: [
