@@ -16,7 +16,7 @@ beforeAll(async () => {
   });
   await server.listen();
   baseUrl = server.resolvedUrls.local[0];
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, args: ["--in-process-gpu"] });
 }, 120_000);
 
 afterAll(async () => {
