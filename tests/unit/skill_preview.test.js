@@ -164,3 +164,20 @@ describe("parseSkillPreview", () => {
     expect(blocks.every((b) => b.type !== "text" || b.text.trim())).toBe(true);
   });
 });
+
+describe("parseSkillPreview escaped link destinations", () => {
+  it("keeps a backslash-escaped parenthesis in a link destination", () => {
+    const [block] = parseSkillPreview("[a](https://example.com/a\\)b) tail");
+    expect(block.segments).toEqual([
+      { type: "link", label: "a", href: "https://example.com/a)b" },
+      { type: "text", text: " tail" },
+    ]);
+  });
+
+  it("keeps a backslash-escaped opening parenthesis in a link destination", () => {
+    const [block] = parseSkillPreview("[a](https://example.com/a\\(b)");
+    expect(block.segments).toEqual([
+      { type: "link", label: "a", href: "https://example.com/a(b" },
+    ]);
+  });
+});

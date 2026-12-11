@@ -18,11 +18,18 @@ export function isSafePreviewUrl(url) {
 
 // A destination may contain one balanced parenthesis pair (a Wikipedia URL
 // like .../Foo_(bar)), so stop at the closing paren only when it is unmatched.
+// A backslash-escaped parenthesis (\)) is a literal character, not a delimiter,
+// so it is consumed as one atom and unescaped before the URL is used.
 // An optional title ("Docs", 'Docs' or (Docs)) may follow the destination, as
 // in CommonMark; it is display-only, so it is matched but not captured. Only
 // spaces and tabs are allowed around it, so a link never spans two lines.
 const LINK_PATTERN =
-  /\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*\)/g;
+  /\[([^\]]+)\]\(((?:\\[()]|[^()\s]|\([^()\s]*\))+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*\)/g;
+
+/** Resolves CommonMark backslash escapes in a link destination. */
+function unescapeDestination(destination) {
+  return destination.replace(/\\([()])/g, "$1");
+}
 
 /** True when the character at `index` is escaped by an odd run of backslashes. */
 function isEscaped(text, index) {
@@ -39,7 +46,8 @@ function withSegments(block) {
     // \[ is a literal bracket, not the start of a link.
     if (isEscaped(block.text, match.index)) continue;
     if (match.index > last) segments.push({ type: "text", text: block.text.slice(last, match.index) });
-    if (isSafePreviewUrl(match[2])) segments.push({ type: "link", label: match[1], href: match[2] });
+    const href = unescapeDestination(match[2]);
+    if (isSafePreviewUrl(href)) segments.push({ type: "link", label: match[1], href });
     else segments.push({ type: "text", text: match[0] });
     last = match.index + match[0].length;
   }
