@@ -161,7 +161,7 @@ export default function EditorTooltip({
     >
       {withTooltipDescription(
         children,
-        visible ? tooltipId : null,
+        tooltipId,
         title,
         Boolean(title) && !disabled,
       )}

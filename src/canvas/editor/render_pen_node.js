@@ -115,7 +115,7 @@ export function drawPenSelectionTint(ctx, node) {
   if (node.kind !== NODE_KIND.PATH || node.pen !== true) return;
   if (!node.points?.length) return;
   ctx.save();
-  ctx.strokeStyle = "#b2ffd6";
+  ctx.strokeStyle = "#a7ffd4";
   ctx.lineWidth = Math.max(1, node.strokeWidth ?? 1);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";

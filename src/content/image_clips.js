@@ -73,7 +73,7 @@ export function mountImageClips(document, adapter, importImage) {
       height: 32px;
       border: 1px solid rgb(255 255 255 / 0.35);
       border-radius: 50%;
-      background: linear-gradient(160deg, #b2ffd6, #e5b2ff);
+      background: linear-gradient(160deg, #a7ffd4, #e5b2ff);
       color: #000;
       cursor: pointer;
       pointer-events: auto;

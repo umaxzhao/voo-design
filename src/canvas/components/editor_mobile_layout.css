@@ -38,7 +38,7 @@
     z-index: 0;
     width: 22px;
     height: 22px;
-    background: #b2ffd6;
+    background: #a7ffd4;
     pointer-events: none;
   }
 
@@ -48,8 +48,8 @@
     border-radius: 0;
     background: linear-gradient(
       90deg,
-      #b2ffd6 0%,
-      #b2ffd6 28%,
+      #a7ffd4 0%,
+      #a7ffd4 28%,
       #000 66%
     ) !important;
   }
@@ -59,7 +59,7 @@
     z-index: 1;
     margin: 0;
     overflow: hidden;
-    border: 2px solid #b2ffd6;
+    border: 2px solid #a7ffd4;
     border-radius: 16px;
     background: #000 !important;
   }
