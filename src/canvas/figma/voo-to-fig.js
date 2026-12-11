@@ -225,6 +225,9 @@ export function figSaveLosses(sceneDoc, { pageCount } = {}) {
   if (unsupportedFills > 0) losses.push({ key: "fig.save.lossFills", params: { count: unsupportedFills } });
   const cachedPsdText = nodes.filter(node => node.kind === NODE_KIND.TEXT && activePsdTextCoverage(node)).length;
   if (cachedPsdText) losses.push({ key: "fig.save.lossPsdTextPixels", params: { count: cachedPsdText } });
+  // Vertical writing has no native field; the text is saved horizontal.
+  const verticalText = nodes.filter(node => node.kind === NODE_KIND.TEXT && node.direction === "vertical").length;
+  if (verticalText) losses.push({ key: "fig.save.lossVerticalText", params: { count: verticalText } });
   return losses;
 }
 

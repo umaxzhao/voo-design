@@ -2358,6 +2358,7 @@ export default {
   "fig.save.lossPathGlyphs": "{count} 个路径文字图层的原始字形数据不可用，重新打开时将按字体排版",
   "fig.save.lossTextPath": "{count} 个路径文字图层将保存为普通直排版文字",
   "fig.save.lossPsdTextPixels": "{count} 个 PSD 文字图层将使用字体重新排版，原始字形像素可能不同",
+  "fig.save.lossVerticalText": "{count} 个竖排文字图层将保存为横排文字",
   "fig.save.lossFills": "{count} 个图层的渐变或特殊填充将保存为无填充",
   "pen.save.lossBackground": "画布背景色无法写入 .pen 文件",
   "pen.save.lossKinds": "{kinds} 图层暂时无法写入 .pen 文件",

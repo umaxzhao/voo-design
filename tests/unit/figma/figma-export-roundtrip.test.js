@@ -3,7 +3,7 @@ import { it, expect } from "vitest";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { figBytesToVooFileStreaming, figmaMessageToPages } from "../../../src/canvas/figma/figma-to-voo.js";
-import { buildFigContainer } from "../../../src/canvas/figma/voo-to-fig.js";
+import { buildFigContainer, figSaveLosses } from "../../../src/canvas/figma/voo-to-fig.js";
 import { createFigmaExportTemplate, loadFigmaSchema } from "../../../src/canvas/figma/figma-schema.js";
 import { encodeBinarySchema, encodeKiwiMessage } from "../../../src/canvas/figma/fig-kiwi-writer.js";
 import { parseFigFile, serializeFigArchive, serializeFigFile } from "../../../src/canvas/figma/fig-file.js";
@@ -853,6 +853,13 @@ it("keeps stacked strokes on a Boolean result", async () => {
   const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
   expect(back.document.nodes[0].kind).toBe("path");
   expect(back.document.nodes[0].strokes).toMatchObject([{ stroke: "#000000" }, { stroke: "#0000ff", strokeOpacity: 0.5 }]);
+});
+
+it("reports vertical text as a save loss", async () => {
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 20, height: 100, text: "Hi", fontSize: 16, fill: "#000000", direction: "vertical" }];
+  expect(figSaveLosses({ nodes })).toContainEqual({ key: "fig.save.lossVerticalText", params: { count: 1 } });
+  // Horizontal text is unaffected.
+  expect(figSaveLosses({ nodes: [{ ...nodes[0], direction: "horizontal" }] })).not.toContainEqual(expect.objectContaining({ key: "fig.save.lossVerticalText" }));
 });
 
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
