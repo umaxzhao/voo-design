@@ -106,7 +106,7 @@ export default function InstanceSection({ object, engine }) {
                       aria-label={key}
                       checked={Boolean(prop.value)}
                       onChange={(e) => handleSetProp(key, e.target.checked)}
-                      className="size-3.5 rounded-md bg-neutral-800 accent-[#a7ffd4] cursor-pointer"
+                      className="flat-check size-3.5 cursor-pointer"
                     />
                   </div>
                 );

@@ -246,7 +246,7 @@ export default function BrushAdvancedControls({
             type="checkbox"
             checked={cloneAligned}
             onChange={(e) => onCloneAligned(e.target.checked)}
-            className="accent-white h-3 w-3 rounded-lg"
+            className="flat-check h-3 w-3"
           />
           <span className="text-[10px] font-mono text-neutral-300">
             {t("editor.clone.aligned")}

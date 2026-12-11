@@ -230,6 +230,14 @@ module.exports = {
       for (const [needle, why] of Object.entries(T.SKEUOMORPHIC)) {
         if (text.includes(needle)) report(node, "flat", { token: needle, why });
       }
+      // `accent-color` as a Tailwind utility: the property is written
+      // `accent-<colour>`, so the SKEUOMORPHIC substring above never matches it.
+      for (const m of text.matchAll(T.NATIVE_ACCENT)) {
+        report(node, "flat", {
+          token: m[0],
+          why: "native accent-color renders platform-specific skeuomorphic controls; use .flat-range / .flat-check",
+        });
+      }
       for (const m of text.matchAll(T.ARBITRARY_SHADOW)) {
         if (!T.BLACK_SHADOW.test(m[1])) continue; // an accent glow, not a lift
         // Tailwind arbitrary values use `_` for spaces: 0_18px_48px_rgba(...).

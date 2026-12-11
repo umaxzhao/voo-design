@@ -174,6 +174,20 @@ const BRAND_COLORS = new Set([
  */
 const ICON_STROKE_WIDTH = 1.5;
 
+/**
+ * Tailwind's `accent-<colour>` utility is the JSX spelling of `accent-color`,
+ * which Design.md §2/§5 bans (use `.flat-range` / `.flat-check`).
+ *
+ * The SKEUOMORPHIC table below cannot express this one: it matches literal
+ * substrings, and the string "accent-color" never appears in a class list —
+ * the property is written `accent-white`, `accent-[#a7ffd4]`, … so the rule
+ * was blind to every real use. The pattern is deliberately the utility shape
+ * (a colour: named shade, white/black, or an arbitrary value) so that prose
+ * and the `text-accent-purple` colour family are not mistaken for it.
+ */
+const NATIVE_ACCENT =
+  /(?<![\w-])accent-(?:white|black|transparent|auto|current|inherit|\[[^\]]+\]|[a-z]+-\d{2,3})(?:\/\d{1,3})?(?![\w-])/g;
+
 /** Flat means flat. These utilities have no legitimate use in this UI. */
 const SKEUOMORPHIC = {
   "bg-gradient-to-":
@@ -319,6 +333,7 @@ function isTintedHex(hex) {
 
 module.exports = {
   ...require("./contrast.cjs"),
+  NATIVE_ACCENT,
   ARBITRARY_SHADOW,
   BLACK_SHADOW,
   SHADOW_OFF_LADDER,
