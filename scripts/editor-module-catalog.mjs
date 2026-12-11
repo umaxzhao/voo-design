@@ -15,6 +15,7 @@ export const EDITOR_MODULES = [
       "tests/unit/settings_workspace.test.js", "tests/unit/close_project_tab.test.jsx", "tests/unit/close_active_tab_action.test.js", "tests/unit/welcome_home_actions.test.js",
       "tests/unit/community_templates_and_new_project.test.jsx", "tests/unit/welcome_prompt_composer.test.jsx",
       "tests/unit/welcome_prompt_types.test.jsx", "tests/unit/welcome_dashboard_interactions.test.jsx", "tests/e2e/qa_flows.e2e.mjs",
+      "tests/e2e/welcome-type-row.e2e.mjs", "tests/e2e/welcome-type-row-harness.jsx",
       "tests/unit/open-project.test.js", "src/canvas/store/pick-project-source.js", "src/canvas/store/open-project.js",
       "src/canvas/components/welcome_dashboard/open_bitmap.js", "tests/unit/open_bitmap_project.test.js",
       "tests/e2e/empty-canvas-checks.mjs", "tests/e2e/authored-frame-fixture.mjs", "tests/unit/workspace-background.test.js",
@@ -29,7 +30,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "project-picker", "titlebar-file-actions", "welcome-model-menu", "welcome-draft-trash", "ui-home-settings", "welcome-covers",
-      "editor-resources", "editor-resources-built", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-import-references", "tab-close-shortcut", "qa_flows",
+      "editor-resources", "editor-resources-built", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-import-references", "tab-close-shortcut", "qa_flows", "welcome-type-row",
     ],
     remaining: [
       "Native OS picker behavior and physical touch devices require separate evidence.",
