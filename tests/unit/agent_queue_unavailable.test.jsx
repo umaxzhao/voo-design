@@ -314,6 +314,17 @@ describe("first use as a guest", () => {
     const html = render({ isEmpty: true, signedIn: false, transcript: [], shownModelId: "credits::gpt-6-luna" });
     expect(html).not.toContain("agent.firstUse.guest");
   });
+
+  it("does not promise an account-free trial next to a sign-in hint", () => {
+    // The error already says this route needs an account; "you can try VOO
+    // Cloud without an account" would contradict it on the same screen.
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      error: "Something failed", errorCode: "providerUnauthorized",
+    });
+    expect(html).toContain("agent.guestHint.signIn");
+    expect(html).not.toContain('data-testid="agent-first-use-hint"');
+  });
 });
 
 describe("one trial line at a time", () => {

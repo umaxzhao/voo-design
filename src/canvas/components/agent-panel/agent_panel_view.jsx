@@ -26,6 +26,15 @@ import { promptHistoryFromTranscript, promptRecallAction, recallPrompt } from ".
 import { findRetryTarget } from "../../agent/retry_target.js";
 import AgentBusyStatus from "./agent_busy_status.jsx";
 
+/**
+ * Hints that already say the trial is over or an account is required. The
+ * first-use greeting promises account-free use, so it must not stack on them.
+ */
+const ACCOUNT_REQUIRED_HINTS = new Set([
+  "agent.guestHint.credits",
+  "agent.guestHint.signIn",
+]);
+
 /** Starter prompts shown on an empty conversation; each fills the composer. */
 const SUGGESTION_KEYS = [
   "agent.panel.suggestion.poster",
@@ -294,7 +303,7 @@ export default function AgentPanelView({
               creditsBalance == null &&
               !creditsError &&
               !needsAccountModel &&
-              guestHintKey(errorCode) !== "agent.guestHint.credits" ? (
+              !ACCOUNT_REQUIRED_HINTS.has(guestHintKey(errorCode)) ? (
                 <p
                   data-testid="agent-first-use-hint"
                   className="max-w-[280px] text-[11px] leading-snug text-neutral-400"
