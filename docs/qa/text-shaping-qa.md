@@ -140,6 +140,47 @@ orientation, rotated Latin/digit glyphs also centre on the column's middle
 baseline. This covers Chromium with the system `sans-serif` fallback; other
 browsers and font stacks are not asserted.
 
+## Script support matrix
+
+"Pixel-verified" means the Playwright Chromium canvas-vs-SVG comparison in
+`tests/unit/bidi_visual_qa.test.js`. "Wraps correctly" means the line-breaking
+tests below (kinsoku, grapheme boundaries, script word units where asserted).
+
+| Script | Pixel-verified? | Wraps correctly? | Known limits |
+| --- | --- | --- | --- |
+| Latin | yes (horizontal, vertical mixed) | yes, words stay whole | vertical long mixed CJK+Latin remains marginal |
+| CJK (Han) | yes (horizontal, vertical short and long) | yes, kinsoku + column round-trip | Hiragana/Katakana not separately pixel-checked |
+| Emoji | yes (ZWJ sequences) | n/a, single line | colour emoji depends on the platform font |
+| Combining marks | yes (Latin base + marks) | yes, no mark-leading line | fallback width uses grapheme clusters |
+| Arabic (RTL) | yes (mixed paragraph) | yes | base direction inferred; visual bidi only asserted in Chromium |
+| Hebrew (RTL) | yes (mixed paragraph) | yes | same |
+| Devanagari / Hindi | yes | yes, no mark-leading line | Indic word segmentation not asserted |
+| Thai | yes | yes, dictionary words stay whole | quality depends on `Intl.Segmenter`'s Thai dictionary |
+| Tamil | yes | yes, no mark-leading line | Indic word segmentation not asserted |
+| Khmer | yes | yes, no mark-leading line | Indic word segmentation not asserted |
+| Vertical CJK | yes | yes, export/import round-trip | `text-orientation` mixed only rotates Latin/Number |
+| Bidi Latin/Arabic/Hebrew/digits | yes | yes | no non-Chromium bidi visual assertion |
+
+## Text rendering performance (500 layers)
+
+Benchmark: `node scripts/text-render-bench.mjs` (optional
+`LAYERS`/`RUNS`). It builds 500 text layers across the scripts above with mixed
+font sizes, alignment, box widths, letter spacing and paragraph spacing, then
+measures layout + paint against a shaping-aware mock Canvas2D. Five runs after
+JIT warmup; cold clears the layout cache each run, warm repeats on the same
+page.
+
+| Run | Cold median | Cold / layer | Warm median | Warm / layer | Checksum |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 1 | 8.63 ms | 0.0173 ms | 1.83 ms | 0.0037 ms | `bd94dc68` |
+| 2 | 8.21 ms | 0.0164 ms | 2.04 ms | 0.0041 ms | `bd94dc68` |
+
+The V8 profile is flat: `getTextLayout` is the largest JS entry, but most of
+its work is a cache hit, and the warm run is ~4x faster than the cold one.
+A candidate micro-optimisation (cheaper cache byte accounting) measured within
+noise, so it was reverted; no production code changed. This measures layout and
+cache work, not GPU rasterisation.
+
 ## Thai line breaking
 
 Test: `tests/unit/thai_line_breaking_qa.test.js`,
