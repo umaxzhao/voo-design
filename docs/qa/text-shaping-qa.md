@@ -108,9 +108,13 @@ Test: `tests/unit/bidi_text_qa.test.js`, paragraph
 | hard-break units | code points, so a line could start with a combining mark (`letterSpacing > 0`) | grapheme clusters; no line starts with a mark |
 | canvas vs SVG lines (same `measureCtx`) | identical layout function | identical |
 
-Visual glyph order is still delegated to the renderer's bidi algorithm; the
-tests verify logical text preservation and the base-direction/anchor contract,
-not a browser screenshot.
+Visual glyph order is also checked in a real browser by
+`tests/unit/bidi_visual_qa.test.js`: Playwright Chromium draws the captured
+canvas calls on one canvas, rasterizes the exported SVG on another, and compares
+RGBA pixels at 320x200 with a 130 px wrapped box and 20 px text. The measured
+result is **0 differing pixels, diff ratio 0, mean error 0** (tolerance: 2% of
+pixels and mean error 2.0). This covers Chromium with the system `sans-serif`
+fallback; other browsers and font stacks are not asserted.
 
 ## CJK line breaking with mixed Latin
 
