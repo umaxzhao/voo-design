@@ -307,6 +307,13 @@ describe("skillRelevance", () => {
     expect(skillRelevance({ name: "Other" }, "design")).toBe(0);
     expect(skillRelevance({ name: "Design" }, "")).toBe(0);
   });
+
+  it("ranks with the same fold the filter matches with", () => {
+    // The filter folds to NFC and one sigma, so a match found there must not
+    // rank 0: a decomposed query and a final sigma in the name both match.
+    expect(skillRelevance({ name: "Café" }, "Cafe\u0301")).toBe(3);
+    expect(skillRelevance({ name: "ΟΔΟΣ" }, "οδος")).toBe(3);
+  });
 });
 
 describe("unified list edge states", () => {

@@ -387,9 +387,9 @@ export function highlightMatches(text, query) {
 
 /** 3 exact name, 2 prefix / all tokens in the name, 1 name hit, 0 description-only. */
 export function skillRelevance(skill, query) {
-  const tokens = String(query ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const tokens = foldSearchText(query).trim().split(/\s+/).filter(Boolean);
   if (!tokens.length) return 0;
-  const name = String(skill?.name ?? "").toLowerCase();
+  const name = foldSearchText(skill?.name);
   const joined = tokens.join(" ");
   if (name === joined) return 3;
   if (name.startsWith(joined) || (tokens.length > 1 && tokens.every((token) => name.includes(token)))) return 2;
