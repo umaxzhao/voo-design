@@ -535,19 +535,29 @@ async function runSharedHistory(browser) {
       await page.waitForTimeout(400);
     };
 
+    const composerBot = () => page.locator('[data-testid="agent-composer-bot-identity"]').getAttribute("data-bot-id");
+    const badgeBotIds = () => page.locator('[data-testid="message-bot-badge"]').evaluateAll((badges) => badges.map((badge) => badge.getAttribute("data-bot-id")));
+
     await send("message from Voo");
     await setActiveBot(page, "designer");
     await page.waitForTimeout(800);
     assert.match(await panel.innerText(), /message from Voo/, "Hex sees the shared conversation");
+    assert.equal(await composerBot(), "designer", "the composer names the bot that will answer");
+    const vooBadge = page.locator('[data-testid="message-bot-badge"][data-bot-id="general"]').first();
+    assert.equal(await vooBadge.count(), 1, "Voo's message keeps Voo as its author after switching");
+    assert.match(await vooBadge.getAttribute("aria-label"), /Voo/);
     await send("message from Hex");
     const hexHistory = await panel.innerText();
     assert.match(hexHistory, /message from Voo/);
     assert.match(hexHistory, /message from Hex/);
+    assert.ok((await badgeBotIds()).includes("designer"), "Hex's message is attributed to Hex");
     await setActiveBot(page, "general");
     await page.waitForTimeout(800);
     const vooHistory = await panel.innerText();
     assert.match(vooHistory, /message from Voo/);
     assert.match(vooHistory, /message from Hex/);
+    assert.equal(await composerBot(), "general");
+    assert.deepEqual([...new Set(await badgeBotIds())].sort(), ["designer", "general"], "authors do not change with the active bot");
 
     // The canvas is shared too: a layer created under Voo is visible to Hex.
     await page.evaluate(async () => {

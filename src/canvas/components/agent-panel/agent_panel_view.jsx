@@ -15,6 +15,8 @@ import AgentSessionHistory from "./agent_session_history.jsx";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
 import DesignBotMenu from "./design_bot_menu.jsx";
 import StaleDocumentNotice from "./stale_document_notice.jsx";
+import MessageBotBadge from "./message_bot_badge.jsx";
+import ComposerBotIdentity from "./composer_bot_identity.jsx";
 
 /** Starter prompts shown on an empty conversation; each fills the composer. */
 const SUGGESTION_KEYS = [
@@ -190,7 +192,8 @@ export default function AgentPanelView({
             {transcript.map((item, index) => {
               if (item.kind === "tool") {
                 return (
-                  <li key={item.call.id ?? index} className="max-w-[92%]">
+                  <li key={item.call.id ?? index} className="flex max-w-[92%] flex-col items-start gap-1">
+                    <MessageBotBadge item={item} t={t} />
                     <ToolCallCard call={item.call} />
                   </li>
                 );
@@ -215,13 +218,9 @@ export default function AgentPanelView({
                   </li>
                 );
               }
-              const msgBot = getDesignBotById(item.botId || resolvedBot.id);
               return (
                 <li key={index} className="flex max-w-[92%] flex-col items-start gap-1 self-start">
-                  <div className="flex items-center gap-1.5 px-1 text-[11px] font-medium text-neutral-400">
-                    <DesignBotAvatar bot={msgBot} size={16} />
-                    <span>{msgBot.bot.codename}</span>
-                  </div>
+                  <MessageBotBadge item={item} t={t} />
                   <div className="w-full rounded-2xl rounded-bl-md bg-[#141414] px-3.5 py-2.5 text-[12px] leading-relaxed text-neutral-200">
                     <div>{item.content}</div>
                     <AssistantMessageCopy content={item.content} t={t} />
@@ -329,13 +328,7 @@ export default function AgentPanelView({
             triggerRef={modelTriggerRef} composerRef={composerRef} />
         )}
         <div className="relative">
-          <span
-            aria-hidden="true"
-            data-testid="agent-composer-bot-avatar"
-            className="pointer-events-none absolute left-0 top-0.5 flex size-5 items-center justify-center"
-          >
-            <DesignBotAvatar bot={resolvedBot} size={18} />
-          </span>
+          <ComposerBotIdentity bot={resolvedBot} t={t} />
           <textarea
             aria-label={t("agent.panel.placeholder")}
             placeholder={t(activeContext ? "agent.panel.selectionPlaceholder" : "agent.panel.placeholder")}
@@ -343,7 +336,7 @@ export default function AgentPanelView({
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={onKeyDown}
             rows={3}
-            className="w-full resize-none bg-transparent pl-7 text-xs max-sm:text-[15px] leading-relaxed text-neutral-100 placeholder-neutral-400 focus:outline-none"
+            className="w-full resize-none bg-transparent pl-16 text-xs max-sm:text-[15px] leading-relaxed text-neutral-100 placeholder-neutral-400 focus:outline-none"
           />
         </div>
         <div className="flex items-center gap-2 pt-2">

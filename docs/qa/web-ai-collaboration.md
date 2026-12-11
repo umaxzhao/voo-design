@@ -286,3 +286,12 @@ e2e 新增场景：同一窗口里 Voo 输入 `draft for Voo`，切到 Hex 时�
 - e2e 连续两次 PASS（`PASS conversation history is shared across bots while the canvas is shared too`）。
 
 如果产品想要每个 Bot 独立历史，需要给 session 增加 botId（或按 Bot 命名空间）并在切换时保存/恢复；当前 UI 与存储都没有这一层次。
+
+### 9.12 共享历史中的 Bot 归属
+
+共享会话里的每条助手消息（以及工具调用卡片）现在都显示产生它的 Bot：头像 + codename，并带 `aria-label="由 {bot} 生成"`（英文 “Produced by {bot}”），通过 `data-testid="message-bot-badge"` 和 `data-bot-id` 暴露给测试。历史消息的 `botId` 在写入时记录；旧会话没有归属信息时固定回退到默认 Bot Voo，不再跟随当前激活的 Bot，避免切换 Bot 后作者“变色”。输入框左侧显示将要回答的 Bot（头像 + 名字，`aria-label="{bot} 将回答"`，`data-testid="agent-composer-bot-identity"`）。
+
+测试：
+- `tests/unit/agent_message_bot_badge.test.jsx`：消息显示自己的 Bot 名称/头像/aria-label；旧消息回退 Voo；composer 显示 Hex 将回答。
+- e2e 共享历史场景：Voo 发消息后切到 Hex，Voo 消息仍标记为 Voo，composer 变为 Hex；Hex 发消息后标记 Hex；切回 Voo 后两种作者标记都保留。
+- 相关单测连续两次 40 文件 / 387 用例通过；e2e 连续两次 PASS。

@@ -296,8 +296,8 @@ export default function CanvasAgentPanel({ onClose }) {
     setTranscript((prev) => {
       const index = prev.findIndex((item) => item.kind === "tool" && item.call.id === event.id);
       const call = { ...event };
-      if (index === -1) return [...prev, { kind: "tool", call }];
-      return prev.map((item, i) => (i === index ? { kind: "tool", call: { ...item.call, ...call } } : item));
+      if (index === -1) return [...prev, { kind: "tool", call, botId: activeBot.id }];
+      return prev.map((item, i) => (i === index ? { ...item, botId: item.botId ?? activeBot.id, call: { ...item.call, ...call } } : item));
     });
   };
   const send = useCallback(
@@ -539,7 +539,7 @@ export default function CanvasAgentPanel({ onClose }) {
       if (others.length) await executeCanvasTool("delete_layers", { layerIds: others }, {});
       setTranscript((prev) => [
         ...prev,
-        { kind: "text", role: "assistant", content: t("agent.panel.variantKept", { n: candidate.index + 1 }) },
+        { kind: "text", role: "assistant", content: t("agent.panel.variantKept", { n: candidate.index + 1 }), botId: activeBot.id },
       ]);
     } catch (caught) {
       setError(errorText({ code: caught?.code ?? caught?.message, message: caught?.message }));
