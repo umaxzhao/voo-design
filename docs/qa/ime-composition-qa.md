@@ -41,3 +41,16 @@ hex field), test: `tests/unit/ime_inputs_composition.test.js`.
 
 Shared guard: `src/shared/ime.js` (`isComposingEvent`) treats
 `nativeEvent.isComposing`, `event.isComposing` and keyCode 229 alike.
+
+## Parameterised regression e2e
+
+Test: `tests/unit/ime_regression_e2e.test.js` (`it.each`, six inputs).
+
+| Input | No uncommitted text applied | One final effect | Escape during composition |
+| --- | --- | --- | --- |
+| Canvas overlay | yes | one `onUpdate("你")` | cancels the composition, no update |
+| Layer rename | yes | one rename commit (cancelled) | keeps the input focused |
+| Agent composer | yes | one dispatch after the real Enter | does not close |
+| Find / replace search | yes | one match report | does not close |
+| Property hex field | yes | one `#aabbcc` commit | does not blur or commit |
+| Frame size field | yes | one size commit | does not blur or commit |

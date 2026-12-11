@@ -4,6 +4,7 @@ import EditorLayerName from "../../../src/canvas/components/editor_layer_name.js
 import EditorContextualAiInput from "../../../src/canvas/components/editor_contextual_ai_input.jsx";
 import EditorFindReplace from "../../../src/canvas/components/editor_find_replace.jsx";
 import { HexField } from "../../../src/canvas/components/editor_properties/paint_hex_field.jsx";
+import FrameSizeSection from "../../../src/canvas/components/editor_properties/frame_size_section.jsx";
 
 const doc = {
   width: 200,
@@ -75,6 +76,20 @@ function Harness() {
           }}
           onFocusMatch={() => {
             window.__searchFocus = (window.__searchFocus ?? 0) + 1;
+          }}
+        />
+      </section>
+      <section data-testid="frame-size">
+        <FrameSizeSection
+          x={10}
+          y={20}
+          width={100}
+          height={50}
+          onSetPosition={(x, y) => {
+            window.__framePositions = [...(window.__framePositions ?? []), { x, y }];
+          }}
+          onSetSize={(width, height) => {
+            window.__frameSizes = [...(window.__frameSizes ?? []), { width, height }];
           }}
         />
       </section>
