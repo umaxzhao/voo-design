@@ -30,5 +30,6 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(await sheet.getByText("Arrow", { exact: true }).count() > 0, true, "cheatsheet lists Arrow");
   await sheet.getByText("Arrow", { exact: true }).first().waitFor({ timeout: 10000 });
   assert.ok(await sheet.getByText("Requires an image or shape selection", { exact: false }).count() > 0, "gated entries carry a note");
+  assert.ok(await sheet.getByText("Requires a colour tool", { exact: false }).count() > 0, "X explains its colour-tool context");
   console.log(JSON.stringify({ passed: ["⇧L switches to Arrow", "⇧L does not lock", "modified Shift+L locks and undoes", "cheatsheet shows ⇧L Arrow", "gated note shown only for gated tools"] }));
 });
