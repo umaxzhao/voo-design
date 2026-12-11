@@ -495,3 +495,17 @@ Axe on the AI composer, its attachment chip and the busy/stop state at 1440 and 
 Keyboard: the textarea has the accessible name "Describe what to create on the canvas", accepts typing and Shift+Enter newlines, enables Send, and the attachment chip remove button is focusable and removed by Enter (C3/C4 PASS).
 
 **Defect fixed:** while the agent was busy in dark theme, the GPU queue label ("Queue unavailable") used text-neutral-500 on #171717 (3.78:1). It now uses text-neutral-400; commit `ee7e70cd`, red test first then tests/unit/surfaces_a11y.test.jsx green twice (10 tests). All composer rows are now 0 violations in both widths and themes.
+
+## Zoom bar, page switcher and layer context menu audit (local branch)
+
+| Surface | 1440 dark | 1440 light | 390 dark | 390 light |
+|---|---|---|---|---|
+| Zoom bar | PASS | PASS | PASS | PASS |
+| Page switcher popover | PASS | PASS | N/A | N/A |
+| Layer-row context menu | PASS | PASS | N/A | N/A |
+
+**Fixed:** the Pages trigger had aria-label="Pages" while showing the page name and counter (label-content-name-mismatch, serious, both themes at 1440). It now reads "Pages: Design 1 1/1" and a space separates the two visible spans; commit `23187a7f`, red test first then tests/unit/surfaces_a11y.test.jsx green twice (11 tests).
+
+**Keyboard findings:** zoom-in activates with Enter and the Pages popover opens with Enter and closes with Escape (PASS). The layer-row context menu does **not** open with Shift+F10 or the ContextMenu key - the row only handles pointer right-click - so keyboard users must use the individual shortcuts (Cmd+R rename, Cmd+D duplicate, Delete). This is a real keyboard gap that is reported but not fixed here.
+
+**Responsive note:** at 390px the page switcher and layers panel are not rendered, so those surfaces are N/A; the zoom bar is present and clean in both themes at both widths.
