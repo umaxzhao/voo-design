@@ -28,6 +28,9 @@ await withEditorBrowser(async ({ page }) => {
     window.__panAuditStore = useDesignStore;
     useDesignStore.setState({ editorCamera: { zoom: 0.8, panX: 300, panY: 160 } });
   });
+  // setDoc can recreate the engine; wait for the new instance and its
+  // artboard instead of reading a stale/null test hook.
+  await page.waitForFunction(() => Boolean(window.__vooEditor) && Boolean(document.querySelector("[data-editor-artboard]")), null, { timeout: 15000 });
   await settled();
 
   const board = await page.evaluate(() => {
