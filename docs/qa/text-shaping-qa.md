@@ -122,6 +122,9 @@ RGBA pixels at 320x200 with 20 px text. Tolerance: 2% of pixels and mean error
 | vertical mixed orientation (`AB 12`, rotated Latin/digits) | 577 | 0.0090 | 1.64 | pass |
 | horizontal Latin (`Hello VOO 123`) | 0 | 0 | 0 | pass |
 | Thai wrapping, no spaces | 0 | 0 | 0 | pass |
+| Hindi wrapping | 0 | 0 | 0 | pass |
+| Tamil wrapping | 0 | 0 | 0 | pass |
+| Khmer wrapping | 0 | 0 | 0 | pass |
 | emoji ZWJ sequence (`👩🏽‍💻`, family) | 0 | 0 | 0 | pass |
 | vertical CJK, long 3-column paragraph | 1,217 | 0.0190 | 1.27 | pass |
 
@@ -148,6 +151,16 @@ Test: `tests/unit/thai_line_breaking_qa.test.js`,
 | a word wider than the box | still hard-broken | still hard-broken, on graphemes |
 | line starts with a combining mark | avoided by grapheme splitting | unchanged |
 | canvas vs SVG export lines | same layout function | identical |
+
+## Indic and Khmer line breaking
+
+Test: `tests/unit/indic_line_breaking_qa.test.js`.
+
+| Script | Sample | Lines at 16/24/32/48 px | Text preserved | Mark-leading lines | Canvas/SVG |
+| --- | --- | --- | --- | ---: | --- |
+| Hindi | `हिन्दीपाठपरीक्षण` | 4/3/2/2 | yes | 0 | identical |
+| Tamil | `தமிழ்மொழிபரிசோதனை` | 5/4/3/2 | yes | 0 | identical |
+| Khmer | `សួស្តីពិភពលោក` | 4/3/3/2 | yes | 0 | identical |
 
 ## CJK line breaking with mixed Latin
 
