@@ -233,6 +233,10 @@ export function figSaveLosses(sceneDoc, { pageCount } = {}) {
     ...(Array.isArray(node.strokes) ? node.strokes.map((stroke) => stroke.blendMode) : [])]
     .some((mode) => mode && mode !== "source-over" && figmaBlendMode(mode) === "NORMAL")).length;
   if (blendLosses) losses.push({ key: "fig.save.lossBlendModes", params: { count: blendLosses } });
+  // Native strokes share one weight; differing per-paint widths collapse to it.
+  const strokeWidthLosses = nodes.filter((node) => Array.isArray(node.strokes) && node.strokes.length > 1
+    && new Set(node.strokes.map((stroke) => stroke?.strokeWidth)).size > 1).length;
+  if (strokeWidthLosses) losses.push({ key: "fig.save.lossStrokeWidths", params: { count: strokeWidthLosses } });
   // Vertical writing has no native field; the text is saved horizontal.
   const verticalText = nodes.filter(node => node.kind === NODE_KIND.TEXT && node.direction === "vertical").length;
   if (verticalText) losses.push({ key: "fig.save.lossVerticalText", params: { count: verticalText } });

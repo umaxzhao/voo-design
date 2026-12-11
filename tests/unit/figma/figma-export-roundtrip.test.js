@@ -902,6 +902,14 @@ it("keeps a gradient's centre through export", async () => {
   expect(parseGradient(back.document.nodes[0].fill).geometry).toMatchObject({ centerX: 30, centerY: 40 });
 });
 
+it("reports stacked strokes with differing widths", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ff0000",
+    strokes: [{ stroke: "#000000", strokeWidth: 2 }, { stroke: "#0000ff", strokeWidth: 6 }] }];
+  expect(figSaveLosses({ nodes })).toContainEqual({ key: "fig.save.lossStrokeWidths", params: { count: 1 } });
+  expect(figSaveLosses({ nodes: [{ ...nodes[0], strokes: [{ stroke: "#000000", strokeWidth: 2 }, { stroke: "#0000ff", strokeWidth: 2 }] }] }))
+    .not.toContainEqual(expect.objectContaining({ key: "fig.save.lossStrokeWidths" }));
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
