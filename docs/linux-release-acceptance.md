@@ -761,3 +761,54 @@ exercised against a mocked invoke. They need a WSL/Linux host.
 Still not verified: Linux packaging, native dialogs, Linux GUI
 rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
 host.
+
+## Acceptance XII - real Linux host, code-level unit run (2026-12-12, branch `work/linux-xii-0412`)
+
+Unlike V-XI this round had a real Linux host: a remote Ubuntu x86_64 machine
+(`pt`, ext4, Node 20.20.2) reached over SSH. The checkout was synced there
+(`rsync`, no `.git`), `npm ci` installed the Linux dependencies, and the unit
+suite ran on Linux itself. No Linux packaging, GUI window, native dialog, IME
+or GPU step was run: the host is headless with no AppImage build and no GPU, so
+those stay unverified as before.
+
+Branch state: `origin/release/consolidate-3` merged in (two commits, textually
+clean), then one fix on top.
+
+Baseline on Linux before the fix: `npm test` = 10 failed files / 21 failed
+tests of 7835 (996 passed files). Most are environment limits, not product
+defects: no Playwright Chromium (the three IME files), no ffprobe on macOS (the
+Windows verifier's fixtures rely on a structural-only fallback that only
+engages when ffprobe is *absent*; on Linux ffprobe 4.4 is installed and
+correctly rejects a synthetic MP4 with no real moov atom), no `.git` in the
+synced tree (`module-import-integrity`), and a couple of config-catalog
+failures (`editor-check-plans`, `integration-conflict-regressions`) that also
+implicate the module catalog's duplicate `editor-grid-panels` entry.
+
+Gap found and fixed: `scanLlmModelDir` cached a directory listing keyed only on
+the directory's `mtimeMs`. On the Linux host a new file in a directory did not
+change the directory mtime within one tick (coarse timestamp granularity), so a
+newly downloaded GGUF shard was invisible until something else touched the
+directory. The stale scan then also mis-decided the planned model
+(`local_engine_model_choice` two failures, reproducible in isolation on Linux,
+not on macOS).
+
+Fix in this round:
+
+- `electron/local_engine_server.js`: a cache hit now also re-checks that the
+  directory still lists exactly the cached GGUF names (`cachedListingIsCurrent`),
+  so a same-tick change is rescanned instead of served from the cache.
+- `tests/unit/local_engine_model_choice.test.js`: a case pins it by pinning the
+  directory mtime to the cached one while a file appears. It failed before the
+  fix (`expected [ 'a.gguf' ] to deeply equal [ 'a.gguf', 'b.gguf' ]`) and
+  passes after. The two existing cases also failed on Linux before the fix.
+
+| Check | Result | Command (on `pt`) |
+| --- | --- | --- |
+| New coarse-timestamp test, before the fix | FAIL, 1/3 (`expected [ 'a.gguf' ] to deeply equal [ 'a.gguf', 'b.gguf' ]`) | `npx vitest run tests/unit/local_engine_model_choice.test.js` |
+| New coarse-timestamp test, after | PASS, 16/16 | same |
+| Local-engine related suites, twice in a row | PASS, 7 files / 68 tests each run | `npx vitest run tests/unit/local_engine_model_choice.test.js tests/unit/local_engine_server.test.js tests/unit/local_engine_client_and_ui.test.jsx tests/unit/local_engine_video_backend.test.js tests/unit/local_engine_unlimited_svg.test.js tests/unit/local_models_audit.test.js tests/unit/unified_voo_storage.test.js` |
+| Design gate on the whole tree | PASS: `design: clean - 1721 file(s)` | `node scripts/check-design.mjs` |
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host with a display and a built app.
