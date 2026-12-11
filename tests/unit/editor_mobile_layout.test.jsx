@@ -78,6 +78,10 @@ describe("mobile editor layout", () => {
   it("keeps desktop panels floating and uses Bot-first split-screen with hidden tools on mobile", async () => {
     const css = (readFileSync("src/canvas/components/editor_mobile_layout.css", "utf8") + readFileSync("src/canvas/components/editor_compact_layout.css", "utf8")).replace(/\s+/g, " ");
     expect(css).toContain('[data-testid="editor-workspace-layout"][data-mobile-bot-split="true"], [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"] { flex-direction: column;');
+    // The selection taskbar stays above the Bot split (one dock); the native
+    // edit sheet still owns the screen and hides it.
+    expect(css).not.toContain('[data-mobile-bot-split="true"] [data-testid="editor-contextual-taskbar"]');
+    expect(css).toContain('[data-mobile-tools-open="true"] [data-testid="editor-contextual-taskbar"]');
     expect(css).toContain('[data-testid="mobile-split-handle"]');
     expect(css).toContain('[data-testid="editor-bottom-toolbar"]');
     const app = await import("../../src/App.jsx?raw");
