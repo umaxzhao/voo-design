@@ -22,4 +22,9 @@ describe("switch consistency", () => {
       expect(source(file), file).toContain("after:bg-neutral-900");
     }
   });
+
+  it("uses one size everywhere", () => {
+    const sizes = implementations.map((file) => source(file).match(/h-(\d+(?:\.\d+)?) w-(\d+(?:\.\d+)?)/)?.[0] ?? "none");
+    expect(new Set(sizes).size, sizes.join(" | ")).toBe(1);
+  });
 });
