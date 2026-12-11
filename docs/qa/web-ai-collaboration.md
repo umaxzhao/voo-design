@@ -335,3 +335,14 @@ e2e 新增场景：同一窗口里 Voo 输入 `draft for Voo`，切到 Hex 时�
 - 单测 `agent_composer_history.test.js`：光标边界与菜单打开时不召回、Up/Down 走历史并恢复草稿、从 transcript 提取用户提示词（忽略空内容、合并连续重复）。
 - e2e 键盘场景：收到 mock 回复后输入 `my draft`，在末尾按 Up 不召回；移到开头按 Up 召回 `keyboard send`；按 Down 恢复 `my draft`。
 - 相关单测连续两次 42 文件 / 393 用例通过；e2e 连续两次 PASS。
+
+### 9.17 助手消息的复制（与重试）操作
+
+检查结果：助手消息已经有 `AssistantMessageCopy`，是一个真正的 `<button>`（可 Tab 聚焦、Enter/Space 触发），带 `aria-label="复制回复"`；旁边的状态区是 `aria-live="polite"`。本轮补齐：状态区加 `aria-atomic="true"` 和 `data-testid="assistant-copy-status"` / `data-status`，按钮加 `data-testid="assistant-message-copy"`，并把状态文案抽成可单测的 `copyStatusText`。
+
+重试：没有“针对某条消息”的重试操作；只有最近一次失败/取消请求上方的“重试上一条提示词 / 继续”按钮（同样是键盘可达的按钮）。本轮没有新增 per-message 重试。
+
+测试：
+- 单测 `agent_assistant_message_copy.test.jsx`：按钮存在且有 aria-label、状态区 `aria-live=polite` + `aria-atomic=true`、copied/failed 文案。
+- e2e 键盘场景：聚焦复制按钮（`document.activeElement` 为它）→ 按 Enter → 状态变为 `copied`（“已复制”），捕获到写入剪贴板的内容等于 mock 回复 `mock reply`。
+- 相关单测连续两次 43 文件 / 395 用例通过；e2e 连续两次 PASS。

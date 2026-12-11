@@ -438,6 +438,7 @@ async function runDraftRecovery(browser) {
 async function runDraftIsolation(browser) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   try {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
     await context.addInitScript((user) => {
       localStorage.setItem("voo.auth.token", "qa-mock-token");
       localStorage.setItem("voo.credits.available", "true");
@@ -809,6 +810,26 @@ async function runKeyboardModel(browser) {
     assert.match(await panel.innerText(), /mock reply/);
     assert.equal(await focusedTag(), "TEXTAREA", "focus should return to the composer after a reply");
 
+    // Copy is reachable by keyboard and announces politely.
+    const copyButton = page.locator('[data-testid="assistant-message-copy"]').last();
+    await page.evaluate(() => {
+      window.__copied = null;
+      const writeText = navigator.clipboard?.writeText?.bind(navigator.clipboard);
+      if (!navigator.clipboard || !writeText) return;
+      navigator.clipboard.writeText = async (text) => {
+        window.__copied = text;
+        return writeText(text);
+      };
+    });
+    await copyButton.focus();
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "assistant-message-copy");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => {
+      const status = [...document.querySelectorAll('[data-testid="assistant-copy-status"]')].pop();
+      return status?.getAttribute("data-status") === "copied";
+    }, null, { timeout: 5000 });
+    assert.equal(await page.evaluate(() => window.__copied), "mock reply");
+
     // Up/Down recall: only at the caret edges, and the draft comes back down.
     await textarea.fill("my draft");
     await page.keyboard.press("ArrowUp");
@@ -832,7 +853,7 @@ async function runKeyboardModel(browser) {
     // Escape when idle closes the panel.
     await page.keyboard.press("Escape");
     await panel.waitFor({ state: "detached", timeout: 5000 });
-    console.log("PASS keyboard model: Enter sends, Shift+Enter newlines, Up/Down recall, Escape cancels/closes, Cmd+K and reply focus");
+    console.log("PASS keyboard model: Enter sends, Shift+Enter newlines, copy announces, Up/Down recall, Escape cancels/closes, Cmd+K and reply focus");
   } finally {
     await context.close();
   }
