@@ -19,7 +19,11 @@ function addNativeExportFields(schema) {
     if (message.fields.some((field) => field.name === "nodeChangeOrder")) {
         return schema;
     }
-    const nodeChangeOrderIndex = schema.definitions.length;
+    // Reuse an existing definition, and a free field id: an older schema may
+    // already use the id a newer one gave the ordering field.
+    const existing = schema.definitions.findIndex((definition) => definition.name === "NodeChangeOrder");
+    const nodeChangeOrderIndex = existing === -1 ? schema.definitions.length : existing;
+    const freeValue = Math.max(0, ...message.fields.map((field) => field.value)) + 1;
     return {
         definitions: [
             ...schema.definitions.map((definition, index) => index === messageIndex
@@ -31,7 +35,7 @@ function addNativeExportFields(schema) {
                             name: "nodeChangeOrder",
                             type: nodeChangeOrderIndex,
                             isArray: false,
-                            value: 48,
+                            value: freeValue,
                         },
                     ],
                 }
@@ -65,7 +69,11 @@ export async function createFigmaExportTemplate(source = null, sceneDoc = null) 
         const curved = sceneDoc?.nodes?.some(node => node.kind === "text" && node.textPath);
         const defs = source.schema?.definitions ?? [];
         const field = (type, name) => defs.find(d => d.name === type)?.fields.some(f => f.name === name);
-        if (!curved || (field("NodeType", "TEXT_PATH") && field("NodeChange", "textPathStart"))) return source;
+        if (!curved || (field("NodeType", "TEXT_PATH") && field("NodeChange", "textPathStart"))) {
+            if (!defs.some((definition) => definition.name === "Message")) return source;
+            const schema = addNativeExportFields(source.schema);
+            return schema === source.schema ? source : { ...source, schema };
+        }
     }
     return {
         version: FIGMA_KIWI_VERSION,

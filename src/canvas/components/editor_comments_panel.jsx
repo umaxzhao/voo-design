@@ -1,11 +1,12 @@
 import { useRef } from "react";
 import { createPortal } from "react-dom";
 import PropertiesPanelShell from "./editor_properties/properties_panel_shell.jsx";
+import { useDialogA11y } from "./editor_hooks/use_dialog_a11y.js";
 import PropTypes from "prop-types";
 import { Check, MessageSquare, MessageSquarePlus, X } from "lucide-react";
 import { label, authorName, formatWhen, pointText, CommentAvatar } from "./comment_view_helpers.jsx";
 import { commentViewModelType } from "./comment_view_types.js";
-import { useDialogA11y } from "./editor_hooks/use_dialog_a11y.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 export default function EditorCommentsPanel({ model, t, open, addMode, onClose, onToggleAddMode, swapSide = false, isNarrow = false }) {
   const { openCount, list, filter, setFilter, threads, selectedId, focusThread, unreadIds } = model;
@@ -15,59 +16,59 @@ export default function EditorCommentsPanel({ model, t, open, addMode, onClose, 
     dialogRef: panelRef,
     onClose,
     initialFocusRef: closeRef,
-    active: Boolean(open) && isNarrow,
+    active: Boolean(open),
     returnFocusSelector: '[data-testid="editor-comments-toggle"]',
   });
-
   if (!open) return null;
-
   const section = (
     <section
-      ref={panelRef}
-      role="dialog"
-      aria-modal={isNarrow ? "true" : "false"}
-      aria-labelledby="editor-comments-title"
-      tabIndex={-1}
-      data-testid="editor-comments-panel"
-      data-comment-surface="true"
-      className={`pointer-events-auto flex min-h-0 flex-col outline-none ${isNarrow ? "h-full" : ""}`}
-    >
-      <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <h2 id="editor-comments-title" className="truncate text-[11px] font-medium leading-none text-neutral-200">
-            {label(t, "editor.comments.title", "Comments")}
-          </h2>
-          <span className="shrink-0 rounded-md bg-neutral-800 px-1.5 py-0.5 text-[9px] leading-none tabular-nums text-neutral-400">
-            {openCount}
-          </span>
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            data-testid="editor-comments-add-mode"
-            onClick={onToggleAddMode}
-            aria-pressed={Boolean(addMode)}
-            aria-label={label(t, "editor.comments.addMode", "Comment mode")}
-            title={label(t, "editor.comments.addMode", "Comment mode")}
-            className={`flex size-7 items-center justify-center rounded-lg outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
-              addMode
-                ? "bg-[#a7ffd4] text-black"
-                : "text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
-            }`}
+            ref={panelRef}
+            role="dialog"
+            aria-modal="false"
+            aria-labelledby="editor-comments-title"
+            tabIndex={-1}
+            data-testid="editor-comments-panel"
+            data-comment-surface="true"
+            className="pointer-events-auto flex min-h-0 flex-col outline-none"
           >
-            <MessageSquarePlus size={13} />
-          </button>
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={onClose}
-            aria-label={label(t, "editor.comments.close", "Close comments")}
-            className="flex size-7 items-center justify-center rounded-lg text-neutral-400 outline-none hover:bg-neutral-800 hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-          >
-            <X size={13} />
-          </button>
-        </div>
-      </div>
+            <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <h2 id="editor-comments-title" className="truncate text-[11px] font-medium leading-none text-neutral-200">
+                  {label(t, "editor.comments.title", "Comments")}
+                </h2>
+                <span className="shrink-0 rounded-md bg-neutral-800 px-1.5 py-0.5 text-[9px] leading-none tabular-nums text-neutral-400">
+                  {openCount}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-0.5">
+                <EditorTooltip title={label(t, "editor.comments.addMode", "Comment mode")} className="shrink-0">
+                <button
+                  type="button"
+                  data-testid="editor-comments-add-mode"
+                  onClick={onToggleAddMode}
+                  aria-pressed={Boolean(addMode)}
+                  aria-label={label(t, "editor.comments.addMode", "Comment mode")}
+                  title={label(t, "editor.comments.addMode", "Comment mode")}
+                  className={`flex size-7 items-center justify-center rounded-lg outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                    addMode
+                      ? "bg-[#a7ffd4] text-black"
+                      : "text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+                  }`}
+                >
+                  <MessageSquarePlus size={13} />
+                </button>
+                </EditorTooltip>
+                <button
+                  ref={closeRef}
+                  type="button"
+                  onClick={onClose}
+                  aria-label={label(t, "editor.comments.close", "Close comments")}
+                  className="flex size-7 items-center justify-center rounded-lg text-neutral-400 outline-none hover:bg-neutral-800 hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            </div>
 
       <div className="flex items-center gap-1 px-3 pb-2">
         {[
@@ -123,11 +124,6 @@ export default function EditorCommentsPanel({ model, t, open, addMode, onClose, 
                   type="button"
                   onClick={() => focusThread(comment)}
                   data-comment-id={comment.id}
-                  aria-label={`${label(
-                    t,
-                    "editor.comments.thread",
-                    "Comment thread",
-                  )}: ${pointText(first?.body, 48)}`}
                   className={`flex w-full items-start gap-2 rounded-xl px-2 py-2 text-left outline-none transition-colors hover:bg-neutral-800/60 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
                     active ? "bg-neutral-800" : ""
                   }`}

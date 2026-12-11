@@ -1,6 +1,6 @@
 import PropTypes from "prop-types";
 import { createPortal } from "react-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useContextMenuBounds } from "./use_context_menu_bounds.js";
 import { useI18n } from "../use_i18n.js";
 import { generateCode } from "../codegen/index.js";
@@ -13,6 +13,7 @@ function tOr(t, key, fallback, params = null) {
   const value = t(key, params ?? undefined);
   return value === key ? fallback : value;
 }
+import { closeMenuOnEscape } from "./editor_menu_navigation.js";
 import { EditorContextMenuState } from "./editor_context_submenu.jsx";
 import EditorContextObjectItems from "./editor_context_object_items.jsx";
 import EditorContextPathItems from "./editor_context_path_items.jsx";
@@ -50,6 +51,7 @@ export default function EditorContextMenu({
   onDetachInstance = null,
   onImportMedia = null,
   onOpenShortcuts = null,
+  returnFocusTo = null,
 }) {
   const { t } = useI18n();
   const isMac = isMacPlatform();
@@ -57,6 +59,7 @@ export default function EditorContextMenu({
     engine?.getCanvasType?.() === "3d" ||
     engine?.getDocument?.()?.canvasType === "3d";
   const ref = useContextMenuBounds(x, y);
+  const invokerRef = useRef(null);
   const submenuState = useState(null);
   const [codeDialogOpen, setCodeDialogOpen] = useState(false);
   const activeTargetNodeId =
@@ -64,10 +67,12 @@ export default function EditorContextMenu({
 
   // Focus the menu itself so keyboard navigation starts at the top without
   // painting a focus ring on the first item when the menu was opened by a
-  // right-click. Arrow keys then move into the items.
+  // right-click. Arrow keys then move into the items. Closing restores the
+  // surface that opened the menu.
   useEffect(() => {
+    invokerRef.current = returnFocusTo ?? document.activeElement;
     ref.current?.focus?.({ preventScroll: true });
-  }, []);
+  }, [returnFocusTo]);
 
   useEffect(() => {
     const onPointerDown = (event) => {
@@ -80,10 +85,7 @@ export default function EditorContextMenu({
     const onKeyDown = (event) => {
       if (event.defaultPrevented) return;
       if (codeDialogOpen) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
+      if (closeMenuOnEscape(event, { onClose, returnFocusTo: invokerRef.current })) {
         return;
       }
       if (event.key === "Tab") {
@@ -232,7 +234,7 @@ export default function EditorContextMenu({
                 onClick={() => run(() => onDuplicateCanvas())}
               >
                 <span>{t("editor.pages.duplicateCanvas")}</span>
-                <span className="text-[9px] text-neutral-500">
+                <span className="text-[9px] text-neutral-400">
                   {formatShortcut("⌘D", isMac)}
                 </span>
               </button>
@@ -245,7 +247,7 @@ export default function EditorContextMenu({
                 onClick={() => run(() => onDeleteCanvas())}
               >
                 <span>{t("editor.pages.deleteCanvas")}</span>
-                <span className="text-[9px] text-neutral-500">⌫</span>
+                <span className="text-[9px] text-neutral-400">⌫</span>
               </button>
             ) : null}
             <div className="mx-1 my-0.5 h-px bg-white/10" />
@@ -278,7 +280,7 @@ export default function EditorContextMenu({
           onClick={() => run(() => engine.selectAll())}
         >
           <span>{t("editor.menu.selectAll")}</span>
-          <span className="text-[9px] text-neutral-500">
+          <span className="text-[9px] text-neutral-400">
             {formatShortcut("⌘A", isMac)}
           </span>
         </button>
@@ -311,7 +313,7 @@ export default function EditorContextMenu({
             onClick={() => run(onOpenShortcuts)}
           >
             <span>{t("editor.shortcuts.title")}</span>
-            <span className="text-[9px] text-neutral-500">
+            <span className="text-[9px] text-neutral-400">
               {formatShortcut("⌘/", isMac)}
             </span>
           </button>

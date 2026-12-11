@@ -48,6 +48,7 @@ export default function EditorPageOverlays({ page }) {
             key={editingTextNode.id}
             node={editingTextNode}
             viewport={viewport}
+            engine={engine}
             onUpdate={(text) => engine?.updateTextEdit(text)}
             onCommit={(text) => {
               // A deferred unmount of the previous overlay must never close

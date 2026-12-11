@@ -163,7 +163,9 @@ export async function assembleStoryboardMp4({
   width,
   height,
   fps = 30,
+  quality = null,
   videoCodec = "avc",
+  audioCodec = "aac",
   isPaused = null,
   drawFrame,
   renderAudio = null,
@@ -180,6 +182,11 @@ export async function assembleStoryboardMp4({
       code: "STORYBOARD_DRAW_FRAME_REQUIRED",
     });
   }
+  if (!shots.some((shot) => shot?.videoAsset?.url)) {
+    throw Object.assign(new Error("STORYBOARD_NO_VISUAL"), {
+      code: "STORYBOARD_NO_VISUAL",
+    });
+  }
   if (typeof document === "undefined" || typeof VideoEncoder !== "function" || typeof VideoFrame !== "function") {
     throw Object.assign(new Error("STORYBOARD_ASSEMBLY_UNSUPPORTED"), {
       code: "STORYBOARD_ASSEMBLY_UNSUPPORTED",
@@ -191,7 +198,7 @@ export async function assembleStoryboardMp4({
   const rate = Math.max(1, Number(fps) || 30);
   const plan = planStoryboardSegments(shots, rate);
   const totalFrames = plan.totalFrames;
-  const bitrate = sceneVideoBitrate(outWidth, outHeight, rate);
+  const bitrate = sceneVideoBitrate(outWidth, outHeight, rate, quality);
   let codec;
   if (videoCodec === "vp9") {
     const support = await VideoEncoder.isConfigSupported({
@@ -266,7 +273,7 @@ export async function assembleStoryboardMp4({
     }
     return `${preset}:body:${shotKey(shots[item.shotIndex])}:${item.sourceOffset}:${item.frameCount}`;
   };
-  if (encodedCache) {
+  if (encodedCache instanceof Map) {
     const live = new Set(plan.segments.map((item) => cacheKey(item)));
     for (const key of encodedCache.keys()) {
       if (!live.has(key)) encodedCache.delete(key);
@@ -274,7 +281,7 @@ export async function assembleStoryboardMp4({
   }
   for (const item of plan.segments) {
     signal?.throwIfAborted();
-    const cached = encodedCache?.get(cacheKey(item));
+    const cached = await encodedCache?.get?.(cacheKey(item));
     if (cached) {
       encodedShots.push({ ...item, chunks: cached });
       doneFrames += item.frameCount;
@@ -357,7 +364,7 @@ export async function assembleStoryboardMp4({
     encoder.close();
     if (!ok) break;
     encodedShots.push({ ...item, chunks });
-    encodedCache?.set(cacheKey(item), chunks);
+    await encodedCache?.set?.(cacheKey(item), chunks);
     doneFrames += item.frameCount;
     report(item);
   }
@@ -404,7 +411,7 @@ export async function assembleStoryboardMp4({
     ...(audioBuffer
       ? {
           audio: {
-            codec: "aac",
+            codec: audioCodec === "opus" ? "opus" : "aac",
             sampleRate: audioBuffer.sampleRate,
             numberOfChannels: Math.min(2, audioBuffer.numberOfChannels),
           },
@@ -431,7 +438,7 @@ export async function assembleStoryboardMp4({
     }
   }
   if (audioBuffer) {
-    const encoded = await encodeExportAudio(audioBuffer, muxer);
+    const encoded = await encodeExportAudio(audioBuffer, muxer, audioCodec);
     if (!encoded) {
       throw Object.assign(new Error("STORYBOARD_AUDIO_ENCODE_FAILED"), {
         code: "STORYBOARD_AUDIO_ENCODE_FAILED",

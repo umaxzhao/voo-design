@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { collectAudibleLayers, deterministicExportEligible, mediaEnvelopeAt, sceneVideoBitrate, sceneVideoFormatSupported } from "../../src/canvas/editor/scene-video-export.js";
+import { collectAudibleLayers, deterministicExportEligible, mediaEnvelopeAt, qualityBitrateMultiplier, resolveAudioTrackIndex, sceneVideoBitrate, sceneVideoFormatSupported } from "../../src/canvas/editor/scene-video-export.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -30,6 +30,23 @@ describe("video export audio", () => {
     expect(deterministicExportEligible(silent, "mp4")).toBe(true);
     expect(deterministicExportEligible(audible, "mp4")).toBe(true);
     expect(deterministicExportEligible(silent, "webm")).toBe(false);
+  });
+
+  it("maps export quality to explicit bitrate multipliers", () => {
+    expect(qualityBitrateMultiplier(0.5)).toBe(0.5);
+    expect(qualityBitrateMultiplier(0.75)).toBe(1);
+    expect(qualityBitrateMultiplier(0.92)).toBe(1.5);
+    const low = sceneVideoBitrate(1920, 1080, 30, 0.5);
+    const medium = sceneVideoBitrate(1920, 1080, 30, 0.75);
+    const high = sceneVideoBitrate(1920, 1080, 30, 0.92);
+    expect(low).toBeLessThan(medium);
+    expect(medium).toBeLessThan(high);
+  });
+
+  it("keeps track selection on the WebCodecs path and off the fallback", () => {
+    expect(resolveAudioTrackIndex({ deterministic: true, requested: 1 })).toBe(1);
+    expect(resolveAudioTrackIndex({ deterministic: false, requested: 1 })).toBe(0);
+    expect(resolveAudioTrackIndex({ deterministic: true, requested: -2 })).toBe(0);
   });
 
   it("fades audio in and out over the clip span", () => {

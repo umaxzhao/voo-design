@@ -42,6 +42,7 @@ export default {
   "settings.shortcuts.toggleSnapping": "开启/关闭智能吸附",
   "settings.remoteServer.subtitle": "在另一台机器上运行 VOO，通过网页访问或配对使用它的全部模型",
   "settings.remoteServer.thisComputer": "此电脑",
+  "settings.remoteServer.accessMode": "远程访问模式",
   "settings.remoteServer.notShared": "未共享",
   "settings.remoteServer.shared": "已共享",
   "settings.remoteServer.share": "共享",

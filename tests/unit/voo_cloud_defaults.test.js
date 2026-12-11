@@ -11,6 +11,8 @@ import { AGENT_SETTING } from "../../src/canvas/agent/agent-settings.js";
 import { resolveAgentProvider } from "../../src/canvas/agent/agent_provider.js";
 import {
   buildVertexChatBody,
+  normalizeVertexSchema,
+  preflightVertexTools,
   streamGoogleVertexChatTurn,
 } from "../../src/canvas/agent/google_vertex_chat_stream.js";
 import { AUTH_TOKEN_STORAGE_KEY } from "../../src/shared/auth_storage_keys.js";
@@ -18,6 +20,7 @@ import { DEFAULT_PROVIDER_ID, PROVIDER_ID, API_MEDIA_TYPE } from "../../src/shar
 import { submitRegisteredProviderJob } from "../../src/shared/providers/provider_registry.js";
 import { MODEL_ROUTES_KEY, MODEL_ROUTE_ID } from "../../src/shared/model-routes.js";
 import { isSupportedCloudModel } from "../../src/shared/cloud_models_catalog.js";
+import { CANVAS_TOOL_SCHEMAS } from "../../src/canvas/agent/canvas_tools.js";
 import { getSetting, setSetting } from "../../src/shared/settings.js";
 
 function installMemoryStorage() {
@@ -183,6 +186,124 @@ describe("VOO Cloud Vertex AI agent provider", () => {
       expect(result.toolCalls).toEqual([
         { id: "vertex_call_1", name: "create_frame", arguments: '{"width":320}' },
       ]);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it("normalizes Gemini tool schemas: unions, type arrays, $defs and empty required", () => {
+    const body = buildVertexChatBody(
+      [],
+      [
+        {
+          type: "function",
+          function: {
+            name: "layout_page",
+            parameters: {
+              type: "object",
+              $schema: "https://json-schema.org/draft/2020-12/schema",
+              additionalProperties: false,
+              required: [],
+              properties: {
+                nodes: { type: "array", items: { $ref: "#/$defs/node" } },
+                mode: { anyOf: [{ type: "string", enum: ["grid", "free"] }, { type: "null" }] },
+                count: { type: ["number", "null"] },
+                label: { type: ["string", "null"], description: "Optional label" },
+              },
+              $defs: {
+                node: {
+                  type: "object",
+                  properties: { id: { type: "string" } },
+                  required: ["id"],
+                  additionalProperties: false,
+                },
+              },
+            },
+          },
+        },
+      ],
+    );
+    const parameters = body.tools[0].functionDeclarations[0].parameters;
+    expect(parameters.$schema).toBeUndefined();
+    expect(parameters.additionalProperties).toBeUndefined();
+    expect(parameters.required).toBeUndefined();
+    expect(parameters.$defs).toBeUndefined();
+    expect(parameters.properties.nodes.items.properties.id.type).toBe("string");
+    expect(parameters.properties.nodes.items.additionalProperties).toBeUndefined();
+    expect(parameters.properties.mode.type).toBe("string");
+    expect(parameters.properties.mode.nullable).toBe(true);
+    expect(parameters.properties.mode.anyOf).toBeUndefined();
+    expect(parameters.properties.count.type).toBe("number");
+    expect(parameters.properties.count.nullable).toBe(true);
+    expect(parameters.properties.label.type).toBe("string");
+    expect(parameters.properties.label.description).toBe("Optional label");
+    expect(preflightVertexTools(body.tools)).toEqual({ ok: true, issues: [] });
+  });
+
+  it("normalizes the real agent tool set into Gemini-valid declarations", () => {
+    const body = buildVertexChatBody([], CANVAS_TOOL_SCHEMAS);
+    const declarations = body.tools[0].functionDeclarations;
+    expect(declarations.length).toBe(CANVAS_TOOL_SCHEMAS.length);
+    expect(preflightVertexTools(body.tools)).toEqual({ ok: true, issues: [] });
+    for (const declaration of declarations) {
+      expect(Array.isArray(declaration.parameters.type)).toBe(false);
+      expect(declaration.parameters.anyOf).toBeUndefined();
+    }
+  });
+
+  it("reports unsupported Gemini schema keywords with a readable path", () => {
+    const result = preflightVertexTools([
+      {
+        function: {
+          name: "broken",
+          parameters: {
+            type: "object",
+            required: [],
+            properties: { tone: { anyOf: [{ type: "string" }, { type: "number" }] } },
+          },
+        },
+      },
+    ]);
+    expect(result.ok).toBe(false);
+    const messages = result.issues.map((issue) => `${issue.path}: ${issue.message}`).join("\n");
+    expect(messages).toContain("tools[0].function_declarations[0].parameters.properties.tone");
+    expect(messages).toContain("anyOf is not supported");
+    expect(messages).toContain("required must not be empty");
+  });
+
+  it("sends Gemini a normalized tool schema on the wire", async () => {
+    const sse = 'data: {"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}\n\n';
+    const fetchMock = vi.fn(async () => new Response(sse, { status: 200 }));
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = fetchMock;
+    try {
+      await streamGoogleVertexChatTurn({
+        config: { apiKey: "tok_test", baseUrl: "https://voo.run/v1/ai/google", model: "gemini-4-neon" },
+        messages: [{ role: "user", content: "hi" }],
+        tools: [
+          {
+            type: "function",
+            function: {
+              name: "tone_picker",
+              parameters: {
+                type: "object",
+                required: [],
+                properties: {
+                  tone: { anyOf: [{ type: "string", enum: ["warm", "cool"] }, { type: "null" }] },
+                  size: { type: ["number", "null"] },
+                },
+              },
+            },
+          },
+        ],
+      });
+      const sent = JSON.parse(fetchMock.mock.calls[0][1].body);
+      const parameters = sent.tools[0].functionDeclarations[0].parameters;
+      expect(parameters.properties.tone.anyOf).toBeUndefined();
+      expect(parameters.properties.tone.type).toBe("string");
+      expect(parameters.properties.tone.enum).toEqual(["warm", "cool"]);
+      expect(parameters.properties.size.type).toBe("number");
+      expect(parameters.required).toBeUndefined();
     } finally {
       globalThis.fetch = origFetch;
     }

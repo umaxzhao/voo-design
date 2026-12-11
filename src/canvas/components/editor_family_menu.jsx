@@ -50,7 +50,10 @@ export default function EditorFamilyMenu({ menuId, items, children }) {
   const pointerStartRef = useRef(null);
   const suppressToolClickRef = useRef(false);
   const lastPointerTypeRef = useRef(null);
-  const menuLabel = t("editor.toolOptions");
+  // Several family menus are on screen at once: name each after its tool.
+  const labelOf = (item) => item?.label ?? item?.title ?? item?.name ?? item?.id ?? "";
+  const familyName = labelOf(items.find((item) => item.active)) || labelOf(items[0]) || menuId;
+  const menuLabel = familyName ? `${t("editor.toolOptions")} · ${familyName}` : t("editor.toolOptions");
   const touchTarget = useTouchToolTarget();
   const active = items.some((item) => item.active);
 
@@ -145,7 +148,7 @@ export default function EditorFamilyMenu({ menuId, items, children }) {
     };
     const closeOnEscape = (event) => {
       if (moveEditorMenuFocus(event, menuRef.current)) return;
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" && event.key !== "Tab") return;
       event.stopPropagation();
       setOpen(false);
       (touchTarget ? rootRef.current?.querySelector("[data-toolbar-touch-tool]") : chevronRef.current)?.focus();

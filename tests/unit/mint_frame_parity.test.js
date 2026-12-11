@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { MOBILE_LAYOUT_MAX_WIDTH } from "../../src/shared/viewport_breakpoints.js";
 
 const read = (path) => readFileSync(path, "utf8");
 const compact = (css) => css.replace(/\s+/g, " ");
@@ -55,7 +56,7 @@ describe("mint frame parity with the hosted editor", () => {
 
   it("keeps the narrow mobile frame border flush inside the black root", () => {
     const css = read("src/canvas/components/editor_mobile_layout.css");
-    const narrow = rule(css.slice(css.indexOf("@media (max-width: 640px)")), '.app-root-frame:not([data-embed="true"])');
+    const narrow = rule(css.slice(css.indexOf(`@media (max-width: ${MOBILE_LAYOUT_MAX_WIDTH}px)`)), '.app-root-frame:not([data-embed="true"])');
     expect(narrow).toContain("background: #000 !important");
     expect(css).toContain("border: 2px solid #b2ffd6");
   });

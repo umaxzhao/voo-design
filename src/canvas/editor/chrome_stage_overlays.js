@@ -136,10 +136,11 @@ export function drawSelectionTransformBox(ctx, box, viewport) {
   ctx.restore();
 }
 
-export const SMART_GUIDE_COLOR = "#E5B2FF";
-export const SPACING_GUIDE_COLOR = SMART_GUIDE_COLOR;
 /** Alignment guides use purple where Figma uses red, kept off the selection mint. */
-export const ALIGNMENT_GUIDE_COLOR = "#C084FC";
+export const SMART_GUIDE_COLOR = "#E5B2FF";
+export const ALIGNMENT_GUIDE_COLOR = SMART_GUIDE_COLOR;
+
+export const SPACING_GUIDE_COLOR = SMART_GUIDE_COLOR;
 export const GAP_GUIDE_COLOR = SPACING_GUIDE_COLOR;
 
 /**

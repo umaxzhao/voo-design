@@ -7,6 +7,8 @@ import { describe, expect, it } from "vitest";
 import {
   LEGACY_VOO_FILE_FORMAT,
   VOO_FILE_FORMAT,
+  VOO_SHARED_PAGE_NODES_VERSION,
+  VOO_SUPPORTED_VERSIONS,
   emptyVooFile,
   isValidVooFile,
   normalizeVooFile,
@@ -37,6 +39,35 @@ describe(".voo envelope format", () => {
     const decoded = decodeVooBinary(bytes);
     expect(isValidVooFile(decoded)).toBe(true);
     expect(normalizeVooFile(decoded).format).toBe(VOO_FILE_FORMAT);
+  });
+
+  it("marks shared page nodes with a version older decoders refuse", () => {
+    const nodes = [{ id: "a", kind: "rect" }];
+    const sceneDoc = { width: 10, height: 10, nodes };
+    const file = {
+      format: VOO_FILE_FORMAT, version: 2, kind: "design", assets: {},
+      document: { ...sceneDoc, pages: [{ id: "page", sceneDoc }] },
+    };
+    const decoded = decodeVooBinary(encodeVooBinary(file));
+    expect(decoded.version).toBe(VOO_SHARED_PAGE_NODES_VERSION);
+    expect(VOO_SUPPORTED_VERSIONS).toContain(decoded.version);
+    expect(isValidVooFile(decoded)).toBe(true);
+    // The previous build accepted only versions 1-2 and showed an empty page.
+    expect([1, 2]).not.toContain(decoded.version);
+  });
+
+  it("still reads a v2 file that carries the page's own node array", () => {
+    const nodes = [{ id: "a", kind: "rect" }];
+    const pageNodes = nodes.map((node) => ({ ...node }));
+    const file = {
+      format: VOO_FILE_FORMAT, version: 2, kind: "design", assets: {},
+      document: { width: 10, height: 10, nodes,
+        pages: [{ id: "page", sceneDoc: { width: 10, height: 10, nodes: pageNodes } }] },
+    };
+    const decoded = decodeVooBinary(encodeVooBinary(file));
+    expect(decoded.version).toBe(2);
+    expect(decoded.document.pages[0].sceneDoc.nodes).toEqual(nodes);
+    expect(decoded.document.pages[0].sceneDoc.nodes).not.toBe(decoded.document.nodes);
   });
 
   it("rejects an unknown format tag", () => {

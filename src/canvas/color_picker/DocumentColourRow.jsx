@@ -18,11 +18,11 @@ export function DocumentColourRow({ onSelectColor }) {
 
   return (
     <div className="flex flex-col gap-1.5" data-testid="picker-document-colours">
-      <span className="text-[10px] font-mono text-neutral-500">
+      <span className="text-[10px] font-mono text-neutral-400">
         {t("editor.colorPicker.documentColours")}
       </span>
       {colours.length === 0 ? (
-        <span className="text-[10px] font-mono text-neutral-500">
+        <span className="text-[10px] font-mono text-neutral-400">
           {t("editor.colorPicker.noDocumentColours")}
         </span>
       ) : (

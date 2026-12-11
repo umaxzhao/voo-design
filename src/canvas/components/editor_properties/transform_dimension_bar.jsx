@@ -1,4 +1,4 @@
-/** Unified full-width dimension bar: W | [Link/Unlink] | H. */
+/** Unified full-width dimension bar: W | H | [Link/Unlink] | keyframes. */
 
 import PropTypes from "prop-types";
 import ScrubField from "../scrub_field.jsx";
@@ -43,7 +43,29 @@ export default function TransformDimensionBar({
           ariaLabel="W"
           scrubHint={t("editor.props.dragToAdjust")}
           bare
-          trailing={<MotionKeyframeButton motionKey={motionKey} property="width" />}
+        />
+      )}
+      {commonH.mixed ? (
+        <MixedField
+          label="H"
+          bare
+          min={1}
+          max={COORD_LIMIT}
+          ariaLabel="H"
+          onValueChange={(value) => resizeTo("height", value)}
+          commitNow={commitNow}
+        />
+      ) : (
+        <ScrubField
+          prefix="H"
+          min={1}
+          max={COORD_LIMIT}
+          value={commonH.value}
+          onValueChange={(value) => resizeTo("height", value)}
+          onCommit={commitNow}
+          ariaLabel="H"
+          scrubHint={t("editor.props.dragToAdjust")}
+          bare
         />
       )}
       <EditorTooltip
@@ -67,36 +89,14 @@ export default function TransformDimensionBar({
           className={`flex h-7 w-6 shrink-0 items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 rounded-md ${
             lockRatio
               ? "text-neutral-200 hover:text-white"
-              : "text-neutral-500 hover:text-neutral-300"
+              : "text-neutral-400 hover:text-neutral-300"
           }`}
         >
           {lockRatio ? <IconLink size={12} /> : <IconUnlink size={12} />}
         </button>
       </EditorTooltip>
-      {commonH.mixed ? (
-        <MixedField
-          label="H"
-          bare
-          min={1}
-          max={COORD_LIMIT}
-          ariaLabel="H"
-          onValueChange={(value) => resizeTo("height", value)}
-          commitNow={commitNow}
-        />
-      ) : (
-        <ScrubField
-          prefix="H"
-          min={1}
-          max={COORD_LIMIT}
-          value={commonH.value}
-          onValueChange={(value) => resizeTo("height", value)}
-          onCommit={commitNow}
-          ariaLabel="H"
-          scrubHint={t("editor.props.dragToAdjust")}
-          bare
-          trailing={<MotionKeyframeButton motionKey={motionKey} property="height" />}
-        />
-      )}
+      <MotionKeyframeButton motionKey={motionKey} property="width" />
+      <MotionKeyframeButton motionKey={motionKey} property="height" />
     </div>
   );
 }
@@ -115,6 +115,9 @@ TransformDimensionBar.propTypes = {
   resizeTo: PropTypes.func.isRequired,
   edit: PropTypes.func.isRequired,
   commitNow: PropTypes.func,
-  motionKey: PropTypes.shape({ engine: PropTypes.object, node: PropTypes.object }),
+  motionKey: PropTypes.shape({
+    engine: PropTypes.object,
+    node: PropTypes.object,
+  }),
   t: PropTypes.func.isRequired,
 };

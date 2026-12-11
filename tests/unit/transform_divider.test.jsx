@@ -11,7 +11,7 @@ import TransformSection from "../../src/canvas/components/editor_properties/tran
 import AppearanceSection from "../../src/canvas/components/editor_properties/appearance_section.jsx";
 
 const OPACITY_LABEL = 'aria-label="editor.props.opacity"';
-const BLEND_LABEL = 'aria-label="editor.props.blendMode"';
+const BLEND_LABEL = 'aria-label="editor.props.blendMode';
 
 function renderTransform(overrides = {}) {
   const object = {

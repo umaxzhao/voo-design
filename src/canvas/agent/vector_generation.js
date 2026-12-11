@@ -12,7 +12,7 @@
 
 import { NODE_KIND } from "../editor/scene_model.js";
 import { nodeAABB, rectsIntersect } from "../editor/scene_geometry_bounds.js";
-import { parseSvgStringToNodes } from "../editor/editor_svg_import.js";
+import { parseSvgWithUiLanguage } from "../editor/editor_svg_import.js";
 import { resolveLocalEngineUnlimitedSvgEndpoint } from "../../shared/voo_engine_client.js";
 import { localUnlimitedSvgEndpoint } from "../../shared/unlimited-svg-local.js";
 import { requestUnlimitedSvg } from "./unlimited-svg-client.js";
@@ -174,7 +174,7 @@ export async function vectorizeConceptBitmap({
     invalidModelSvg("Empty or oversized model SVG.");
   }
   const warnings = new Set();
-  const { nodes: parsedNodes, viewBox } = parseSvgStringToNodes(svg, {
+  const { nodes: parsedNodes, viewBox } = parseSvgWithUiLanguage(svg, {
     validateTree: (tree) => validateModelSvgTree(tree, warnings),
     preserveNamedGroups: true,
   });

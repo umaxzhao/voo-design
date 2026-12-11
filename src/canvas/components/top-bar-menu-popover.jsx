@@ -36,24 +36,52 @@ export default function TopBarMenuPopover({
       maxHeight: Math.max(0, window.innerHeight - top - VIEWPORT_GAP),
     });
   }, [anchorRef]);
+  const setRovingTabIndex = (active) => {
+    for (const item of menuRef.current?.querySelectorAll('[role="menuitem"]') ?? []) {
+      item.tabIndex = item === active ? 0 : -1;
+    }
+  };
   useLayoutEffect(() => {
-    if (position)
-      menuRef.current
-        ?.querySelector('[role="menuitem"]:not(:disabled)')
-        ?.focus({ preventScroll: true });
+    if (!position) return;
+    const first = menuRef.current?.querySelector('[role="menuitem"]:not(:disabled)');
+    first?.focus({ preventScroll: true });
+    setRovingTabIndex(first);
   }, [position]);
 
   useEffect(() => {
+    // Isolate the background while the menu is open: everything in <body>
+    // except the portaled menu becomes inert (unfocusable) and hidden to AT.
+    const menu = menuRef.current;
+    const saved = [...document.body.children]
+      .filter((child) => child !== menu)
+      .map((el) => ({
+        el,
+        inert: el.inert,
+        ariaHidden: el.getAttribute("aria-hidden"),
+      }));
+    for (const { el } of saved) {
+      el.inert = true;
+      el.setAttribute("aria-hidden", "true");
+    }
+    const releaseBackground = () => {
+      for (const { el, inert, ariaHidden } of saved) {
+        el.inert = inert;
+        if (ariaHidden === null) el.removeAttribute("aria-hidden");
+        else el.setAttribute("aria-hidden", ariaHidden);
+      }
+    };
     const dismiss = (restoreFocus = false) => {
+      // The trigger lives in the background, so release it before focusing.
+      if (restoreFocus) releaseBackground();
       onClose();
       if (restoreFocus) anchorRef.current?.focus({ preventScroll: true });
     };
     const outside = (event) => {
-      if (
-        !menuRef.current?.contains(event.target) &&
-        !anchorRef.current?.contains(event.target)
-      )
-        dismiss();
+      if (menuRef.current?.contains(event.target)) {
+        if (event.target.matches?.('[role="menuitem"]')) setRovingTabIndex(event.target);
+        return;
+      }
+      if (!anchorRef.current?.contains(event.target)) dismiss();
     };
     const resize = () => dismiss();
     const scroll = (event) => {
@@ -88,6 +116,7 @@ export default function TopBarMenuPopover({
             : (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) %
               items.length;
       items[next]?.focus();
+      setRovingTabIndex(items[next]);
     };
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("focusin", outside);
@@ -100,6 +129,7 @@ export default function TopBarMenuPopover({
       document.removeEventListener("keydown", keydown, true);
       window.removeEventListener("resize", resize);
       window.removeEventListener("scroll", scroll, true);
+      releaseBackground();
     };
   }, [anchorRef, onClose]);
 

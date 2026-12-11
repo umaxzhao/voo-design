@@ -9,15 +9,20 @@ import { useI18n } from "../use_i18n.js";
 import { CAPABILITY, isCapabilitySupported } from "../platform_capabilities.js";
 import { useExportDialogKeyboard } from "./editor_hooks/use_export_dialog_keyboard.js";
 import ScrubField from "./scrub_field.jsx";
+import { IconAlertTriangle, IconChevronDown } from "../icons.jsx";
 
 export async function serializeVooToFig(doc, options = {}) {
-  const { buildFigContainer } = await import("../figma/voo-to-fig.js");
-  const { createFigmaExportTemplate } = await import("../figma/figma-schema.js");
-  const { serializeFigArchive } = await import("../figma/fig-file.js");
+  const [{ buildFigContainer }, { createFigmaExportTemplate }, { serializeFigArchive },
+    { collectFigmaImageAssets }, { readRequiredAsset }] = await Promise.all([
+    import("../figma/voo-to-fig.js"), import("../figma/figma-schema.js"),
+    import("../figma/fig-file.js"), import("../figma/figma-image-assets.js"),
+    import("../store/project_io.js")]);
   const template = await createFigmaExportTemplate();
   const name = options.name || doc?.name || "Page 1";
-  const container = buildFigContainer(doc, template, { pageName: name });
-  return serializeFigArchive(container, { name });
+  // A referenced picture must be written into the archive, not just named by a paint.
+  const imageAssets = await collectFigmaImageAssets(doc, readRequiredAsset);
+  const container = buildFigContainer(doc, template, { pageName: name, imageAssets });
+  return serializeFigArchive(container, { name, images: imageAssets });
 }
 
 export const FORMATS = [
@@ -152,6 +157,8 @@ export default function EditorExportDialog({
   exportProgress,
   onFormat,
   onQuality,
+  audioTrack = 0,
+  onAudioTrack = null,
   onScale,
   onExport,
   onClose,
@@ -159,6 +166,7 @@ export default function EditorExportDialog({
   const { t } = useI18n();
   const dialogRef = useRef(null);
   const [transparent, setTransparent] = useState(() => !hasBlendModes(doc));
+  const [rasterHintOpen, setRasterHintOpen] = useState(false);
   const video = isVideo(format);
   const htmlProject = format === "zip";
   const range = video || (htmlProject && exportRange === "slices") ? "frame" : exportRange;
@@ -176,6 +184,14 @@ export default function EditorExportDialog({
     range === "selection" && selectionBounds?.height
       ? selectionBounds.height
       : documentHeight;
+  // PNG/JPEG are raster by definition; warning that effects rasterise would
+  // be noise. The hint only matters for formats that could stay vector.
+  const rasterNodes =
+    format === "svg"
+      ? (doc?.nodes ?? []).filter(
+          (node) => node.visible !== false && needsSvgRaster(node),
+        )
+      : [];
   const dimensions = designExportDimensions({
     width: targetWidth,
     height: targetHeight,
@@ -189,7 +205,7 @@ export default function EditorExportDialog({
   return createPortal(
     <div
       data-testid="design-export-overlay"
-      className="fixed inset-0 z-[110] flex items-center justify-center sm:items-start sm:justify-end p-4 sm:pt-16"
+      className="editor-export-overlay fixed inset-0 z-[110] flex items-center justify-center sm:items-start sm:justify-end"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -200,7 +216,7 @@ export default function EditorExportDialog({
         aria-modal="true"
         aria-labelledby="design-export-title"
         data-testid="design-export-dialog"
-        className="ui-scroll flex max-h-[calc(100dvh-80px)] w-64 max-w-full flex-col gap-3 overflow-y-auto rounded-3xl bg-neutral-900 p-4 font-mono shadow-menu"
+        className="ui-scroll flex max-h-full w-64 max-w-full flex-col gap-3 overflow-y-auto rounded-3xl bg-neutral-900 p-4 font-mono shadow-menu"
       >
         <h2 id="design-export-title" className="text-xs text-neutral-200">
           {t("editor.exportTitle")}
@@ -249,6 +265,7 @@ export default function EditorExportDialog({
           disabled={busy}
           className="flex min-w-0 flex-col gap-3 disabled:opacity-40"
         >
+          <legend className="sr-only">{t("editor.exportFormat")}</legend>
           {formatGroups.filter(([, formats]) => formats.length).map(([group, formats]) => (
             <div key={group} role="group" aria-label={t(group)} className="flex flex-wrap gap-1">
               <span className="w-full text-[11px] text-neutral-400">{t(group)}</span>
@@ -300,6 +317,20 @@ export default function EditorExportDialog({
             </div>
           )}
         </fieldset>
+        {video ? (
+          <label className="flex items-center gap-2 text-[11px] text-neutral-400">
+            {t("editor.exportAudioTrack")}
+            <select
+              value={audioTrack}
+              aria-label={t("editor.exportAudioTrack")}
+              onChange={(event) => onAudioTrack?.(Number(event.currentTarget.value))}
+              className="h-8 rounded-lg bg-neutral-800 px-2 text-[11px] text-neutral-100 outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            >
+              <option value={0}>{t("editor.exportAudioTrack.first")}</option>
+              <option value={1}>{t("editor.exportAudioTrack.second")}</option>
+            </select>
+          </label>
+        ) : null}
         {range !== "slices" && (
           <p className="break-all text-[11px] text-neutral-300" aria-live="polite" data-testid="design-export-filename">
             {exportFilename(exportName, format, scale)}
@@ -324,11 +355,45 @@ export default function EditorExportDialog({
         {format === "jpeg" && (
           <p id="export-jpeg-background" className="text-[11px] text-neutral-400">{t("editor.exportJpegOpaqueBackground")}</p>
         )}
-        {format === "svg" && doc?.nodes?.some(needsSvgRaster) && (
-          <p className="text-[11px] text-neutral-400">{t("svg.save.rasterized")}</p>
+        {rasterNodes.length > 0 && (
+          <div data-testid="design-export-raster-hint" className="text-[11px] text-amber-300">
+            <button
+              type="button"
+              aria-expanded={rasterHintOpen}
+              aria-controls="export-raster-list"
+              onClick={() => setRasterHintOpen((open) => !open)}
+              className="flex w-full items-start gap-1.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            >
+              <IconAlertTriangle size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1">{t("svg.save.rasterized")}</span>
+              <IconChevronDown
+                size={12}
+                aria-hidden="true"
+                className={`mt-0.5 shrink-0 transition-transform ${rasterHintOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+            <p data-testid="design-export-raster-summary" className="mt-1 pl-[18px] text-neutral-400">
+              {rasterNodes.slice(0, 3).map((node) => node.name || node.kind).join(", ")}
+              {!rasterHintOpen && rasterNodes.length > 3 ? ` +${rasterNodes.length - 3}` : ""}
+            </p>
+            {rasterHintOpen ? (
+              <ul id="export-raster-list" data-testid="design-export-raster-list" className="mt-1 space-y-0.5 pl-[18px] text-neutral-400">
+                {rasterNodes.map((node, index) => (
+                  <li key={node.id ?? `${node.kind}-${index}`}>{node.name || node.kind}</li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         )}
         {video && busy && Number.isFinite(exportProgress) && (
-          <p role="status" className="text-[11px] text-neutral-300">
+          <p
+            role="progressbar"
+            aria-label={t("editor.export")}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(exportProgress * 100)}
+            className="text-[11px] text-neutral-300"
+          >
             {t("editor.motion.exportProgress", { percent: Math.round(exportProgress * 100) })}
           </p>
         )}
@@ -378,6 +443,8 @@ EditorExportDialog.propTypes = {
   exportProgress: PropTypes.number,
   onFormat: PropTypes.func.isRequired,
   onQuality: PropTypes.func.isRequired,
+  audioTrack: PropTypes.number,
+  onAudioTrack: PropTypes.func,
   onScale: PropTypes.func.isRequired,
   onExport: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,

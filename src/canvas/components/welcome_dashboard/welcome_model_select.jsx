@@ -4,6 +4,7 @@ import PropTypes from "prop-types";
 import FlatSelect from "../flat_select.jsx";
 import { ProviderLogo } from "../provider_icons.jsx";
 import { getModelDisplayParts } from "../agent-panel/model_catalog.js";
+import { localModelFitText } from "../agent-panel/local_model_fit.js";
 
 /** Render outside the welcome scroll container so every model remains reachable. */
 export default function WelcomeModelSelect({
@@ -18,9 +19,18 @@ export default function WelcomeModelSelect({
   const options = modelGroups.flatMap((group) =>
     group.models.map((model) => {
       const parts = getModelDisplayParts(model.id, modelGroups);
+      const fitText = model.localFit
+        ? localModelFitText(model.localFit, {
+            modelId: String(model.id).replace(/^local::/, ""),
+            plannedModelId: model.localPlannedModelId,
+            plannedModelLabel: model.localPlannedModelId
+              ? getModelDisplayParts(`local::${model.localPlannedModelId}`, modelGroups).modelName
+              : "",
+          })
+        : "";
       return {
         value: model.id,
-        label: `${parts.modelName}${parts.tier}`,
+        label: `${parts.modelName}${parts.tier}${fitText ? ` · ${fitText}` : ""}`,
         group: {
           id: group.cliId,
           label: group.name,

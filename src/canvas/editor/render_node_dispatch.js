@@ -61,9 +61,14 @@ export function drawNode(
       Boolean(gpu?.fullResolution), Boolean(bypassAdjustments));
   }
   const effects = node.effects;
-  const hasShadow = Boolean(effects?.shadow?.enabled);
+  // Every shadow is painted; the singular fields stay for older documents.
+  const dropShadows = (effects?.shadows?.length ? effects.shadows
+    : (effects?.shadow ? [effects.shadow] : [])).filter(Boolean);
+  const innerShadows = (effects?.innerShadows?.length ? effects.innerShadows
+    : (effects?.innerShadow ? [effects.innerShadow] : [])).filter(Boolean);
+  const hasShadow = dropShadows.some((shadow) => shadow.enabled);
   const hasGlow = Boolean(effects?.glow?.enabled);
-  const hasInnerShadow = Boolean(effects?.innerShadow?.enabled);
+  const hasInnerShadow = innerShadows.some((shadow) => shadow.enabled);
   const hasInnerGlow = Boolean(effects?.innerGlow?.enabled);
   const hasSatin = Boolean(effects?.satin?.enabled);
   const hasGradientOverlay = Boolean(effects?.gradientOverlay?.enabled);
@@ -74,6 +79,28 @@ export function drawNode(
   const paintOne = (targetCtx, node) => {
     if (node.fillHidden) node = { ...node, fillOpacity: 0 };
     node = primaryStrokePaint(node);
+    // A native image stroke paints through a pattern, exactly like an image fill.
+    if (!node.strokeHidden) {
+      const strokeSource = isImagePaint(node.stroke)
+        ? { ...node, imageId: undefined, src: node.stroke }
+        : node.strokeImageId && node.stroke === "transparent"
+          ? { ...node, imageId: node.strokeImageId }
+          : null;
+      const strokeBitmap = strokeSource ? bitmapOf(strokeSource) : null;
+      if (strokeBitmap) {
+        const pattern = targetCtx.createPattern(strokeBitmap,
+          node.strokeImageScaleMode === "tile" ? "repeat" : "no-repeat");
+        if (pattern) {
+          pattern.setTransform(new DOMMatrix(imagePaintMatrix({ ...node,
+            imageTransform: node.strokeImageTransform,
+            imageScaleMode: node.strokeImageScaleMode,
+            imageRotation: node.strokeImageRotation },
+          strokeBitmap.naturalWidth ?? strokeBitmap.width,
+          strokeBitmap.naturalHeight ?? strokeBitmap.height)));
+          node = { ...node, stroke: pattern };
+        }
+      }
+    }
     const imageFill = isImagePaint(node.fill);
     if (imageFill || (node.imageId && node.kind !== NODE_KIND.IMAGE && node.fill === "transparent")) {
       const bitmap = bitmapOf(imageFill ? { ...node, imageId: undefined, src: node.fill } : node);
@@ -166,6 +193,7 @@ export function drawNode(
         imageScaleMode: paint.imageScaleMode ?? node.imageScaleMode,
         // Each fill owns its sampling; a cover fill must not inherit another crop.
         imageTransform: paint.imageTransform,
+        imageRotation: paint.imageRotation,
         imageTileScale: paint.imageTileScale };
 
       paintOne(targetCtx, painted);
@@ -290,8 +318,10 @@ export function drawNode(
       knockout.rect(node.x, node.y, node.width, node.height);
       ctx.clip(knockout, "evenodd");
     }
-    if (hasShadow && effects.shadow) {
-      paintShadowBehind(ctx, node, effects.shadow, paintBody);
+    if (hasShadow) {
+      for (const shadow of dropShadows) {
+        if (shadow.enabled) paintShadowBehind(ctx, node, shadow, paintBody);
+      }
     }
     if (hasGlow && effects.glow) {
       paintShadowBehind(ctx, node, effects.glow, paintBody);
@@ -307,11 +337,13 @@ export function drawNode(
     paintBody();
   }
 
-  if (hasInnerShadow && effects.innerShadow) {
+  if (hasInnerShadow) {
     // The inner shadow and inner glow sit under the colour overlay in
     // Photoshop's layer-style stack (bevel, stroke, inner shadow, inner
-    // glow, satin, colour overlay, …).
-    drawInnerShadowOverlay(ctx, node, effects.innerShadow, paintBody);
+    // glow, satin, colour overlay, …). Every inner shadow is drawn.
+    for (const inner of innerShadows) {
+      if (inner.enabled) drawInnerShadowOverlay(ctx, node, inner, paintBody);
+    }
   }
   if (hasInnerGlow && effects.innerGlow) {
     drawInnerGlowOverlay(ctx, node, effects.innerGlow, paintBody);

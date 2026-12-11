@@ -5,6 +5,7 @@ import {
   buildSnapshotZip,
   dataUrlBytes,
   extractSnapshotZip,
+  isPptxPackage,
   isSnapshotZipName,
   isZipBytes,
 } from "../../src/canvas/store/snapshot_io.js";
@@ -29,6 +30,20 @@ describe("snapshot package", () => {
     const bytes = buildSnapshotZip({ vooFile: vooFile(), name: "Brand" });
     expect(isZipBytes(bytes)).toBe(true);
     expect(isZipBytes(new Uint8Array([1, 2, 3]))).toBe(false);
+  });
+
+  it("recognises a PowerPoint package instead of calling it a broken snapshot", () => {
+    const encoder = new TextEncoder();
+    const pptx = new Uint8Array(
+      UZIP.encode({
+        "[Content_Types].xml": encoder.encode("<Types/>"),
+        "ppt/presentation.xml": encoder.encode("<p:presentation/>"),
+        "ppt/slides/slide1.xml": encoder.encode("<p:sld/>"),
+      }),
+    );
+    expect(isPptxPackage(pptx)).toBe(true);
+    expect(isPptxPackage(buildSnapshotZip({ vooFile: vooFile(), name: "Brand" }))).toBe(false);
+    expect(isPptxPackage(new Uint8Array([1, 2, 3]))).toBe(false);
   });
 
   it("roundtrips the document and manifest", () => {

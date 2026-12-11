@@ -33,10 +33,9 @@ export function transformTerms(node) {
 }
 
 /** Maps a point in the node's local box space to document space. */
-export function fromNodeLocal(node, point) {
+export function fromNodeLocal(node, point, t = transformTerms(node)) {
   const qx = node.x + point.x;
   const qy = node.y + point.y;
-  const t = transformTerms(node);
   if (!t) return { x: qx, y: qy };
   const fx = (qx - t.cx) * t.sx;
   const fy = (qy - t.cy) * t.sy;
@@ -49,8 +48,7 @@ export function fromNodeLocal(node, point) {
 }
 
 /** Inverse of fromNodeLocal: a document point in the node's local box space. */
-export function toNodeLocal(node, point) {
-  const t = transformTerms(node);
+export function toNodeLocal(node, point, t = transformTerms(node)) {
   if (!t) return { x: point.x - node.x, y: point.y - node.y };
   const qx = point.x - t.cx;
   const qy = point.y - t.cy;

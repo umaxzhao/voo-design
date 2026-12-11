@@ -905,6 +905,33 @@ mod bridge_supervisor_tests {
     use super::*;
 
     #[test]
+    fn voo_paths_from_args_keeps_only_voo_files_in_order() {
+        let args = [
+            "voo-design-tauri",
+            "first.voo",
+            "notes.txt",
+            "UPPER.VOO",
+            "/tmp/third.voo",
+        ];
+        assert_eq!(
+            voo_paths_from_args(args.into_iter().map(std::ffi::OsString::from)),
+            vec![
+                PathBuf::from("first.voo"),
+                PathBuf::from("UPPER.VOO"),
+                PathBuf::from("/tmp/third.voo"),
+            ]
+        );
+    }
+
+    #[test]
+    fn menu_ids_map_to_frontend_events() {
+        assert_eq!(menu_event_for("file:open"), Some("voo:file-open"));
+        assert_eq!(menu_event_for("file:save"), Some("voo:file-save"));
+        assert_eq!(menu_event_for("file:saveAs"), Some("voo:file-save-as"));
+        assert_eq!(menu_event_for("help:about"), None);
+    }
+
+    #[test]
     fn bridge_restart_delay_is_bounded_exponential() {
         assert_eq!(bridge_restart_delay(0), None);
         assert_eq!(bridge_restart_delay(1).unwrap().as_secs(), 1);
@@ -933,14 +960,57 @@ fn native_editor_binary(app: &tauri::AppHandle) -> Option<PathBuf> {
     candidates.into_iter().flatten().find(|path| path.is_file())
 }
 
+/// `.voo` paths passed to the process (file association or command line).
+fn voo_paths_from_args<I>(args: I) -> Vec<PathBuf>
+where
+    I: IntoIterator<Item = std::ffi::OsString>,
+{
+    args.into_iter()
+        .skip(1)
+        .map(PathBuf::from)
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("voo"))
+        })
+        .collect()
+}
+
+/// Native File menu with Save/Save As accelerators. The menu bar stays hidden
+/// on Linux/Windows, but its accelerators keep working like the Electron menu.
+fn install_file_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+    let open = MenuItemBuilder::with_id("file:open", "Open…").build(app)?;
+    let save = MenuItemBuilder::with_id("file:save", "Save")
+        .accelerator("CmdOrCtrl+S")
+        .build(app)?;
+    let save_as = MenuItemBuilder::with_id("file:saveAs", "Save As…")
+        .accelerator("CmdOrCtrl+Shift+S")
+        .build(app)?;
+    let file = SubmenuBuilder::new(app, "File")
+        .item(&open)
+        .item(&save)
+        .item(&save_as)
+        .build()?;
+    let menu = MenuBuilder::new(app).item(&file).build()?;
+    app.set_menu(menu)?;
+    Ok(())
+}
+
+/// Frontend event dispatched for a menu item id.
+fn menu_event_for(id: &str) -> Option<&'static str> {
+    match id {
+        "file:open" => Some("voo:file-open"),
+        "file:save" => Some("voo:file-save"),
+        "file:saveAs" => Some("voo:file-save-as"),
+        _ => None,
+    }
+}
+
 fn launch_native_editor(app: &tauri::AppHandle) -> Result<Child, String> {
     let binary = native_editor_binary(app).ok_or_else(|| "native editor binary not found".to_string())?;
     let mut command = Command::new(&binary);
-    for argument in env::args_os().skip(1) {
-        let path = PathBuf::from(&argument);
-        if path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("voo")) {
-            command.arg(argument);
-        }
+    for argument in voo_paths_from_args(env::args_os()) {
+        command.arg(argument);
     }
     command
         .stdin(Stdio::null())
@@ -961,7 +1031,32 @@ fn main() {
         })
         .manage(WriteSessions::default())
         .setup(|app| {
+            // Queue .voo arguments for the WebView frontend on every platform.
+            // macOS also receives them through the Finder `Opened` event, but the
+            // Linux/Windows file association and command line need this path.
+            let pending_paths = voo_paths_from_args(env::args_os());
+            if !pending_paths.is_empty() {
+                if let Ok(mut queue) = app.state::<PendingVooFiles>().0.lock() {
+                    queue.extend(pending_paths);
+                }
+            }
             let legacy = env::var("VOO_LEGACY_EDITOR").ok().as_deref() == Some("1");
+            if let Err(error) = install_file_menu(app.handle()) {
+                eprintln!("Native file menu unavailable: {error}");
+            }
+            app.handle().on_menu_event(|app, event| {
+                let _ = std::fs::write("/tmp/menu-event-seen", event.id().0.as_str());
+                let Some(name) = menu_event_for(event.id().0.as_str()) else { return };
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.eval(&format!(
+                        "window.dispatchEvent(new CustomEvent('{name}'))"
+                    ));
+                }
+            });
+            #[cfg(any(windows, target_os = "linux"))]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.hide_menu();
+            }
             if !legacy {
                 match launch_native_editor(app.handle()) {
                     Ok(mut child) => {

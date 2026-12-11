@@ -23,6 +23,8 @@ import { HexField } from "./colour_swatch.jsx";
 import { IconAdd, IconClose, IconTrash } from "../../icons.jsx";
 import variablesEn from "../../../shared/i18n/variables-en.js";
 import CustomSelect from "../custom_select.jsx";
+import { useModalFocus } from "../use_modal_focus.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Translation with a local fallback until `en.js`/`zh.js` import these keys. */
 function usePanelText() {
@@ -159,7 +161,7 @@ function ValueEditor({ variable, modeId, label, onCommit }) {
         <span
           aria-hidden="true"
           className={`h-4 w-4 rounded-full transition-colors ${
-            value === true ? "bg-[#a7ffd4]" : "bg-neutral-500"
+            value === true ? "bg-[#a7ffd4]" : "bg-neutral-400"
           }`}
         />
       </button>
@@ -212,6 +214,7 @@ export default function VariablesPanel({
   // every parent render (a re-focus would steal focus from a field mid-edit).
   const closeRef = useRef(actions.close);
   closeRef.current = actions.close;
+  useModalFocus({ open, dialogRef, onClose: () => closeRef.current?.() });
   const collections = model?.collections ?? [];
   const [collectionId, setCollectionId] = useState(collections[0]?.id ?? null);
   const [addType, setAddType] = useState(supportedTypes[0] ?? "color");
@@ -226,19 +229,6 @@ export default function VariablesPanel({
       setCollectionId(collections[0].id);
     }
   }, [collections, collectionId]);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        closeRef.current?.();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    dialogRef.current?.focus?.();
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
 
   if (!open || typeof document === "undefined") return null;
 
@@ -270,15 +260,17 @@ export default function VariablesPanel({
           <h2 className="text-[12px] font-medium tracking-wide text-neutral-100">
             {tv("editor.variables.panel.title")}
           </h2>
-          <button
-            type="button"
-            onClick={() => actions.close?.()}
-            aria-label={tv("editor.variables.panel.close")}
-            title={tv("editor.variables.panel.close")}
-            className={GHOST_BUTTON_CLASS}
-          >
-            <IconClose size={13} strokeWidth={1.5} />
-          </button>
+          <EditorTooltip title={tv("editor.variables.panel.close")}>
+            <button
+              type="button"
+              onClick={() => actions.close?.()}
+              aria-label={tv("editor.variables.panel.close")}
+              title={tv("editor.variables.panel.close")}
+              className={GHOST_BUTTON_CLASS}
+            >
+              <IconClose size={13} strokeWidth={1.5} />
+            </button>
+          </EditorTooltip>
         </header>
 
         <div className="flex min-h-0 flex-1 gap-3">
@@ -289,16 +281,18 @@ export default function VariablesPanel({
           >
             <div className="flex items-center justify-between px-1">
               <RowLabel>{tv("editor.variables.panel.collections")}</RowLabel>
-              <button
-                type="button"
-                onClick={() => actions.addCollection?.()}
-                disabled={!actions.addCollection}
-                aria-label={tv("editor.variables.panel.addCollection")}
-                title={tv("editor.variables.panel.addCollection")}
-                className={`${GHOST_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
-              >
-                <IconAdd className="text-neutral-300" size={12} strokeWidth={1.5} />
-              </button>
+              <EditorTooltip title={tv("editor.variables.panel.addCollection")}>
+                <button
+                  type="button"
+                  onClick={() => actions.addCollection?.()}
+                  disabled={!actions.addCollection}
+                  aria-label={tv("editor.variables.panel.addCollection")}
+                  title={tv("editor.variables.panel.addCollection")}
+                  className={`${GHOST_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
+                >
+                  <IconAdd className="text-neutral-300" size={12} strokeWidth={1.5} />
+                </button>
+              </EditorTooltip>
             </div>
             {collections.length === 0 ? (
               <p className="px-1 text-[10px] text-neutral-500">
@@ -325,15 +319,17 @@ export default function VariablesPanel({
               })
             )}
             {collection && actions.deleteCollection ? (
-              <button
-                type="button"
-                onClick={() => actions.deleteCollection?.(collection.id)}
-                aria-label={tv("editor.variables.panel.deleteCollection")}
-                title={tv("editor.variables.panel.deleteCollection")}
-                className={`${GHOST_BUTTON_CLASS} mt-auto w-full`}
-              >
-                <IconTrash size={12} strokeWidth={1.5} />
-              </button>
+              <EditorTooltip title={tv("editor.variables.panel.deleteCollection")} className="w-full">
+                <button
+                  type="button"
+                  onClick={() => actions.deleteCollection?.(collection.id)}
+                  aria-label={tv("editor.variables.panel.deleteCollection")}
+                  title={tv("editor.variables.panel.deleteCollection")}
+                  className={`${GHOST_BUTTON_CLASS} mt-auto w-full`}
+                >
+                  <IconTrash size={12} strokeWidth={1.5} />
+                </button>
+              </EditorTooltip>
             ) : null}
           </aside>
 
@@ -369,16 +365,18 @@ export default function VariablesPanel({
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between">
                     <RowLabel>{tv("editor.variables.panel.modes")}</RowLabel>
-                    <button
-                      type="button"
-                      onClick={() => actions.addMode?.(collection.id)}
-                      disabled={!actions.addMode}
-                      aria-label={tv("editor.variables.panel.addMode")}
-                      title={tv("editor.variables.panel.addMode")}
-                      className={`${GHOST_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
-                    >
-                      <IconAdd className="text-neutral-300" size={12} strokeWidth={1.5} />
-                    </button>
+                    <EditorTooltip title={tv("editor.variables.panel.addMode")}>
+                      <button
+                        type="button"
+                        onClick={() => actions.addMode?.(collection.id)}
+                        disabled={!actions.addMode}
+                        aria-label={tv("editor.variables.panel.addMode")}
+                        title={tv("editor.variables.panel.addMode")}
+                        className={`${GHOST_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
+                      >
+                        <IconAdd className="text-neutral-300" size={12} strokeWidth={1.5} />
+                      </button>
+                    </EditorTooltip>
                   </div>
                   <div className="flex flex-wrap items-center gap-1">
                     {collection.modes.map((mode) => {
@@ -406,17 +404,19 @@ export default function VariablesPanel({
                             {mode.name}
                           </button>
                           {actions.deleteMode && collection.modes.length > 1 ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                actions.deleteMode?.(collection.id, mode.id)
-                              }
-                              aria-label={`${tv("editor.variables.panel.deleteMode")} ${mode.name}`}
-                              title={tv("editor.variables.panel.deleteMode")}
-                              className="flex h-4 w-4 items-center justify-center rounded-lg text-neutral-500 hover:bg-white/10 hover:text-neutral-200"
-                            >
-                              <IconClose size={9} strokeWidth={2} />
-                            </button>
+                            <EditorTooltip title={tv("editor.variables.panel.deleteMode")}>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  actions.deleteMode?.(collection.id, mode.id)
+                                }
+                                aria-label={`${tv("editor.variables.panel.deleteMode")} ${mode.name}`}
+                                title={tv("editor.variables.panel.deleteMode")}
+                                className="flex h-4 w-4 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-neutral-200"
+                              >
+                                <IconClose size={9} strokeWidth={2} />
+                              </button>
+                            </EditorTooltip>
                           ) : null}
                         </span>
                       );
@@ -501,16 +501,18 @@ export default function VariablesPanel({
                               {bound ? tv("editor.variables.panel.bound") : tv("editor.variables.panel.bind")}
                             </button>
                           ) : null}
-                          <button
-                            type="button"
-                            onClick={() => actions.deleteVariable?.(variable.id)}
-                            disabled={!actions.deleteVariable}
-                            aria-label={tv("editor.variables.panel.deleteVariable")}
-                            title={tv("editor.variables.panel.deleteVariable")}
-                            className={`${GHOST_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
-                          >
-                            <IconTrash size={11} strokeWidth={1.5} />
-                          </button>
+                          <EditorTooltip title={tv("editor.variables.panel.deleteVariable")}>
+                            <button
+                              type="button"
+                              onClick={() => actions.deleteVariable?.(variable.id)}
+                              disabled={!actions.deleteVariable}
+                              aria-label={tv("editor.variables.panel.deleteVariable")}
+                              title={tv("editor.variables.panel.deleteVariable")}
+                              className={`${GHOST_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
+                            >
+                              <IconTrash size={11} strokeWidth={1.5} />
+                            </button>
+                          </EditorTooltip>
                           <span className="sr-only">
                             {variable.type === "boolean"
                               ? value === true

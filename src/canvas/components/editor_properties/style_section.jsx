@@ -23,6 +23,7 @@ import {
 import stylesEn from "../../../shared/i18n/styles-en.js";
 import { STYLE_TYPE_KEYS, normalizeStyles } from "../../editor/scene_styles.js";
 import CustomSelect from "../custom_select.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Translation with a local fallback until en.js/zh.js import these keys. */
 function usePanelText() {
@@ -75,20 +76,22 @@ function StyleTypeRow({
         <span className="text-[9px] uppercase tracking-[0.14em] text-neutral-400">
           {tv(`styles.type.${type}`)}
         </span>
-        <button
-          type="button"
-          data-testid={`editor-style-save-${type}`}
-          onClick={() => {
-            setDraft("");
-            onStartCreate(type);
-          }}
-          disabled={!actions.create || creating === type}
-          title={tv("styles.saveCurrent")}
-          aria-label={tv("styles.saveCurrent")}
-          className={ICON_BUTTON_CLASS}
-        >
-          <IconAdd size={12} strokeWidth={1.5} />
-        </button>
+        <EditorTooltip title={tv("styles.saveCurrent")}>
+          <button
+            type="button"
+            data-testid={`editor-style-save-${type}`}
+            onClick={() => {
+              setDraft("");
+              onStartCreate(type);
+            }}
+            disabled={!actions.create || creating === type}
+            title={tv("styles.saveCurrent")}
+            aria-label={tv("styles.saveCurrent")}
+            className={ICON_BUTTON_CLASS}
+          >
+            <IconAdd size={12} strokeWidth={1.5} />
+          </button>
+        </EditorTooltip>
       </div>
 
       {/* Apply / detach: "No style" clears the reference but keeps the values. */}
@@ -120,16 +123,18 @@ function StyleTypeRow({
           ))}
         </CustomSelect>
         {activeStyle ? (
-          <button
-            type="button"
-            onClick={() => actions.detach?.(type)}
-            disabled={!actions.detach}
-            title={tv("styles.detach")}
-            aria-label={tv("styles.detach")}
-            className={`${ICON_BUTTON_CLASS} ml-1`}
-          >
-            <IconClose size={11} strokeWidth={2} />
-          </button>
+          <EditorTooltip title={tv("styles.detach")}>
+            <button
+              type="button"
+              onClick={() => actions.detach?.(type)}
+              disabled={!actions.detach}
+              title={tv("styles.detach")}
+              aria-label={tv("styles.detach")}
+              className={`${ICON_BUTTON_CLASS} ml-1`}
+            >
+              <IconClose size={11} strokeWidth={2} />
+            </button>
+          </EditorTooltip>
         ) : null}
       </div>
 
@@ -153,25 +158,29 @@ function StyleTypeRow({
             }}
             className={`${CONTROL_CLASS} min-w-0 flex-1`}
           />
-          <button
-            type="button"
-            onClick={() => onCreate(type, draft.trim())}
-            disabled={!actions.create}
-            title={tv("styles.save")}
-            aria-label={tv("styles.save")}
-            className="rounded-lg bg-[#a7ffd4]/15 px-2 py-1 text-[10px] font-mono text-[#a7ffd4] transition-colors hover:bg-[#a7ffd4]/25 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {tv("styles.save")}
-          </button>
-          <button
-            type="button"
-            onClick={onCancelCreate}
-            title={tv("styles.none")}
-            aria-label={tv("styles.none")}
-            className={ICON_BUTTON_CLASS}
-          >
-            <IconClose size={11} strokeWidth={2} />
-          </button>
+          <EditorTooltip title={tv("styles.save")}>
+            <button
+              type="button"
+              onClick={() => onCreate(type, draft.trim())}
+              disabled={!actions.create}
+              title={tv("styles.save")}
+              aria-label={tv("styles.save")}
+              className="rounded-lg bg-[#a7ffd4]/15 px-2 py-1 text-[10px] font-mono text-[#a7ffd4] transition-colors hover:bg-[#a7ffd4]/25 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {tv("styles.save")}
+            </button>
+          </EditorTooltip>
+          <EditorTooltip title={tv("styles.none")}>
+            <button
+              type="button"
+              onClick={onCancelCreate}
+              title={tv("styles.none")}
+              aria-label={tv("styles.none")}
+              className={ICON_BUTTON_CLASS}
+            >
+              <IconClose size={11} strokeWidth={2} />
+            </button>
+          </EditorTooltip>
         </div>
       ) : null}
 
@@ -194,28 +203,32 @@ function StyleTypeRow({
             }}
             className={`${CONTROL_CLASS} min-w-0 flex-1 text-[11px] text-neutral-100`}
           />
-          <button
-            type="button"
-            data-testid={`editor-style-update-${type}`}
-            onClick={() => actions.update?.(type, activeStyle.id)}
-            disabled={!actions.update}
-            title={tv("styles.update")}
-            aria-label={tv("styles.update")}
-            className={ICON_BUTTON_CLASS}
-          >
-            <IconSwap size={12} strokeWidth={1.5} />
-          </button>
-          <button
-            type="button"
-            data-testid={`editor-style-delete-${type}`}
-            onClick={() => actions.delete?.(type, activeStyle.id)}
-            disabled={!actions.delete}
-            title={tv("styles.delete")}
-            aria-label={tv("styles.delete")}
-            className={`${ICON_BUTTON_CLASS} hover:bg-rose-500/10 hover:text-rose-400`}
-          >
-            <IconTrash className="text-neutral-400" size={12} strokeWidth={1.5} />
-          </button>
+          <EditorTooltip title={tv("styles.update")}>
+            <button
+              type="button"
+              data-testid={`editor-style-update-${type}`}
+              onClick={() => actions.update?.(type, activeStyle.id)}
+              disabled={!actions.update}
+              title={tv("styles.update")}
+              aria-label={tv("styles.update")}
+              className={ICON_BUTTON_CLASS}
+            >
+              <IconSwap size={12} strokeWidth={1.5} />
+            </button>
+          </EditorTooltip>
+          <EditorTooltip title={tv("styles.delete")}>
+            <button
+              type="button"
+              data-testid={`editor-style-delete-${type}`}
+              onClick={() => actions.delete?.(type, activeStyle.id)}
+              disabled={!actions.delete}
+              title={tv("styles.delete")}
+              aria-label={tv("styles.delete")}
+              className={`${ICON_BUTTON_CLASS} hover:bg-rose-500/10 hover:text-rose-400`}
+            >
+              <IconTrash className="text-neutral-400" size={12} strokeWidth={1.5} />
+            </button>
+          </EditorTooltip>
         </div>
       ) : styles.length === 0 ? (
         <p className="px-0.5 text-[9px] leading-relaxed text-neutral-500">

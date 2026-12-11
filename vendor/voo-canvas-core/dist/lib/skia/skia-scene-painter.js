@@ -2419,9 +2419,9 @@ export class SkiaScenePainter {
     drawCanvasBackground(canvas, viewport, mode, pointerPos) {
         if (mode === "none" || !(viewport.zoom > 0))
             return;
-        // Keep the on-screen pitch near 20px at every zoom instead of letting
-        // a world-locked 24px lattice become invisible when zoomed in.
-        let step = 24;
+        // Screen pitch stays near 20px at every zoom. A world-locked 24px step
+        // became a huge lattice once the canvas was zoomed in.
+        let step = 20;
         while (step * viewport.zoom < 16)
             step *= 2;
         while (step * viewport.zoom > 24 && step > 0.5)

@@ -1,7 +1,7 @@
 import { applyFigmaNodeProperties } from "./figma-node-properties.js";
 import { applyFigmaGeometry, figmaRootBounds } from "./figma-node-transform.js";
 import { figmaObject as asObject, figmaArray as asArray, figmaNumber as asNumber, figmaString as asString, figmaHashHex as hashHex } from "./figma-value.js";
-import { createImageNode } from "../editor/scene_doc_factory.js";
+import { createImageNode, NEUTRAL_ADJUSTMENTS, isNeutralAdjustments } from "../editor/scene_doc_factory.js";
 import { createEllipseNode, createRectNode } from "../editor/scene_model_node_builders.js";
 import { createGroupNode } from "../editor/scene_model_groups.js";
 import { NODE_KIND } from "../editor/scene_model_core.js";
@@ -15,14 +15,48 @@ import { importedTextSignature } from "../editor/imported-text-cache.js";
 import { blendModeOf, effectsOf } from "./figma-effects.js";
 import { imageBytesToDataUrl } from "./fig-file.js";
 import { CONTAINER_TYPES, VECTOR_TYPES, RECT_TYPES, ELLIPSE_TYPES } from "./figma-node-types.js";
-import { fillPaintsOf, solidPaintHex, gradientPaintFill, imagePaint } from "./figma-scene-paints.js";
+import { fillPaintsOf, solidPaintHex, gradientPaintFill, imagePaint, imageFilterAdjustments } from "./figma-scene-paints.js";
+import { figmaImagePaint } from "./figma-image-paint.js";
+
+/** A native image stroke paint, in the editor's stroke fields. */
+function imageStrokeOf(raw, ctx) {
+  const paint = imagePaint(raw.strokePaints);
+  if (!paint || !(asNumber(raw.strokeWeight) > 0)) return null;
+  const hash = hashHex(asObject(paint.image)?.hash);
+  if (!hash || !ctx.imageHashes.has(hash)) return null;
+  const imageId = `img-${hash}`;
+  let stroke = "transparent";
+  if (!ctx.externalAssets) {
+    const bytes = ctx.images.get(hash);
+    if (!bytes) return null;
+    ctx.assets[imageId] = imageBytesToDataUrl(bytes);
+    stroke = ctx.assets[imageId];
+  }
+  const mapped = figmaImagePaint(paint);
+  return {
+    stroke,
+    strokeImageId: imageId,
+    strokeWidth: asNumber(raw.strokeWeight),
+    strokeImageScaleMode: mapped.imageScaleMode,
+    ...(mapped.imageTransform ? { strokeImageTransform: mapped.imageTransform } : {}),
+    ...(mapped.imageTileScale ? { strokeImageTileScale: mapped.imageTileScale } : {}),
+    ...(mapped.imageRotation ? { strokeImageRotation: mapped.imageRotation } : {}),
+  };
+}
+
 function applyCommon(node, ctx, layer) {
   applyFigmaGeometry(node, layer);
-  applyFigmaNodeProperties(node.raw, layer, { outlinedStroke: VECTOR_TYPES.has(node.type) && asArray(node.raw.strokeGeometry).length > 0 });
+  const outlinedStroke = VECTOR_TYPES.has(node.type) && asArray(node.raw.strokeGeometry).length > 0;
+  applyFigmaNodeProperties(node.raw, layer, { outlinedStroke });
   const opacity = asNumber(node.raw.opacity, 1);
   if (opacity < 1) layer.opacity = Math.max(0, opacity);
   if (node.raw.visible === false) layer.visible = false;
   layer.blendMode = blendModeOf(node.raw);
+  // Per-layer layout grids have no editor counterpart.
+  if (asArray(node.raw.layoutGrids).length > 0) note(ctx, "layout-grids-dropped");
+  // The editor models neither a hyperlink nor prototype interactions.
+  if (node.raw.hyperlink) note(ctx, "hyperlink-dropped");
+  if (asArray(node.raw.prototypeInteractions).length > 0) note(ctx, "interactions-dropped");
   if (layer.kind !== NODE_KIND.GROUP && !(VECTOR_TYPES.has(node.type) && asArray(node.raw.strokeGeometry).length > 0 && asArray(node.raw.fillGeometry).length === 0)) {
     const paints = fillPaintsOf(node.raw, ctx);
     if (paints.length) {
@@ -35,6 +69,7 @@ function applyCommon(node, ctx, layer) {
         layer.imageScaleMode = first.imageScaleMode;
         if (first.imageTransform) layer.imageTransform = first.imageTransform;
         if (first.imageTileScale) layer.imageTileScale = first.imageTileScale;
+        if (first.imageRotation) layer.imageRotation = first.imageRotation;
       }
       if (paints.length > 1) layer.fills = paints;
       else layer.fillBlendMode = first.blendMode;
@@ -45,6 +80,15 @@ function applyCommon(node, ctx, layer) {
   if (layerBlur > 0) layer.layerBlur = layerBlur;
   if (backgroundBlur > 0) layer.backgroundBlur = backgroundBlur;
   if (noise) layer.noise = noise;
+  // Reuse one frozen neutral record. Per-layer copies were 85% of the FIG
+  // scene JSON and dominated the worker -> editor structured clone.
+  if (isNeutralAdjustments(layer.adjustments)) layer.adjustments = NEUTRAL_ADJUSTMENTS;
+  const filters = imageFilterAdjustments(node.raw);
+  if (filters) layer.adjustments = filters;
+  if (!outlinedStroke) {
+    const imageStroke = imageStrokeOf(node.raw, ctx);
+    if (imageStroke) Object.assign(layer, imageStroke);
+  }
   return layer;
 }
 
@@ -60,12 +104,43 @@ function note(ctx, message) {
 }
 
 /** A single painted leaf: text, image, ellipse or rectangle (approximations included). */
+/** A single painted leaf: text, image, ellipse or rectangle (approximations included). */
+function strokePaintsOf(raw) {
+  const width = asNumber(raw.strokeWeight);
+  if (!(width > 0)) return [];
+  return asArray(raw.strokePaints).filter((paint) => paint && paint.visible !== false).map((paint) => {
+    // Opacity is kept on the paint entry, as the fill importer does.
+    const stroke = solidPaintHex([{ ...paint, opacity: 1 }]) ?? gradientPaintFill([paint]);
+    if (!stroke) return null;
+    return {
+      stroke, strokeWidth: width, strokeOpacity: asNumber(paint.opacity, 1), visible: true,
+      ...(paint.blendMode && paint.blendMode !== "NORMAL" ? { blendMode: blendModeOf(paint) } : {}),
+    };
+  }).filter(Boolean);
+}
+
 function buildLeaf(node, box, ctx) {
   const fills = node.raw.fillPaints;
   const strokes = node.raw.strokePaints;
   if (node.type === "TEXT" || node.type === "TEXT_PATH") {
-    const text = asString(asObject(node.raw.textData)?.characters);
-    if (!text) return null;
+    const textData = asObject(node.raw.textData);
+    const text = asString(textData?.characters);
+    // The editor's text has one fill and no per-character runs.
+    if (asArray(textData?.characterStyleIDs).length > 0 || asArray(textData?.styleOverrideTable).length > 0) {
+      note(ctx, "text-styles-dropped");
+    }
+    // Nor a truncation mode: a truncated box is imported as a fixed box.
+    if (node.raw.textAutoResize === "TRUNCATE" || asNumber(node.raw.maxLines) > 0) {
+      note(ctx, "text-truncation-dropped");
+    }
+    // The editor has paragraph spacing but no first-line indent.
+    if (asNumber(node.raw.paragraphIndent) > 0) note(ctx, "paragraph-indent-dropped");
+    // Text is always laid out from the top; there is no vertical align field.
+    if (node.raw.textAlignVertical && node.raw.textAlignVertical !== "TOP") note(ctx, "text-vertical-align-dropped");
+    if (!text) {
+      note(ctx, "text-content-missing");
+      return null;
+    }
     const fontSize = asNumber(node.raw.fontSize, 0) > 0 ? asNumber(node.raw.fontSize) : undefined;
     const style = textStyleOf(node.raw, fontSize);
     const curved = node.type === "TEXT_PATH";
@@ -89,11 +164,16 @@ function buildLeaf(node, box, ctx) {
       ...fields,
       ...(path || textPath ? { width: box.width, height: box.height } : {}),
       ...(textPath ? { textPath } : {}),
-      ...(curved && solidPaintHex(strokes) ? { stroke: solidPaintHex(strokes), strokeWidth: asNumber(node.raw.strokeWeight) } : {}),
+      // A text stroke is painted by the text renderer for straight and curved text.
+      ...((gradientPaintFill(strokes) ?? solidPaintHex(strokes)) && asNumber(node.raw.strokeWeight) > 0
+        ? { stroke: gradientPaintFill(strokes) ?? solidPaintHex(strokes), strokeWidth: asNumber(node.raw.strokeWeight) } : {}),
       figmaFont,
       fontMissing: !isFigmaFontAvailable(figmaFont.family),
       name: node.name,
     });
+    // A native text background is the editor's highlight band.
+    const highlight = solidPaintHex(asArray(node.raw.backgroundPaints));
+    if (highlight) layer.highlight = highlight;
     if (path) {
       const native = (!curved || textPath) && captureNativeText(node.raw, ctx.blobs, textPath, style.align);
       layer.figmaText = { path, width: box.width, height: box.height, originalFill: layer.fill,
@@ -113,7 +193,8 @@ function buildLeaf(node, box, ctx) {
           note(ctx, "image-fill-missing");
           return null;
         }
-        ctx.assets[imageId] = imageBytesToDataUrl(bytes);
+        // One image can fill many layers; encode its data URL once per asset.
+        ctx.assets[imageId] ??= imageBytesToDataUrl(bytes);
       }
       return applyCommon(node, ctx, createImageNode({ ...box, imageId, name: node.name }));
     }
@@ -127,12 +208,16 @@ function buildLeaf(node, box, ctx) {
   }
 
   const fill = solidPaintHex(fills) ?? gradientPaintFill(fills) ?? "transparent";
-  const strokeColor = solidPaintHex(strokes);
+  // Keep every visible stroke paint, not just the first solid one: Figma
+  // stacks strokes, and they may be gradients or carry their own blend mode.
+  const strokePaints = strokePaintsOf(node.raw);
+  const strokeColor = strokePaints[0]?.stroke ?? null;
   const stroke = strokeColor ?? "transparent";
   const strokeWidth = strokeColor && asNumber(node.raw.strokeWeight) > 0 ? asNumber(node.raw.strokeWeight) : 0;
+  const layered = strokePaints.length > 1 ? { strokes: strokePaints } : {};
 
   if (ELLIPSE_TYPES.has(node.type)) {
-    return applyCommon(node, ctx, { ...createEllipseNode({ ...box, fill, stroke, strokeWidth }), name: node.name });
+    return applyCommon(node, ctx, { ...createEllipseNode({ ...box, fill, stroke, strokeWidth }), ...layered, name: node.name });
   }
 
   if (!RECT_TYPES.has(node.type) && !CONTAINER_TYPES.has(node.type) && !VECTOR_TYPES.has(node.type)) {
@@ -141,7 +226,7 @@ function buildLeaf(node, box, ctx) {
   const rect = createRectNode({ ...box, fill, stroke, strokeWidth });
   const radius = asNumber(node.raw.cornerRadius);
   if (radius > 0) rect.cornerRadius = radius;
-  return applyCommon(node, ctx, { ...rect, name: node.name });
+  return applyCommon(node, ctx, { ...rect, ...layered, name: node.name });
 }
 
 /**
@@ -166,7 +251,7 @@ function vectorColors(raw) {
 }
 
 function hasOwnPaint(node) {
-  return gradientPaintFill(node.raw.fillPaints) !== null || solidPaintHex(node.raw.fillPaints) !== null || solidPaintHex(node.raw.strokePaints) !== null || imagePaint(node.raw.fillPaints) !== null;
+  return gradientPaintFill(node.raw.fillPaints) !== null || solidPaintHex(node.raw.fillPaints) !== null || solidPaintHex(node.raw.strokePaints) !== null || imagePaint(node.raw.fillPaints) !== null || imagePaint(node.raw.strokePaints) !== null;
 }
 
 function isFrameContainer(type) {
@@ -186,12 +271,13 @@ function isFrameContainer(type) {
  * of the node's parent space; `parentId` links to a parent Frame or Group.
  */
 /**
- * A Figma mask is a node flagged `mask: true`. Only leaf shapes mask: a frame's
- * `maskType` is a clip of its own children, which the editor already does with
- * `clipContent`.
+ * A Figma mask is a node flagged `mask: true`. Frames and groups are masks too:
+ * their rendered subtree supplies the alpha, so a frame holding an image masks
+ * with that image. A frame's own `maskType`/`clipContent` stays a clip of its
+ * children, which the editor already does.
  */
-function isMaskLeaf(node) {
-  return node.raw.mask === true && !CONTAINER_TYPES.has(node.type);
+function isMaskNode(node) {
+  return node.raw.mask === true;
 }
 
 /**
@@ -203,7 +289,7 @@ function isMaskLeaf(node) {
 export function emitChildren(children, originX, originY, parentId, out, ctx, emit = emitNode) {
   let activeMask = null;
   for (const child of children) {
-    if (isMaskLeaf(child)) {
+    if (isMaskNode(child)) {
       const before = out.length;
       emit(child, originX, originY, parentId, out, ctx);
       activeMask = out[before] ?? null;
@@ -211,6 +297,7 @@ export function emitChildren(children, originX, originY, parentId, out, ctx, emi
         activeMask.maskBase = true;
         // NodeChange.maskType is the MaskType enum: ALPHA, OUTLINE, LUMINANCE.
         if (child.raw.maskType === "LUMINANCE") activeMask.maskType = "luminance";
+        else if (child.raw.maskType === "OUTLINE") activeMask.maskType = "outline";
         note(ctx, "mask-applied");
       }
       continue;
@@ -286,6 +373,9 @@ function emitNode(node, originX, originY, parentId, out, ctx) {
     return;
   }
 
+  // A type this copy predates may still carry children; keep the node and say
+  // they were dropped instead of losing them silently.
+  if (node.children.length > 0) note(ctx, `unsupported-children:${node.type}`);
   const regions = figmaVectorRegions(node, box, ctx);
   if (regions) {
     if (regions.length === 1) {

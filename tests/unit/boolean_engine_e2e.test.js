@@ -1,4 +1,10 @@
 import { describe, it, expect } from "vitest";
+import {
+  booleanUnion,
+  booleanSubtract,
+  booleanIntersect,
+  booleanExclude,
+} from "../../src/canvas/editor/path_boolean_engine.js";
 
 /**
  * End-to-End & Unit Test Suite for Destructive Boolean Operations Engine
@@ -10,29 +16,6 @@ import { describe, it, expect } from "vitest";
  *   - booleanExclude(nodes: SceneNode[]): SceneNode
  */
 
-// Dynamically load module if present; skip gracefully if pending milestone implementation
-const booleanEngine = await (async () => {
-  try {
-    return await import(/* @vite-ignore */ "../../src/canvas/editor/path_boolean_engine.js");
-  } catch {
-    return null;
-  }
-})();
-
-const isImplemented = Boolean(
-  booleanEngine &&
-    typeof booleanEngine.booleanUnion === "function" &&
-    typeof booleanEngine.booleanSubtract === "function" &&
-    typeof booleanEngine.booleanIntersect === "function" &&
-    typeof booleanEngine.booleanExclude === "function",
-);
-
-const {
-  booleanUnion = () => null,
-  booleanSubtract = () => null,
-  booleanIntersect = () => null,
-  booleanExclude = () => null,
-} = booleanEngine || {};
 
 // Helper constructors for opaque test inputs
 function makeRect(id, x, y, width, height, fill = "#3b82f6") {
@@ -127,22 +110,18 @@ function makePenPath(id, x, y, width, height, points, fill = "#8b5cf6") {
 }
 
 describe("path_boolean_engine Module Availability", () => {
-  it("verifies boolean engine contract exports when module is implemented", () => {
-    if (isImplemented) {
-      expect(typeof booleanUnion).toBe("function");
-      expect(typeof booleanSubtract).toBe("function");
-      expect(typeof booleanIntersect).toBe("function");
-      expect(typeof booleanExclude).toBe("function");
-    } else {
-      expect(true).toBe(true);
-    }
+  it("exposes the boolean engine contract exports", () => {
+    expect(typeof booleanUnion).toBe("function");
+    expect(typeof booleanSubtract).toBe("function");
+    expect(typeof booleanIntersect).toBe("function");
+    expect(typeof booleanExclude).toBe("function");
   });
 });
 
 // ============================================================================
 // TIER 1: Feature Tests (Primary Happy Paths, ≥5 per feature)
 // ============================================================================
-describe.skipIf(!isImplemented)("Boolean Engine - Tier 1: Union Operations", () => {
+describe("Boolean Engine - Tier 1: Union Operations", () => {
   it("merges two overlapping rectangles into a single outer boundary", () => {
     const r1 = makeRect("r1", 0, 0, 100, 100);
     const r2 = makeRect("r2", 50, 0, 100, 100);
@@ -207,7 +186,7 @@ describe.skipIf(!isImplemented)("Boolean Engine - Tier 1: Union Operations", () 
   });
 });
 
-describe.skipIf(!isImplemented)("Boolean Engine - Tier 1: Subtract Operations", () => {
+describe("Boolean Engine - Tier 1: Subtract Operations", () => {
   it("subtracts an overlapping rectangle from a base rectangle (L-shape corner cut)", () => {
     const base = makeRect("base", 0, 0, 100, 100);
     const punch = makeRect("punch", 50, 0, 100, 100);
@@ -267,7 +246,7 @@ describe.skipIf(!isImplemented)("Boolean Engine - Tier 1: Subtract Operations", 
   });
 });
 
-describe.skipIf(!isImplemented)("Boolean Engine - Tier 1: Intersect Operations", () => {
+describe("Boolean Engine - Tier 1: Intersect Operations", () => {
   it("computes rectangular intersection area correctly", () => {
     const r1 = makeRect("r1", 0, 0, 100, 100);
     const r2 = makeRect("r2", 50, 50, 100, 100);
@@ -327,7 +306,7 @@ describe.skipIf(!isImplemented)("Boolean Engine - Tier 1: Intersect Operations",
   });
 });
 
-describe.skipIf(!isImplemented)("Boolean Engine - Tier 1: Exclude (XOR) Operations", () => {
+describe("Boolean Engine - Tier 1: Exclude (XOR) Operations", () => {
   it("removes overlapping center area and preserves disjoint outer wings", () => {
     const r1 = makeRect("r1", 0, 0, 100, 100);
     const r2 = makeRect("r2", 50, 50, 100, 100);
@@ -383,7 +362,7 @@ describe.skipIf(!isImplemented)("Boolean Engine - Tier 1: Exclude (XOR) Operatio
 // ============================================================================
 // TIER 2: Boundary & Corner Cases (Degenerate, Tangent, Disjoint, Collinear)
 // ============================================================================
-describe.skipIf(!isImplemented)("Boolean Engine - Tier 2: Boundary Cases", () => {
+describe("Boolean Engine - Tier 2: Boundary Cases", () => {
   it("union of disjoint shapes creates a multi-contour path containing both regions", () => {
     const r1 = makeRect("r1", 0, 0, 50, 50);
     const r2 = makeRect("r2", 200, 200, 50, 50);
@@ -494,7 +473,7 @@ describe.skipIf(!isImplemented)("Boolean Engine - Tier 2: Boundary Cases", () =>
 // ============================================================================
 // TIER 3: Pairwise Combinations
 // ============================================================================
-describe.skipIf(!isImplemented)("Boolean Engine - Tier 3: Pairwise Combinations", () => {
+describe("Boolean Engine - Tier 3: Pairwise Combinations", () => {
   const shapes = {
     rect: makeRect("r", 10, 10, 80, 80),
     ellipse: makeEllipse("e", 40, 40, 80, 80),
@@ -557,7 +536,7 @@ describe.skipIf(!isImplemented)("Boolean Engine - Tier 3: Pairwise Combinations"
 // ============================================================================
 // TIER 4: Real-World Application Scenarios (TEST_INFRA.md)
 // ============================================================================
-describe.skipIf(!isImplemented)("Boolean Engine - Tier 4: Real-World Scenarios", () => {
+describe("Boolean Engine - Tier 4: Real-World Scenarios", () => {
   it("Scenario 1: Gear / Cogwheel Icon Generation (Star + Circle Union, Subtract Inner Axle)", () => {
     // 1. Star teeth
     const teeth = makeStar("teeth", 0, 0, 100, 100, 8, 0.6);

@@ -6,6 +6,11 @@ import { PendingCanvasSelectionManager } from "../editor_pending_canvas_selectio
 // pages and their closest neighbours, plus an actively edited component master.
 const MAX_LIVE_PAGES = 12;
 const OPEN_GUARD_MS = 800;
+/**
+ * After the first completed pointer gesture the guard only has to bridge the
+ * double-click window; the full timer remains the fallback for no gesture.
+ */
+const OPEN_GUARD_AFTER_GESTURE_MS = 300;
 
 /** Own live page engines and durable eviction snapshots for one editor session. */
 export function useEditorEngineRegistry({ nodeIds, nodes, focusedId, selectedInstanceChild }) {
@@ -41,8 +46,19 @@ export function useEditorEngineRegistry({ nodeIds, nodes, focusedId, selectedIns
   const readySeenRef = useRef(false);
   useEffect(() => {
     if (!openGuard) return undefined;
-    const timer = setTimeout(() => setOpenGuard(false), OPEN_GUARD_MS);
-    return () => clearTimeout(timer);
+    let timer = setTimeout(() => setOpenGuard(false), OPEN_GUARD_MS);
+    // The first gesture already reached the stage (panels are transparent),
+    // so release once its double-click window has passed instead of waiting
+    // out the full guard.
+    const onPointerUp = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setOpenGuard(false), OPEN_GUARD_AFTER_GESTURE_MS);
+    };
+    window.addEventListener("pointerup", onPointerUp, true);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pointerup", onPointerUp, true);
+    };
   }, [openGuard]);
 
   /**

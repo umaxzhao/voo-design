@@ -6,6 +6,9 @@
 - [contributing.md](contributing.md): workflow, design-token gate, how to add canvas tools
 - [architecture.md](architecture.md): stack, document model, rendering, Electron layer
 - [engineering-workflow.md](engineering-workflow.md): module ownership, acceptance rows, affected checks and evidence limits
+- [cross-platform-known-boundaries.md](cross-platform-known-boundaries.md): expected macOS/Linux differences (font metrics, rasterization) and how to tell them from defects
+- [linux-release-acceptance.md](linux-release-acceptance.md): Linux build, packaging checks, AppImage patch, install and functional acceptance
+- [r8-acceptance-sealing-checklist.md](r8-acceptance-sealing-checklist.md): gap list for sealing the r8 acceptance package (owner action, nothing sealed here)
 
 ## Agents and MCP
 - [agents.md](agents.md): design agent, canvas tools, local CLI agents (Claude Code, Codex, OpenCode, Antigravity, DeepSeek Harness)
@@ -14,6 +17,9 @@
 ## Editor features
 - [editor-resources.md](editor-resources.md): Assets browser, workspace Resources directory, components and template insertion
 - [design-systems.md](design-systems.md): signature systems, welcome choice and agent contracts
+- [offline-app-shell.md](offline-app-shell.md): opt-in service-worker shell, cache strategy, update prompt and how to disable it
+- [voo-design-skill-reference.md](voo-design-skill-reference.md): house skill context size, section bytes, redundancy and trim attempts
+- [skills-guide.md](skills-guide.md): user guide for the skills list (install, groups, search, import/export, external packs)
 - [properties-panel.md](properties-panel.md), [pages-artboards.md](pages-artboards.md), [export-quality.md](export-quality.md), [web-image-extension.md](web-image-extension.md)
 
 ## Release and deployment

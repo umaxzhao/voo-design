@@ -32,6 +32,9 @@ function collectLayoutFindings({ minTouchTarget }) {
     const style = getComputedStyle(element);
     if (style.visibility === "hidden" || style.display === "none" || Number(style.opacity) === 0) return false;
     if (element.closest('[aria-hidden="true"], [inert]')) return false;
+    // Visually hidden (sr-only) controls are not targets; the text pass below
+    // already treats 1x1 clipped content the same way.
+    if (element.clientWidth <= 1 && element.clientHeight <= 1) return false;
     const rect = element.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0;
   };

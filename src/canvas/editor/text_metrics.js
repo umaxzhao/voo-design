@@ -17,6 +17,7 @@ import { textLines } from "./scene_model_groups.js";
 import { TextLayoutCache } from "./text_layout_cache.js";
 import { activePsdTextCoverage } from "./psd-text-coverage.js";
 import { importedTextCache } from "./imported-text-cache.js";
+import { baselineOffsetForMetrics } from "./text_baseline.js";
 
 /** The canvas font string for a text node: style and weight precede size. */
 export function textFont(node) {
@@ -91,6 +92,19 @@ const NO_LINE_END = /[（【〈《「『“‘([{]/;
  */
 const hasCjk = (value) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303F\uFF00-\uFFEF]/u.test(value);
 
+const graphemeSegmenter =
+  typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    : null;
+
+/** Grapheme clusters when available, code points otherwise. */
+function splitGraphemes(value) {
+  if (graphemeSegmenter) {
+    return [...graphemeSegmenter.segment(String(value))].map((part) => part.segment);
+  }
+  return [...String(value)];
+}
+
 /**
  * Splits text into atomic break units. Latin words are kept whole; CJK characters
  * and punctuation are split individually so line-breaks can occur between glyphs.
@@ -103,14 +117,12 @@ export function breakUnits(text) {
       if (isWordLike && !hasCjk(segment)) {
         units.push(segment);
       } else {
-        for (const ch of segment) {
-          units.push(ch);
-        }
+        units.push(...splitGraphemes(segment));
       }
     }
     return units;
   }
-  return [...text];
+  return splitGraphemes(text);
 }
 
 /**
@@ -162,7 +174,9 @@ function wrapTextLines(ctx, node) {
           push(line, paragraphIndex);
           line = "";
         }
-        const units = hasCjk(token) ? breakUnits(token) : [...token];
+        // Word segmentation covers CJK, Thai (no spaces) and Latin alike;
+        // an over-wide unit is still hard-broken below.
+        const units = breakUnits(token);
         let index = 0;
         while (index < units.length) {
           if (units[index] === " " && wrapped.length > 0) {
@@ -170,7 +184,9 @@ function wrapTextLines(ctx, node) {
             continue;
           }
           if (!fit(units[index])) {
-            units.splice(index, 1, ...units[index]);
+            // Hard-break on grapheme clusters: a combining mark must never
+            // open the next line.
+            units.splice(index, 1, ...splitGraphemes(units[index]));
           }
           // Bisect the widest run that fits the box.
           let lo = 1;
@@ -200,6 +216,14 @@ function wrapTextLines(ctx, node) {
             NO_LINE_END.test(units[index + best - 1])
           ) {
             best -= 1;
+          }
+          // A lone opening mark has nothing to back up into: carry it (and any
+          // following opening marks) onto the next chunk instead.
+          while (
+            NO_LINE_END.test(units[index + best - 1]) &&
+            index + best < units.length
+          ) {
+            best += 1;
           }
           push(units.slice(index, index + best).join(""), paragraphIndex);
           index += best;
@@ -237,12 +261,15 @@ export function getTextLayout(ctx, node) {
   if (!contextIds.has(ctx)) contextIds.set(ctx, ++nextContextId);
   const font = textFont(node);
   const spacing = node.letterSpacing ?? 0;
+  // "inherit"/undefined and an explicit "ltr" shape identically; normalising
+  // avoids a cache miss when the painter sets the direction it just resolved.
+  const direction = ctx.direction === "rtl" ? "rtl" : "ltr";
   const key = JSON.stringify([
     contextIds.get(ctx), String(node.text ?? ""), node.textCase ?? "original", font,
     textLineHeight(node), spacing, node.boxWidth ?? 0,
     node.paragraphSpacing ?? 0,
     // These Canvas2D properties can also affect shaping.
-    ctx.direction, ctx.fontKerning, ctx.fontStretch, ctx.fontVariantCaps,
+    direction, ctx.fontKerning, ctx.fontStretch, ctx.fontVariantCaps,
     ctx.textRendering, ctx.lang,
   ]);
   const cached = layouts.get(key);
@@ -272,7 +299,12 @@ export function getTextLayout(ctx, node) {
       lines,
       widths,
       lineOffsets: Object.freeze(lineOffsets),
-      baseline: (lineHeightValue - ascent - descent) / 2 + ascent,
+      baseline: baselineOffsetForMetrics({
+        fontSize: node.fontSize,
+        lineHeight: lineHeightValue,
+        ascent,
+        descent,
+      }),
     });
     layouts.set(key, value);
     return value;

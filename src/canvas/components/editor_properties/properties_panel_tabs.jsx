@@ -1,5 +1,6 @@
 import PropTypes from "prop-types";
 import { IconChevronDown, IconSwap } from "../../icons.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Keep every tab inside its share of the row, leaving the mobile toggle reachable. */
 export default function PropertiesPanelTabs({
@@ -55,27 +56,31 @@ export default function PropertiesPanelTabs({
         ))}
       </div>
       {onToggleSide ? (
-        <button
-          type="button"
-          onClick={onToggleSide}
-          title={t("editor.pages.toggleAxis")}
-          aria-label={t("editor.pages.toggleAxis")}
-          className="editor-panel-side-swap flex w-10 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-white"
-        >
-          <IconSwap size={13} />
-        </button>
+        <EditorTooltip title={t("editor.pages.toggleAxis")} className="shrink-0">
+          <button
+            type="button"
+            onClick={onToggleSide}
+            title={t("editor.pages.toggleAxis")}
+            aria-label={t("editor.pages.toggleAxis")}
+            className="editor-panel-side-swap flex w-10 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-white"
+          >
+            <IconSwap size={13} />
+          </button>
+        </EditorTooltip>
       ) : null}
       {onMobileToggleExpanded ? (
-        <button
-          type="button"
-          className="editor-mobile-panel-toggle hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg text-neutral-300 hover:bg-white/10"
-          aria-expanded={mobileExpanded}
-          aria-label={t(mobileExpanded ? "editor.mobile.panels.collapseProperties" : "editor.mobile.panels.expandProperties")}
-          title={t(mobileExpanded ? "editor.mobile.panels.collapseProperties" : "editor.mobile.panels.expandProperties")}
-          onClick={onMobileToggleExpanded}
-        >
-          <IconChevronDown size={16} className={mobileExpanded ? "" : "rotate-180"} />
-        </button>
+        <EditorTooltip title={t(mobileExpanded ? "editor.mobile.panels.collapseProperties" : "editor.mobile.panels.expandProperties")} className="shrink-0">
+          <button
+            type="button"
+            className="editor-mobile-panel-toggle hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg text-neutral-300 hover:bg-white/10"
+            aria-expanded={mobileExpanded}
+            aria-label={t(mobileExpanded ? "editor.mobile.panels.collapseProperties" : "editor.mobile.panels.expandProperties")}
+            title={t(mobileExpanded ? "editor.mobile.panels.collapseProperties" : "editor.mobile.panels.expandProperties")}
+            onClick={onMobileToggleExpanded}
+          >
+            <IconChevronDown size={16} className={mobileExpanded ? "" : "rotate-180"} />
+          </button>
+        </EditorTooltip>
       ) : null}
     </div>
   );

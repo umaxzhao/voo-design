@@ -20,6 +20,7 @@ import {
   prototypeFrames,
 } from "../../editor/prototype_model.js";
 import { IconClose, IconChevronLeft, IconRefresh } from "../../icons.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 const BAR_CLASS = "flex items-center gap-2 px-3 py-2";
 const OVERLAY_WIDTH = 0.62;
@@ -148,24 +149,30 @@ function Hotspots({ doc, frameId, onAction }) {
     return aFrame - bFrame;
   });
   return interactions.map(({ interaction, rect }) => (
-    <button
-      key={interaction.id}
-      type="button"
-      onClick={() => onAction(interaction)}
-      title={t(
+    <EditorTooltip title={t(
         interaction.action === "back"
           ? "editor.prototype.runner.back"
           : "editor.prototype.runner.go",
-      )}
-      aria-label={t("editor.prototype.runner.hotspot")}
-      className="absolute cursor-pointer rounded-lg bg-transparent transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a7ffd4]"
-      style={{
-        left: `${rect.x * 100}%`,
-        top: `${rect.y * 100}%`,
-        width: `${rect.width * 100}%`,
-        height: `${rect.height * 100}%`,
-      }}
-    />
+      )} key={interaction.id}>
+  <button
+        key={interaction.id}
+        type="button"
+        onClick={() => onAction(interaction)}
+        title={t(
+          interaction.action === "back"
+            ? "editor.prototype.runner.back"
+            : "editor.prototype.runner.go",
+        )}
+        aria-label={t("editor.prototype.runner.hotspot")}
+        className="absolute cursor-pointer rounded-lg bg-transparent transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a7ffd4]"
+        style={{
+          left: `${rect.x * 100}%`,
+          top: `${rect.y * 100}%`,
+          width: `${rect.width * 100}%`,
+          height: `${rect.height * 100}%`,
+        }}
+      />
+    </EditorTooltip>
   ));
 }
 

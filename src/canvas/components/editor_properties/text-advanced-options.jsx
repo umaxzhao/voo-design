@@ -1,6 +1,6 @@
 /** Less frequent text properties stay in one compact disclosure. */
 import PropTypes from "prop-types";
-import { Baseline, MoveHorizontal, MoveVertical, Pilcrow, Spline } from "lucide-react";
+import { Baseline, Pilcrow, Spline } from "lucide-react";
 import { useI18n } from "../../use_i18n.js";
 import { TextField, TextMetricField, TextOptionsDisclosure, TextSegmentedGroup, TextToggleButton } from "./text-typography-controls.jsx";
 
@@ -50,7 +50,7 @@ export default function TextAdvancedOptions({ object, edit, editAndCommit, commi
                 onClick={() => editAndCommit({ direction: value })}
                 label={t(`editor.props.direction.${value}`)}
               >
-                {value === "horizontal" ? <MoveHorizontal size={13} /> : <MoveVertical size={13} />}
+                <Icon />
               </TextToggleButton>
             ))}
           </TextSegmentedGroup>

@@ -6,7 +6,7 @@ import { credentialArea } from "../../shared/providers/credential_store.js";
 import { resolveChatCompletionsUrl } from "../../shared/chat_completions_url.js";
 import { isUnlimitedSvgModel, localUnlimitedSvgEndpoint } from "../../shared/unlimited-svg-local.js";
 import { resolveLocalEngineUnlimitedSvgEndpoint } from "../../shared/voo_engine_client.js";
-import { AGENT_SETTING } from "./agent-settings.js";
+import { getActiveBotModelAsync } from "./agent-model-selection.js";
 import { readSseJson } from "./chat_stream.js";
 import { abortable } from "./abortable.js";
 
@@ -18,7 +18,7 @@ async function modelEndpoint() {
   const local = await localUnlimitedSvgEndpoint();
   if (local) return local;
   const catalog = await getSettingAsync(PROVIDER_MODELS_KEY);
-  const selected = await getSettingAsync(AGENT_SETTING.MODEL);
+  const selected = await getActiveBotModelAsync();
   const matches = [];
   for (const provider of getStoredCustomProviders()) {
     if (!isCustomProviderId(provider?.id) || (provider.protocol ?? "openai") !== "openai") continue;

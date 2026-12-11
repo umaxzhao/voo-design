@@ -43,7 +43,10 @@ export function useEditorAutosave({
         latest.current.setApplyError(
           isQuotaError(error) ? "quotaExceeded" : true,
         ),
-      onSaved: () => latest.current.setApplyError(false),
+      onSaved: (hasNewerChanges) => {
+        latest.current.setApplyError(false);
+        if (!hasNewerChanges) useDesignStore.getState().setIsDirty(false);
+      },
       schedule: (callback, delay) => window.setTimeout(callback, delay),
       cancel: (timer) => window.clearTimeout(timer),
     });

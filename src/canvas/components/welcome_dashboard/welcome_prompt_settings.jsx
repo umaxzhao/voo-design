@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import { AI_GEN_TYPES } from "./welcome_constants.js";
 import FlatSelect from "../flat_select.jsx";
 import { AUTO_SIZE_ID, DEFAULT_STYLE_ID, DEFAULT_DESIGN_SYSTEM_ID } from "./generation-options.js";
+import { usePopoverFocus } from "../use_popover_focus.js";
 
 /** One secondary home for every advanced generation option. */
 export default function WelcomePromptSettings({
@@ -21,8 +22,10 @@ export default function WelcomePromptSettings({
   onSelectCandidates,
   currentSize,
   sizeOptions,
-  onSelectSize
+  onSelectSize,
+  onClose
 }) {
+  usePopoverFocus({ open: true, surfaceRef: panelRef, onClose });
   const automaticSize = AI_GEN_TYPES.find(preset => preset.id === activePill) ?? AI_GEN_TYPES[0];
   const automaticSizeLabel = `${t("welcome.prompt.sizeAuto")} · ${automaticSize.width} × ${automaticSize.height}`;
   return <div ref={panelRef} role="dialog" aria-label={t("welcome.prompt.settingsLabel")} className="welcome-composer-settings fixed z-[250] w-80 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-1rem)] overflow-y-auto rounded-2xl p-3.5 backdrop-blur-2xl" style={panelPos ?? {
@@ -44,7 +47,8 @@ export default function WelcomePromptSettings({
               <FlatSelect value={designSystemId} onChange={value => onSelectDesignSystem?.(value)} label={t("welcome.prompt.designSystem")} options={(designSystemOptions ?? []).map(system => ({
           value: system.id,
           label: system.label
-        }))} className="welcome-composer-select w-full min-w-0" triggerClassName="!h-9 !w-full !rounded-xl !bg-white/[0.045] !px-2.5 !text-xs hover:!bg-white/[0.075]" panelClassName="!z-[400]" portal />
+        }))} className="welcome-composer-select w-full min-w-0" triggerClassName="!h-9 !w-full !rounded-xl !bg-white/[0.045] !px-2.5 !text-xs hover:!bg-white/[0.075]" panelClassName="!z-[400]" portal triggerProps={{ id: "welcome-design-system-select", "aria-describedby": "welcome-design-system-hint" }} />
+              <span id="welcome-design-system-hint" className="text-[10px] leading-relaxed text-neutral-400">{t("welcome.prompt.designSystemHint")}</span>
             </ComposerField>
 
             <ComposerField label={t("welcome.prompt.candidates")}>
@@ -106,5 +110,6 @@ WelcomePromptSettings.propTypes = {
     height: PropTypes.number
   }),
   sizeOptions: PropTypes.array,
-  onSelectSize: PropTypes.func
+  onSelectSize: PropTypes.func,
+  onClose: PropTypes.func
 };

@@ -13,6 +13,7 @@ import StepWorkspace from "./step_workspace.jsx";
 import StepLocalDetect from "./step_local_detect.jsx";
 import StepReady from "./step_ready.jsx";
 import AgentModelsSettings from "../agent_models_settings.jsx";
+import { useModalFocus } from "../use_modal_focus.js";
 import {
   GUIDE_STEP,
   LIGHTWEIGHT_WEB_PLATFORM,
@@ -30,6 +31,7 @@ import { applyAccountCloudDefaults } from "./account_defaults.js";
 import { clearDraft, loadDraft, saveDraft } from "./onboarding_draft.js";
 import { setAgentEnabled } from "../../use_editor_setting.js";
 import { useI18n } from "../../use_i18n.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** i18n key of each step's title. */
 const STEP_TITLE_KEYS = {
@@ -125,6 +127,7 @@ const AGENT_MODE_STEPS = Object.freeze([
 
 export default function OnboardingGuide({ open, onClose, steps }) {
   const { t } = useI18n();
+  const dialogRef = useRef(null);
   const isElectron = ElectronWorkspaceDriver.isAvailable();
   const [selectedMode, setSelectedMode] = useState(() => {
     const draft = loadDraft();
@@ -313,18 +316,7 @@ export default function OnboardingGuide({ open, onClose, steps }) {
     }
   }, [stepIndex]);
 
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        handleSkip();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, handleSkip]);
-
+  useModalFocus({ open, dialogRef, onClose: handleSkip });
   if (!open) return null;
 
   const safeStepIndex = Math.min(stepIndex, activeSteps.length - 1);
@@ -334,6 +326,7 @@ export default function OnboardingGuide({ open, onClose, steps }) {
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="onboarding-guide-title"
@@ -370,17 +363,19 @@ export default function OnboardingGuide({ open, onClose, steps }) {
                 {STEP_TITLE_KEYS[currentStep] ? t(STEP_TITLE_KEYS[currentStep]) : ""}
               </h2>
             </div>
-            <button
-              type="button"
-              data-testid="onboarding-close-btn"
-              disabled={finishing}
-              onClick={handleSkip}
-              title={t("onboardingGuide.close")}
-              aria-label={t("onboardingGuide.close")}
-              className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-200 transition-colors disabled:opacity-40"
-            >
-              <IconClose size={14} />
-            </button>
+            <EditorTooltip title={t("onboardingGuide.close")} className="ml-auto shrink-0">
+              <button
+                type="button"
+                data-testid="onboarding-close-btn"
+                disabled={finishing}
+                onClick={handleSkip}
+                title={t("onboardingGuide.close")}
+                aria-label={t("onboardingGuide.close")}
+                className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-200 transition-colors disabled:opacity-40"
+              >
+                <IconClose size={14} />
+              </button>
+            </EditorTooltip>
           </div>
 
           <div

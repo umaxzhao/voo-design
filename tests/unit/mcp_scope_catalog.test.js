@@ -4,7 +4,6 @@ import { buildMcpTools, isReadOnlyTool } from "../../electron/mcp_server/tool_ca
 
 // Deliberately explicit: a new tool changes the catalog hash and forces a
 // scope audit before the suite passes again.
-// 81 tools after merging main's set_instance_property and update_component_layers.
 const CATALOG_HASH = "ae908687fbcfc0c07d5c9cd60b61249a0ef91653c35051510a41925b9f876c6e";
 const EXPECTED_READ_ONLY = [
   "capture_canvas", "describe_selection", "export_code", "export_layers", "find_empty_space",

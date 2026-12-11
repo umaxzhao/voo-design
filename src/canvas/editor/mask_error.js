@@ -11,6 +11,8 @@ const ACTIONABLE_ERROR_CODES = new Set([
   "insufficientCredits",
   "providerQuota",
   "noRepaintRouteAvailable",
+  "mattingRunFailed",
+  "upscaleRunFailed",
 ]);
 
 export function maskErrorCode(error) {
@@ -24,6 +26,15 @@ export function maskErrorCode(error) {
             : "");
   if (ACTIONABLE_ERROR_CODES.has(code)) {
     return code;
+  }
+  // The cutout engine reports its own backend failures as matting:* codes;
+  // they deserve their own sentence and a visible retry, not a generic toast.
+  if (code.startsWith("matting:") || code === "mattingNoBackend") {
+    return "mattingRunFailed";
+  }
+  // Upscale reports its own engine failures the same way.
+  if (code.startsWith("upscale")) {
+    return "upscaleRunFailed";
   }
   if (error?.status === 402 || error?.statusCode === 402) {
     return "insufficientCredits";

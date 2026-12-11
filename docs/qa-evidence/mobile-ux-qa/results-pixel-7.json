@@ -1,0 +1,36 @@
+{
+  "device": "Pixel 7",
+  "viewport": "412x915",
+  "results": [
+    {
+      "id": "A1",
+      "name": "Welcome: no horizontal overflow at 412px",
+      "status": "PASS",
+      "note": "{\"innerWidth\":412,\"scrollWidth\":412,\"bodyScrollWidth\":412}"
+    },
+    {
+      "id": "A2",
+      "name": "Editor: no horizontal overflow at 412px",
+      "status": "PASS",
+      "note": "{\"innerWidth\":412,\"scrollWidth\":412,\"bodyScrollWidth\":412}"
+    },
+    {
+      "id": "A3",
+      "name": "Tools sheet fits 412px and tool row scrolls",
+      "status": "PASS",
+      "note": "{\"sheet\":{\"x\":8,\"w\":396,\"h\":291},\"rowScrollWidth\":406,\"rowClientWidth\":305,\"dropperX\":289}"
+    },
+    {
+      "id": "A4",
+      "name": "Pinch zoom works at 412x915",
+      "status": "PASS",
+      "note": "zoom 0.9735 -> 2.3754"
+    },
+    {
+      "id": "A5",
+      "name": "Settings drawer fits 412px width",
+      "status": "PASS",
+      "note": "{\"x\":12,\"w\":388,\"right\":400}"
+    }
+  ]
+}

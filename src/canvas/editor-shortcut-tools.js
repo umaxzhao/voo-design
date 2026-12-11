@@ -139,6 +139,7 @@ export function handleToolShortcut(event, context) {
   // S arms clone stamp (2D canvas only)
   if (
     event.code === "KeyS" &&
+    !event.shiftKey &&
     !isTimelineTarget &&
     !isThreeD &&
     currentCanvasType !== "motion"

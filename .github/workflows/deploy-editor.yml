@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, integration/editor-ui-fixes]
   workflow_dispatch:
 
 permissions:
@@ -54,6 +54,8 @@ jobs:
           path: ${{ runner.temp }}/voo-window-evidence/
           if-no-files-found: ignore
       - run: npm test
+        env:
+          VOO_LEAK_CHECK_PATH: ${{ github.workspace }}
       - run: npm run accept:state
       - uses: actions/upload-artifact@v4
         with:

@@ -77,7 +77,7 @@ function writeSummary(result) {
         `Model chose: ${result.summary.chosen.join(" -> ") || "nothing"}`,
         `Call order: ${result.summary.callOrder.join(" -> ") || "empty"}`,
         result.summary.mp4
-          ? `MP4: \`${relative(result.summary.mp4.path)}\` (${result.summary.mp4.bytes} bytes, ${result.summary.mp4.frames ?? "?"} frames, ${result.summary.mp4.duration ?? "?"}s)`
+          ? `MP4: \`${relative(result.summary.mp4.path)}\` (${result.summary.mp4.bytes} bytes, ${result.summary.mp4.frames ?? "?"} frames, ${result.summary.mp4.duration ?? "?"}s${result.summary.mp4.sha256 ? `, sha256 ${result.summary.mp4.sha256.slice(0, 12)}…` : ""})`
           : "MP4: missing",
         result.summary.srt
           ? `SRT: \`${relative(result.summary.srt.path)}\` (${result.summary.srt.cues} cues)`

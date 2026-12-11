@@ -12,8 +12,12 @@ export function clipboardImageFiles(clipboardData) {
     .filter(file => file.type.startsWith("image/"));
 }
 
-/** Shared attachment boundary for picker and clipboard, including concurrent reads. */
-export function usePromptAttachments(t) {
+/**
+ * Shared attachment boundary for picker and clipboard, including concurrent
+ * reads. `canAttachImages: false` rejects image input with an explanation
+ * instead of letting a text-only model silently drop it.
+ */
+export function usePromptAttachments(t, { canAttachImages = true } = {}) {
   const [attachments, setAttachments] = useState([]);
   const [attachmentError, setAttachmentError] = useState("");
   const [isReading, setIsReading] = useState(false);
@@ -41,6 +45,10 @@ export function usePromptAttachments(t) {
     const state = stateRef.current;
     const files = Array.from(fileList ?? []);
     if (!files.length) return;
+    if (!canAttachImages) {
+      setAttachmentError(t("agent.panel.imageInputUnsupported"));
+      return;
+    }
     const available = MAX_REFERENCE_IMAGES - state.attachments.length - state.reserved;
     if (available <= 0) {
       setAttachmentError(t("welcome.prompt.attachmentLimit", { n: MAX_REFERENCE_IMAGES }));
@@ -67,7 +75,7 @@ export function usePromptAttachments(t) {
         setIsReading(state.reserved > 0);
       }
     }
-  }, [t]);
+  }, [t, canAttachImages]);
   const onPaste = useCallback(event => {
     const files = clipboardImageFiles(event.clipboardData);
     if (!files.length) return;
@@ -75,5 +83,8 @@ export function usePromptAttachments(t) {
     event.stopPropagation();
     return addFiles(files);
   }, [addFiles]);
+  useEffect(() => {
+    if (!canAttachImages) clearAttachments();
+  }, [canAttachImages, clearAttachments]);
   return { attachments, attachmentError, isReading, addFiles, removeAttachment, clearAttachments, onPaste };
 }

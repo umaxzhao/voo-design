@@ -42,7 +42,7 @@ describe("auto-save mode hides unsaved indicator and skips close confirmation", 
     );
     expect(html).toContain("Design1");
     expect(html).not.toContain("canvasTabs.unsaved");
-    expect(html).not.toContain("bg-amber-400");
+    expect(html).not.toContain("border-amber-400");
   });
 
   it("shows the top tab unsaved dot when showUnsavedIndicator is true (manual-save mode)", () => {
@@ -60,6 +60,6 @@ describe("auto-save mode hides unsaved indicator and skips close confirmation", 
       />,
     );
     expect(html).toContain("canvasTabs.unsaved");
-    expect(html).toContain("bg-amber-400");
+    expect(html).toContain("border-amber-400");
   });
 });

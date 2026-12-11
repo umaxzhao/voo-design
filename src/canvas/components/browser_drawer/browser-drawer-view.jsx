@@ -16,6 +16,7 @@ import {
   Globe,
   MoreHorizontal,
 } from "lucide-react";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 export default function BrowserDrawerView({ model, onClose }) {
   const {
@@ -92,7 +93,7 @@ export default function BrowserDrawerView({ model, onClose }) {
         role="separator"
         tabIndex={0}
         aria-orientation="vertical"
-        aria-label="Resize browser drawer"
+        aria-label={t("browser.drawer.resize")}
         aria-valuenow={Math.round(drawerWidth)}
         data-testid="browser-drawer-resizer"
         onPointerDown={handlePointerDown}
@@ -102,39 +103,45 @@ export default function BrowserDrawerView({ model, onClose }) {
       />
       <div className="browser-drawer-toolbar flex h-12 shrink-0 items-center gap-1.5 bg-neutral-950 px-2.5 text-xs">
         <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            onClick={() =>
-              webviewRef.current?.goBack?.() ||
-              iframeRef.current?.contentWindow?.history.back?.()
-            }
-            aria-label={t("browser.back")}
-            title={t("browser.back")}
-            className="flex size-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white"
-          >
-            <ArrowLeft size={14} />
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              webviewRef.current?.goForward?.() ||
-              iframeRef.current?.contentWindow?.history.forward?.()
-            }
-            aria-label={t("browser.forward")}
-            title={t("browser.forward")}
-            className="flex size-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white"
-          >
-            <ArrowRight size={14} />
-          </button>
-          <button
-            type="button"
-            onClick={reload}
-            aria-label={t("browser.refresh")}
-            title={t("browser.refresh")}
-            className={`flex size-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white ${isLoading ? "animate-spin text-[#b2ffd6]" : ""}`}
-          >
-            <RotateCw size={13} />
-          </button>
+          <EditorTooltip title={t("browser.back")}>
+            <button
+              type="button"
+              onClick={() =>
+                webviewRef.current?.goBack?.() ||
+                iframeRef.current?.contentWindow?.history.back?.()
+              }
+              aria-label={t("browser.back")}
+              title={t("browser.back")}
+              className="flex size-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <ArrowLeft size={14} />
+            </button>
+          </EditorTooltip>
+          <EditorTooltip title={t("browser.forward")}>
+            <button
+              type="button"
+              onClick={() =>
+                webviewRef.current?.goForward?.() ||
+                iframeRef.current?.contentWindow?.history.forward?.()
+              }
+              aria-label={t("browser.forward")}
+              title={t("browser.forward")}
+              className="flex size-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <ArrowRight size={14} />
+            </button>
+          </EditorTooltip>
+          <EditorTooltip title={t("browser.refresh")}>
+            <button
+              type="button"
+              onClick={reload}
+              aria-label={t("browser.refresh")}
+              title={t("browser.refresh")}
+              className={`flex size-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white ${isLoading ? "animate-spin text-[#b2ffd6]" : ""}`}
+            >
+              <RotateCw size={13} />
+            </button>
+          </EditorTooltip>
         </div>
 
         <form
@@ -150,65 +157,75 @@ export default function BrowserDrawerView({ model, onClose }) {
             placeholder={t("browser.urlPlaceholder")}
             className="h-full w-full min-w-0 bg-transparent pr-7 text-[12px] text-neutral-200 outline-none placeholder:text-neutral-400"
           />
-          <button
-            type="submit"
-            title={t("browser.navigate")}
-            aria-label={t("browser.navigate")}
-            className="absolute right-1 flex size-6 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-white/10 hover:text-neutral-200"
-          >
-            <Search size={12} />
-          </button>
+          <EditorTooltip title={t("browser.navigate")}>
+            <button
+              type="submit"
+              title={t("browser.navigate")}
+              aria-label={t("browser.navigate")}
+              className="absolute right-1 flex size-6 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-white/10 hover:text-neutral-200"
+            >
+              <Search size={12} />
+            </button>
+          </EditorTooltip>
         </form>
 
         <div ref={toolsRef} className="relative flex shrink-0 items-center gap-1">
           {/* Action 1: Pick Element */}
-          <button
-            type="button"
-            aria-label={isPicking ? t("browser.picking") : t("browser.pickElement")}
-            aria-pressed={isPicking}
-            title={isPicking ? t("browser.picking") : t("browser.pickElement")}
-            onClick={isPicking ? handleStopPick : handleStartPick}
-            className={`flex size-8 md:size-8 max-md:size-11 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-              isPicking ? "bg-[#b2ffd6]/20 text-[#b2ffd6]" : "text-neutral-400 hover:bg-white/10 hover:text-white"
-            }`}
-          >
-            <MousePointerClick size={15} />
-          </button>
+          <EditorTooltip title={isPicking ? t("browser.picking") : t("browser.pickElement")}>
+            <button
+              type="button"
+              aria-label={isPicking ? t("browser.picking") : t("browser.pickElement")}
+              aria-pressed={isPicking}
+              title={isPicking ? t("browser.picking") : t("browser.pickElement")}
+              onClick={isPicking ? handleStopPick : handleStartPick}
+              className={`flex size-8 md:size-8 max-md:size-11 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                isPicking ? "bg-[#b2ffd6]/20 text-[#b2ffd6]" : "text-neutral-400 hover:bg-white/10 hover:text-white"
+              }`}
+            >
+              <MousePointerClick size={15} />
+            </button>
+          </EditorTooltip>
 
           {/* Action 2: Import Entire Page */}
-          <button
-            type="button"
-            aria-label={t("browser.importPage")}
-            title={t("browser.importPage")}
-            disabled={isLoading}
-            onClick={handleImportFullPage}
-            className="flex size-8 md:size-8 max-md:size-11 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white disabled:opacity-40 transition-colors cursor-pointer"
-          >
-            <Download size={15} />
-          </button>
+          <EditorTooltip title={t("browser.importPage")}>
+            <button
+              type="button"
+              aria-label={t("browser.importPage")}
+              title={t("browser.importPage")}
+              disabled={isLoading}
+              onClick={handleImportFullPage}
+              className="flex size-8 md:size-8 max-md:size-11 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white disabled:opacity-40 transition-colors cursor-pointer"
+            >
+              <Download size={15} />
+            </button>
+          </EditorTooltip>
 
           {/* Action 3: Capture Viewport Screenshot */}
-          <button
-            type="button"
-            aria-label={t("browser.captureImage")}
-            title={t("browser.captureImage")}
-            onClick={handleCaptureViewport}
-            className="flex size-8 md:size-8 max-md:size-11 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
-          >
-            <Camera size={15} />
-          </button>
+          <EditorTooltip title={t("browser.captureImage")}>
+            <button
+              type="button"
+              aria-label={t("browser.captureImage")}
+              title={t("browser.captureImage")}
+              onClick={handleCaptureViewport}
+              className="flex size-8 md:size-8 max-md:size-11 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+            >
+              <Camera size={15} />
+            </button>
+          </EditorTooltip>
 
           {/* Secondary "..." Tools Menu */}
-          <button
-            type="button"
-            aria-label={t("browser.actions")}
-            aria-expanded={toolsOpen}
-            title={t("browser.actions")}
-            onClick={() => setToolsOpen((open) => !open)}
-            className={`flex size-8 md:size-8 max-md:size-11 items-center justify-center rounded-lg transition-colors cursor-pointer ${toolsOpen ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/10 hover:text-white"}`}
-          >
-            <MoreHorizontal size={16} />
-          </button>
+          <EditorTooltip title={t("browser.actions")}>
+            <button
+              type="button"
+              aria-label={t("browser.actions")}
+              aria-expanded={toolsOpen}
+              title={t("browser.actions")}
+              onClick={() => setToolsOpen((open) => !open)}
+              className={`flex size-8 md:size-8 max-md:size-11 items-center justify-center rounded-lg transition-colors cursor-pointer ${toolsOpen ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/10 hover:text-white"}`}
+            >
+              <MoreHorizontal size={16} />
+            </button>
+          </EditorTooltip>
           {toolsOpen && (
             <div role="menu" aria-label={t("browser.actions")} className="absolute right-0 top-full z-10 mt-2 flex w-52 flex-col rounded-xl bg-neutral-900 p-1 shadow-panel">
               <button type="button" role="menuitem" onClick={() => runTool(() => setShowCustomHtml((previous) => !previous))} className="flex min-h-9 items-center gap-2 rounded-lg px-2.5 text-left text-neutral-200 hover:bg-white/10">
@@ -226,15 +243,17 @@ export default function BrowserDrawerView({ model, onClose }) {
 
         <div className="h-5 w-px shrink-0 bg-white/10" />
         <div className="flex shrink-0 items-center">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("browser.close")}
-            title={t("browser.close")}
-            className="flex size-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white"
-          >
-            <X size={15} />
-          </button>
+          <EditorTooltip title={t("browser.close")}>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t("browser.close")}
+              title={t("browser.close")}
+              className="flex size-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <X size={15} />
+            </button>
+          </EditorTooltip>
         </div>
       </div>
 

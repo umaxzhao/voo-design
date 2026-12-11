@@ -10,6 +10,9 @@ export default function WelcomeFileCover({ item }) {
   const [visible, setVisible] = useState(false);
   const [revision, setRevision] = useState(0);
   const [failedImage, setFailedImage] = useState(false);
+  // A cover that cannot be reconstructed is not retried on every render: one
+  // retry without the embedded preview, then the placeholder stays.
+  const [failedLoad, setFailedLoad] = useState(false);
   const [cover, setCover] = useState(item.preview || null);
   const [loading, setLoading] = useState(!item.preview);
   useEffect(() => {
@@ -45,7 +48,7 @@ export default function WelcomeFileCover({ item }) {
     };
   }, [item.name]);
   useEffect(() => {
-    if (!visible || item.isFolder) return undefined;
+    if (!visible || item.isFolder || failedLoad) return undefined;
     let cancelled = false;
     setLoading(true);
     import("../../previews/load_project_cover.js")
@@ -56,10 +59,14 @@ export default function WelcomeFileCover({ item }) {
         if (!cancelled) setCover(result);
       })
       .catch((error) => {
-        if (!cancelled) {
-          console.warn("[VOO] Project cover unavailable:", item.name, error);
-          setCover(null);
+        if (cancelled) return;
+        if (!failedImage) {
+          setFailedImage(true);
+          return;
         }
+        setCover(null);
+        setFailedLoad(true);
+        console.warn("[VOO] Project cover unavailable:", item.name, error);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -67,7 +74,7 @@ export default function WelcomeFileCover({ item }) {
     return () => {
       cancelled = true;
     };
-  }, [visible, item, revision, failedImage]);
+  }, [visible, item, revision, failedImage, failedLoad]);
   return (
     <div
       ref={host}
@@ -85,7 +92,8 @@ export default function WelcomeFileCover({ item }) {
           className="size-full object-cover object-top"
           onError={() => {
             setCover(null);
-            setFailedImage(true);
+            if (failedImage) setFailedLoad(true);
+            else setFailedImage(true);
           }}
         />
       ) : (

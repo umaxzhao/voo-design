@@ -6,7 +6,9 @@ import { ensureFontLoaded } from "../editor/font_loader.js";
 import { GOOGLE_FONT_INDEX } from "../editor/google_fonts_index.js";
 import { isFigmaFontAvailable } from "../figma/figma-text.js";
 import { useI18n } from "../use_i18n.js";
+import { usePopoverFocus } from "./use_popover_focus.js";
 
+import { moveEditorMenuFocus } from "./editor_menu_navigation.js";
 /**
  * The sample string every font row renders in its own face.
  *
@@ -441,6 +443,12 @@ export function CustomFontPicker({ value, onChange, defaultOpen = false, initial
 
   const buttonRef = useRef(null);
   const popRef = useRef(null);
+  usePopoverFocus({
+    open,
+    surfaceRef: popRef,
+    onClose: () => setOpen(false),
+    returnFocusRef: buttonRef,
+  });
 
   // Position popover relative to button (Figma style to the left of the properties panel)
   useLayoutEffect(() => {
@@ -479,18 +487,9 @@ export function CustomFontPicker({ value, onChange, defaultOpen = false, initial
       if (popRef.current?.contains(event.target)) return;
       setOpen(false);
     };
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setOpen(false);
-        buttonRef.current?.focus();
-      }
-    };
     document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("keydown", onKeyDown, true);
     return () => {
       document.removeEventListener("pointerdown", onDown, true);
-      document.removeEventListener("keydown", onKeyDown, true);
     };
   }, [open]);
 
@@ -612,6 +611,7 @@ export function FontPickerPopover({
 }) {
   const { t } = useI18n();
   const searchRef = useRef(null);
+  const listRef = useRef(null);
 
   useEffect(() => {
     searchRef.current?.focus();
@@ -665,7 +665,13 @@ export function FontPickerPopover({
       </div>
 
       {/* Font List */}
-      <div className="ui-scroll mt-1.5 max-h-64 overflow-y-auto space-y-0.5 pr-0.5">
+      <div
+        ref={listRef}
+        onKeyDown={(event) => {
+          moveEditorMenuFocus(event, listRef.current, "button:not(:disabled)");
+        }}
+        className="ui-scroll mt-1.5 max-h-64 overflow-y-auto space-y-0.5 pr-0.5"
+      >
         {(tab === "google" ? filteredGoogleFonts : filteredSystemFonts).length === 0 ? (
           <div className="py-6 text-center text-[11px] text-neutral-500">
             {t("editor.fontPicker.noResults")}

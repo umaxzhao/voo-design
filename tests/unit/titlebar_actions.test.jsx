@@ -40,7 +40,7 @@ describe("title bar actions", () => {
     try {
       const actions = buttons(AppTitleBar());
       expect(actions.find(button => button.props.title === "titlebar.openTitle").props.disabled).toBe(!ready);
-      expect(Boolean(actions.find(button => button.props.title === "welcome.header.new").props.disabled)).toBe(false);
+      expect(Boolean(actions.find(button => button.props.title === "welcome.actions.newFile").props.disabled)).toBe(false);
       state.welcomeOpen = false;
       const editing = buttons(AppTitleBar());
       expect(editing.find(button => button.props.title === "titlebar.openTitle").props.disabled).toBe(false);
@@ -51,7 +51,7 @@ describe("title bar actions", () => {
     }
   });
   it.each([
-    [true, 3, ["titlebar.openTitle", "welcome.header.new", "titlebar.browser"], ["voo:welcome-menu-action", "voo:welcome-new"]],
+    [true, 3, ["titlebar.openTitle", "welcome.actions.newFile", "titlebar.browser"], ["voo:welcome-menu-action", "voo:welcome-new"]],
     [false, 4, ["titlebar.openTitle", "editor.export", "titlebar.browser", "titlebar.prefsTitle"], ["voo:file-open", "voo:editor-export"]],
   ])("places welcome settings in the bottom-left and keeps editor settings on the right (welcome=%s)", (welcomeOpen, count, titles, events) => {
     state.welcomeOpen = welcomeOpen;

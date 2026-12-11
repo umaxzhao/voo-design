@@ -22,18 +22,42 @@ function nodeGridBox(node) {
   };
 }
 
+// A document can hold tens of thousands of layers while only a handful carry
+// a layout grid. Cache the candidates per immutable node array and the
+// geometry per node, so pan/zoom frames do not rescan or rebuild them.
+const gridCandidates = new WeakMap();
+const gridGeometry = new WeakMap();
+
+function candidatesOf(nodes) {
+  let cached = gridCandidates.get(nodes);
+  if (!cached) {
+    cached = nodes.filter((node) => node?.layoutGrid && node.layoutGrid.enabled !== false);
+    gridCandidates.set(nodes, cached);
+  }
+  return cached;
+}
+
+function geometryOf(node, box) {
+  const cached = gridGeometry.get(node);
+  if (cached && cached.x === box.x && cached.y === box.y &&
+      cached.width === box.width && cached.height === box.height &&
+      cached.grid === node.layoutGrid) return cached.geometry;
+  const geometry = layoutGridGeometry(box, node.layoutGrid);
+  gridGeometry.set(node, { ...box, grid: node.layoutGrid, geometry });
+  return geometry;
+}
+
 export function drawLayoutGrids(ctx, doc, viewport, { hiddenNodeId = null } = {}) {
   const nodes = doc?.nodes;
   if (!Array.isArray(nodes) || nodes.length === 0) return;
   const zoom = viewport?.zoom || 1;
 
-  for (const node of nodes) {
-    if (!node || node.id === hiddenNodeId) continue;
-    if (node.visible === false || node.layoutGrid?.enabled === false) continue;
-    if (!node.layoutGrid || isHiddenByGroup(doc, node)) continue;
+  for (const node of candidatesOf(nodes)) {
+    if (node.id === hiddenNodeId) continue;
+    if (node.visible === false || isHiddenByGroup(doc, node)) continue;
     const box = nodeGridBox(node);
     if (!box) continue;
-    const geometry = layoutGridGeometry(box, node.layoutGrid);
+    const geometry = geometryOf(node, box);
     if (!geometry.bands.length && !geometry.lines.length) continue;
 
     ctx.save();

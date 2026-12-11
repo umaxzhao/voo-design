@@ -1,12 +1,5 @@
 import PropTypes from "prop-types";
-import {
-  Component,
-  Suspense,
-  lazy,
-  useCallback,
-  useMemo,
-  useState,
-} from "react";
+import { Component, Suspense, lazy, useCallback, useMemo, useState } from "react";
 import { useI18n } from "../use_i18n.js";
 import { Button } from "./ui/button.jsx";
 
@@ -41,11 +34,7 @@ export function createResilientLoader(loader) {
   };
 }
 
-/**
- * One cached load per attempt. A rejected attempt stays rejected (React.lazy
- * never retries), so the retry button moves to a new attempt instead of
- * clearing the user's document.
- */
+/** One cached load per attempt; kept for callers that build their own lazy. */
 export function moduleForAttempt(load, cache, attempt) {
   if (!cache.has(attempt)) cache.set(attempt, load());
   return cache.get(attempt);
@@ -80,23 +69,26 @@ LazyModuleBoundary.propTypes = {
 /**
  * Shared Suspense + error boundary for React.lazy modules.
  *
- * `loader` must be stable (hoist `() => import("./x.jsx")` to module scope).
- * A failed chunk load shows an inline error with a retry button that remounts
+ * Accepts both historical call shapes: `loader` + `componentProps` and
+ * `load` + spread component props. `loader`/`load` must be stable (hoist the
+ * arrow to module scope). A failed chunk shows an inline retry that remounts
  * only this subtree, so the user's document is never cleared.
  */
 export function LazyModule({
   loader,
+  load,
   fallback = null,
   componentProps = undefined,
   onError = undefined,
+  errorText = undefined,
+  retryText = undefined,
+  ...componentRest
 }) {
   const { t } = useI18n();
   const [attempt, setAttempt] = useState(0);
-  const resilientLoader = useMemo(() => createResilientLoader(loader), [loader]);
-  const LazyComponent = useMemo(
-    () => lazy(resilientLoader),
-    [resilientLoader, attempt],
-  );
+  const loadModule = loader ?? load;
+  const resilientLoader = useMemo(() => createResilientLoader(loadModule), [loadModule]);
+  const LazyComponent = useMemo(() => lazy(resilientLoader), [resilientLoader, attempt]);
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
   const errorFallback = (
@@ -105,33 +97,32 @@ export function LazyModule({
       data-testid="lazy-module-error"
       className="flex flex-col gap-2 rounded-xl border border-rose-500/20 bg-rose-500/10 px-3 py-3 text-xs text-rose-300"
     >
-      <p>{t("lazyModule.loadFailed")}</p>
+      <p>{errorText ?? t("lazyModule.loadFailed")}</p>
       <div>
         <Button size="md" variant="secondary" onClick={retry}>
-          {t("error.retry")}
+          {retryText ?? t("error.retry")}
         </Button>
       </div>
     </div>
   );
 
   return (
-    <LazyModuleBoundary
-      key={attempt}
-      onError={onError}
-      errorFallback={errorFallback}
-    >
+    <LazyModuleBoundary key={attempt} onError={onError} errorFallback={errorFallback}>
       <Suspense fallback={fallback}>
-        <LazyComponent {...(componentProps ?? {})} />
+        <LazyComponent {...(componentProps ?? {})} {...componentRest} />
       </Suspense>
     </LazyModuleBoundary>
   );
 }
 
 LazyModule.propTypes = {
-  loader: PropTypes.func.isRequired,
+  loader: PropTypes.func,
+  load: PropTypes.func,
   fallback: PropTypes.node,
   componentProps: PropTypes.object,
   onError: PropTypes.func,
+  errorText: PropTypes.node,
+  retryText: PropTypes.node,
 };
 
 export default LazyModule;

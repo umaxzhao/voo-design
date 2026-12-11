@@ -99,6 +99,18 @@ export function createEngineNodeOps({
     );
   }
 
+  /** Toggles every id in one history step so a multi-selection lock is atomic. */
+  function toggleLockNodes(ids) {
+    const unique = [...new Set(ids || [])];
+    let next = getDoc();
+    for (const id of unique) {
+      const node = findNode(next, id);
+      if (node) next = ops.updateNode(next, id, { locked: !node.locked });
+    }
+    if (next === getDoc()) return;
+    commitEditorDocument("editor.layer.settings", setDoc, next);
+  }
+
   function setLockTransparency(id, next) {
     const doc = getDoc();
     const node = findNode(doc, id);
@@ -286,6 +298,7 @@ export function createEngineNodeOps({
     nodeAtPoint,
     nodesAtPoint: nodeAtPoint.nodesAtPoint,
     toggleLockNode,
+    toggleLockNodes,
     setLockTransparency,
     getLockTransparency: (id) =>
       Boolean(findNode(getDoc(), id)?.lockTransparency),

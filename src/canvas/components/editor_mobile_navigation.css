@@ -1,5 +1,5 @@
 /* Keep page navigation out of the zoom bar's only touch targets. */
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .app-root-frame .relative.flex > [data-testid="page-switcher"].absolute,
   .app-root-frame .relative.flex > .voo-ai-fab.absolute {
     top: 5rem !important;

@@ -11,12 +11,18 @@
 export const VOO_FILE_FORMAT = "voo-editor";
 export const VOO_FILE_VERSION = 2;
 /**
+ * Version 3 is version 2 with the focused page's node array stored once at the
+ * document root. Decoders that only know 1-2 reject it rather than opening an
+ * empty page; this build restores the page reference after parsing.
+ */
+export const VOO_SHARED_PAGE_NODES_VERSION = 3;
+/**
  * Early 1.0 builds tagged the envelope `"voo"`. Files written by those builds
  * are otherwise identical, so they stay readable rather than erroring with
  * "Invalid .voo file format".
  */
 export const LEGACY_VOO_FILE_FORMAT = "voo";
-export const VOO_SUPPORTED_VERSIONS = Object.freeze([1, 2]);
+export const VOO_SUPPORTED_VERSIONS = Object.freeze([1, 2, VOO_SHARED_PAGE_NODES_VERSION]);
 export const VOO_KINDS = Object.freeze(["design", "clip", "model3d"]);
 
 /** Returns a minimal valid document structure for the given kind. */
@@ -69,14 +75,14 @@ export function normalizeVooFile(value) {
 }
 
 /**
- * Accepts a value as a valid `.voo` file (supports both v1 and v2 envelopes,
+ * Accepts a value as a valid `.voo` file (supports v1, v2 and v3 envelopes,
  * and the legacy `"voo"` format tag written by early 1.0 builds).
  *
  * The document is trusted wholesale once it is shaped right — the editor's
  * own deserialiser normalises the node list — so this checks the envelope:
  * the format marker, a supported version (1 or 2), a document object, and
  * an assets/images map whose values look like data URLs.
- * In v2, `kind` must be one of "design", "clip", or "model3d".
+ * In v2/v3, `kind` must be one of "design", "clip", or "model3d".
  * `preview` is optional: a flattened picture the canvas can show on the node
  * without opening the document.
  */
@@ -104,8 +110,9 @@ export function isValidVooFile(value) {
     }
   }
 
-  // v2 envelope: kind is required ("design" | "clip" | "model3d"); assets (or images fallback) is required
-  if (value.version === 2) {
+  // v2 envelope (and v3, which only changes page node storage): kind is
+  // required ("design" | "clip" | "model3d"); assets (or images fallback) is required
+  if (value.version >= 2) {
     if (!VOO_KINDS.includes(value.kind)) return false;
     const assets = value.assets ?? value.images;
     if (!assets || typeof assets !== "object") return false;

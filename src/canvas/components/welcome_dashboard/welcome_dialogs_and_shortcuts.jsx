@@ -1,3 +1,4 @@
+import ConfirmDialog from "./confirm_dialog.jsx";
 import React, { useRef } from "react";
 import { X } from "lucide-react";
 import { SHORTCUTS_LIST } from "./welcome_constants.js";
@@ -9,7 +10,7 @@ export function WelcomeDropOverlay({ t, isDragOver }) {
   return (
     <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/85 backdrop-blur-md m-4 rounded-3xl pointer-events-none transition-all">
       <div className="flex size-16 items-center justify-center rounded-2xl bg-neutral-800 text-neutral-400 mb-3 animate-pulse">
-        <svg className="size-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+        <svg aria-hidden="true" className="size-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
           <polyline points="7 10 12 15 17 10" />
           <line x1="12" y1="15" x2="12" y2="3" />
@@ -91,6 +92,7 @@ export function WelcomeRenameModal({
         <input
           type="text"
           aria-label={t("welcome.dialog.renamePlaceholder")}
+          aria-required="true"
           value={renameInput}
           onChange={(e) => setRenameInput(e.target.value)}
           onKeyDown={(e) => {
@@ -127,31 +129,16 @@ export function WelcomeEmptyTrashModal({
   setConfirmEmptyTrashOpen,
   handleEmptyTrash,
 }) {
-  const dialogRef = useRef(null);
-  useModalFocus({ open: confirmEmptyTrashOpen, dialogRef, onClose: () => setConfirmEmptyTrashOpen(false) });
-  if (!confirmEmptyTrashOpen) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t("welcome.actions.emptyTrash")} tabIndex={-1} className="w-full max-w-sm rounded-3xl bg-neutral-900 shadow-panel p-5 space-y-4">
-        <h3 className="text-xs font-semibold text-white">{t("welcome.actions.emptyTrash")}</h3>
-        <p className="text-xs text-neutral-400">{t("welcome.dialog.emptyTrashConfirm")}</p>
-        <div className="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={() => setConfirmEmptyTrashOpen(false)}
-            className="rounded-xl px-3 py-1.5 text-xs text-neutral-400 hover:bg-neutral-800 hover:text-white cursor-pointer"
-          >
-            {t("welcome.dialog.cancel")}
-          </button>
-          <button
-            type="button"
-            onClick={handleEmptyTrash}
-            className="rounded-xl bg-neutral-800 px-3.5 py-1.5 text-xs font-semibold text-neutral-200 hover:bg-neutral-700 cursor-pointer"
-          >
-            {t("welcome.dialog.confirm")}
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      open={confirmEmptyTrashOpen}
+      title={t("welcome.actions.emptyTrash")}
+      body={t("welcome.dialog.emptyTrashConfirm")}
+      confirmLabel={t("welcome.dialog.confirm")}
+      cancelLabel={t("welcome.dialog.cancel")}
+      onCancel={() => setConfirmEmptyTrashOpen(false)}
+      onConfirm={handleEmptyTrash}
+      testId="empty-trash-dialog"
+    />
   );
 }

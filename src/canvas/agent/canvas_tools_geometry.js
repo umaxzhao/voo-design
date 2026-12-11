@@ -8,6 +8,7 @@ import { useDesignStore } from "../../store/design_store.js";
 
 export const TOOL_ERROR = Object.freeze({
   NO_EDITOR: "agentNoEditor",
+  STALE_DOCUMENT: "agentStaleDocument",
   NO_IMAGE_MODEL: "agentNoImageModel",
   CANCELLED: "agentCancelled",
   NODE_NOT_FOUND: "agentNodeNotFound",
@@ -16,10 +17,10 @@ export const TOOL_ERROR = Object.freeze({
 
 const DEFAULT_CAPTURE_MAX_SIZE = 1024;
 
-function requireEditor() {
-  let editor = typeof window !== "undefined"
+function requireEditor(context = {}) {
+  let editor = context?.editor ?? (typeof window !== "undefined"
     ? window.__vooEditor || Object.values(window.__vooEditors || {})[0] || null
-    : null;
+    : null);
   if (!editor && typeof window !== "undefined") {
     try {
       const store = useDesignStore.getState();
@@ -139,8 +140,8 @@ export const CANVAS_TOOL_GEOMETRY_SCHEMAS = Object.freeze([
 ]);
 
 /** Creates a pen (bezier) node from an SVG path string via the drawing API. */
-export function createPath(args = {}, hostEditor) {
-  const editor = hostEditor ?? requireEditor();
+export function createPath(args = {}, hostEditor, context = {}) {
+  const editor = hostEditor ?? requireEditor(context);
   const { d, fill, stroke, strokeWidth, name } = args;
   const x = finiteOrNull(args.x);
   const y = finiteOrNull(args.y);
@@ -174,8 +175,8 @@ export function createPath(args = {}, hostEditor) {
 }
 
 /** Inserts an image layer, then pins it to the exact requested geometry. */
-export async function placeImage(args = {}) {
-  const editor = requireEditor();
+export async function placeImage(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const { url, name, parentId } = args;
   const x = finiteOrNull(args.x);
   const y = finiteOrNull(args.y);
@@ -260,8 +261,8 @@ function decodeDataUrl(url) {
  * layer (exportNodePng) as a PNG data URL, downscaled so the largest side is
  * at most maximally `maxSize` (default 1024).
  */
-export async function captureCanvas(args = {}) {
-  const editor = requireEditor();
+export async function captureCanvas(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const maxSizeValue = Number(args.maxSize);
   const maxSize =
     Number.isFinite(maxSizeValue) && maxSizeValue > 0 ? Math.max(1, Math.round(maxSizeValue)) : DEFAULT_CAPTURE_MAX_SIZE;
@@ -320,8 +321,8 @@ export async function captureCanvas(args = {}) {
 /**
  * Finds an empty, non-overlapping canvas coordinate for a new frame or artboard.
  */
-export function findEmptySpace(args = {}, hostEditor) {
-  const editor = hostEditor ?? requireEditor();
+export function findEmptySpace(args = {}, hostEditor, context = {}) {
+  const editor = hostEditor ?? requireEditor(context);
   const width = Math.max(1, Number(args.width) || 1440);
   const height = Math.max(1, Number(args.height) || 900);
   const direction = args.direction || "auto";

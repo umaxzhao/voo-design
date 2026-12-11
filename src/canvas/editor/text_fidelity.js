@@ -8,11 +8,52 @@
 
 import { DEFAULT_FONT_SIZE, LINE_HEIGHT_RATIO } from "./scene_model_core.js";
 
-/** 0.55em per Latin/ASCII glyph, 1em per wide (CJK etc.) glyph. */
+/** Wide glyphs: CJK/Hangul/fullwidth, emoji presentation and flags. */
+const WIDE_CHAR =
+  /[\u1100-\u115f\u2e80-\ua4cf\uaac0-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u3040-\u30ff\u4e00-\u9fff]|\p{Emoji_Presentation}|\p{Regional_Indicator}/u;
+/** Complex scripts whose clusters are narrower than one em on average. */
+const COMPLEX_SCRIPT =
+  /[\p{Script=Arabic}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gujarati}\p{Script=Gurmukhi}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Thai}\p{Script=Hebrew}]/u;
+const MARK_CLUSTER = /^\p{Mark}+$/u;
+const JOINER_OR_MODIFIER_CLUSTER = /^[\p{Emoji_Modifier}\u200d\ufe0e\ufe0f]+$/u;
+const GRAPHEME_SEGMENTER =
+  typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    : null;
+
+function graphemes(line) {
+  if (GRAPHEME_SEGMENTER) {
+    return [...GRAPHEME_SEGMENTER.segment(line)].map((part) => part.segment);
+  }
+  return [...line];
+}
+
+/** 0.55em per Latin/ASCII glyph, 1em per wide (CJK, emoji) glyph, 0 for marks. */
 export function isWideChar(ch) {
-  return /[\u1100-\u115f\u2e80-\ua4cf\uaac0-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u3040-\u30ff\u4e00-\u9fff]/.test(
-    ch,
-  );
+  return WIDE_CHAR.test(String(ch ?? ""));
+}
+
+const RTL_STRONG = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
+const LTR_STRONG = /[\p{Script=Latin}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Devanagari}]/u;
+
+/**
+ * Paragraph base direction from the first strong character (CSS dir=auto).
+ * Digits and punctuation are weak and do not decide.
+ */
+export function textDirectionOf(text) {
+  for (const ch of String(text ?? "")) {
+    if (RTL_STRONG.test(ch)) return "rtl";
+    if (LTR_STRONG.test(ch)) return "ltr";
+  }
+  return "ltr";
+}
+
+/** Advance of one grapheme cluster, independent of the platform font. */
+function clusterAdvance(cluster, fontSize) {
+  if (!cluster || MARK_CLUSTER.test(cluster) || JOINER_OR_MODIFIER_CLUSTER.test(cluster)) return 0;
+  if (isWideChar(cluster)) return fontSize;
+  if (COMPLEX_SCRIPT.test(cluster)) return fontSize * 0.5;
+  return fontSize * 0.55;
 }
 
 /**
@@ -104,8 +145,8 @@ export function estimateTextSize(text, fontSize, boxWidth = 0, options = {}) {
 
   for (const line of rawLines) {
     let lineWidth = 0;
-    for (const ch of line) {
-      lineWidth += (isWideChar(ch) ? 1.0 : 0.55) * fSize + lSpacing;
+    for (const cluster of graphemes(line)) {
+      lineWidth += clusterAdvance(cluster, fSize) + lSpacing;
     }
     if (lineWidth > maxLineWidth) maxLineWidth = lineWidth;
 

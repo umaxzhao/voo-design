@@ -133,7 +133,9 @@ export default function DesignBotAvatar({
 DesignBotAvatar.propTypes = {
   bot: PropTypes.object,
   size: PropTypes.number,
-  mood: PropTypes.oneOf(["idle", "thinking"]),
+  // "happy" is the dock's just-returned mood; it renders like idle until it
+  // gets its own animation.
+  mood: PropTypes.oneOf(["idle", "thinking", "happy"]),
   animated: PropTypes.bool,
   className: PropTypes.string,
 };

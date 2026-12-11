@@ -15,6 +15,9 @@ import { importedTextCache } from "../editor/imported-text-cache.js";
 import { canReuseNativePath, figmaTextCurve, nativeTextCurveFields, nativeStraightTextFields } from "./figma-text-path.js";
 import { exportFontFace } from "./figma-text.js";
 import { parseFigmaPathContours } from "./figma-path-nodes.js";
+import { nativeImagePaintTransform } from "./figma-image-paint.js";
+import { booleanOutlineNode } from "../editor/boolean-outline.js";
+import { normalizeConstraints } from "../editor/constraint-values.js";
 
 /** Layers written here live in their own session; the file's DOCUMENT and CANVAS use session 0. */
 const LAYER_SESSION_ID = 1;
@@ -24,19 +27,38 @@ const IDENTITY = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 };
 const HEX_COLOR = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i;
 /** Fractional positions are two printable characters, so this is the most siblings one parent can hold. */
 const MAX_SIBLINGS = 94 * 94;
+/** Editor constraint modes as Figma's ConstraintType names. */
+const CONSTRAINT_H = { left: "MIN", right: "MAX", leftRight: "STRETCH", center: "CENTER", scale: "SCALE" };
+const CONSTRAINT_V = { top: "MIN", bottom: "MAX", topBottom: "STRETCH", center: "CENTER", scale: "SCALE" };
 
-const WRITABLE_KINDS = new Set([NODE_KIND.GROUP, NODE_KIND.RECT, NODE_KIND.ELLIPSE, NODE_KIND.TEXT, NODE_KIND.IMAGE, NODE_KIND.PATH]);
+const WRITABLE_KINDS = new Set([NODE_KIND.GROUP, NODE_KIND.RECT, NODE_KIND.ELLIPSE, NODE_KIND.TEXT, NODE_KIND.IMAGE, NODE_KIND.PATH, NODE_KIND.BOOLEAN]);
+
+/** Figma has no Boolean layer here, so a Boolean writes its merged outline as one editable path. */
+function exportNode(node) {
+  return node.kind === NODE_KIND.BOOLEAN ? booleanOutlineNode(node) : node;
+}
 /** Region nodes are slice markers for export, not design content. They are not reported as losses. */
 const SILENT_KINDS = new Set([NODE_KIND.REGION]);
 
-/** `#rrggbb` or `#rrggbbaa` as a Figma colour; null for anything else (including "transparent"). */
+/**
+ * `#rrggbb` or `#rrggbbaa` as a Figma colour; null for anything else (including
+ * "transparent"). Designs repeat a few colours, so results are cached and
+ * callers treat them as read-only.
+ */
+const parsedColors = new Map();
 export function parseHexColor(value) {
-  const match = typeof value === "string" ? HEX_COLOR.exec(value) : null;
-  if (!match) return null;
-  const hex = match[1];
-  const channel = (offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255;
-  const alpha = match[2] ? parseInt(match[2], 16) / 255 : 1;
-  return { r: channel(0), g: channel(2), b: channel(4), a: alpha };
+  if (typeof value !== "string") return null;
+  if (parsedColors.has(value)) return parsedColors.get(value);
+  const match = HEX_COLOR.exec(value);
+  let color = null;
+  if (match) {
+    const hex = match[1];
+    const channel = (offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    const alpha = match[2] ? parseInt(match[2], 16) / 255 : 1;
+    color = { r: channel(0), g: channel(2), b: channel(4), a: alpha };
+  }
+  if (parsedColors.size < 4096) parsedColors.set(value, color);
+  return color;
 }
 
 /** A solid paint for a VOO fill or stroke, or none. */
@@ -46,25 +68,62 @@ function solidPaints(value) {
   return [{ type: "SOLID", color: { r: color.r, g: color.g, b: color.b, a: 1 }, opacity: color.a, visible: true, blendMode: "NORMAL" }];
 }
 
-function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", imageAsset = null) {
-  const blend = blendMode === "source-over" ? "NORMAL" : blendMode.replaceAll("-", "_").toUpperCase();
+/** Figma's BlendMode enum, without the editor's PSD-only modes. */
+const FIGMA_BLEND_MODES = new Set(["NORMAL", "DARKEN", "MULTIPLY", "LINEAR_BURN", "COLOR_BURN", "LIGHTEN", "SCREEN", "LINEAR_DODGE", "COLOR_DODGE", "OVERLAY", "SOFT_LIGHT", "HARD_LIGHT", "DIFFERENCE", "EXCLUSION", "HUE", "SATURATION", "COLOR", "LUMINOSITY"]);
+
+/** An editor blend mode as a Figma BlendMode name; unknown and PSD-only modes become NORMAL. */
+const blendNameCache = new Map();
+function figmaBlendMode(blendMode = "source-over") {
+  let name = blendNameCache.get(blendMode);
+  if (name === undefined) {
+    const upper = String(blendMode).replaceAll("-", "_").toUpperCase();
+    name = FIGMA_BLEND_MODES.has(upper) ? upper : "NORMAL";
+    blendNameCache.set(blendMode, name);
+  }
+  return name;
+}
+
+/** Editor export presets as native export settings; formats Figma lacks are skipped. */
+const EXPORT_IMAGE_TYPES = { "image/png": "PNG", "image/jpeg": "JPEG", "image/svg+xml": "SVG" };
+function exportSettingOf(preset) {
+  const imageType = EXPORT_IMAGE_TYPES[preset?.type];
+  if (!imageType) return null;
+  const quality = Number(preset.quality);
+  return { suffix: typeof preset.suffix === "string" ? preset.suffix : "", imageType,
+    constraint: { type: "CONTENT_SCALE", value: Number.isFinite(preset.scale) ? preset.scale : 1 },
+    ...(preset.transparent === false ? { backgroundType: "SOLID" } : {}),
+    ...(imageType === "JPEG" && preset.quality != null && Number.isFinite(quality) ? { quality } : {}) };
+}
+
+function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", imageAsset = null, imageStyle = null) {
+  const blend = figmaBlendMode(blendMode);
   if (imageAsset) {
+    // A manual crop keeps its normalized sampling matrix (six finite numbers).
+    const sampling = imageStyle?.imageTransform;
+    const matrix = Array.isArray(sampling) && sampling.length === 6 && sampling.every(Number.isFinite) ? sampling : null;
     return [{
       type: "IMAGE",
       opacity,
       visible,
       blendMode: blend,
-      transform: IDENTITY,
+      transform: matrix ? nativeImagePaintTransform(matrix) : IDENTITY,
       image: { hash: imageAsset.hash, name: imageAsset.name ?? "Image" },
-      imageScaleMode: "FILL",
+      imageScaleMode: ({fill:"FILL",fit:"FIT",tile:"TILE",crop:"STRETCH"})[imageStyle?.imageScaleMode] ?? "FILL",
+      // Tiled fills repeat the image at its scale; Figma stores it on the paint.
+      ...(imageStyle?.imageScaleMode === "tile" ? { scale: imageStyle.imageTileScale > 0 ? imageStyle.imageTileScale : 1 } : {}),
       imageShouldColorManage: true,
       originalImageWidth: imageAsset.width ?? 0,
       originalImageHeight: imageAsset.height ?? 0,
     }];
   }
-  if (!isCssGradient(fill)) return solidPaints(fill).map((paint) => ({
-    ...paint, opacity: paint.opacity * opacity, visible, blendMode: blend,
-  }));
+  if (!isCssGradient(fill)) {
+    // Build the paint once with its final opacity and blend, instead of
+    // constructing a default paint and copying it.
+    const color = parseHexColor(fill);
+    if (!color) return [];
+    return [{ type: "SOLID", color: { r: color.r, g: color.g, b: color.b, a: 1 },
+      opacity: color.a * opacity, visible, blendMode: blend }];
+  }
   const gradient = parseGradient(fill);
   // Native Figma paints have no representation for the SVG mesh composite.
   // Report this through figSaveLosses instead of failing on absent ramp stops.
@@ -96,13 +155,15 @@ function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", i
 }
 
 function fillsOf(node, imageAssets) {
-  if (node.kind === NODE_KIND.IMAGE && node.imageId) {
-    return paintOf(null, 1, true, node.blendMode, imageAssets.get(node.imageId));
-  }
+  // A stacked fill owns its own scale mode, crop and tile scale; fall back to the node's for a bare paint.
   if (Array.isArray(node.fills)) return node.fills.flatMap((paint) =>
-    paintOf(paint.fill, paint.opacity, paint.visible, paint.blendMode, imageAssets.get(paint.imageId)));
+    paintOf(paint.fill, paint.opacity, paint.visible, paint.blendMode, imageAssets.get(paint.imageId),
+      paint.imageScaleMode ? paint : node));
+  if (node.kind === NODE_KIND.IMAGE && node.imageId) {
+    return paintOf(null, 1, true, node.blendMode, imageAssets.get(node.imageId), node);
+  }
   return paintOf(node.fill, node.fillOpacity ?? 1, node.fillHidden !== true, node.fillBlendMode,
-    imageAssets.get(node.imageId));
+    imageAssets.get(node.imageId), node);
 }
 
 /** Whether a fill can be written: absent, transparent, or a plain hex colour. */
@@ -161,6 +222,7 @@ function positionKey(index) {
 }
 
 /** The nearest ancestor that is written as a Figma frame, or null for the page root. */
+
 function writtenParentId(node, byId) {
   let id = node.parentId;
   while (id) {
@@ -172,59 +234,169 @@ function writtenParentId(node, byId) {
   return null;
 }
 
-function layerRecord({ guid, parentGuid, position, node, frame, imageAssets, blobs }) {
+/** Figma effect records for a node's shadows and blurs, bottom to top. */
+function effectsOf(node) {
+  // Most layers have no effect; skip the closures and the list for them.
+  const present = node.effects ?? {};
+  if (!present.shadow && !present.shadows?.length && !present.innerShadow && !present.innerShadows?.length
+    && !node.shadow?.enabled && !node.noise && !(node.layerBlur > 0) && !(node.backgroundBlur > 0)) return [];
+  const effects = [];
+  const color = (hex, opacity = 100) => {
+    const value = parseHexColor(hex);
+    const alpha = Math.max(0, Math.min(1, opacity / 100));
+    return value ? { r: value.r, g: value.g, b: value.b, a: value.a * alpha }
+      : { r: 0, g: 0, b: 0, a: alpha };
+  };
+  const shadows = (single, many, type) => {
+    const list = Array.isArray(many) && many.length ? many : (single ? [single] : []);
+    for (const shadow of list) {
+      if (!shadow?.enabled) continue;
+      effects.push({ type, visible: true, radius: shadow.blur ?? 0, spread: shadow.spread ?? 0,
+        color: color(shadow.color, shadow.opacity ?? 100),
+        offset: { x: shadow.offsetX ?? 0, y: shadow.offsetY ?? 0 }, blendMode: "NORMAL" });
+    }
+  };
+  // Text carries its own shadow field, separate from the effect list.
+  if (node.shadow?.enabled) effects.push({ type: "DROP_SHADOW", visible: true, radius: node.shadow.blur ?? 0, spread: 0,
+    color: color(node.shadow.color), offset: { x: node.shadow.offsetX ?? 0, y: node.shadow.offsetY ?? 0 }, blendMode: "NORMAL" });
+  shadows(node.effects?.shadow, node.effects?.shadows, "DROP_SHADOW");
+  shadows(node.effects?.innerShadow, node.effects?.innerShadows, "INNER_SHADOW");
+  if (node.noise) {
+    const rgb = (hex) => ({ ...(parseHexColor(hex) ?? { r: 0, g: 0, b: 0 }), a: 1 });
+    effects.push({ type: "NOISE", visible: true, opacity: node.noise.opacity ?? 1,
+      noiseSize: { x: node.noise.size ?? 1, y: node.noise.size ?? 1 }, density: node.noise.density ?? 0.5, seed: node.noise.seed ?? 0,
+      color: rgb(node.noise.color),
+      ...(node.noise.secondaryColor ? { noiseType: "MULTITONE", secondaryColor: rgb(node.noise.secondaryColor) } : { noiseType: "MONOTONE" }),
+      blendMode: figmaBlendMode(node.noise.blendMode) });
+  }
+  if (node.layerBlur > 0) effects.push({ type: "FOREGROUND_BLUR", visible: true, radius: node.layerBlur * 2 });
+  if (node.backgroundBlur > 0) effects.push({ type: "BACKGROUND_BLUR", visible: true, radius: node.backgroundBlur });
+  return effects;
+}
+
+/**
+ * One entry per layer, or per mask with the layers that clip to it.
+ *
+ * Figma masks clip every sibling above them, so when a layer clipping to a
+ * mask is not already the contiguous run above it (or an unrelated sibling
+ * sits between them), the mask and its layers share a group: the mask then
+ * clips exactly them, not the siblings around them.
+ */
+function clipEntries(list) {
+  const members = new Map();
+  for (const node of list) {
+    if (!node.clipTo) continue;
+    const bucket = members.get(node.clipTo);
+    if (bucket) bucket.push(node); else members.set(node.clipTo, [node]);
+  }
+  if (members.size === 0) return list.map((node) => ({ node }));
+  const position = new Map(list.map((node, at) => [node.id, at]));
+  const groupOf = new Map();
+  const combined = new Set();
+  for (const node of list) {
+    const clipped = members.get(node.id);
+    if (!clipped) continue;
+    const at = position.get(node.id);
+    const run = list.slice(at + 1, at + 1 + clipped.length);
+    const after = list[at + 1 + clipped.length];
+    // The mask's segment must hold exactly its layers: a following ordinary
+    // sibling would be clipped too, and a following mask ends the segment.
+    if (run.length === clipped.length && run.every((other, offset) => other === clipped[offset])
+      && (!after || after.maskBase === true)) continue;
+    combined.add(node);
+    for (const member of clipped) groupOf.set(member, node);
+  }
+  const entries = [];
+  for (const node of list) {
+    if (groupOf.has(node)) continue;
+    entries.push(combined.has(node) ? { group: node, members: members.get(node.id) } : { node });
+  }
+  return entries;
+}
+
+function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAssets, blobs, schema }) {
+  const node = exportNode(rawNode);
   const isText = node.kind === NODE_KIND.TEXT;
+  const effects = effectsOf(node);
   const fontName = isText ? exportFontFace(node) : null;
-  const fontSize = Math.max(1, node.fontSize ?? 16);
+  const fontSize = Math.max(1, Number.isFinite(node.fontSize) ? node.fontSize : 16);
+  // Fields equal to the reader's defaults are left out of the file.
+  const opacity = Math.min(1, Math.max(0, Number.isFinite(node.opacity) ? node.opacity : 1));
+  const blendMode = figmaBlendMode(node.blendMode);
+  // A missing geometry value must not become NaN or an undefined struct field.
+  const placed = ["x", "y", "width", "height"].every((field) => Number.isFinite(node[field]))
+    ? node : { ...node, x: Number.isFinite(node.x) ? node.x : 0, y: Number.isFinite(node.y) ? node.y : 0,
+      width: Number.isFinite(node.width) ? node.width : 0, height: Number.isFinite(node.height) ? node.height : 0 };
+  const exportSettings = (Array.isArray(node.exportPresets) ? node.exportPresets : []).map(exportSettingOf).filter(Boolean);
   const base = {
     guid,
     phase: "CREATED",
     parentIndex: { guid: parentGuid, position },
     name: node.name || "Layer",
-    visible: node.visible !== false,
-    opacity: Math.min(1, Math.max(0, node.opacity ?? 1)),
+    ...(node.visible === false ? { visible: false } : {}),
+    ...(node.locked === true ? { locked: true } : {}),
+    // A group with no blend mode passes its children through instead of isolating them.
+    ...(node.kind === NODE_KIND.GROUP && (node.blendMode ?? "source-over") === "source-over"
+      ? { blendMode: "PASS_THROUGH" } : blendMode === "NORMAL" ? {} : { blendMode }),
+    ...(opacity === 1 ? {} : { opacity }),
     size: {
-      x: isText && node.boxWidth > 0 ? node.boxWidth : Math.max(1, node.width),
-      y: isText ? Math.max(node.height, fontSize * 1.2, 1) : node.height,
+      x: isText && node.boxWidth > 0 ? node.boxWidth : Math.max(1, placed.width),
+      y: isText ? Math.max(placed.height, fontSize * 1.2, 1) : placed.height,
     },
-    transform: nativeLayerTransform(node, frame),
-    ...(node.strokeWidth > 0 ? nativeStrokeFields(node) : {}),
-    // Figma serializes the blur radius. Canvas2D stores Gaussian sigma.
-    ...(node.layerBlur > 0 ? { effects: [{ type: "FOREGROUND_BLUR", visible: true, radius: node.layerBlur * 2 }] } : {}),
-    strokeWeight: node.strokeWidth > 0 ? node.strokeWidth : 0,
+    transform: nativeLayerTransform(placed, frame),
+    ...(node.strokeWidth > 0 ? { strokeWeight: node.strokeWidth } : {}),
     fillPaints: fillsOf(node, imageAssets),
-    ...(node.maskBase ? { mask: true, maskType: node.maskType === "luminance" ? "LUMINANCE" : "ALPHA" } : {}),
     strokePaints: node.strokeWidth > 0 ? solidPaints(node.stroke) : [],
+    ...(exportSettings.length ? { exportSettings } : {}),
   };
+  // Optional fields are set only when present: no empty spread object per layer.
+  if (node.strokeWidth > 0) Object.assign(base, nativeStrokeFields(node));
+  // Figma serializes the blur radius. Canvas2D stores Gaussian sigma.
+  if (effects.length) base.effects = effects;
+  if (node.cornerSmoothing > 0) base.cornerSmoothing = node.cornerSmoothing;
+  // Pin constraints of a frame child, in Figma's ConstraintType vocabulary.
+  if (node.constraints) {
+    const constraints = normalizeConstraints(node.constraints);
+    base.horizontalConstraint = CONSTRAINT_H[constraints.horizontal];
+    base.verticalConstraint = CONSTRAINT_V[constraints.vertical];
+  }
+  // A child of an auto-layout frame keeps its stretch/grow sizing.
+  if (node.layoutGrow > 0) base.stackChildPrimaryGrow = node.layoutGrow;
+  if (node.layoutAlign) {
+    const alignSelf = ({ start: "MIN", center: "CENTER", end: "MAX", stretch: "STRETCH" })[node.layoutAlign];
+    if (alignSelf) base.stackChildAlignSelf = alignSelf;
+  }
+  if (node.maskBase) Object.assign(base, { mask: true, maskType: node.maskType === "luminance" ? "LUMINANCE" : node.maskType === "outline" ? "OUTLINE" : "ALPHA" });
   if (isText) {
     const curve = node.textPath && figmaTextCurve(node);
     if (curve) base.size = { x: Math.max(1, node.width), y: Math.max(1, node.height) };
-    return {
-      ...base,
-      type: "TEXT",
-      fontSize,
-      fontName: { family: fontName.family, style: fontName.style, postscript: fontName.postscript ?? "" },
-      textData: { characters: String(node.text ?? "") },
-      textAlignHorizontal: ({ left: "LEFT", center: "CENTER", right: "RIGHT" })[curve?.align ?? node.align] ?? "LEFT",
-      textAlignVertical: "TOP",
-      textDecoration: node.underline ? "UNDERLINE" : "NONE",
-      textAutoResize: node.boxWidth > 0 ? "HEIGHT" : "WIDTH_AND_HEIGHT",
-      textUserLayoutVersion: 5,
-      textExplicitLayoutVersion: 1,
-      fontVersion: fontName.version ?? "",
-      fontVariations: [],
-      fontVariantCommonLigatures: true,
-      fontVariantContextualLigatures: true,
-      textBidiVersion: 1,
-      textDecorationSkipInk: true,
-      autoRename: true,
-      textTracking: 0,
-      lineHeight: { value: Math.max(0, node.lineHeight ?? 1.2) * 100, units: "PERCENT" },
-      letterSpacing: { value: node.letterSpacing ?? 0, units: "PIXELS" },
-      paragraphIndent: node.paragraphIndent ?? 0,
-      paragraphSpacing: node.paragraphSpacing ?? 0,
-      ...(curve ? nativeTextCurveFields(node, base.size, curve, blobs, encodeVectorNetwork) : nativeStraightTextFields(node, blobs)),
-    };
+    // Fill the record in place, as for other kinds.
+    base.type = "TEXT";
+    base.fontSize = fontSize;
+    base.fontName = { family: fontName.family, style: fontName.style, postscript: fontName.postscript ?? "" };
+    base.textData = { characters: String(node.text ?? "") };
+    base.textAlignHorizontal = ({ left: "LEFT", center: "CENTER", right: "RIGHT" })[curve?.align ?? node.align] ?? "LEFT";
+    base.textAlignVertical = "TOP";
+    base.textDecoration = node.underline ? "UNDERLINE" : "NONE";
+    // The highlight band behind the glyphs is the native text background.
+    if (node.highlight) base.backgroundPaints = solidPaints(node.highlight);
+    base.textCase = ({ upper: "UPPER", lower: "LOWER", title: "TITLE" })[node.textCase] ?? "ORIGINAL";
+    base.textAutoResize = node.boxWidth > 0 ? "HEIGHT" : "WIDTH_AND_HEIGHT";
+    base.textUserLayoutVersion = 5;
+    base.textExplicitLayoutVersion = 1;
+    base.fontVersion = fontName.version ?? "";
+    base.fontVariations = [];
+    base.fontVariantCommonLigatures = true;
+    base.fontVariantContextualLigatures = true;
+    base.textBidiVersion = 1;
+    base.textDecorationSkipInk = true;
+    base.autoRename = true;
+    base.textTracking = 0;
+    base.lineHeight = { value: Math.max(0, node.lineHeight ?? 1.2) * 100, units: "PERCENT" };
+    base.letterSpacing = { value: node.letterSpacing ?? 0, units: "PIXELS" };
+    base.paragraphIndent = node.paragraphIndent ?? 0;
+    base.paragraphSpacing = node.paragraphSpacing ?? 0;
+    return Object.assign(base, curve ? nativeTextCurveFields(node, base.size, curve, blobs, encodeVectorNetwork) : nativeStraightTextFields(node, blobs));
   }
   if (node.kind === NODE_KIND.PATH) {
     const localPath = pathData({ ...node, x: 0, y: 0, rotation: 0, flipH: false, flipV: false });
@@ -246,20 +418,20 @@ function layerRecord({ guid, parentGuid, position, node, frame, imageAssets, blo
       },
     };
   }
+  // base is fresh per layer: fill in the type instead of copying it once more.
   if (node.kind === NODE_KIND.GROUP) {
     const isFrame = node.isFrame === true || node.frame === true || node.containerType === "frame";
-    return {
-      ...base,
-      type: isFrame ? "FRAME" : "GROUP",
-      ...(isFrame ? { frameMaskDisabled: node.clipContent === false, ...nativeCornerFields(node) } : {}),
-      ...autoLayoutFields(isFrame ? node.autoLayout : null),
-    };
+    base.type = isFrame ? "FRAME" : "GROUP";
+    if (isFrame) Object.assign(base, { frameMaskDisabled: node.clipContent === false }, nativeCornerFields(node));
+    return Object.assign(base, autoLayoutFields(isFrame ? node.autoLayout : null, schema));
   }
   if (node.kind === NODE_KIND.ELLIPSE) {
-    return { ...base, type: "ELLIPSE" };
+    base.type = "ELLIPSE";
+    return base;
   }
   const corners = nativeCornerFields(node);
-  return { ...base, type: corners.cornerRadius ? "ROUNDED_RECTANGLE" : "RECTANGLE", ...corners };
+  base.type = corners.cornerRadius ? "ROUNDED_RECTANGLE" : "RECTANGLE";
+  return Object.assign(base, corners);
 }
 
 function encodeFigmaPath(path) {
@@ -277,7 +449,8 @@ function encodeFigmaPath(path) {
       if (index >= tokens.length || /^[A-Za-z]$/.test(tokens[index])) throw new Error("fig-path-command-incomplete");
       const buffer = new ArrayBuffer(4);
       new DataView(buffer).setFloat32(0, Number(tokens[index++]), true);
-      encoded.push(...new Uint8Array(buffer));
+      const bytes = new Uint8Array(buffer);
+      encoded.push(bytes[0], bytes[1], bytes[2], bytes[3]);
     }
   }
   return new Uint8Array(encoded);
@@ -288,7 +461,8 @@ function encodeVectorNetwork(contours, textStartSegment = -1) {
   const segments = [];
   for (const contour of contours) {
     const start = vertices.length;
-    vertices.push(...contour.anchors);
+    // A long contour cannot be spread into push: it overflows the call stack.
+    for (const anchor of contour.anchors) vertices.push(anchor);
     for (let index = 0; index < contour.anchors.length - 1; index += 1) {
       segments.push({ start: start + index, end: start + index + 1,
         startTangent: contour.anchors[index].out, endTangent: contour.anchors[index + 1].in });
@@ -326,14 +500,37 @@ function encodeVectorNetwork(contours, textStartSegment = -1) {
   return bytes;
 }
 
-function autoLayoutFields(layout) {
+/** Enum values a schema definition declares, cached per schema. */
+const enumNamesCache = new WeakMap();
+function enumNames(schema, definitionName) {
+  let perSchema = enumNamesCache.get(schema);
+  if (!perSchema) {
+    perSchema = new Map();
+    enumNamesCache.set(schema, perSchema);
+  }
+  let names = perSchema.get(definitionName);
+  if (!names) {
+    names = new Set((schema?.definitions?.find((d) => d.name === definitionName)?.fields ?? []).map((field) => field.name));
+    perSchema.set(definitionName, names);
+  }
+  return names;
+}
+
+function autoLayoutFields(layout, schema) {
   if (!layout) return {};
   const direction = layout.direction === "horizontal" ? "HORIZONTAL" : "VERTICAL";
   const padding = typeof layout.padding === "number"
     ? { top: layout.padding, right: layout.padding, bottom: layout.padding, left: layout.padding }
     : (layout.padding ?? {});
-  const justify = ({ start: "MIN", center: "CENTER", end: "MAX", "space-between": "SPACE_BETWEEN", "space-evenly": "SPACE_EVENLY" })[layout.justifyContent] ?? "MIN";
-  const align = ({ start: "MIN", center: "CENTER", end: "MAX", baseline: "BASELINE" })[layout.alignItems] ?? "MIN";
+  // Older schemas lack SPACE_AROUND and STRETCH; fall back to the nearest value.
+  const justifications = enumNames(schema, "StackJustify");
+  // SPACE_EVENLY_CSS includes the outer gaps; the legacy SPACE_EVENLY does not.
+  const wantedJustify = ({ start: "MIN", center: "CENTER", end: "MAX", "space-between": "SPACE_BETWEEN", "space-evenly": "SPACE_EVENLY_CSS", "space-around": "SPACE_AROUND" })[layout.justifyContent] ?? "MIN";
+  const justify = justifications.size === 0 || justifications.has(wantedJustify) ? wantedJustify
+    : ["SPACE_AROUND", "SPACE_EVENLY_CSS"].includes(wantedJustify) && justifications.has("SPACE_EVENLY") ? "SPACE_EVENLY" : "MIN";
+  const alignments = enumNames(schema, "StackAlign");
+  const wantedAlign = ({ start: "MIN", center: "CENTER", end: "MAX", stretch: "STRETCH", baseline: "BASELINE" })[layout.alignItems] ?? "MIN";
+  const align = alignments.size === 0 || alignments.has(wantedAlign) ? wantedAlign : "MIN";
   const primaryMode = direction === "HORIZONTAL" ? layout.widthMode : layout.heightMode;
   const counterMode = direction === "HORIZONTAL" ? layout.heightMode : layout.widthMode;
   const sizing = (mode) => mode === "hug" ? "RESIZE_TO_FIT" : "FIXED";
@@ -353,6 +550,19 @@ function autoLayoutFields(layout) {
   };
 }
 
+/** Blobs are referenced by index, so identical bytes are stored once. */
+class BlobStore extends Array {
+  #byContent = new Map();
+  push(value) {
+    const key = bytesToBase64(value.bytes ?? value);
+    const at = this.#byContent.get(key);
+    if (at !== undefined) return at + 1;
+    const length = super.push(value);
+    this.#byContent.set(key, length - 1);
+    return length;
+  }
+}
+
 function newOriginFileKey() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return bytesToBase64(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
@@ -369,19 +579,39 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
   for (const node of nodes) {
     if (!isWritable(node)) continue;
     const key = writtenParentId(node, byId) ?? "";
-    childrenOf.set(key, [...(childrenOf.get(key) ?? []), node]);
+    const bucket = childrenOf.get(key);
+    if (bucket) bucket.push(node);
+    else childrenOf.set(key, [node]);
   }
 
   const layers = [];
-  const blobs = [];
+  const blobs = new BlobStore();
   let nextLocalId = 1;
+  const nextGuid = () => {
+    const guid = { sessionID: LAYER_SESSION_ID, localID: nextLocalId };
+    nextLocalId += 1;
+    return guid;
+  };
+  const emitLayer = (node, parentGuid, position, frame) => {
+    const guid = nextGuid();
+    const layer = layerRecord({ guid, parentGuid, position, node, frame, imageAssets, blobs, schema: template.schema });
+    layers.push(layer);
+    if (node.kind === NODE_KIND.GROUP) emitChildren(node.id, guid, layer.type === "FRAME" ? node : frame);
+    return guid;
+  };
   const emitChildren = (parentKey, parentGuid, frame) => {
-    (childrenOf.get(parentKey) ?? []).forEach((node, index) => {
-      const guid = { sessionID: LAYER_SESSION_ID, localID: nextLocalId };
-      nextLocalId += 1;
-      const layer = layerRecord({ guid, parentGuid, position: positionKey(index), node, frame, imageAssets, blobs });
-      layers.push(layer);
-      if (node.kind === NODE_KIND.GROUP) emitChildren(node.id, guid, layer.type === "FRAME" ? node : frame);
+    clipEntries(childrenOf.get(parentKey) ?? []).forEach((entry, index) => {
+      if (!entry.group) {
+        emitLayer(entry.node, parentGuid, positionKey(index), frame);
+        return;
+      }
+      const groupGuid = nextGuid();
+      const groupNode = { id: `clip-${entry.group.id}`, name: "Clip", kind: NODE_KIND.GROUP,
+        x: entry.group.x ?? 0, y: entry.group.y ?? 0, width: entry.group.width ?? 1, height: entry.group.height ?? 1 };
+      layers.push(layerRecord({ guid: groupGuid, parentGuid, position: positionKey(index), node: groupNode, frame, imageAssets, blobs, schema: template.schema }));
+      [entry.group, ...entry.members].forEach((member, memberIndex) => {
+        emitLayer(member, groupGuid, positionKey(memberIndex), frame);
+      });
     });
   };
   emitChildren("", CANVAS_GUID, null);
@@ -411,6 +641,11 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
     strokeWeight: 0,
     strokeAlign: "CENTER",
     strokeJoin: "BEVEL",
+    // Ruler guides belong to the page; the native record is on the canvas.
+    ...(Array.isArray(sceneDoc?.guides) && sceneDoc.guides.length
+      ? { guides: sceneDoc.guides.filter((guide) => Number.isFinite(guide.pos))
+        .map((guide) => ({ axis: guide.type === "v" ? "X" : "Y", offset: guide.pos })) }
+      : {}),
   };
 
   return {

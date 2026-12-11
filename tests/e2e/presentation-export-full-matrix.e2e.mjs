@@ -113,17 +113,44 @@ await withEditorBrowser(async ({ page }) => {
   const chooseFormat = async (format) => {
     await overlay.getByRole("button", { name: format === "pdf" ? "PDF Document (.pdf)" : "PowerPoint (.pptx)", exact: true }).click();
   };
+  // Blob/ArrayBuffer backing store is not in performance.memory; CDP reports it.
+  const cdp = await page.context().newCDPSession(page);
+  const withExternalMemory = async (action) => {
+    let peakBackingBytes = 0;
+    const baseBackingBytes =
+      (await cdp.send("Runtime.getHeapUsage").catch(() => ({}))).backingStorageSize ?? 0;
+    let running = true;
+    const poll = (async () => {
+      while (running) {
+        try {
+          const usage = await cdp.send("Runtime.getHeapUsage");
+          peakBackingBytes = Math.max(peakBackingBytes, usage.backingStorageSize ?? 0);
+        } catch {}
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    })();
+    const value = await action();
+    running = false;
+    await poll;
+    return { value, peakBackingBytes, baseBackingBytes, deltaBytes: Math.max(0, peakBackingBytes - baseBackingBytes) };
+  };
   const summary = {};
   await openPresentation();
   for (const [format, button] of [["pptx", "PowerPoint (.pptx)"], ["pdf", "PDF Document (.pdf)"]]) {
     await chooseFormat(format);
     await sample();
     const started = Date.now();
-    const ready = page.waitForEvent("download", { timeout: 180000 });
-    await overlay.getByRole("button", { name: /^Export (PPTX|PDF)$/ }).click();
-    const file = await ready;
-    await settled();
+    const external = await withExternalMemory(async () => {
+      const ready = page.waitForEvent("download", { timeout: 180000 });
+      await overlay.getByRole("button", { name: /^Export (PPTX|PDF)$/ }).click();
+      const file = await ready;
+      await settled();
+      return file;
+    });
+    const file = external.value;
     const metrics = await stop();
+    metrics.externalPeakBytes = external.peakBackingBytes;
+    metrics.externalDeltaBytes = external.deltaBytes;
     const bytes = await readFile(await file.path());
     summary[format] = { ms: Date.now() - started, bytes: bytes.length, ...metrics };
     if (format === "pptx") {
@@ -133,8 +160,70 @@ await withEditorBrowser(async ({ page }) => {
       summary.pptx.notes = Object.keys(entries).filter((name) => /^ppt\/notesSlides\/notesSlide\d+\.xml$/.test(name)).length;
       const reasons = rasterLogs.map((line) => line.match(/raster (slide-\d+): (\S+)/)).filter(Boolean).map((match) => ({ page: match[1], reason: match[2] }));
       summary.pptx.fallbacks = reasons;
-      assert.equal(reasons.length, setup.blends.length, "only the blend pages fall back");
-      for (const blend of setup.blends) assert.ok(reasons.some((entry) => entry.page === blend && entry.reason === "blend-mode"), `${blend} reports blend-mode`);
+      console.log("pptx fallbacks:", JSON.stringify(reasons));
+      assert.equal(reasons.length, 0, "no whole-page fallback after partial blend rendering");
+      for (const blend of setup.blends) {
+        const index = Number(blend.split("-")[1]);
+        const xml = Buffer.from(entries[`ppt/slides/slide${index}.xml`]).toString("utf8");
+        assert.match(xml, /<a:srcRect[^>]*\/>/, `${blend} is a cropped picture`);
+        assert.match(xml, /<a:t[^>]*>Page \d+ title<\/a:t>/, `${blend} keeps its text editable`);
+      }
+      // Pixel check: the cropped picture must match a fresh render of the page.
+      const blendIndex = Number(setup.blends[0].split("-")[1]);
+      const blendSlide = Buffer.from(entries[`ppt/slides/slide${blendIndex}.xml`]).toString("utf8");
+      const picture = (blendSlide.match(/<p:pic>[\s\S]*?<\/p:pic>/g) || []).find((value) => value.includes("<a:srcRect"));
+      assert.ok(picture, "blend region picture exists");
+      const embed = picture.match(/r:embed="([^"]+)"/)[1];
+      const rels = Buffer.from(entries[`ppt/slides/_rels/slide${blendIndex}.xml.rels`]).toString("utf8");
+      const mediaTarget = new RegExp(`Id="${embed}"[^>]*Target="\.\.\/(media\/[^"]+)"`).exec(rels)[1];
+      const crop = picture.match(/<a:srcRect l="(\d+)" t="(\d+)" r="(\d+)" b="(\d+)"/).slice(1).map(Number);
+      const pixelDiff = await page.evaluate(async ({ mediaBytes, crop, pageId }) => {
+        const { useDesignStore } = await import("/src/store/design_store.js");
+        const { renderPresentationPage } = await import("/src/canvas/components/presentation/presentation_runtime.js");
+        const doc = useDesignStore.getState().presentationSession.getPageDocument(pageId);
+        const fresh = await renderPresentationPage({ id: pageId, doc }, {});
+        const pixels = async (bytes) => {
+          const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
+          const canvas = document.createElement("canvas");
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          const context = canvas.getContext("2d");
+          context.drawImage(bitmap, 0, 0);
+          bitmap.close();
+          return context.getImageData(0, 0, canvas.width, canvas.height);
+        };
+        const left = await pixels(mediaBytes);
+        const right = await pixels([...fresh.bytes]);
+        const box = (image) => {
+          const l = Math.round((crop[0] / 100000) * image.width);
+          const t = Math.round((crop[1] / 100000) * image.height);
+          const r = Math.round((crop[2] / 100000) * image.width);
+          const b = Math.round((crop[3] / 100000) * image.height);
+          return { l, t, w: image.width - l - r, h: image.height - t - b };
+        };
+        const a = box(left);
+        const c = box(right);
+        const width = Math.min(a.w, c.w);
+        const height = Math.min(a.h, c.h);
+        let differingPixels = 0;
+        let maxChannelDelta = 0;
+        for (let y = 0; y < height; y += 1) {
+          for (let x = 0; x < width; x += 1) {
+            const i = ((a.t + y) * left.width + (a.l + x)) * 4;
+            const j = ((c.t + y) * right.width + (c.l + x)) * 4;
+            let differs = false;
+            for (let channel = 0; channel < 4; channel += 1) {
+              const delta = Math.abs(left.data[i + channel] - right.data[j + channel]);
+              if (delta > maxChannelDelta) maxChannelDelta = delta;
+              if (delta > 0) differs = true;
+            }
+            if (differs) differingPixels += 1;
+          }
+        }
+        return { differingPixels, maxChannelDelta, comparedPixels: width * height };
+      }, { mediaBytes: [...entries[`ppt/${mediaTarget}`]], crop, pageId: setup.blends[0] });
+      console.log("blend region pixel diff:", JSON.stringify(pixelDiff));
+      assert.equal(pixelDiff.differingPixels, 0, `blend region matches the reference render (max channel delta ${pixelDiff.maxChannelDelta})`);
     } else {
       const text = bytes.toString("latin1");
       assert.match(text, /^%PDF-/);
@@ -161,10 +250,15 @@ await withEditorBrowser(async ({ page }) => {
     await designDialog.getByRole("button", { name: label, exact: true }).click();
     await sample();
     const started = Date.now();
-    const ready = page.waitForEvent("download", { timeout: 60000 });
-    await designDialog.getByRole("button", { name: "Export", exact: true }).click();
-    const file = await ready;
+    const external = await withExternalMemory(async () => {
+      const ready = page.waitForEvent("download", { timeout: 60000 });
+      await designDialog.getByRole("button", { name: "Export", exact: true }).click();
+      return ready;
+    });
+    const file = external.value;
     const metrics = await stop();
+    metrics.externalPeakBytes = external.peakBackingBytes;
+    metrics.externalDeltaBytes = external.deltaBytes;
     const bytes = await readFile(await file.path());
     summary[format.toLowerCase()] = { ms: Date.now() - started, bytes: bytes.length, ...metrics };
     if (format === "SVG") {

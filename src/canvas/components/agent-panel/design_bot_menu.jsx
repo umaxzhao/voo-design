@@ -4,6 +4,7 @@ import { Check, Pin } from "lucide-react";
 import { getDesignBotRole, getDesignBots } from "../../../shared/agent_persona.js";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
 import { useDockDesignBots } from "./use_active_design_bot.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Compact popover for switching the active Design Bot from the panel header. */
 export default function DesignBotMenu({
@@ -22,7 +23,7 @@ export default function DesignBotMenu({
     const menu = menuRef.current;
     if (!menu) return undefined;
     const selected =
-      menu.querySelector('[aria-selected="true"]') ?? menu.querySelector("button");
+      menu.querySelector('[aria-checked="true"]') ?? menu.querySelector("button");
     selected?.focus({ preventScroll: true });
 
     const dismiss = (event) => {
@@ -48,7 +49,9 @@ export default function DesignBotMenu({
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     const options = [
-      ...(menuRef.current?.querySelectorAll('[role="option"]') ?? []),
+      ...(menuRef.current?.querySelectorAll(
+        '[role="menuitemradio"], [role="menuitemcheckbox"]',
+      ) ?? []),
     ];
     if (!options.length) return;
     const index = options.indexOf(document.activeElement);
@@ -66,13 +69,13 @@ export default function DesignBotMenu({
     <div
       ref={menuRef}
       id="design-bot-menu"
-      role="listbox"
+      role="menu"
       aria-label={t("agent.bot.rosterTitle")}
       onKeyDown={onKeyDown}
       data-testid="design-bot-menu"
       className="absolute left-3 right-3 top-12 z-40 max-h-[380px] overflow-y-auto rounded-2xl border border-white/[0.08] bg-[#141414] p-1.5 shadow-panel"
     >
-      <div className="px-2.5 pb-1 pt-1 text-[10px] font-medium text-neutral-400">
+      <div role="presentation" className="px-2.5 pb-1 pt-1 text-[10px] font-medium text-neutral-400">
         {t("agent.bot.rosterTitle")}
       </div>
       <div className="flex flex-col gap-0.5">
@@ -90,8 +93,8 @@ export default function DesignBotMenu({
             >
               <button
                 type="button"
-                role="option"
-                aria-selected={isActive}
+                role="menuitemradio"
+                aria-checked={isActive}
                 data-testid={`design-bot-option-${bot.id}`}
                 onClick={() => {
                   onSelect(bot.id);
@@ -122,23 +125,26 @@ export default function DesignBotMenu({
                   />
                 )}
               </button>
+              <EditorTooltip title={t("agent.bot.dock.manage")} className="shrink-0">
               <button
                 type="button"
+                role="menuitemcheckbox"
                 data-testid={`design-bot-pin-${bot.id}`}
-                aria-pressed={isPinned}
+                aria-checked={isPinned}
                 title={t("agent.bot.dock.manage")}
                 aria-label={t("agent.bot.dock.manage")}
                 onClick={(event) => {
                   event.stopPropagation();
                   toggleDockBot(bot.id);
                 }}
-                className={`flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/10 ${
-                  isPinned ? "text-white" : "text-neutral-500 hover:text-neutral-200"
+                className={`flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/10 ${
+                  isPinned ? "text-white" : "text-neutral-400 hover:text-neutral-200"
                 }`}
                 style={isPinned ? { color: bot.bot.color } : undefined}
               >
-                <Pin size={12} strokeWidth={1.75} />
+                <Pin size={16} strokeWidth={1.75} />
               </button>
+              </EditorTooltip>
             </div>
           );
         })}

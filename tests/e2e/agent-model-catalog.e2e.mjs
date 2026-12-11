@@ -8,7 +8,9 @@ await withEditorBrowser(
     await page.waitForLoadState("networkidle");
     const welcomeTrigger = page.locator(".welcome-composer-model-select button");
     await welcomeTrigger.click();
-    await page.getByTestId("settings-drawer").waitFor();
+    // The welcome model picker is a FlatSelect popover (role=listbox), not the
+    // settings drawer it used to open.
+    await page.getByRole("listbox").waitFor();
     assert.equal(await page.getByRole("option", { name: /Sonnet|GPT-6/ }).count(), 0);
     await page.keyboard.press("Escape");
 

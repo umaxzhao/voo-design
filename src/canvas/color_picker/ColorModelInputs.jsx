@@ -45,7 +45,7 @@ function ChannelField({ label, ariaLabel, value, max, onCommit }) {
   const [draft, setDraft] = useState(null);
   return (
     <div className={FIELD_CLASS}>
-      <span className="text-[9px] uppercase text-neutral-500">{label}</span>
+      <span className="text-[9px] uppercase text-neutral-400">{label}</span>
       <PanelNumberInput
         onScrubCommit={next => {
           setDraft(null);
@@ -90,7 +90,7 @@ function TextColourField({ shown, ariaLabel, prefix = null, upper = false, parse
   };
   return (
     <div className={`${FIELD_CLASS} flex-1`}>
-      {prefix ? <span className="text-neutral-500">{prefix}</span> : null}
+      {prefix ? <span className="text-neutral-400">{prefix}</span> : null}
       <input
         type="text"
         spellCheck={false}

@@ -212,9 +212,12 @@
   width: max-content;
   max-width: calc(100vw - 1.5rem) !important;
   box-sizing: border-box;
-  overflow: hidden;
+  /* Popovers (More, AI tools, adjust) hang above the pill; clipping them here
+     made them invisible (though still laid out) on narrow screens. The actions
+     row owns horizontal scrolling, so the pill itself does not need to clip. */
+  overflow: visible;
   transform: translateX(-50%) !important;
-  touch-action: pan-x;
+  touch-action: manipulation;
 }
 
 [data-testid="design-editor"].editor-narrow
@@ -224,14 +227,8 @@
   max-width: 100%;
   min-width: 0;
   flex-wrap: nowrap;
-  overscroll-behavior-x: contain;
-  touch-action: pan-x;
-  scrollbar-width: none;
-}
-
-[data-testid="design-editor"].editor-narrow
-  [data-testid^="editor-taskbar-"][data-testid$="-actions"]::-webkit-scrollbar {
-  display: none;
+  overflow: hidden;
+  touch-action: manipulation;
 }
 
 [data-testid="design-editor"].editor-narrow
@@ -277,7 +274,7 @@
  * 641-1023px: both side panels rest as a small grabber pill near the bottom
  * of their edge, like the handle under an iPhone floating window. Hovering
  * the pill (or the panel it opens) expands the panel in place; leaving
- * collapses it back to the pill. The phone layout below 640px is unchanged.
+ * collapses it back to the pill. The phone layout below the mobile breakpoint is unchanged.
  * -------------------------------------------------------------------------- */
 [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
   [data-testid="editor-layers-panel"],

@@ -79,3 +79,22 @@ export function logLlmTurn(entry = {}) {
   console.info(JSON.stringify(record));
   return record;
 }
+
+/**
+ * One JSON line per canvas tool call: which tool ran, how long it took, how
+ * large its receipt was and whether the document actually changed. Never the
+ * arguments or the content, so the line is safe to attach to a QA report.
+ */
+export function logAgentTool(entry = {}) {
+  const record = {
+    event: "agent_tool",
+    tool: entry.tool ?? null,
+    outcome: entry.outcome ?? null,
+    durationMs: entry.durationMs ?? null,
+    resultChars: entry.resultChars ?? 0,
+    changed: entry.changed ?? null,
+  };
+  // eslint-disable-next-line no-console
+  console.info(JSON.stringify(record));
+  return record;
+}

@@ -19,8 +19,8 @@ const TOOL_ERROR = Object.freeze({
 const DEFAULT_MAX_CODE_CHARS = 48000;
 const MAX_CODE_CHARS = 200000;
 
-function requireEditor() {
-  const editor = typeof window !== "undefined" ? window.__vooEditor : null;
+function requireEditor(context = {}) {
+  const editor = context?.editor ?? (typeof window !== "undefined" ? window.__vooEditor : null);
   if (!editor) throw Object.assign(new Error(TOOL_ERROR.NO_EDITOR), { code: TOOL_ERROR.NO_EDITOR });
   return editor;
 }
@@ -56,11 +56,12 @@ export const INSPECT_LAYOUT_SCHEMA = Object.freeze({
   },
 });
 
-export function inspectLayoutTool({ rootId } = {}) {
+export function inspectLayoutTool(args = {}, context = {}) {
+  const { rootId } = args;
   if (rootId !== undefined && rootId !== null && typeof rootId !== "string") {
     invalidArgs("rootId must be a string.");
   }
-  const editor = requireEditor();
+  const editor = requireEditor(context);
   const doc = documentOf(editor);
   if (rootId && !doc.nodes.some((node) => node.id === rootId)) {
     throw Object.assign(new Error(TOOL_ERROR.NODE_NOT_FOUND), { code: TOOL_ERROR.NODE_NOT_FOUND });
@@ -94,8 +95,9 @@ export const EXPORT_CODE_SCHEMA = Object.freeze({
   },
 });
 
-export function exportCodeTool({ format = "html", scope = "selection", layerIds = null, maxChars } = {}) {
-  const editor = requireEditor();
+export function exportCodeTool(args = {}, context = {}) {
+  const { format = "html", scope = "selection", layerIds = null, maxChars } = args;
+  const editor = requireEditor(context);
   const doc = documentOf(editor);
   const nextFormat = String(format ?? "html");
   if (!CODEGEN_FORMATS.includes(nextFormat)) invalidArgs(`Unsupported format: ${nextFormat}`);

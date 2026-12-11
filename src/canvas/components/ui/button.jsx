@@ -1,4 +1,5 @@
 import PropTypes from "prop-types";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 const VARIANT_CLASSES = {
   primary:
@@ -103,18 +104,20 @@ export function IconButton({
   const variantClass = ICON_VARIANT_CLASSES[variant] ?? ICON_VARIANT_CLASSES.ghost;
 
   return (
-    <button
-      type={type}
-      data-testid={testId}
-      disabled={disabled}
-      onClick={onClick}
-      aria-label={ariaLabel || title}
-      title={title || ariaLabel}
-      className={`shrink-0 inline-flex items-center justify-center select-none transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed ${radius} ${sizeClass} ${variantClass} ${className}`}
-      {...rest}
-    >
-      {children}
-    </button>
+    <EditorTooltip title={title || ariaLabel} className="`shrink-0">
+      <button
+        type={type}
+        data-testid={testId}
+        disabled={disabled}
+        onClick={onClick}
+        aria-label={ariaLabel || title}
+        title={title || ariaLabel}
+        className={`shrink-0 inline-flex items-center justify-center select-none transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed ${radius} ${sizeClass} ${variantClass} ${className}`}
+        {...rest}
+      >
+        {children}
+      </button>
+    </EditorTooltip>
   );
 }
 

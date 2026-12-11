@@ -91,9 +91,9 @@ describe("single bottom toolbar", () => {
       nodes().find((node) => node.props?.["aria-label"] === "editor.view.grid").props.onClick();
       expect(toggleGrid).toHaveBeenCalledOnce();
       props.grid = { enabled: false, size: 16 };
-      expect(nodes().find((node) => node.props?.["aria-label"] === "editor.view.grid").props["aria-pressed"]).toBe(false);
+      expect(nodes().find((node) => node.props?.["aria-label"] === "editor.view.grid").props["aria-checked"]).toBe(false);
       props.grid = { enabled: true, size: 16 };
-      expect(nodes().find((node) => node.props?.["aria-label"] === "editor.view.grid").props["aria-pressed"]).toBe(true);
+      expect(nodes().find((node) => node.props?.["aria-label"] === "editor.view.grid").props["aria-checked"]).toBe(true);
       expect(find("editor-grid-menu")).toBeDefined();
       expect(find("editor-grid-menu-snap").props["aria-checked"]).toBe(true);
       expect(renderToStaticMarkup(find("editor-grid-menu-snap"))).toContain("lucide-magnet");

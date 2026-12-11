@@ -155,11 +155,13 @@ describe("Tauri desktop bridge native workspace disk adapter", () => {
       { overwrite: true, folder: "Brand" },
     );
     expect(written.ok).toBe(true);
+    // tauriInvoke always forwards Tauri's optional invoke options argument, so
+    // the third argument is an explicit undefined here.
     expect(invoke).toHaveBeenCalledWith("workspace_write_file_bytes", {
       name: "Poster.voo",
       bytes: [86, 79, 79],
       options: { overwrite: true, folder: "Brand" },
-    });
+    }, undefined);
     expect(events.map((e) => e.type)).toEqual(["file-written"]);
 
     invoke.mockResolvedValueOnce({ ok: true, bytes: [86, 79, 79, 2] });

@@ -31,7 +31,6 @@ describe("Frame tool", () => {
     const selectIndex = markup.indexOf('aria-label="editor.tool.select"');
     const frameIndex = markup.indexOf('aria-label="editor.tool.frame"');
     // Crop lives in the Select family menu, not as a separate toolbar button.
-    // The Frame button must stay before that menu's trigger in the toolbar.
     const selectMenuIndex = markup.indexOf('aria-haspopup="menu"');
     const brushIndex = markup.indexOf('aria-label="editor.tool.brush"');
     expect(selectIndex).toBeLessThan(frameIndex);

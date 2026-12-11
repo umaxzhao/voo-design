@@ -23,7 +23,7 @@ describe("welcome home actions", () => {
   it("imports selected HTML and closes welcome only after loading", async () => {
     const store = { loadVooProject: vi.fn(), setWelcomeOpen: vi.fn() };
     await importWelcomeHtml({ name: "site.htm", text: async () => "<main>Hello</main>" }, store);
-    expect(htmlToDocument).toHaveBeenCalledWith("<main>Hello</main>", { width: 1440, height: 900 });
+    expect(htmlToDocument).toHaveBeenCalledWith("<main>Hello</main>", { width: 1440, height: 900, imageSizeResolver: expect.any(Function) });
     expect(store.loadVooProject).toHaveBeenCalledWith(expect.objectContaining({ fileName: "site.voo", vooData: expect.objectContaining({ document: { id: "html-doc" } }) }));
     expect(store.setWelcomeOpen).toHaveBeenCalledWith(false);
     htmlToDocument.mockImplementationOnce(() => { throw new Error("invalid html"); });
@@ -51,11 +51,11 @@ describe("welcome home actions", () => {
   it("validates the provider, creates the design, then hands one generation intent to the panel", () => {
     const source = readWelcomeDashboard();
     const handler = source.slice(source.indexOf("const handlePromptSubmit"), source.indexOf("return { handlePromptSubmit }"));
-    expect(handler).toContain("buildGenerationIntent({");
+    expect(handler).toContain("composerGenerationIntent({");
     expect(handler).toContain("await resolveAgentProvider(intent.modelId)");
     expect(handler.indexOf("await resolveAgentProvider")).toBeLessThan(handler.indexOf("store.newVooProject"));
     expect(handler.indexOf("store.newVooProject")).toBeLessThan(handler.indexOf("store.setPendingGeneration(intent)"));
-    expect(handler).toContain("await handleCreateNew");
+    expect(handler).not.toContain("handleCreateNew(");
     expect(handler).not.toContain("dispatchToAgent(");
     expect(handler).not.toContain("setTimeout");
   });

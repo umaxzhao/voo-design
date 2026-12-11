@@ -49,8 +49,10 @@ export function restoreSerializedNodeLinks(readable) {
     if (cyclic) delete node.parentId;
   }
   // A clipping mask is only valid when the target layer survived the read.
-  // The base must paint (no group rows or regions) and must sit below the
-  // clipped layer, or the mask would clip into itself or into thin air.
+  // The base must paint (no plain group rows or regions) and must sit below the
+  // clipped layer, or the mask would clip into itself or into thin air. A
+  // container explicitly marked as a mask base paints its subtree as the mask,
+  // so it is a valid base even though its row is a group.
   const allIds = new Set(readable.map((node) => node.id));
   const paintOrder = new Map(readable.map((node, index) => [node.id, index]));
   for (const node of readable) {
@@ -63,8 +65,8 @@ export function restoreSerializedNodeLinks(readable) {
     const nodeIndex = paintOrder.get(node.id);
     if (
       !base ||
-      isGroupNode(base) ||
       isRegionNode(base) ||
+      (isGroupNode(base) && base.maskBase !== true) ||
       baseIndex >= nodeIndex
     ) {
       delete node.clipTo;

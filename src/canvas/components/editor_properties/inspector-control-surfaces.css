@@ -190,7 +190,7 @@ html[data-theme="light"]
 }
 
 /* Narrow controls keep the existing touch-sized typography defaults. */
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   [data-testid="editor-properties-panel"] {
     --inspector-control-height: 48px;
   }

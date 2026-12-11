@@ -4,6 +4,7 @@ import { openVooProject } from "../../store/open-project.js";
 import { isBitmapSourceName } from "../../store/pick-project-source.js";
 import { openBitmapAsProject } from "./open_bitmap.js";
 import { openRecentItem, OPEN_FAILED_KEY } from "./open_recent.js";
+import { pruneMissingRecent } from "./recent_file_prune.js";
 
 /** Handlers that open an existing project: file picker, recent item, or dropped file. */
 export function useWelcomeOpen({ setWelcomeOpen, setIsDragOver }) {
@@ -47,6 +48,9 @@ export function useWelcomeOpen({ setWelcomeOpen, setIsDragOver }) {
       setOpenNotice(null);
       setWelcomeOpen(false);
     } else {
+      // A missing workspace file/draft is stale state, not a retryable open:
+      // remove it so the card disappears after the list reloads.
+      pruneMissingRecent(item, result);
       setOpenNotice({ key: result.key, reason: result.reason });
     }
   };
@@ -61,6 +65,11 @@ export function useWelcomeOpen({ setWelcomeOpen, setIsDragOver }) {
       isBitmapSourceName(f.name) ||
       /\.(voo|zip|json|psd|fig|pen|svg)$/i.test(f.name ?? ""),
     );
+    if (!sourceFile && files.length) {
+      // Unsupported drop: say so instead of doing nothing.
+      setOpenNotice({ key: "welcome.drop.unsupported" });
+      return;
+    }
     if (sourceFile) {
       setOpenNotice(null);
       try {
