@@ -522,3 +522,5 @@ Checked whether the Shift+F10 / ContextMenu pattern applies to page-switcher row
 | Property-panel section header | No | No `onContextMenu` handler in `editor_properties/`; right-clicking Transform/Constraints/Appearance opens nothing. |
 
 Right-clicking a control inside the properties panel (e.g. the constraint Left/Top buttons) bubbles to the canvas handler and opens the canvas object menu - a separate minor issue, not a section-header context menu. No code change was made for this task because neither surface has its own context menu to open with the keyboard.
+
+**Follow-up (fixed):** right-clicking a control inside the properties panel no longer opens the canvas object menu. The canvas handler now ignores events whose target is inside the inspector (shared selector `CANVAS_CONTEXT_MENU_EXCLUSIONS` in `src/canvas/editor/canvas_context_target.js`), while right-clicking the canvas still opens it. `tests/unit/canvas_context_target.test.js` covers the inspector, form fields, editable text and the canvas itself; commit `f1e12826`.
