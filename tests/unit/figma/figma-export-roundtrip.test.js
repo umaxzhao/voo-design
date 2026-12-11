@@ -88,6 +88,22 @@ it("keeps each paint's scale mode in a stacked image fill", async () => {
   expect(back.document.nodes[0].fills.map((p) => [p.imageScaleMode, p.blendMode, p.imageTileScale])).toEqual([["fit", "multiply", undefined], ["tile", "screen", 2]]);
 });
 
+it("keeps an image fill's native rotation through the save path", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 4, 5, 6, 7]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const hashHex = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
+  const image = { hash, hashHex, bytes, name: "cover" };
+  const doc = { backgroundColor: "#ffffff", nodes: [
+    { id: "img", kind: "image", imageId: "cover", name: "Rotated", x: 0, y: 0, width: 80, height: 60, visible: true,
+      imageScaleMode: "fill", imageRotation: 90 },
+  ] };
+  const assets = new Map([["cover", image]]);
+  const container = buildFigContainer(doc, await createFigmaExportTemplate(), { imageAssets: assets });
+  expect(container.message.nodeChanges.at(-1).fillPaints[0].rotation).toBe(90);
+  const back = (await figBytesToVooFileStreaming(await serializeFigArchive(container, { name: "Rotated", images: assets }))).vooFile;
+  expect(back.document.nodes[0].imageRotation).toBe(90);
+});
+
 it.each(["union", "subtract", "intersect", "exclude"])("exports the %s Boolean result as path geometry", async (operation) => {
   const square = (x, y, w = 100, h = 100) => ({ type: "rect", x, y, w, h });
   const node = { id: "combined", kind: "boolean", name: "Combined", operation,

@@ -114,6 +114,8 @@ function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", i
     // A manual crop keeps its normalized sampling matrix (six finite numbers).
     const sampling = imageStyle?.imageTransform;
     const matrix = Array.isArray(sampling) && sampling.length === 6 && sampling.every(Number.isFinite) ? sampling : null;
+    const scaleMode = imageStyle?.imageScaleMode ?? "fill";
+    const rotation = Number.isFinite(imageStyle?.imageRotation) ? imageStyle.imageRotation : 0;
     return [{
       type: "IMAGE",
       opacity,
@@ -121,9 +123,11 @@ function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", i
       blendMode: blend,
       transform: matrix ? nativeImagePaintTransform(matrix) : IDENTITY,
       image: { hash: imageAsset.hash, name: imageAsset.name ?? "Image" },
-      imageScaleMode: ({fill:"FILL",fit:"FIT",tile:"TILE",crop:"STRETCH"})[imageStyle?.imageScaleMode] ?? "FILL",
+      imageScaleMode: ({fill:"FILL",fit:"FIT",tile:"TILE",crop:"STRETCH"})[scaleMode] ?? "FILL",
+      // Native rotation is a quarter turn on Fill/Fit/Tile; a crop bakes it into the sampling matrix.
+      ...(rotation !== 0 && scaleMode !== "crop" ? { rotation } : {}),
       // Tiled fills repeat the image at its scale; Figma stores it on the paint.
-      ...(imageStyle?.imageScaleMode === "tile" ? { scale: imageStyle.imageTileScale > 0 ? imageStyle.imageTileScale : 1 } : {}),
+      ...(scaleMode === "tile" ? { scale: imageStyle.imageTileScale > 0 ? imageStyle.imageTileScale : 1 } : {}),
       imageShouldColorManage: true,
       originalImageWidth: imageAsset.width ?? 0,
       originalImageHeight: imageAsset.height ?? 0,
