@@ -1,13 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { subscribeToCompactRail } from "../../src/canvas/use_is_compact_rail.js";
+import { COMPACT_RAIL_QUERY, subscribeToCompactRail } from "../../src/canvas/use_is_compact_rail.js";
 import {
   COMPACT_RAIL_INSET,
   editorPanelLayout,
   editorPanelVisibility,
 } from "../../src/canvas/components/editor_panel_layout.js";
+import { MOBILE_LAYOUT_MAX_WIDTH } from "../../src/shared/viewport_breakpoints.js";
 
-describe("compact rail layout (641-1023px)", () => {
+describe("compact rail layout (tablet band)", () => {
+  it("starts after the phone layout so the mobile drawer is never a pill", () => {
+    // The image editor applies editor-narrow (<=768) and editor-compact-rail at
+    // the same time when the bands overlap; the rail CSS comes later, so the
+    // phone bottom sheet collapses into a 12px grabber pill and its contents
+    // are hidden. Keep the rail band strictly above the mobile cutoff.
+    const min = Number(COMPACT_RAIL_QUERY.match(/min-width:\s*(\d+)px/)?.[1]);
+    const max = Number(COMPACT_RAIL_QUERY.match(/max-width:\s*(\d+)px/)?.[1]);
+    expect(min).toBe(MOBILE_LAYOUT_MAX_WIDTH + 1);
+    expect(max).toBe(1023);
+  });
+
   it("tracks the in-between viewport band", () => {
     let matches = false;
     const listeners = new Set();

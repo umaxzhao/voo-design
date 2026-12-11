@@ -154,8 +154,8 @@ export function editorPanelVisibility({
   historyOpen,
   compactRail = false,
 }) {
-  // In the 641–1023px rail band both panels sit at the stage edges as slim
-  // bars, so they never compete for the same column.
+  // In the tablet rail band (769–1023px) both panels sit at the stage edges
+  // as slim bars, so they never compete for the same column.
   const singlePanelColumn = !multi && !wide && !compactRail;
   const layersPanelShown =
     (wideLayersRail &&

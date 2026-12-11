@@ -271,7 +271,7 @@
 }
 
 /* --------------------------------------------------------------------------
- * 641-1023px: both side panels rest as a small grabber pill near the bottom
+ * 769-1023px: both side panels rest as a small grabber pill near the bottom
  * of their edge, like the handle under an iPhone floating window. Hovering
  * the pill (or the panel it opens) expands the panel in place; leaving
  * collapses it back to the pill. The phone layout below the mobile breakpoint is unchanged.
