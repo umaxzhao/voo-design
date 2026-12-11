@@ -27,11 +27,10 @@ export function gradientDefs(nodes) {
   const textures = new Map();
   nodes.forEach((node) => {
     if (typeof node.fill !== "string") return;
-    const textureKey = texturePaintKey(node.fill, node);
-    const textureId = `texture${textures.size}`;
-    const texturePattern = svgTexturePattern(node, textureId);
+    const texturePattern = svgTexturePattern(node, `texture${textures.size}`);
     if (texturePattern) {
-      if (!textures.has(textureKey)) { textures.set(textureKey, textureId); defs.push(texturePattern); }
+      const textureKey = texturePaintKey(node.fill, node);
+      if (!textures.has(textureKey)) { textures.set(textureKey, `texture${textures.size}`); defs.push(texturePattern); }
       return;
     }
     if (isMeshGradient(node.fill) && !ids.has(node.fill)) {
@@ -107,7 +106,14 @@ export function gradientDefs(nodes) {
   });
   return {
     defs,
-    idOf: (fill, node) => textures.has(texturePaintKey(fill, node)) ? `url(#${textures.get(texturePaintKey(fill, node))})` : ids.has(fill) ? `url(#${ids.get(fill)})` : null,
+    idOf: (fill, node) => {
+      // Texture fills are rare; skip the key serialisation when none exist.
+      if (textures.size) {
+        const textureKey = texturePaintKey(fill, node);
+        if (textures.has(textureKey)) return `url(#${textures.get(textureKey)})`;
+      }
+      return ids.has(fill) ? `url(#${ids.get(fill)})` : null;
+    },
   };
 }
 
