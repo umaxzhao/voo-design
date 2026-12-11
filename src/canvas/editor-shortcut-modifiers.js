@@ -136,7 +136,10 @@ export function handleModifierShortcut(event, context) {
         if (engine.canPasteFromInternalClipboard?.()) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          engine.paste();
+          // ⇧⌘V keeps the copied coordinates (Figma's paste in place); plain
+          // ⌘V centres the copy on the destination.
+          if (event.shiftKey && engine.pasteInPlace) engine.pasteInPlace();
+          else engine.paste();
           return true;
         }
         // Otherwise the paste event carries system clipboard data for

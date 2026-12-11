@@ -302,6 +302,40 @@ describe("Ctrl+] and Ctrl+[ layer ordering shortcuts", () => {
   });
 });
 
+describe("Paste in place", () => {
+  it.each([
+    ["Control", { ctrlKey: true }],
+    ["Meta", { metaKey: true }],
+  ])("keeps the layer position on %s+Shift+V", (name, modifiers) => {
+    const engine = {
+      canPasteFromInternalClipboard: () => true,
+      paste: vi.fn(),
+      pasteInPlace: vi.fn(),
+    };
+    const event = createKeyEvent({ code: "KeyV", shiftKey: true, ...modifiers });
+
+    const handled = handleModifierShortcut(event, { engine });
+
+    expect(handled).toBe(true);
+    expect(engine.pasteInPlace).toHaveBeenCalledOnce();
+    expect(engine.paste).not.toHaveBeenCalled();
+  });
+
+  it("still pastes normally without Shift", () => {
+    const engine = {
+      canPasteFromInternalClipboard: () => true,
+      paste: vi.fn(),
+      pasteInPlace: vi.fn(),
+    };
+    const event = createKeyEvent({ code: "KeyV", metaKey: true });
+
+    handleModifierShortcut(event, { engine });
+
+    expect(engine.paste).toHaveBeenCalledOnce();
+    expect(engine.pasteInPlace).not.toHaveBeenCalled();
+  });
+});
+
 describe("Agent shortcut conflict resolution", () => {
   it("provides clean conflict-free shortcut definition for Agent panel in catalog", () => {
     const viewGroup = DESIGN_SHORTCUT_GROUPS.find((g) => g.id === "view");

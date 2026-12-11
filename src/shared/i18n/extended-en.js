@@ -739,6 +739,7 @@ export default {
   "editor.shortcut.copy": "Copy layer",
   "editor.shortcut.requiresImage": "Requires an image or shape selection",
   "editor.shortcut.paste": "Paste layer",
+  "editor.shortcut.pasteInPlace": "Paste in place",
   "editor.shortcut.bringForward": "Bring forward",
   "editor.shortcut.sendBackward": "Send backward",
   "editor.shortcut.zoom100": "Zoom to 100%",
