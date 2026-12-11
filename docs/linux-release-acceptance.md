@@ -383,3 +383,22 @@ RTX 3090 24,576 MiB. Windows Chrome (headless, CDP 9334) drove
   (`ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 3090))`) but the
   harness exits 1 before completing; earlier full runs measured
   pan/zoom/drag 59.38 FPS, p95 16.9 ms.
+
+## Remaining items rechecked (2026-12-11)
+
+- **Six previously failing unit tests: no longer present.** At
+  `d62919043` the case files `component_property_apply.test.js` and
+  `voo_design_skill_migration.test.js` no longer exist; the exports they
+  expected are now present (`applyComponentProperties`,
+  `resolveInstanceComponentProperties`, `getDefaultInstalledAgentSkills`,
+  `ensureUniversalSkills`). Root cause was the earlier refactor commits that
+  renamed/removed those exports; not a Linux issue, and nothing remains to run.
+- **App-level OS drag-and-drop: still SKIP.** A debug (non-release) build was
+  produced (`src-tauri/target/debug/voo-design-tauri`, 199 MB) and launched with
+  `WEBKIT_INSPECTOR_SERVER=127.0.0.1:9222` under Xvfb/fluxbox: nothing listens on
+  9222 and the app log has no inspector error. This Tauri build has no devtools
+  feature flag in `Cargo.toml` (`tauri = { features = [] }`); enabling it and
+  using a WebKit inspector client is required. The Xdnd transport itself is
+  verified (see boundaries doc).
+- **Tray icon**: still not implemented (no TrayIcon code/config; tray feature
+  off); a tray host is also absent under fluxbox.
