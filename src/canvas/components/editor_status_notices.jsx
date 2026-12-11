@@ -9,7 +9,7 @@ export default function EditorStatusNotices({
   setPersistQuota, imageActionError, aiErrorText, setAiErrorText,
   splitLayersError, aiRepairDownload, engine, mattingDownload,
   downloadMattingModel, cancelMattingModelDownload, regionHint, regionHintTone,
-  regionHintFading, imageActionPending = false, t,
+  regionHintFading, imageActionPending = false, importNotice = null, t,
 }) {
   return <>
         {imageActionPending ? <div role="status" data-testid="editor-image-action-loading"
@@ -48,6 +48,49 @@ export default function EditorStatusNotices({
                 ? t(exportNotice)
                 : t("editor.exportHtml3dWarning")}
           </div>
+        ) : null}
+
+        {importNotice?.items?.length ? (
+          (() => {
+            const visible = importNotice.items.slice(0, 10);
+            const rest = importNotice.items.slice(10);
+            return (
+          <details
+            role="status"
+            data-testid="editor-import-notice"
+            className="absolute top-28 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-surface-raised px-3 py-2 text-[11px] text-amber-300 shadow-pop"
+          >
+            <summary className="cursor-pointer">
+              {t("editor.importWarning", { count: importNotice.items.length })}
+            </summary>
+            <ul className="mt-1 flex flex-col gap-0.5 text-[10px] text-amber-200/80">
+              {visible.map((item) => (
+                <li key={`${item.reason}|${item.fileName}`}>
+                  {t(`editor.importWarningReason.${item.reason}`)}
+                  {item.fileName ? <span className="ml-1 opacity-60">{item.fileName}</span> : null}
+                </li>
+              ))}
+              {rest.length ? (
+                <li>
+                  <details>
+                    <summary className="cursor-pointer">
+                      {t("editor.importWarningMore", { count: rest.length })}
+                    </summary>
+                    <ul className="mt-1 flex flex-col gap-0.5">
+                      {rest.map((item) => (
+                        <li key={`${item.reason}|${item.fileName}`}>
+                          {t(`editor.importWarningReason.${item.reason}`)}
+                          {item.fileName ? <span className="ml-1 opacity-60">{item.fileName}</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                </li>
+              ) : null}
+            </ul>
+          </details>
+            );
+          })()
         ) : null}
 
         {applyError ? (
@@ -189,5 +232,6 @@ EditorStatusNotices.propTypes = {
   regionHint: PropTypes.string,
   regionHintTone: PropTypes.string,
   regionHintFading: PropTypes.bool,
+  importNotice: PropTypes.shape({ items: PropTypes.arrayOf(PropTypes.shape({ reason: PropTypes.string, fileName: PropTypes.string })), extra: PropTypes.number }),
   t: PropTypes.func.isRequired,
 };

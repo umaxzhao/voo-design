@@ -19,6 +19,7 @@ import {
 } from "react";
 import EditorLayers from "./editor_layers.jsx";
 import EditorStatusNotices from "./editor_status_notices.jsx";
+import { useImportWarnings } from "./welcome_dashboard/welcome_import_notice.jsx";
 import { aiProgressPct, aiProgressLabel as describeAiProgress } from "./editor_ai_progress.js";
 import { getSelectedCanvasPageIds } from "./editor_canvas_selection.js";
 import {
@@ -177,6 +178,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const narrowViewport = useIsNarrow();
   const compactRail = useIsCompactRail();
   const welcomeOpen = useDesignStore((state) => state.welcomeOpen);
+  const documentDirty = useDesignStore((state) => state.isDirty);
 
   const nodeIds = useDesignStore((state) => state.editingNodeIds);
   const focusedId = useDesignStore((state) => state.editingNodeId);
@@ -240,6 +242,9 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   }, [originalImageIdsJson]);
 
   const [selectedInstanceChild, setSelectedInstanceChild] = useState(null);
+  // Shared with the welcome page: one notice, one expiry.
+  const importNotice = useImportWarnings();
+
   const { enginesRef, snapshotsRef, pendingCanvasSelectionRef, engineVersion,
     bump, openGuard, activeIds, handleEngine, handleBeforeDispose, handleVisibility } = useEditorEngineRegistry({
     nodeIds, nodes, focusedId, selectedInstanceChild,
@@ -298,8 +303,42 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   );
   // Tab hides both side panels so the canvas can fill the stage, as in Figma.
   const [panelsHidden, setPanelsHidden] = useState(false);
+  // Hovering a side edge reveals the panels; leaving them hides them again
+  // unless the button was clicked (keyboard/touch keeps them pinned).
+  const [hoverRevealedPanels, setHoverRevealedPanels] = useState(false);
+  const panelHoverTimerRef = useRef(null);
   const togglePanels = useCallback(
     () => setPanelsHidden((hidden) => !hidden),
+    [],
+  );
+  const revealPanelsOnHover = useCallback(() => {
+    if (panelHoverTimerRef.current) {
+      clearTimeout(panelHoverTimerRef.current);
+      panelHoverTimerRef.current = null;
+    }
+    setHoverRevealedPanels(true);
+    setPanelsHidden(false);
+  }, []);
+  const keepHoveredPanels = useCallback(() => {
+    if (panelHoverTimerRef.current) {
+      clearTimeout(panelHoverTimerRef.current);
+      panelHoverTimerRef.current = null;
+    }
+  }, []);
+  const scheduleHideHoveredPanels = useCallback(() => {
+    if (!hoverRevealedPanels) return;
+    keepHoveredPanels();
+    // A short delay bridges the gap between the edge strip and the panel.
+    panelHoverTimerRef.current = setTimeout(() => {
+      panelHoverTimerRef.current = null;
+      setHoverRevealedPanels(false);
+      setPanelsHidden(true);
+    }, 260);
+  }, [hoverRevealedPanels, keepHoveredPanels]);
+  useEffect(
+    () => () => {
+      if (panelHoverTimerRef.current) clearTimeout(panelHoverTimerRef.current);
+    },
     [],
   );
   const { editorWidth, editorRootRef } = useEditorWidth();
@@ -313,10 +352,12 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const [comparing, setComparing] = useState(false);
   /** Export popover state: open flag, chosen format and quality. */
   const [exportOpen, setExportOpen] = useState(false);
+  /** Non-fatal import skips, announced by the open path. */
   const [exportProgress, setExportProgress] = useState(null);
   const renderInstanceAbortRef = useRef(null);
   const [exportFormat, setExportFormat] = useState("png");
   const [exportQuality, setExportQuality] = useState(0.92);
+  const [exportAudioTrack, setExportAudioTrack] = useState(0);
   const [exportScale, setExportScale] = useState(1);
   const [exportRange, setExportRange] = useState("frame");
   /** Cheatsheet sheet state. */
@@ -560,6 +601,27 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
    */
   const autoMaskSupported = true;
   const selectedIds = engine?.getSelectedIds() ?? [];
+  // Cursor readout updates the DOM directly: a React state write per pointer
+  // move would re-render the whole editor.
+  const cursorReadoutRef = useRef(null);
+  const cursorFrameRef = useRef(0);
+  const updateCursorReadout = useCallback(
+    (event) => {
+      if (cursorFrameRef.current) return;
+      const { clientX, clientY } = event;
+      cursorFrameRef.current = requestAnimationFrame(() => {
+        cursorFrameRef.current = 0;
+        const live = enginesRef.current.get(focusedId)?.engine ?? engine;
+        const point = live?.toDocPoint?.(clientX, clientY);
+        if (!cursorReadoutRef.current) return;
+        cursorReadoutRef.current.textContent =
+          point && Number.isFinite(point.x) && Number.isFinite(point.y)
+            ? `${Math.round(point.x)}, ${Math.round(point.y)}`
+            : "–";
+      });
+    },
+    [engine, enginesRef, focusedId],
+  );
   const canCombineSelection = engine?.canCombineSelection() ?? false;
   const backgroundSelected = engine?.isBackgroundSelected() ?? false;
   const isolationGroupId = engine?.getIsolationGroupId() ?? null;
@@ -988,6 +1050,19 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   } = useEditorFeedback({
     engine, t, splitLayersError, clearSplitLayersError, maskError, retouchError, retouchErrorSeq,
   });
+
+  // Test-only notification injection, enabled only by ?voo-test=1.
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const testSearch = window.location?.search || "";
+    if (!testSearch.includes("voo-test=1") && !testSearch.includes("harness=1")) return undefined;
+    window.__vooTestNotify = {
+      exportNotice: (value = true) => setExportNotice(value),
+      imageActionError: (value = null) => setImageActionError(value),
+      aiErrorText: (value = null) => setAiErrorText(value),
+    };
+    return () => { delete window.__vooTestNotify; };
+  }, [setExportNotice, setImageActionError, setAiErrorText]);
 
   // Save/export/exit actions (apply, .voo save, export, close) live in their
   // own hook (plan-design-editor-fixes A5); dirtyIds is shared with the exit
@@ -1468,6 +1543,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       onPointerMoveCapture={(event) => {
         mobileCanvasGestures.onPointerMoveCapture(event);
         onMobilePanelPointerMoveCapture(event);
+        updateCursorReadout(event);
       }}
       onPointerUpCapture={(event) => {
         mobileCanvasGestures.onPointerUpCapture(event);
@@ -1495,6 +1571,24 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         setContextMenu({ x: event.clientX, y: event.clientY });
       }}
     >
+      {panelsHidden || hoverRevealedPanels ? (
+        <>
+          <div
+            aria-hidden="true"
+            data-testid="editor-panels-hover-left"
+            onPointerEnter={revealPanelsOnHover}
+            onPointerLeave={scheduleHideHoveredPanels}
+            className="absolute left-0 top-0 z-20 h-full w-4 max-sm:hidden"
+          />
+          <div
+            aria-hidden="true"
+            data-testid="editor-panels-hover-right"
+            onPointerEnter={revealPanelsOnHover}
+            onPointerLeave={scheduleHideHoveredPanels}
+            className="absolute right-0 top-0 z-20 h-full w-4 max-sm:hidden"
+          />
+        </>
+      ) : null}
       {panelsHidden ? (
         <>
           <button
@@ -1502,7 +1596,12 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             data-testid="editor-show-panels-left"
             aria-label={t("editor.panels.show")}
             title={t("editor.panels.show")}
-            onClick={() => setPanelsHidden(false)}
+            aria-expanded={false}
+            onPointerEnter={revealPanelsOnHover}
+            onClick={() => {
+              setHoverRevealedPanels(false);
+              setPanelsHidden(false);
+            }}
             className="absolute left-0 top-1/2 z-40 flex h-24 w-2.5 -translate-y-1/2 items-center justify-center rounded-r-md bg-neutral-900 text-neutral-500 outline-none transition-colors hover:bg-neutral-800 hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
           >
             <span aria-hidden="true" className="h-8 w-0.5 rounded-full bg-current" />
@@ -1512,7 +1611,12 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             data-testid="editor-show-panels-right"
             aria-label={t("editor.panels.show")}
             title={t("editor.panels.show")}
-            onClick={() => setPanelsHidden(false)}
+            aria-expanded={false}
+            onPointerEnter={revealPanelsOnHover}
+            onClick={() => {
+              setHoverRevealedPanels(false);
+              setPanelsHidden(false);
+            }}
             className="absolute right-0 top-1/2 z-40 flex h-24 w-2.5 -translate-y-1/2 items-center justify-center rounded-l-md bg-neutral-900 text-neutral-500 outline-none transition-colors hover:bg-neutral-800 hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
           >
             <span aria-hidden="true" className="h-8 w-0.5 rounded-full bg-current" />
@@ -1531,6 +1635,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           <div
             ref={freeStageRef}
             data-testid="editor-pages"
+            tabIndex={-1}
             className="absolute inset-0 overflow-clip"
             onPointerDownCapture={onFreePointerDown}
             onPointerMove={onFreePointerMove}
@@ -2170,10 +2275,12 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               exportProgress={exportProgress}
               onFormat={setExportFormat}
               onQuality={setExportQuality}
+              audioTrack={exportAudioTrack}
+              onAudioTrack={setExportAudioTrack}
               onScale={setExportScale}
               onExport={(options) => {
                 if (exportFormat === "fig") void exportProjectFormat("fig");
-                else void exportImage(options);
+                else void exportImage({ ...options, audioTrack: exportAudioTrack });
               }}
               onClose={cancelExport}
             />
@@ -2208,8 +2315,11 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               testId="editor-properties-panel"
               swapSide={inspectorSwap}
               onToggleSide={toggleSwapPanels}
+            onClosePanels={() => setPanelsHidden(true)}
               mobileExpanded={mobilePropertiesExpanded}
               onMobileToggleExpanded={toggleMobilePropertiesExpanded}
+              onPointerEnter={keepHoveredPanels}
+              onPointerLeave={scheduleHideHoveredPanels}
             >
               <Suspense fallback={null}>
                 <EditorCanvasInstanceProperties
@@ -2274,8 +2384,11 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             testId="editor-properties-panel"
             swapSide={inspectorSwap}
             onToggleSide={toggleSwapPanels}
+            onClosePanels={() => setPanelsHidden(true)}
             mobileExpanded={mobilePropertiesExpanded}
             onMobileToggleExpanded={toggleMobilePropertiesExpanded}
+            onPointerEnter={keepHoveredPanels}
+            onPointerLeave={scheduleHideHoveredPanels}
           >
             <Suspense fallback={null}>
               <EditorCanvasInstanceProperties
@@ -2764,6 +2877,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             onDeleteAnchor={() => engine?.deleteActiveAnchor?.()}
             swapSide={sidePanelSwap}
             onToggleSide={toggleSwapPanels}
+            onClosePanels={() => setPanelsHidden(true)}
             mobileExpanded={mobilePropertiesExpanded}
             onMobileToggleExpanded={toggleMobilePropertiesExpanded}
             onLayout={
@@ -2932,6 +3046,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
 
         {layersPanelShown ? (
           <EditorLayers
+            onPointerEnter={keepHoveredPanels}
+            onPointerLeave={scheduleHideHoveredPanels}
             assetEngine={engine}
             canvasPages={canvasPages}
             selectedCanvasIds={selectedCanvasIds}
@@ -2951,6 +3067,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             isolationGroupId={isolationGroupId}
             swapSide={swapPanels}
             onToggleSide={toggleSwapPanels}
+            onClosePanels={() => setPanelsHidden(true)}
             mobileExpanded={mobileLayersExpanded}
             onMobileToggleExpanded={toggleMobileLayersExpanded}
             onSelect={(index) => {
@@ -3102,6 +3219,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         {historyPanelOpen && !commentsOpen ? (
           <Suspense fallback={null}>
             <EditorHistoryPanel
+              onPointerEnter={keepHoveredPanels}
+              onPointerLeave={scheduleHideHoveredPanels}
               canUndo={engine?.canUndo() ?? false}
               canRedo={engine?.canRedo() ?? false}
               entries={engine?.getHistoryEntries?.() ?? []}
@@ -3109,6 +3228,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               onJumpTo={(idx) => void engine?.jumpToHistory?.(idx)}
               swapSide={sidePanelSwap}
               onToggleSide={toggleSwapPanels}
+            onClosePanels={() => setPanelsHidden(true)}
               mobileExpanded={mobilePropertiesExpanded}
               onMobileToggleExpanded={toggleMobilePropertiesExpanded}
               onUndo={presentationHistory.undo}
@@ -3275,6 +3395,35 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           data-testid="editor-zoom-position"
           className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-0"
         >
+          <div
+            data-testid="editor-status-bar"
+            className="pointer-events-none absolute bottom-1 left-2 z-10 flex max-w-[45vw] items-center gap-3 overflow-hidden font-mono text-[10px] leading-none text-neutral-400"
+          >
+            <span
+              ref={cursorReadoutRef}
+              data-testid="editor-cursor-position"
+              aria-label={t("editor.status.cursor")}
+              title={t("editor.status.cursor")}
+              className="tabular-nums"
+            >
+              –
+            </span>
+            <span data-testid="editor-selection-status" className="truncate">
+              {selectedIds.length > 1
+                ? t("editor.props.multiSelected", { count: selectedIds.length })
+                : selected
+                  ? selected.name || selected.kind
+                  : t("editor.status.noSelection")}
+            </span>
+            <span
+              data-testid="editor-save-status"
+              role="status"
+              aria-live="polite"
+              className={documentDirty ? "text-amber-300" : ""}
+            >
+              {documentDirty ? t("editor.pages.unsaved") : t("common.saved")}
+            </span>
+          </div>
           <div className="pointer-events-auto relative h-0">
             <EditorZoom
               onAddCanvas={
@@ -3337,13 +3486,15 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               canClearGuides={documentGuides.length > 0}
               onClearGuides={handleClearGuides}
               onImportMedia={openMediaPicker}
+              panelsHidden={panelsHidden}
+              onTogglePanels={togglePanels}
               onToggleSnapping={toggleSnapping}
             />
           </div>
         </div>
 
         <EditorStatusNotices
-          savedNotice={savedNotice} exportNotice={exportNotice} applyError={applyError}
+          savedNotice={savedNotice} exportNotice={exportNotice} applyError={applyError} importNotice={importNotice}
           persistQuota={persistQuota} setPersistQuota={setPersistQuota} imageActionError={imageActionError}
           imageActionPending={imageActionPending}
           aiErrorText={aiErrorText} setAiErrorText={setAiErrorText} splitLayersError={splitLayersError}

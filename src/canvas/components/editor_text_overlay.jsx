@@ -17,6 +17,7 @@ import { createUnmountGuard } from "./agent-panel/unmount_guard.js";
 export default function EditorTextOverlay({
   node,
   viewport,
+  engine = null,
   onCommit,
   onUpdate,
 }) {
@@ -26,6 +27,14 @@ export default function EditorTextOverlay({
   const genericFamily = /^(sans-serif|serif|monospace|cursive|fantasy|system-ui|ui-sans-serif|ui-serif|ui-monospace)$/i.test(family ?? "");
   const missingFont = family && !genericFamily && !isFigmaFontAvailable(family);
   const ref = useRef(null);
+  const [, forceViewport] = useState(0);
+  // Zoom/pan can change while the editor is open: read the live viewport and
+  // re-render on the engine's paints so the caret stays over the glyphs.
+  useEffect(() => {
+    if (!engine?.subscribeRender) return undefined;
+    return engine.subscribeRender(() => forceViewport((n) => n + 1));
+  }, [engine]);
+  const liveViewport = engine?.getViewport?.() ?? viewport;
   const [value, setValue] = useState(node.text ?? "");
   /** The live value, so the blur handler cannot commit a stale one. */
   const valueRef = useRef(value);
@@ -62,10 +71,17 @@ export default function EditorTextOverlay({
     return () => guard.unmount();
   }, []);
 
-  const fontSize = node.fontSize * viewport.zoom;
+  const overlayTop = Math.max(0, node.y * liveViewport.zoom + liveViewport.panY);
+  const fontSize = node.fontSize * liveViewport.zoom;
   // textLineHeight() resolves both ratio and pixel line heights the same way
   // the canvas renderer does; CSS must receive the absolute, zoomed value.
-  const lineHeight = textLineHeight(node) * viewport.zoom;
+  const lineHeight = textLineHeight(node) * liveViewport.zoom;
+  const [boxMaxHeight, setBoxMaxHeight] = useState(null);
+  useLayoutEffect(() => {
+    const stage = ref.current?.closest('[data-ui-guide="artwork"]') ?? ref.current?.parentElement;
+    const height = stage?.clientHeight ?? 0;
+    setBoxMaxHeight(height > 0 ? Math.max(lineHeight, height - overlayTop) : null);
+  }, [overlayTop, lineHeight, node.id]);
   const textTransform = node.textCase === "upper" ? "uppercase"
     : node.textCase === "lower" ? "lowercase"
     : node.textCase === "title" ? "capitalize"
@@ -82,8 +98,8 @@ export default function EditorTextOverlay({
           role="status"
           className="absolute z-20 rounded-lg bg-neutral-900 px-2 py-0.5 text-[11px] text-neutral-200 shadow-pop"
           style={{
-            left: Math.max(0, node.x * viewport.zoom + viewport.panX),
-            top: Math.max(0, node.y * viewport.zoom + viewport.panY - 32),
+            left: Math.max(0, node.x * liveViewport.zoom + liveViewport.panX),
+            top: Math.max(0, node.y * liveViewport.zoom + liveViewport.panY - 32),
             pointerEvents: "none",
           }}
         >
@@ -126,24 +142,28 @@ export default function EditorTextOverlay({
         }}
         spellCheck={false}
         rows={1}
-        className={`absolute z-20 resize-none overflow-hidden border-none bg-transparent p-0 outline-none ${
+        className={`absolute z-20 resize-none overflow-auto border-none bg-transparent p-0 outline-none ${
           // A fixed text box wraps live like the committed canvas render;
           // auto-width point text keeps the historical single-line behaviour.
           fixedBox ? "whitespace-pre-wrap break-words" : "whitespace-pre"
         }`}
         style={{
-          left: node.x * viewport.zoom + viewport.panX,
-          top: node.y * viewport.zoom + viewport.panY,
+          left: node.x * liveViewport.zoom + liveViewport.panX,
+          top: overlayTop,
+          maxHeight: boxMaxHeight ?? undefined,
           // A fixed box never widens under the caret; the canvas draws the same
           // box so editing must not reframe it.
           width: fixedBox
-            ? node.boxWidth * viewport.zoom
-            : Math.max(node.width * viewport.zoom, fontSize),
+            ? node.boxWidth * liveViewport.zoom
+            : Math.max(node.width * liveViewport.zoom, fontSize),
           // Auto height grows the box with wrapped lines as the user types; the
           // committed canvas render measures the same wrap, and the box starts
           // no shorter than that last measured height.
           height: "auto",
-          minHeight: Math.max(node.height * viewport.zoom, lineHeight),
+          minHeight: Math.min(
+            Math.max(node.height * liveViewport.zoom, lineHeight),
+            boxMaxHeight ?? Infinity,
+          ),
           margin: 0,
           padding: 0,
           border: 0,
@@ -167,14 +187,14 @@ export default function EditorTextOverlay({
             ]
               .filter(Boolean)
               .join(" ") || "none",
-          letterSpacing: (node.letterSpacing ?? 0) * viewport.zoom,
+          letterSpacing: (node.letterSpacing ?? 0) * liveViewport.zoom,
           lineHeight: `${lineHeight}px`,
           caretColor: node.fill,
           // A drop shadow is part of the layer's silhouette; leaving it out
           // makes the text look like it jumps up when editing starts.
           ...(node.shadow?.enabled
             ? {
-                textShadow: `${(node.shadow.offsetX ?? 0) * viewport.zoom}px ${(node.shadow.offsetY ?? 0) * viewport.zoom}px ${(node.shadow.blur ?? 0) * viewport.zoom}px ${node.shadow.color}`,
+                textShadow: `${(node.shadow.offsetX ?? 0) * liveViewport.zoom}px ${(node.shadow.offsetY ?? 0) * liveViewport.zoom}px ${(node.shadow.blur ?? 0) * liveViewport.zoom}px ${node.shadow.color}`,
               }
             : {}),
           // 直排: stack the characters and advance the columns with the same

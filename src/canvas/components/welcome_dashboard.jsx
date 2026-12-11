@@ -19,6 +19,7 @@ const CommunityTemplatesView = lazy(() => import("./community_templates_view.jsx
 import { AI_GEN_TYPES, CATEGORY_PILLS } from "./welcome_dashboard/welcome_constants.js";
 import { useWelcomeMenuDismiss } from "./welcome_dashboard/use_welcome_menu_dismiss.js";
 import { useWelcomeFiles } from "./welcome_dashboard/use_welcome_files.js";
+import ConfirmDialog from "./welcome_dashboard/confirm_dialog.jsx";
 import { useWelcomeFolders } from "./welcome_dashboard/use_welcome_folders.js";
 import { useWelcomeCreate } from "./welcome_dashboard/use_welcome_create.js";
 import { useWelcomeOpen } from "./welcome_dashboard/use_welcome_open.js";
@@ -32,6 +33,7 @@ import { WelcomeCollapsibleSidebar } from "./welcome_dashboard/welcome_collapsib
 import { WelcomeHiddenInputs } from "./welcome_dashboard/welcome_hidden_inputs.jsx";
 import { WelcomeRecentsTab } from "./welcome_dashboard/welcome_recents_tab.jsx";
 import { WelcomeOpenNotice } from "./welcome_dashboard/welcome_open_notice.jsx";
+import { useImportWarnings, WelcomeImportNotice } from "./welcome_dashboard/welcome_import_notice.jsx";
 import { WelcomeFileCollection } from "./welcome_dashboard/welcome_file_collection.jsx";
 import {
   WelcomeDropOverlay,
@@ -47,6 +49,7 @@ export { AI_GEN_TYPES, CATEGORY_PILLS };
 
 export default function WelcomeDashboard() {
   const { t, locale } = useI18n();
+  const importWarnings = useImportWarnings();
   const modelGroups = useModelGroups();
 
   const [activeTab, setActiveTab] = useState("recents");
@@ -107,6 +110,9 @@ export default function WelcomeDashboard() {
     setFolderError,
     handleCreateFolder,
     handleDeleteFolder,
+    pendingDeleteFolder,
+    confirmDeleteFolder,
+    cancelDeleteFolder,
   } = useWelcomeFolders({ t, activeFolder, setActiveFolder, setActiveTab });
 
   const { handleCreateNew, handleUseTemplate } = useWelcomeCreate({
@@ -312,6 +318,7 @@ export default function WelcomeDashboard() {
         )}
 
         <WelcomeOpenNotice t={t} notice={openNotice} />
+        <WelcomeImportNotice t={t} notice={importWarnings} />
 
         {/* =================== TAB 1: RECENTS =================== */}
         {activeTab === "recents" && (
@@ -406,6 +413,16 @@ export default function WelcomeDashboard() {
         handleConfirmRename={handleConfirmRename}
       />
 
+      <ConfirmDialog
+        open={Boolean(pendingDeleteFolder)}
+        title={t("welcome.folders.deleteConfirm", { name: pendingDeleteFolder?.name ?? "" })}
+        body=""
+        confirmLabel={t("welcome.dialog.confirm")}
+        cancelLabel={t("welcome.dialog.cancel")}
+        onCancel={cancelDeleteFolder}
+        onConfirm={confirmDeleteFolder}
+        testId="delete-folder-dialog"
+      />
       <WelcomeEmptyTrashModal
         t={t}
         confirmEmptyTrashOpen={confirmEmptyTrashOpen}

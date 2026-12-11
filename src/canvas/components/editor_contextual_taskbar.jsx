@@ -242,7 +242,7 @@ function EditorContextualTaskBar({
   const [storyboardError, setStoryboardError] = useState(null);
   const storyboardRequestRef = useRef(null);
   const pendingShotRef = useRef(null);
-  const encodedShotCacheRef = useRef(new Map());
+  const encodedShotCacheRef = useRef(null);
   const audioCacheRef = useRef(new Map());
   const storyboardPastRef = useRef([]);
   const storyboardFutureRef = useRef([]);
@@ -1345,7 +1345,15 @@ function EditorContextualTaskBar({
         width: output.width,
         height: output.height,
         fps: 30,
-        encodedCache: encodedShotCacheRef.current,
+        encodedCache: (() => {
+          if (encodedShotCacheRef.current?.projectId !== storyboardProjectId) {
+            encodedShotCacheRef.current = {
+              projectId: storyboardProjectId,
+              cache: createIndexedDbEncodedCache(storyboardProjectId),
+            };
+          }
+          return encodedShotCacheRef.current.cache;
+        })(),
         signal: controller.signal,
         onProgress: (fraction, detail) => {
           if (renderAbortRef.current !== controller) return;
@@ -1507,7 +1515,8 @@ function EditorContextualTaskBar({
               void clearStoryboardProject(storyboardProjectId, shots);
               void clearStoryboardMovie(storyboardProjectId);
               dropMovie();
-              encodedShotCacheRef.current.clear();
+              void encodedShotCacheRef.current?.cache?.clear?.();
+              encodedShotCacheRef.current = null;
               setStoryboard(null);
               setStoryboardError(null);
             }}
@@ -1686,9 +1695,9 @@ function EditorContextualTaskBar({
               if (file && id && engine?.replaceNodeBitmap) {
                 const reader = new FileReader();
                 reader.onload = () => {
-                  void engine.replaceNodeBitmap(id, reader.result, {
-                    resetCrop: true
-                  });
+                  // Keep the layer's size and crop: replacing the source
+                  // image must not reframe the composition.
+                  void engine.replaceNodeBitmap(id, reader.result);
                 };
                 reader.readAsDataURL(file);
               }
@@ -1830,7 +1839,7 @@ function EditorContextualTaskBar({
         <MoreMenuItem id="bringForward" label={label("bringForward")} icon={<IconChevronUp size={14} strokeWidth={1.5} />} onClick={() => { reorderSelection(engine, ids, 1); setMoreOpen(false); }} />
         <MoreMenuItem id="sendBackward" label={label("sendBackward")} icon={<IconChevronDown size={14} strokeWidth={1.5} />} onClick={() => { reorderSelection(engine, ids, -1); setMoreOpen(false); }} />
         <MoreMenuItem id="duplicate" label={label("duplicate")} shortcut={typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘D" : "Ctrl+D"} icon={<IconCopy size={14} strokeWidth={1.5} />} onClick={() => { engine?.duplicateSelected?.(); setMoreOpen(false); }} />
-        <MoreMenuItem id={node?.locked ? "unlock" : "lock"} label={label(node?.locked ? "unlock" : "lock")} icon={node?.locked ? <IconUnlock size={14} strokeWidth={1.5} /> : <IconLock size={14} strokeWidth={1.5} />} onClick={() => { ids.forEach(id => engine?.toggleLockNode?.(id)); setMoreOpen(false); }} />
+        <MoreMenuItem id={node?.locked ? "unlock" : "lock"} label={label(node?.locked ? "unlock" : "lock")} icon={node?.locked ? <IconUnlock size={14} strokeWidth={1.5} /> : <IconLock size={14} strokeWidth={1.5} />} onClick={() => { if (engine?.toggleLockNodes) engine.toggleLockNodes(ids); else ids.forEach(id => engine?.toggleLockNode?.(id)); setMoreOpen(false); }} />
         <MoreMenuItem id={node?.visible === false ? "show" : "hide"} label={label(node?.visible === false ? "show" : "hide")} icon={node?.visible === false ? <IconEyeOff size={14} strokeWidth={1.5} /> : <IconEye size={14} strokeWidth={1.5} />} onClick={() => { editAll({ visible: node?.visible === false }); setMoreOpen(false); }} />
         <MoreMenuItem id="delete" label={label("delete")} shortcut="⌫" icon={<IconTrash size={14} strokeWidth={1.5} />} onClick={() => { engine?.deleteSelected?.(); setMoreOpen(false); }} />
         {node?.kind === "canvasInstance" && onDetachInstance ? <MoreMenuItem id="detach-instance" label={t("editor.component.detach")} icon={<IconUnlink size={14} strokeWidth={1.5} />} onClick={() => { onDetachInstance(node.id); setMoreOpen(false); }} /> : onCreateComponent ? <MoreMenuItem id="create-component" label={t("editor.component.create")} icon={<IconDiamond size={14} strokeWidth={1.5} />} onClick={() => { onCreateComponent(); setMoreOpen(false); }} /> : null}

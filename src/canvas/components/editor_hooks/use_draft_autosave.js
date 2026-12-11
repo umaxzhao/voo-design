@@ -20,6 +20,7 @@ export function useDraftAutosave({ enginesRef, snapshotsRef, revision }) {
   if (!saverRef.current) {
     saverRef.current = createDraftAutosaver({
       delayMs: REALTIME_AUTOSAVE_DELAY_MS,
+      retryOnFalse: true,
       write: ({ skipCover = false } = {}) =>
         writeDraftSnapshot({
           store: useDesignStore.getState(),

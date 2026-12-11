@@ -1441,6 +1441,516 @@ PDF 导出不含演讲者备注，确认为既有边界并记为明确限制：P
 视口内 `(45,45)` 为红色 `[224,72,63,255]`，视口外 `(55,55)` 与 `(58,58)` 修复前为红色、修复后为透明
 `[0,0,0,0]`。
 
-已知边界：只有轴对齐视口能被精确裁切。旋转/倾斜视口目前不裁切，记录为 `it.fails`：
-`clips a rotated nested svg viewport exactly` → 实际 `rect.clipTo = null`，`mask nodes = 0`。
-实现精确裁切需要非矩形（旋转矩形）裁剪或几何求交，本轮不强行实现。
+已知边界（已修复）：旋转/倾斜视口此前不裁切。现在对非轴对齐视口生成四边形遮罩（四个变换后的角点组成的闭合路径，
+`maskBase`），与 canvas 几何求交后精确裁切。像素证据：旋转 30° 的视口，视口内 `(49,45)` 为红色
+`[224,72,63,255]`；视口外 `(53,61)` 修复前为红色、修复后为透明 `[0,0,0,0]`；遮罩为 `path`，4 个点。
+`<use>` 自身的 `preserveAspectRatio` 现在优先于 `<symbol>` 的值。
+
+### SVG overflow 解析顺序
+
+`overflow` 现在按 CSS 层叠解析：内联 `style` 优先于表现属性 `attrs.overflow`（此前属性优先，`style="overflow: hidden"`
+会被 `overflow="visible"` 覆盖而不裁切）。`overflow` 不继承：父 `<g style="overflow: visible">` 不会关闭子 `<svg>` 的默认
+`hidden`，两者均有单测。
+
+圆角祖先 `clip-path` 与嵌套视口裁切取交集已用像素验证：祖先圆角矩形 `100x100 rx=50`、视口 `(10,10,40,40)` 时，
+角落 `(10,10)`、`(12,12)` 为透明 `[0,0,0,0]`，内部 `(20,20)` 为 `[224,72,63,255]`。本轮未发现该组合的角落泄漏。
+
+### <use> 引用 <symbol> 的继承
+
+`<use>` 的 fill/stroke/stroke-width 会继承进 symbol 内容；symbol 自身的 `style` 覆盖 use 的值；
+symbol 自身的 `clip-path`/`mask` 现在也会应用（此前被忽略，内容溢出裁切区）。
+属性证据：`use fill=#ff0000` → 内容 `fill=#ff0000`；symbol `style="fill:#0000ff"` → `#0000ff`；
+symbol `clip-path` → 内容 `clipTo=<mask id>`。
+
+### <use> 引用 <symbol>：像素级验证
+
+`<symbol>` 自身的 `transform` 现在与 `<use>` 矩阵相乘（此前被忽略）。像素证据（`svg-nested-viewport-clip` e2e）：
+symbol `clip-path` 10×10、`transform="translate(5 5)"`、`opacity="0.5"`、内容 30×30 红色矩形时，
+`(7,7)=[223,72,64,128]`（红色、alpha 减半），`(20,20)` 与 `(2,2)` 均为 `[0,0,0,0]`（裁切外/变换前区域透明）。
+已知未修：容器 opacity 与子节点自身 opacity 是替换而非相乘（`0.5 × 0.8` 得到 `0.8`）。
+
+### SVG 容器透明度与 symbol 可见性
+
+容器 `opacity` 现在与子节点自身的 `opacity` 相乘（此前是替换）。像素证据：`<g opacity="0.5"><rect opacity="0.5">`
+在 `(15,15)` 为 `[223,72,64,64]`（alpha 64 ≈ 0.25×255）。`<symbol display="none">` 与
+`<symbol visibility="hidden">` 不再绘制内容：`(65,65)` 为 `[0,0,0,0]`，文档只有一个遮罩节点。
+已知未覆盖：子节点显式 `visibility="visible"` 覆盖祖先 `hidden` 的规则。
+
+### SVG visibility 与 display
+
+`visibility` 按 SVG 规则继承，且子节点可用 `visibility="visible"` 覆盖祖先的 `hidden`；`display:none` 直接移除整个子树（不可被子节点覆盖），普通 `<g>`、图形与 `<symbol>` 均统一处理。
+像素证据：祖先 `hidden` 中 `visibility="visible"` 的子矩形 `(15,15)=[224,72,63,255]`；同组未覆盖的矩形 `(45,15)`、
+`display:none` 分组 `(65,65)`、`display:none` 图形 `(15,65)` 均为 `[0,0,0,0]`。
+
+### SVG 文本导入
+
+- 内联 `tspan` 的 style（字号、填充等）现在生效：CSS 层叠中 style 优先于父元素的表现属性（此前父级 `font-size` 会覆盖 tspan 的 `style="font-size:20px"`）。
+- 无 x/y 的内联 tspan 不再被合并成一段普通文本，而是各自成节点并按前一段宽度推进 x，避免重叠。
+- `text-anchor` 在 tspan 上生效。
+- `writing-mode`（属性或 style，`vertical-rl`/`tb` 等）映射为文本的竖排方向。
+像素证据：`HH` tspan 20px 红色墨迹高 15px；竖排 `AB` 墨迹 8×21（高>宽），横排对照 16×9（宽>高）。
+
+### tspan 运行段：dx/dy、嵌套、textLength
+
+文本导入把 tspan 展开为运行段：`dx/dy` 平移当前位置并延续到后续段；嵌套 tspan 继承外层属性并可再用自身 style
+覆盖；`textLength`（默认 `lengthAdjust="spacing"`）把差值分配到字距上，节点宽度等于 textLength。
+像素证据：`AB` 12px 基准墨迹 `left=10,width=16`；`dx=40` 后 `left=50`；`textLength=100` 后 `width=100`。
+
+### tspan rotate 与 lengthAdjust
+
+`tspan rotate` 的首个角度现在应用到该段文本节点的 `rotation`。`lengthAdjust` 会被记录在节点上（`spacing` /
+`spacingAndGlyphs`），但真正的字形横向拉伸目前不受渲染器支持：两种情况都只把差值分配到字距，宽度等于 textLength。
+像素证据：`AB` 12px 基准墨迹高 9px，`rotate="30"` 后 14px；单行高 11px，`dy=20` 的第二行合计 31px。
+多行文本现状：每个 tspan 行导出一个独立文本节点，第二行 y 比第一行大 20。
+
+### 多行文本段落合并
+
+`tspan` 只带 `dy`（无 x/y）且样式相同时，不再生成独立节点，而是合并为一个多行文本节点（`Line\nNext`），
+并按 `dy / fontSize` 设置 `lineHeight`，使渲染行距与 SVG 一致；样式不同则仍分行。
+像素证据：单行墨迹高 11px，两行合并后 31px，且文档中只有 1 个文本节点。
+`rotate` 列表现状：只应用第一个角度（`rotate="0 15 30"` → 0），已加现状断言并记录为限制。
+
+### 合并段落的逐行行距
+
+一个文本节点只有一个 `lineHeight`，因此只有 `dy` 相同的行才合并；`dy` 不同的行另起节点，保持真实位置。
+像素证据（12px，三行 dy=20/30）：修复前合并为 1 个节点、墨迹高 71px（按最后一个 dy=30 排），
+修复后为 2 个节点、墨迹高 58px（第二行在 +20，第三行在 +50）。
+混合样式行：文本节点模型不支持富文本 run，无法在同一段落内保留每段字号/颜色，因此仍分行；该限制已记录。
+
+### rotate 列表逐字符角度
+
+`rotate="0 45"` 这类列表现在把运行段拆成逐字符文本节点，每个字符带自己的角度，x 按前序字符宽度推进；
+单个角度仍作用于整段。像素证据：`AB` 平放墨迹高 9px，第二字符旋转 45° 后为 10px，且文档中有 2 个文本节点。
+混合样式行受文本节点模型限制（无富文本 run），继续分行，已加现状断言。
+
+### rotate 以字形原点为轴
+
+逐字符旋转时，节点中心先按“旋转后基线原点回到原位”反推，因此旋转等价于绕字形原点旋转，而不是绕节点中心。
+像素证据：`rotate="0 45"` 时墨迹包围盒高 14px（修复前 10px，平放 9px），即第二字符从原点向上/向右展开。
+
+### 整段旋转同样以基线原点为轴
+
+单角度 `rotate` 的整段文本也按“旋转后基线原点回到原位”反推节点中心，与逐字符旋转一致。
+像素证据：`rotate="30"` 的 `AB` 墨迹包围盒高 13px（修复前 14px，平放 9px）；不变量测试断言基线原点误差 ≤1px。
+
+### clipPath 单位与结构
+
+`clipPathUnits="objectBoundingBox"` 现在映射到元素自身边界框（在元素用户空间内、元素变换之前）；此前
+`rect width="0.5"` 会被当作 0.5 用户单位。多子元素仍合并为 union 布尔遮罩，嵌套 clipPath 仍形成 clip 链。
+像素证据：`rect (10,20,100,50)` + objectBoundingBox `0.5×1` 时裁切节点为 `(10,20,50,50)`，
+`(30,40)` 为红色 `[224,72,63,255]`，`(80,40)` 为透明 `[0,0,0,0]`。
+已知限制：`<g>`/`<text>`/`<use>` 没有简单边界框，仍按用户空间处理。
+
+### maskContentUnits
+
+`maskContentUnits="objectBoundingBox"` 现在与 `clipPathUnits` 一样映射到元素边界框；此前 mask 内容被当作
+用户单位。像素证据：`rect (10,20,100,50)` + 白色 mask `0.5×1` 时遮罩节点为 `(10,20,50,50)`，
+`(30,40)` 为红色 `[224,72,63,255]`，`(80,40)` 为透明 `[0,0,0,0]`。
+现状断言：mask 自身的区域（`maskUnits` 的 x/y/width/height）不会作为节点导入，只导入内容形状。
+
+### mask 区域导入
+
+mask 显式声明的区域（x/y/width/height）现在导入为独立遮罩节点，内容遮罩裁到该区域，最终遮罩 = 区域 ∩ 内容；
+`maskUnits` 支持 `userSpaceOnUse` 与默认的 `objectBoundingBox`（百分比按元素盒解析）。
+像素证据：区域 `20×20`、内容 `40×40` 时，`(10,10)` 为红色 `[224,72,63,255]`，`(30,30)` 为透明 `[0,0,0,0]`；
+文档中有 2 个遮罩节点，内容遮罩 `clipTo` 指向区域。
+
+### mask 默认区域
+
+未声明区域时，mask 按规范的默认区域（元素盒的 -10% 起点、120% 尺寸）导入，内容遮罩裁到该区域；显式区域仍优先。
+像素证据：20×20 元素配 200×200 白色 mask 内容时，区域节点为 `(-2,-2,24,24)`，`(10,10)` 红色可见；
+`(30,30)` 在有无区域时均为透明，因为默认区域总是包含元素本身，所以这一项是结构保真而非像素变化。
+mask 自身的嵌套裁切链保留在区域节点之下。
+
+### userSpaceOnUse 的 mask 百分比
+
+`maskUnits="userSpaceOnUse"` 时，mask 区域的百分比按视口解析（x/y 相对视口原点，width/height 相对视口尺寸），
+普通数字仍为用户单位；`objectBoundingBox` 则始终按元素盒。像素证据：200×200 视口、`25%/50%` 区域为
+`(50,50,100,100)`，`(60,60)` 红色可见，`(20,20)` 透明。
+
+### 嵌套 svg 内的 mask 百分比
+
+`userSpaceOnUse` 的 mask 区域百分比现在按最近的 `<svg>` 视口解析：嵌套视口的 viewBox（无 viewBox 时为视口尺寸）
+成为内部坐标系，区域再随元素矩阵映射到文档空间（此前既用根 viewBox，也没有应用矩阵）。
+像素证据：200×200 根视口内嵌 `100×100 viewBox="0 0 10 10"`，区域 `50%` 解析为内部 `(5,5,5,5)`、文档空间
+`(50,50,50,50)`；`(60,60)` 红色可见，`(20,20)` 透明。
+
+### skewX / skewY
+
+`transform` 解析新增 `skewX`/`skewY`（此前被静默忽略，元素和遮罩区域都未倾斜）。倾斜矩阵下 mask 区域生成四边形路径。
+像素证据：`skewX(20)`、区域 `50..150` 时，`(100,100)` 为红色 `[224,72,63,255]`；
+`(55,140)` 在倾斜后的左边界（约 100.7）之外，为透明 `[0,0,0,0]`；区域节点为 4 点路径。
+
+### 倾斜下的文本与图片裁切
+
+文本在 `skewX` + `clipPath` 下已做像素验证：80px `HH` 的墨迹右边界 114px，位于基线处倾斜裁切带
+（`76.4..116.4`）之内，新增为 `svg-nested-viewport-clip` 的回归断言。
+
+图片裁切未覆盖：SVG 导入器没有 `<image>` 分支，无法经导入路径产生图片节点；直接构造带四边形遮罩的图片文档时，
+遮罩节点在提交文档时被移除，位图也不同步可用，因此没有得到可信像素结论，不标记为通过。
+另：倾斜的圆角裁切会退化为四边形路径（圆角丢失），已记录为已知保真损失。
+
+### 倾斜下的圆角裁切
+
+此前记录的“倾斜圆角裁切退化为四边形、圆角丢失”经重新验证不成立：圆角矩形在倾斜矩阵下保留
+`cornerRadius` 与 `shear`，渲染也保留弧形。像素证据：`skewX(20)` 的 `80×80 rx=20` 裁切中，
+边界框角落 `(55,41)` 为透明 `[0,0,0,0]`，中心 `(110,80)` 为红色 `[224,72,63,255]`。
+前一轮“角落被绘制”的结论来自取样点落在圆弧内部，已更正。新增单测与 e2e 回归断言。
+
+### SVG `<image>` 导入
+
+导入器新增最小 `<image>` 支持：`href`/`xlink:href` 作为来源，`x/y/width/height` 经当前矩阵映射为包围盒，
+并继承裁切、遮罩、分组与透明度。倾斜下的裁切只验证了结构（图片节点带有裁切、宽度按 skew 变宽 136.4），
+像素未验证：直接构造文档时引擎无法同步解析 data URL 位图，渲染结果为透明，因此不标记为像素通过。
+
+### <image> 的像素验证与 preserveAspectRatio
+
+在真实异步打开路径（`engine.open({ savedDoc })`，等待位图就绪后再取样）验证倾斜图片裁切：
+`skewX(20)` 且裁切到 `x<60` 时，`(50,50)` 为红色 `[224,72,63,255]`，`(10,50)` 与 `(80,50)` 均为透明
+`[0,0,0,0]`。此前直构文档的透明结果是同步路径限制，不是裁切错误。
+
+`preserveAspectRatio` 现在对已知内在尺寸的 PNG data URL 生效：默认 `xMidYMid meet` 会把 1×1 图片放进
+`100×50` 盒子的 `(25,0,50,50)`，`none` 保持 `(0,0,100,50)`。未知尺寸（JPEG、外链）仍按盒子拉伸。
+
+### <image> 内在尺寸：GIF / JPEG / WebP
+
+`dataUrlImageSize` 现在只读文件头即可识别 PNG（IHDR）、GIF（逻辑屏幕）、JPEG（SOF 标记）、
+WebP（VP8/VP8L/VP8X），无需解码；未知格式或外链仍按盒子拉伸。
+顺带修正 `preserveAspectRatio` 的 Y 轴对齐：`xMidYMid` 里的 `YMid` 之前因 `\b` 边界不成立而总是 0，
+嵌套视口与图片都受影响。
+像素证据（真实 `canvas.toDataURL` 生成的 8×4 JPEG/WebP）：两者都拟合为 `(0,25,100,50)`；
+WebP 打开后中心 `(50,50)` 为红色，左上 `(5,5)` 透明。
+
+### HTML <img> 内嵌 data URL
+
+`<img src="data:image/...">` 没有 CSS/属性尺寸时，现在按 data URL 的内在尺寸导入（PNG/GIF/JPEG/WebP 头部），
+而不是默认的 `160×160`；显式 CSS 尺寸仍然优先。头部解析抽到共享的 `image_header_size.js`，SVG 与 HTML 导入共用。
+像素证据（异步打开路径）：100×40 的 PNG 导入为 `(100,40)` 图片，中心 `(50,20)` 为红色 `[224,72,63,255]`，
+图片外 `(150,20)` 为页面白色背景。
+
+### 外链 <img>
+
+导入时无法同步请求外链图片，因此：可注入 `imageSizeResolver(src)` 供测试或调用方提供尺寸；未知时按 16:9
+占位（宽度沿用布局宽度）并记录 `img-size-unknown` 提示；显式 CSS/属性尺寸始终优先。
+测试证据：注入解析器得到 `120×80` 且无提示；未注入时 `200×113` 且含提示；CSS `40×30` 保持不变。
+
+### 外链图片尺寸探测
+
+默认 HTML 导入流程先 `HEAD` 外链 `<img>`（`html_import_probe.js`）：只处理 http/https 且去重，
+成功记录 `content-type`/`content-length`，失败记录状态码或 `network`/`not-image`。
+HEAD 不含像素尺寸，因此成功时仍用 16:9 占位并提示 `img-size-head-only`；失败时提示 `img-fetch-<原因>`；
+注入的 `imageSizeResolver` 返回真实尺寸时直接使用。
+测试证据：HEAD 只请求外链一次且带 `method: "HEAD"`；404 → `img-fetch-404`，网络异常 → `img-fetch-network`；
+可解析尺寸 → `120×80` 且无提示；占位保持 `200×113`。
+
+### 外链图片：Range GET 真实尺寸
+
+HEAD 之后追加 `GET` 带 `Range: bytes=0-2047`，用共享的 `imageHeaderSize(bytes)` 解析 PNG/GIF/JPEG/WebP 头部，
+得到真实像素尺寸；Range 请求失败或格式未知时仍回退 16:9 占位并保留原因提示。
+测试证据（mock fetch）：HEAD 只请求外链一次；Range GET 带 `Range: bytes=0-2047`，8×4 的 PNG 头解析为
+`{width:8,height:4}`；GET 抛错时解析器返回 `{headOnly:true}`，节点保持占位。
+
+### 外链图片：服务器忽略 Range 与探测缓存
+
+Range GET 现在只读取头部所需的字节：若服务器返回完整 200 响应，读取到 2048 字节后即取消剩余流，不再整张下载。
+探测结果（含失败原因）按源缓存，同一会话内重复导入不会重新请求。
+测试证据（mock fetch）：200 完整响应仍解析出 `8×4`，且流在 2048 字节后被取消（`canceled=true`）；
+同一源第二次探测不再发起请求；`clearExternalImageProbeCache()` 可在测试或源变化后清空。
+
+### 头部读够即取消流
+
+`readHeaderBytes` 每读一块就尝试解析头部，解析成功立即停止并取消 reader；Range GET 使用独立的
+`AbortController`，头部到手后 abort，即使服务器忽略 reader 的 cancel 也会断开连接。
+测试证据（mock fetch，200 完整响应且尾部缓慢）：8×4 PNG 解析成功，流被取消（`canceled=true`），
+总拉取字节从 **3101** 降到 **24**（≤64 的断言）。
+
+### ICO 与 AVIF 头部尺寸
+
+`imageHeaderSize` 新增 ICO（第一个目录项的宽高，0 表示 256）与 AVIF（ISOBMFF 中的 `ispe` 盒）。
+两者都只读头部，不依赖解码；未知格式仍返回 `null` 并由导入器回退占位。
+测试证据：32×16 与 256×256 的 ICO、64×48 的 AVIF 均解析正确；未知字节序列返回 `null`。
+
+### ICO 最大条目与 AVIF 深度头部
+
+ICO 现在遍历目录项，取面积最大的尺寸（0 仍表示 256）；AVIF 若在默认 2048 字节内找不到 `ispe`，
+会继续读取到 64KB（仅在文件确实是 AVIF 时），其他格式仍在首个完整头部处取消。
+测试证据：三尺寸 ICO（16×16 / 256×256 / 32×32）解析为 `256×256`；`ispe` 位于 3000 字节之后的
+AVIF 解析为 `64×48`；已知格式的提前取消测试仍通过（拉取 24 字节）。
+
+### foreignObject 与 switch
+
+`<foreignObject>` 的 HTML 子树被安全忽略（不进入画布）；`<switch>` 按顺序渲染第一个能产生内容的子节点，
+因此一个 foreignObject 不会吞掉后面的 rect/text。测试证据：switch 内 foreignObject 之后的 rect 仍被导入
+`(1,2,3,4)`；根级 foreignObject 不影响兄弟 rect `(5,6,7,8)`；只有不可渲染子节点的 switch 返回空数组且不抛错。
+已知限制：未实现 SVG 的 requiredFeatures/systemLanguage 条件选择，只做“第一个有内容者”。
+
+### switch 的条件选择
+
+`<switch>` 现在跳过 `systemLanguage` 与当前语言不匹配的子节点（精确匹配或主语言标签匹配，如 `zh` 与 `zh-CN`），
+`requiredFeatures` 因没有特性注册表而保守视为支持。语言可通过 `parseSvgStringToNodes(..., { language })`
+注入，默认取 `navigator.language`。
+测试证据：`systemLanguage="zz"` 后接 `"en"` 时只导入后者 `(20,2)`；`zh-CN` 在 `zh` 下匹配；
+未知 `requiredFeatures` 的节点仍被导入。
+
+### switch 使用编辑器语言
+
+`svgBytesToVooFile` 把 `getLocale()` 传给导入器，`<switch systemLanguage>` 按编辑器界面语言选择，
+`navigator.language` 仅在无界面语言时兜底。`requiredExtensions` 没有扩展注册表，保守视为支持（不丢弃内容）。
+测试证据：界面语言为 `zh` 时，`en` 在前的 switch 仍只导入 `zh` 分支 `(20,2)`；带未知 `requiredExtensions`
+的节点仍被导入 `(7,7)`。
+
+### 所有 SVG 入口共用界面语言
+
+新增 `parseSvgWithUiLanguage`（读取 `getLocale()`，`navigator.language` 仅兜底），
+`svgBytesToVooFile`、HTML 内联 SVG、`svg-layer-actions`、vector generation、rustorizer 与 unlimited-svg 图层入口
+统一使用它。顺带修复：HTML 内联 SVG 的白名单缺少 `<switch>`，整棵子树被丢弃。
+测试证据（界面语言 `zh`）：内联 SVG 的 switch 只导入 `zh` 分支 `(20,2)`；相关 8 个 SVG 文件 159 项、
+4 个 agent 入口文件 16 项通过。
+
+### HTML 内联 SVG 的元素白名单
+
+白名单补充 `<symbol>` 与 `<use>`（上一轮已补 `<switch>`），因此内联 SVG 中的 symbol 定义与 use 引用不再被丢弃。
+测试证据：`<symbol id="sym"><rect x=1 y=1 w=4 h=4/></symbol><use href="#sym" x=5 y=5/>`
+导入为 `(6,6,4,4)` 的矩形；相关 5 个 SVG 文件 124 项通过。
+
+### HTML 内联 SVG 白名单（续）
+
+补充 `<image>`、`<title>`、`<desc>`、`<marker>`。`<title>/<desc>/<marker>` 只作为定义/元数据被解析，
+不会绘制：导入器的跳过列表也加入了它们。测试证据：`<image>` 以 1×1 PNG 导入到 30×40 盒子时按默认 meet
+拟合为 `(10,25,30,30)`；title/desc 与 rect 共存时只导入 1 个 rect；带 marker 定义的 path 只导入 1 个 path。
+相关 5 个 SVG 文件 127 项通过。
+
+### marker-start/mid/end 最小绘制
+
+引用 `marker-*` 的 path/line/polyline/polygon 现在会绘制对应 `<marker>`：`orient="auto"` 沿线段方向（或固定角度），
+`viewBox` 映射到 `markerWidth × markerHeight`，`refX/refY` 对齐顶点。
+像素证据：20×20 的箭头 marker 挂在 `(10,50)-(60,50)` 的线段末端，`(50,50)` 为红色 `[224,72,63,255]`，
+箭头之外的 `(70,50)` 为透明 `[0,0,0,0]`。
+已知限制：未应用 `markerUnits="strokeWidth"` 的缩放；切向角以用户空间计算。
+渐变定义元素这一项太大，本轮只保留现状：白名单仍不含 `<linearGradient>`/`<radialGradient>`。
+
+### markerUnits 与渐变定义
+
+marker 现在遵循 `markerUnits`：默认 `strokeWidth` 按引用元素的描边宽度缩放，`userSpaceOnUse` 不缩放；
+切向角仍在用户空间由线段方向计算。像素证据：`stroke-width=4` 时箭头为 40×40（`x=20,y=30`），
+`(30,50)` 为红色 `[224,72,63,255]`，`(10,10)` 为透明。
+内联 HTML SVG 白名单补充 `linearGradient`/`radialGradient`/`stop`：`url(#g)` 填充现在解析为渐变而不是原样保留。
+测试证据：相关 5 个 SVG 文件 132 项通过。
+
+### orient 在非均匀变换下与 pattern 定义
+
+`orient="auto"` 的角度在用户空间计算后再随元素矩阵变换，因此非均匀缩放会按线段方向拉伸箭头。
+像素验证：`scale(2 1)` 下的水平线段箭头为 20×10，`(90,50)` 红色 `[224,72,63,255]`，`(70,40)` 透明。
+本轮未发现该路径的缺陷，只补了回归断言（此前已被 861a33e0 的矩阵实现覆盖）。
+白名单补充 `<pattern>`，并在跳过列表中忽略其内容：定义不会被当作内容绘制，引用它的 rect 仍正常导入。
+相关 5 个 SVG 文件 134 项通过。
+
+### pattern 填充
+
+`fill="url(#p)"` 引用 `<pattern>` 时，形状本身转为遮罩，pattern 内容按其 `x/y/width/height`（支持
+`patternUnits` 的 userSpaceOnUse 与 objectBoundingBox）及 `patternTransform` 平铺，并裁到形状内；上限 256 个瓦片。
+像素证据：10×10 瓦片（5×5 红色方块）铺满 20×20 矩形时共 4 个瓦片，`(12,12)` 与 `(22,12)` 为红色，
+瓦片间隙 `(17,17)` 与形状外 `(5,5)` 为透明。
+已知限制：pattern 内容未裁剪到单个瓦片；非矩形形状的瓦片裁切依赖形状遮罩。
+
+### pattern 瓦片裁剪
+
+每个瓦片现在是一个独立视口（`overflow` 默认 hidden）：瓦片内容被裁到自己的 10×10 区域，不会渗入相邻瓦片；
+`overflow="visible"` 时仍不裁。像素证据（瓦片内 8..13 的红色矩形）：瓦片内 `(9,2)` 红色，
+下一瓦片的 `(12,2)` 透明，下一瓦片自身内容 `(19,2)` 红色。
+
+### 倾斜瓦片的平行四边形裁剪
+
+倾斜矩阵下的 pattern 瓦片遮罩不再是外接矩形，而是四个变换后角点组成的闭合四边形，避免瓦片内容
+在包围盒与真实平行四边形之间泄漏。像素证据（`skewX(20)`、瓦片 10×10、内容 `x=8..13`）：
+`(9,1)` 红色，落在包围盒内但在平行四边形外的 `(12,1)` 透明，`(15,1)` 透明。
+
+### mask 与 clipPath 同时存在
+
+验证了三种组合（同一元素、祖先 clip + 子 mask、祖先 mask + 子 clip，以及黑色 luminance mask、圆角 clip）：
+可见区域始终是两者的交集，顺序不影响结果。本轮未发现缺陷，只补了像素回归断言：
+象限内红色，单独裁切/单独遮罩/两者之外均透明。
+
+### textPath
+
+`<textPath href="#path">` 不再被丢弃：内容整体放在路径起点（第一个锚点），并按起始段方向旋转；
+引用的路径缺失时退回文本元素自身的 x/y，不崩溃。文本仍是一个可编辑文本节点，未沿曲线逐字排布。
+测试证据：路径 `M 50 20 C ...` 上的 "Hello" 导入为 `(50, 10)` 的文本节点；缺失路径时仍产生 1 个文本节点。
+
+### textPath 沿曲线逐字排布
+
+`<textPath>` 的内容现在按字符逐个放到路径上：对锚点的贝塞尔段采样成折线，按弧长定位每个字符，
+并按其切线角旋转；`startOffset` 支持用户单位与百分比。引用路径缺失时仍退回文本自身的 x/y。
+像素证据：`M 20 80 Q 100 0 180 80` 上的 16px "HELLOWORLD" 墨迹顶部为 28、宽 101、覆盖 54 行，
+说明墨迹沿拱形展开，而不是停在起点的一条基线。
+
+### textPath 的 side / method / spacing
+
+`side="right"` 现在把文本放到路径另一侧（基线在路径下方，默认在路径上方）；`method` 与 `spacing` 仍按
+逐字符精确步进处理，已用现状断言固定。像素证据：水平路径 y=50 上，默认墨迹行 38..49（上方），
+`side="right"` 为 54..65（下方）。
+
+### textPath side=right 翻转字形
+
+`side="right"` 除了把基线移到路径另一侧，还把每个字形旋转 180°（切线角 + 180）。像素证据：40px "F"
+的墨迹质心在默认侧为 `(0.32, 0.40)`（左上偏重），右侧为 `(0.66, 0.60)`（右下偏重）。
+`method="stretch"` 与 `spacing="auto"` 仍按精确步进，已由现状断言固定。
+
+### textPath method="stretch"
+
+`method="stretch"` 把运行段沿剩余路径均匀展开：起点为 `startOffset`，步长为
+`(路径总长 - 起点) / 字符数`，字符仍按切线角摆放。像素证据：180 长的路径上 16px "AB" 的墨迹宽度
+由精确步进的 21px 变为 100px，右边界从 30 变为 109。`spacing="auto"` 仍保持精确步进（现状断言）。
+
+### textPath stretch 拉伸字形
+
+`method="stretch"` 不再只拉开间距：每个字符节点带一个水平放大的透视盒
+（`perspectiveCorners` 的 x 因子 = 步长 / 字符宽），渲染器据此真正横向拉伸字形。
+像素证据：180 长路径上的 16px "A"，自然墨迹宽 11px，stretch 后为 186px。
+`spacing="auto"` 仍为现状（精确步进）。
+
+### stretch 极端因子的采样质量
+
+量化（单个 16px "A"，按路径长度拉伸，统计墨迹中半透明像素占比）：
+
+| 路径长度 | 墨迹宽 | 不透明像素 | 半透明像素 | 半透明占比 | 中线过渡列 |
+|---|---|---|---|---|---|
+| 10（约 1×） | 11 | 19 | 49 | 0.72 | 0 |
+| 40（约 4×） | 42 | 5 | 312 | 0.98 | 41 |
+| 90 | 93 | 0 | 463 | 1.00 | 93 |
+| 180 | 186 | 0 | 693 | 1.00 | 186 |
+| 360 | 371 | 0 | 1113 | 1.00 | 371 |
+
+结论：因子 ≥4 时字形完全没有不透明像素，整幅墨迹都是插值出来的半透明边缘，即明显模糊。
+我尝试在文本变形前以 4× 超采样离屏画布，但与网格渲染器的源坐标契约冲突（输出宽度反而变小），
+已撤回，不在本轮落地。下一步应让 `renderWarpMesh` 接受逻辑源尺寸与物理纹理尺寸两个参数，
+或在拉伸时直接以最终宽度绘制文本。本轮只提交量化结论。
+
+### fill-rule 与 clip-rule
+
+路径的 `fill-rule` 现在写入节点的 `fillRule`（`evenodd`/`nonzero`），`<clipPath clip-rule>` 也应用到生成的裁切遮罩。
+像素证据（甜甜圈双轮廓、同向）：`nonzero` 中心为红色，`evenodd` 中心透明而外环红色；`clip-rule="evenodd"`
+的裁切中心透明、外环红色。
+
+### 默认 fill-rule 为 nonzero
+
+SVG 导入的路径在没有 `fill-rule` 时显式写入 `nonzero`（规范默认），不再落到渲染器的 `evenodd` 默认。
+像素证据（同向双轮廓甜甜圈、无 fill-rule）：中心为红色 `[224,72,63,255]`，与显式 `nonzero` 一致；
+`evenodd` 时中心仍透明。7 个相关 SVG 文件 159 项通过。
+
+### 笔路径默认 fill-rule 与子元素 clip-rule
+
+- 笔路径（无 fillRule）继续使用渲染器的 `evenodd` 默认：改为 `nonzero` 会让 10 个既有测试失败（遮罩、位图笔副本等），说明该默认被依赖。SVG/Figma/PSD 导入都会显式写入自己的 fillRule。已在渲染器加注释并加现状断言。
+- `clip-rule` 现在也在 clipPath 的子元素上读取，并优先于 clipPath 根的值（继承语义）。
+测试证据：子元素 `clip-rule="evenodd"` 的路径遮罩得到 `fillRule="evenodd"`；相关 SVG 文件 144 项通过
+（`editor-svg-resources` 的 1 项失败在 origin 上已存在，与本次无关）。
+
+### editor-svg-resources 的既有失败
+
+失败断言：`retains masks for bitmap-backed copies` 期望 `href="data:image/png;base64,2"`，实际遮罩是第三份编码。
+根因：maskId 被同时当作图片 id 编码一次，mask 源又被编码一次，且缓存每次返回新对象使 WeakMap 去重失效。
+修法：mask 只从其 mask 源编码一次；同一节点的位图查询在导出过程中记忆化，保持对象身份稳定。
+测试证据：该文件 3 项全部通过（此前 1 项失败），相关 4 个 SVG 文件 32 项通过。
+
+### 外部 <use> 引用
+
+`<use href="other.svg#id">`（或 https 外链）不会崩溃也不会尝试联网：内容被忽略，并在导入结果的
+`warnings` 中记录一次 `use-external-href`（按原因去重），同文档其他元素照常导入。
+测试证据：外链 use 得到空节点与一条警告；重复外链只警告一次，旁边的 rect 仍为 `(1,2,3,4)`。
+
+### 导入警告接入界面
+
+`svgBytesToVooFile` 现在把导入器的 `warnings` 带回结果；打开 SVG 时（`openSvgSource`）派发
+`voo:import-warnings` 事件，编辑器状态栏监听并显示琥珀色提示（8 秒后消失），文案为
+`editor.importWarning`（中英文均有）。
+测试证据：`EditorStatusNotices` 有警告时渲染 `role="status"` 与 `editor.importWarning`，无警告时不渲染；
+相关 4 个测试文件 90 项、i18n 覆盖 11 项通过。
+
+### 导入警告：所有入口与逐条原因
+
+`announceImportWarnings` 统一派发 `voo:import-warnings`，现在由打开 SVG 文件、资源导入
+（`importResourceFile`）与项目封面预览（`loadProjectCover`）共同使用。界面提示改为原生的
+`<details>/<summary>`：摘要显示数量，展开后逐条列出原因（`editor.importWarningReason.<code>`，中英文均有）。
+测试证据：`svgBytesToVooFile` 返回 `use-external-href`；派发助手只对有警告的调用发一次事件；
+提示组件渲染 `<details>`、`<summary>` 与逐条原因；相关 6 个测试文件 108 项通过。
+
+### 欢迎页导入警告与新原因
+
+欢迎页新增 `WelcomeImportNotice`（`<details>` 逐条原因），监听同一个 `voo:import-warnings` 事件，
+因此编辑器未打开时也能看到。导入器新增真实原因 `use-missing-target`（`<use>` 指向不存在的 id），
+中英文文案均已补充。
+测试证据：两条警告的欢迎页提示包含 `<details>` 与两个原因键，无警告时为空；相关 7 个测试文件 105 项通过。
+
+### 导入警告只有一份状态
+
+新增 `import_warnings_store.js`：一个外部 store 持有当前提示与 8 秒过期计时，欢迎页和编辑器都通过
+`useSyncExternalStore` 订阅它；事件监听只在第一个订阅者出现时安装一次，不再各自维护状态与定时器。
+测试证据：两个订阅者同时收到同一次事件并读到同一快照；8 秒后提示清空；相关 5 个测试文件 21 项通过。
+
+### 导入警告合并显示
+
+警告状态从“最近一次”改为合并队列：多次导入的原因按首次出现顺序去重合并，超过 10 条时只列前 10 条并显示
+“还有 N 条”（`editor.importWarningMore`，中英文均有）。欢迎页与编辑器提示共用该快照
+（`{ reasons, extra }`）。测试证据：两次导入的 3 个不同原因全部保留且去重；14 条时显示 10 条 + 剩余 4 条；
+相关 7 个测试文件 35 项通过。
+
+### 导入警告带来源文件名
+
+警告条目改为 `{ reason, fileName }`：合并时按“原因 + 文件名”去重，欢迎页与编辑器提示在每条原因后显示文件名。
+测试证据：`a.svg` 与 `b.svg` 两次导入后得到 3 条可区分的条目（含同名原因的两份来源）；提示组件渲染两个文件名。
+相关 6 个测试文件 26 项通过。
+
+### 折叠的其余警告
+
+store 保留全部合并条目，界面显示前 10 条，其余放入可折叠的“还有 N 条”列表（欢迎页与编辑器一致）。
+测试证据：12 条时第 10 条在摘要之前、第 11 条在其后，折叠列表里能看到最后一条文件名；相关 6 个测试文件 27 项通过。
+
+### text-anchor 与 dominant-baseline
+
+SVG 文本现在同时处理 `dominant-baseline`：`middle`/`central` 把盒顶放在 y - 半个字号，`hanging`/`text-before-edge`
+把盒顶放在 y，其余（含默认 alphabetic）保持 y - 字号；与 `text-anchor` 的横向偏移独立组合，tspan 同样适用。
+像素证据（20px 文本）：alphabetic 墨迹中心 42，middle 52，hanging 62（逐级下移）。相关 4 个测试文件 106 项通过。
+
+### 少见 dominant-baseline 值
+
+补上 `text-after-edge`、`ideographic`（盒底，y - 1.25 字号）与 `mathematical`（数学轴，y - 0.75 字号）。
+像素证据（20px）：墨迹中心 text-after-edge 37、alphabetic 42、middle 52、hanging 62；相关 4 个测试文件 108 项通过。
+
+### SVG <style> 的 class 规则
+
+内嵌 `<style>` 中的简单 `.name { ... }` 规则现在会被解析：元素的 `class` 合并为样式声明，内联 `style` 仍优先。
+不支持组合选择器、id/标签选择器与伪类（不猜测）。
+像素证据：`.brand { fill: #e0483f }` 的 rect 导入为 `fill="#e0483f"`，渲染 `(20,20)` 红色、`(60,60)` 透明；
+相关 5 个测试文件 119 项通过。
+
+### 去除背景失败的可见性
+
+之前 `maskErrorCode` 把 `matting:*` / `mattingNoBackend` 归为布尔失败，界面只显示 8 秒的通用
+“AI 失败”提示。现在它们映射为 `mattingRunFailed`，并显示 `editor.matting.runFailed` 的具体文案。
+测试证据：`matting_error_surface` 2 项、相关 3 个文件 6 项通过。
+说明：线上模型文件齐全（HEAD/GET 200），`manifest.json` 只收录放大模型、与切图无关；
+下载提示仅在 `isModelCached()` 为 false 时出现，已有缓存的用户不会再次看到。
+
+### 已缓存模型推理失败后的重新下载入口
+
+切图推理失败（`matting:*` / `mattingNoBackend`）时，除了具体错误文案，还会重新打开下载对话框的
+`runFailed` 状态，提供“重试/重新下载”按钮；重试会先清除缓存权重再下载，然后继续原来的操作。
+测试证据：失败判定 `isMattingFailure` 2 项、对话框 `runFailed` 显示 Retry 1 项，相关 6 个文件 39 项通过。
+
+### 模型功能的失败体验审计
+
+| 功能 | 失败时 | 重试/重新下载入口 | 结论 |
+|---|---|---|---|
+| 抠图（去除背景） | 具体文案 `editor.matting.runFailed` | `runFailed` 对话框，重试前清缓存（b63a2ae5） | 本轮前已修 |
+| AI 修补（ai-repair） | `runFailed` 状态 | 已存在：重试时 `deleteAiRepairModel` 后再下载（`ai-repair-tool.js`） | 无需改动 |
+| 放大（upscale） | 回退到双三次插值并提示 `editor.upscale.interpolationFallback` | 不阻塞用户，可再次点击 | 无需改动 |
+| 去噪 | 不是模型功能 | — | 不适用 |
+
+审计未发现新的缺口；本轮没有代码改动。
+
+### 放大失败的可见性
+
+`upscaleFailed`、`upscaleTileGeometryMismatch` 等放大失败此前与抠图一样退化为通用提示；现在映射为
+`upscaleRunFailed` 并显示 `editor.upscale.runFailed` 的具体文案（中英文）。
+测试证据：`matting_error_surface` 中放大 2 项通过，i18n 覆盖 16 项通过。
+另：`editor.importWarning*` 四条文案在并行合并中再次丢失，本轮已重新恢复。

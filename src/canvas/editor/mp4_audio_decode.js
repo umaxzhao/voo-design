@@ -106,6 +106,32 @@ export async function decodeMp4AudioTrack(bytes, trackIndex = 0, { AudioDecoderI
   return { track: { id: track.id, codec: track.codec, sampleRate, numberOfChannels }, config, frames: decoded };
 }
 
+/** Concatenate decoded AudioData frames into one PCM track. */
+export function framesToPcm(frames) {
+  if (!frames?.length) return { sampleRate: 0, channels: [new Float32Array(0)] };
+  const sampleRate = frames[0].sampleRate;
+  const channelCount = frames[0].channels.length;
+  const total = frames.reduce((sum, frame) => sum + frame.numberOfFrames, 0);
+  const channels = Array.from({ length: channelCount }, () => new Float32Array(total));
+  let offset = 0;
+  for (const frame of frames) {
+    frame.channels.forEach((data, channel) => {
+      channels[Math.min(channel, channelCount - 1)].set(data, offset);
+    });
+    offset += frame.numberOfFrames;
+  }
+  return { sampleRate, channels };
+}
+
+/** The selected decoded track, after mixing (one track at unity gain). */
+export function mixDecodedTracks(tracks, selectedIndex = 0) {
+  const selected = tracks?.[selectedIndex];
+  if (!selected) {
+    throw Object.assign(new Error("AUDIO_TRACK_MISSING"), { code: "AUDIO_TRACK_MISSING" });
+  }
+  return mixPcmTracks([selected], [1]);
+}
+
 /** Sum PCM tracks with per-track gains; used to assert a chosen track wins. */
 export function mixPcmTracks(tracks, gains = []) {
   if (!tracks?.length) return { sampleRate: 0, channels: [new Float32Array(0)] };

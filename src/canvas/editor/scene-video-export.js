@@ -53,7 +53,13 @@ function mediaReady(element, signal) {
  * MediaRecorder export keeps sound. Returns null when nothing is audible or
  * the platform has no AudioContext.
  */
-async function createExportAudio(doc, signal) {
+async function createExportAudio(doc, signal, { audioTrackIndex = 0 } = {}) {
+  // Only the first track is reachable through a media element.
+  if (audioTrackIndex > 0) {
+    throw Object.assign(new Error("AUDIO_TRACK_SELECTION_NEEDS_WEBCODECS"), {
+      code: "AUDIO_TRACK_SELECTION_NEEDS_WEBCODECS",
+    });
+  }
   const layers = collectAudibleLayers(doc);
   if (!layers.length || typeof document === "undefined") return null;
   const AudioContextClass = globalThis.AudioContext ?? globalThis.webkitAudioContext;
@@ -151,6 +157,16 @@ export function sceneVideoFormatSupported(format) {
  * type at export size. Scale with pixels per second, bounded so 4K stays sane
  * and small canvases do not waste bytes.
  */
+/**
+ * The MediaRecorder fallback records media elements, which expose only the
+ * first audio track. Track selection is a WebCodecs-path feature.
+ */
+export function resolveAudioTrackIndex({ deterministic, requested = 0 }) {
+  if (!deterministic) return 0;
+  const value = Math.floor(Number(requested));
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
 export function qualityBitrateMultiplier(quality) {
   if (quality == null || !Number.isFinite(Number(quality))) return 1;
   const q = Math.min(1, Math.max(0, Number(quality)));
@@ -209,7 +225,7 @@ async function waitUntilVisible(signal) {
 }
 
 /** Decode the document's audible layers into one offline mix. */
-async function renderExportAudio(doc, duration, signal) {
+async function renderExportAudio(doc, duration, signal, { audioTrackIndex = 0 } = {}) {
   const layers = collectAudibleLayers(doc);
   if (!layers.length) return null;
   const OfflineContext =
@@ -223,7 +239,17 @@ async function renderExportAudio(doc, duration, signal) {
     try {
       const response = await fetch(layer.src);
       if (!response.ok) continue;
-      const buffer = await context.decodeAudioData(await response.arrayBuffer());
+      const bytes = await response.arrayBuffer();
+      let buffer;
+      if (audioTrackIndex > 0) {
+        const { decodeMp4AudioTrack, framesToPcm } = await import("./mp4_audio_decode.js");
+        const decoded = await decodeMp4AudioTrack(new Uint8Array(bytes), audioTrackIndex);
+        const pcm = framesToPcm(decoded.frames);
+        buffer = context.createBuffer(pcm.channels.length, pcm.channels[0].length, pcm.sampleRate);
+        pcm.channels.forEach((data, channel) => buffer.copyToChannel(data, channel));
+      } else {
+        buffer = await context.decodeAudioData(bytes);
+      }
       const start = Math.max(0, layer.timing?.start ?? 0);
       if (start >= duration) continue;
       const speed = Math.max(0.01, layer.media?.speed ?? 1);
@@ -319,7 +345,7 @@ export async function pickAvcCodec(config) {
  * Encode exact frames with WebCodecs and mux them into MP4. Returns null when
  * the codec or muxer is unavailable so the caller can keep the recorder path.
  */
-async function exportDeterministicVideo(engine, { format, resolveCanvas, onProgress, signal, scale, quality = null }) {
+async function exportDeterministicVideo(engine, { format, resolveCanvas, onProgress, signal, scale, quality = null, audioTrackIndex = 0 }) {
   if (!deterministicExportEligible(engine.getDocument(), format)) return null;
   if (typeof globalThis.VideoEncoder !== "function" || typeof globalThis.VideoFrame !== "function") return null;
   const doc = engine.getDocument();
@@ -335,7 +361,7 @@ async function exportDeterministicVideo(engine, { format, resolveCanvas, onProgr
   if (!codec) return null;
   const audible = collectAudibleLayers(doc);
   const audioBuffer = audible.length
-    ? await renderExportAudio(doc, duration, signal).catch(() => null)
+    ? await renderExportAudio(doc, duration, signal, { audioTrackIndex }).catch(() => null)
     : null;
   // Losing the document's sound to gain deterministic frames is not a win:
   // keep the recorder path when the mix cannot be decoded or encoded.
@@ -374,6 +400,7 @@ async function exportDeterministicVideo(engine, { format, resolveCanvas, onProgr
     for (let index = 0; index < totalFrames; index += 1) {
       signal?.throwIfAborted();
       await waitUntilVisible(signal);
+      if (engine.getDocument() !== doc) throw new Error("EXPORT_VIDEO_CHANGED");
       if (encoderError) throw encoderError;
       const renderStart = performance.now();
       paint(renderFrame(index / frameRate));
@@ -440,12 +467,12 @@ function nextFrame(signal) {
 }
 
 /** Adapted from Voo Create's canvas/MediaRecorder exporter, using explicit frame times. */
-export async function exportSceneVideo(engine, { format, resolveCanvas, onProgress, signal, scale = 1, quality = null }) {
+export async function exportSceneVideo(engine, { format, resolveCanvas, onProgress, signal, scale = 1, quality = null, audioTrackIndex = 0 }) {
   signal?.throwIfAborted();
   const deterministic = await exportDeterministicVideo(engine, {
-    format, resolveCanvas, onProgress, signal, scale, quality,
+    format, resolveCanvas, onProgress, signal, scale, quality, audioTrackIndex,
   }).catch((error) => {
-    if (signal?.aborted) throw error;
+    if (signal?.aborted || error?.message === "EXPORT_VIDEO_CHANGED") throw error;
     return null;
   });
   if (deterministic) return deterministic;
@@ -473,7 +500,9 @@ export async function exportSceneVideo(engine, { format, resolveCanvas, onProgre
   };
   // Sound is optional: a document with no audible media, or a browser without
   // Web Audio, still exports the silent picture rather than failing.
-  const audio = await createExportAudio(doc, signal).catch(() => null);
+  // The fallback cannot select a track; keep it on the first one explicitly.
+  const fallbackTrack = resolveAudioTrackIndex({ deterministic: false, requested: audioTrackIndex });
+  const audio = await createExportAudio(doc, signal, { audioTrackIndex: fallbackTrack }).catch(() => null);
   paint(initial);
   const stream = canvas.captureStream(frameRate);
   for (const track of audio?.tracks ?? []) stream.addTrack(track);

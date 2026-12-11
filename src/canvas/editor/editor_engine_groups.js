@@ -4,6 +4,7 @@
  * Extracted from editor_engine.js to isolate container node manipulation.
  */
 
+import { groupBounds } from "./group_bounds.js";
 import {
   canCombine,
   createGroupNode,
@@ -37,15 +38,12 @@ export function createEngineGroups({
     const units = groupingRoots(doc, selectionUnits().map(node => node.id));
     if (units.length < (frame ? 1 : 2)) return;
     if (frame && units.some(node => node.locked || isLockedByGroup(doc, node))) return;
-    const left = Math.min(...units.map((node) => node.x));
-    const top = Math.min(...units.map((node) => node.y));
-    const right = Math.max(...units.map((node) => node.x + node.width));
-    const bottom = Math.max(...units.map((node) => node.y + node.height));
+    // A path or transformed child may carry a stale/degenerate stored box;
+    // the group must wrap what is actually drawn.
+    const bounds = groupBounds(units);
+    if (!bounds) return;
     const folder = createGroupNode({
-      x: left,
-      y: top,
-      width: right - left,
-      height: bottom - top,
+      ...bounds,
       section,
       name,
     });

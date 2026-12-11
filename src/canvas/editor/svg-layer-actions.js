@@ -15,12 +15,12 @@ export function createSvgLayerActions({
 }) {
   async function prepareSvgInsertion(svgString) {
     const {
-      parseSvgStringToNodes
+      parseSvgWithUiLanguage
     } = await import("./editor_svg_import.js");
     const {
       nodes: parsedNodes,
       bounds
-    } = parseSvgStringToNodes(svgString);
+    } = parseSvgWithUiLanguage(svgString);
     if (!parsedNodes || parsedNodes.length === 0) {
       throw new Error("No renderable shapes found in SVG");
     }
@@ -78,12 +78,12 @@ export function createSvgLayerActions({
     const targetNode = doc.nodes.find(n => n.id === nodeId);
     if (!targetNode) return;
     const {
-      parseSvgStringToNodes
+      parseSvgWithUiLanguage
     } = await import("./editor_svg_import.js");
     const {
       nodes: parsedNodes,
       bounds
-    } = parseSvgStringToNodes(svgString);
+    } = parseSvgWithUiLanguage(svgString);
     if (!parsedNodes || parsedNodes.length === 0) return;
     const offsetX = targetNode.x - bounds.x;
     const offsetY = targetNode.y - bounds.y;

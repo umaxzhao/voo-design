@@ -83,7 +83,10 @@ describe("SVG import with defs, gradients, clipPath, mask and text", () => {
     const mask = nodes.find(node => node.id === ellipse.clipTo);
     expect(ellipse.fill).toContain("ellipse 40% 20% at 35% 60%");
     expect(mask).toMatchObject({ x: 0, y: 0, width: 90, height: 70, maskType: "luminance" });
-    expect(nodes.find(node => node.id === mask.clipTo)).toMatchObject({ x: 20, y: 10, width: 40 });
+    // The mask now has a region around it; the nested clip stays behind it.
+    const region = nodes.find(node => node.id === mask.clipTo);
+    expect(region).toMatchObject({ x: -10, y: -8, width: 120, height: 96 });
+    expect(nodes.find(node => node.id === region.clipTo)).toMatchObject({ x: 20, y: 10, width: 40 });
     expect(nodes.find(node => node.kind === "text")).toMatchObject({ fontFamily: "Segoe UI", text: "A&B <C>" });
   });
 

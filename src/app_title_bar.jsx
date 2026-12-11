@@ -191,6 +191,7 @@ export default function AppTitleBar() {
           <button
             className="app-title-desktop-action disabled:cursor-wait disabled:opacity-40 inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap leading-none cursor-pointer rounded-lg px-2.5 py-1 text-neutral-400 transition-colors hover:bg-white/10 hover:text-neutral-200 font-medium"
             type="button"
+            data-testid="titlebar-import"
             disabled={welcomeActionsPending}
             onClick={handleImport}
             title={t("titlebar.openTitle")}
@@ -277,8 +278,12 @@ export default function AppTitleBar() {
                 <button
                   type="button"
                   role="menuitem"
+                  data-testid="titlebar-export-menu-item"
                   onClick={() => {
                     setMoreOpen(false);
+                    // The menu item unmounts: focus the persistent trigger so
+                    // the Export dialog has somewhere to return focus to.
+                    moreRef.current?.querySelector("button")?.focus();
                     handleNewOrExport();
                   }}
                   className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-neutral-200 hover:bg-white/10"

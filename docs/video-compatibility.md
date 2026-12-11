@@ -108,3 +108,49 @@ on this fixture; the size/quality trade-off is steep.
 - The tested Chromium/WebView2 reports `video.audioTracks === undefined`, so a
   track selector cannot be built on the media element. No MP4 demuxer
   dependency is present; selecting track 2 would need one plus `AudioDecoder`.
+
+## Resume equivalence
+
+IndexedDB keeps completed encoded segments; a resumed export reads the
+manifest and skips them. Two runs, each with two scenarios, used a real
+multi-track shot and mixed its second (880Hz) audio track:
+
+- Baseline and resumed exports: 20 frames each.
+- Decoded frame mean absolute difference: 0; maximum pixel difference: 0.
+- Decoded audio sample maximum difference: 0; both 100,310 samples.
+- Both mixes measured 1760 zero crossings/s, i.e. 880Hz.
+- Draw counts: shot 1 stayed at 10 across resume; shot 2 went 1 -> 11.
+- MP4 byte hashes can still differ because of H.264 encoder
+  non-determinism, so acceptance uses decoded frames and audio, not the hash.
+
+The full GUI export could not be automated because the welcome document open
+path is unstable. `tests/e2e/resume-export.e2e.mjs` drives the same
+cancel → export sequence through the assembly in a real browser and asserts the
+cache reuse and decoded equivalence above.
+
+Export progress is now a one-way ratchet (`clampExportProgress`): late or
+repeated events cannot rewind the percentage. Cancelling aborts the attempt,
+clears busy/progress, closes the dialog and produces no file; the durable
+segment cache remains for the next export.
+
+## Desktop workspace-driver limit
+
+The stale-recent pruning flow was verified twice on the Web IDB driver with a
+real deleted workspace file (`tests/e2e/welcome-recent-prune.e2e.mjs`):
+the deleted card disappeared and an unrelated recent card survived.
+
+The same flow on the desktop filesystem driver passed twice on 2026-12-10
+using the Tauri candidate launched in Session 1 with PsExec (CDP 9230,
+`window.vooDesktop.workspace` present). In each of two rounds: the deleted
+card disappeared, the unrelated recent card survived, and the recent record
+was removed.
+
+## Disk-full export evidence
+
+A 4 MB disk image (`hdiutil`, MS-DOS) was mounted and filled to simulate a full
+volume. Two runs of `writeExportWithCleanup` writing a 5 MB payload to it
+returned `{ code: "EXPORT_WRITE_FAILED", cause: "ENOSPC", cleaned: true }`.
+
+The complete export-dialog UI path was not executed: macOS has no tmpfs, the
+browser build downloads instead of writing through the desktop bridge, and the
+native save dialog cannot be driven to the mounted volume in this harness.

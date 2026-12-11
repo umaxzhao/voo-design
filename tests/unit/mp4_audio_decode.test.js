@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
-import { audioSpecificConfig, extractMp4AudioTrack, mixPcmTracks } from "../../src/canvas/editor/mp4_audio_decode.js";
+import { audioSpecificConfig, extractMp4AudioTrack, framesToPcm, mixDecodedTracks, mixPcmTracks } from "../../src/canvas/editor/mp4_audio_decode.js";
 
 const fixture = new Uint8Array(fs.readFileSync("tests/fixtures/media/multi-audio.mp4"));
 const sine = (hz, seconds = 1, rate = 48000) => {
@@ -28,6 +28,23 @@ describe("MP4 audio decoding helpers", () => {
     const onlyFirst = mixPcmTracks(tracks, [1, 0]);
     expect(crossings(onlyFirst.channels[0])).toBeGreaterThan(850);
     expect(crossings(onlyFirst.channels[0])).toBeLessThan(910);
+  });
+
+  it("keeps 880Hz when the second decoded track is selected", () => {
+    const first = sine(440);
+    const second = sine(880);
+    expect(crossings(mixDecodedTracks([first, second], 1).channels[0])).toBeGreaterThan(1700);
+    expect(crossings(mixDecodedTracks([first, second], 0).channels[0])).toBeLessThan(910);
+    expect(() => mixDecodedTracks([first], 1)).toThrow(/AUDIO_TRACK_MISSING/);
+  });
+
+  it("concatenates decoded frames in order", () => {
+    const pcm = framesToPcm([
+      { sampleRate: 48000, numberOfFrames: 2, channels: [new Float32Array([1, 2])] },
+      { sampleRate: 48000, numberOfFrames: 2, channels: [new Float32Array([3, 4])] },
+    ]);
+    expect(pcm.sampleRate).toBe(48000);
+    expect([...pcm.channels[0]]).toEqual([1, 2, 3, 4]);
   });
 
   it("extracts encoded samples from the second track of the real fixture", async () => {

@@ -52,13 +52,17 @@ export function useWelcomeFolders({ t, activeFolder, setActiveFolder, setActiveT
     }
   };
 
-  const handleDeleteFolder = async (e, folder) => {
+  const [pendingDeleteFolder, setPendingDeleteFolder] = useState(null);
+  const handleDeleteFolder = (e, folder) => {
     e.preventDefault();
     e.stopPropagation();
-    if (
-      !window.confirm(t("welcome.folders.deleteConfirm", { name: folder.name }))
-    )
-      return;
+    setPendingDeleteFolder(folder);
+  };
+  const cancelDeleteFolder = () => setPendingDeleteFolder(null);
+  const confirmDeleteFolder = async () => {
+    const folder = pendingDeleteFolder;
+    setPendingDeleteFolder(null);
+    if (!folder) return;
     try {
       const result = await workspaceStorage.deleteFolder(folder.name);
       if (result.ok) {
@@ -91,5 +95,8 @@ export function useWelcomeFolders({ t, activeFolder, setActiveFolder, setActiveT
     setFolderError,
     handleCreateFolder,
     handleDeleteFolder,
+    pendingDeleteFolder,
+    confirmDeleteFolder,
+    cancelDeleteFolder,
   };
 }

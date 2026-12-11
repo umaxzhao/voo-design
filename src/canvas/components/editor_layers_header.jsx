@@ -1,4 +1,4 @@
-import { IconSearch, IconSwap, IconChevronDown } from "../icons.jsx";
+import { IconSearch, IconSwap, IconChevronDown, IconClose } from "../icons.jsx";
 import { layerPanelModelType } from "./editor_layers_contract.js";
 export default function EditorLayersHeader({
   model
@@ -13,6 +13,7 @@ export default function EditorLayersHeader({
     showSearch,
     search,
     onToggleSide,
+    onClosePanels,
     onMobileToggleExpanded,
     mobileExpanded,
     listRef
@@ -83,6 +84,16 @@ export default function EditorLayersHeader({
         <IconSwap
           size={13}
         />
+      </button> : null}
+      {onClosePanels ? <button
+        type="button"
+        data-testid="editor-hide-panels"
+        onClick={onClosePanels}
+        aria-label={t("editor.panels.hide")}
+        title={t("editor.panels.hide")}
+        className="editor-panel-close flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+      >
+        <IconClose size={13} />
       </button> : null}
     </div>
     {onMobileToggleExpanded ? <button

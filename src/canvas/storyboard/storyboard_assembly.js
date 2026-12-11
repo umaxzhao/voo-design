@@ -267,7 +267,7 @@ export async function assembleStoryboardMp4({
     }
     return `${preset}:body:${shotKey(shots[item.shotIndex])}:${item.sourceOffset}:${item.frameCount}`;
   };
-  if (encodedCache) {
+  if (encodedCache instanceof Map) {
     const live = new Set(plan.segments.map((item) => cacheKey(item)));
     for (const key of encodedCache.keys()) {
       if (!live.has(key)) encodedCache.delete(key);
@@ -275,7 +275,7 @@ export async function assembleStoryboardMp4({
   }
   for (const item of plan.segments) {
     signal?.throwIfAborted();
-    const cached = encodedCache?.get(cacheKey(item));
+    const cached = await encodedCache?.get?.(cacheKey(item));
     if (cached) {
       encodedShots.push({ ...item, chunks: cached });
       doneFrames += item.frameCount;
@@ -358,7 +358,7 @@ export async function assembleStoryboardMp4({
     encoder.close();
     if (!ok) break;
     encodedShots.push({ ...item, chunks });
-    encodedCache?.set(cacheKey(item), chunks);
+    await encodedCache?.set?.(cacheKey(item), chunks);
     doneFrames += item.frameCount;
     report(item);
   }

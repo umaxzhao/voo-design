@@ -13,12 +13,12 @@ export const EDITOR_MODULES = [
       "tests/unit/webrtc_transport_coverage.test.js", "tests/unit/collab_session.test.js", "tests/unit/collab_share_secret.test.js", "src/App.jsx",
       "src/canvas/components/page_switcher.jsx", "tests/unit/titlebar_actions.test.jsx", "tests/unit/welcome_header_actions.test.js",
       "tests/e2e/critical_flows.e2e.mjs", "src/canvas/use_window_controls.js", "tests/unit/workspace_platform_badge.test.js",
-      "tests/unit/settings_workspace.test.js", "tests/unit/close_project_tab.test.jsx", "tests/unit/close_active_tab_action.test.js", "tests/unit/welcome_home_actions.test.js",
+      "tests/unit/settings_workspace.test.js", "tests/unit/close_project_tab.test.jsx", "tests/unit/page-switch-unsaved.test.js", "tests/unit/page-delete-neighbour.test.js", "tests/unit/close_active_tab_action.test.js", "tests/unit/welcome_home_actions.test.js",
       "tests/unit/community_templates_and_new_project.test.jsx", "tests/unit/welcome_prompt_composer.test.jsx",
-      "tests/unit/welcome_prompt_types.test.jsx", "tests/unit/welcome_dashboard_interactions.test.jsx", "tests/e2e/qa_flows.e2e.mjs",
-      "tests/unit/open-project.test.js", "src/canvas/store/pick-project-source.js", "src/canvas/store/open-project.js",
+      "tests/unit/welcome_prompt_types.test.jsx", "tests/unit/welcome_dashboard_interactions.test.jsx", "tests/unit/open_recent_missing.test.js", "tests/unit/recent_file_prune.test.js", "tests/e2e/qa_flows.e2e.mjs",
+      "tests/unit/open-project.test.js", "tests/unit/editor_readiness.test.js", "src/canvas/store/pick-project-source.js", "src/canvas/store/open-project.js", "src/canvas/store/save_error.js", "tests/unit/save_error.test.js",
       "src/canvas/components/welcome_dashboard/open_bitmap.js", "tests/unit/open_bitmap_project.test.js",
-      "tests/e2e/empty-canvas-checks.mjs", "tests/e2e/authored-frame-fixture.mjs", "tests/unit/workspace-background.test.js",
+      "tests/e2e/empty-canvas-checks.mjs", "tests/e2e/editor-startup.e2e.mjs", "tests/e2e/shortcut-catalog.e2e.mjs", "tests/e2e/section-shortcut.e2e.mjs", "tests/e2e/canvas-fit-shortcuts.e2e.mjs", "tests/e2e/shortcut-audit-more.e2e.mjs", "tests/e2e/shortcut-audit-reorder.e2e.mjs", "tests/e2e/shortcut-audit-colour-settings.e2e.mjs", "tests/e2e/authored-frame-fixture.mjs", "tests/e2e/toolbar-menu-a11y.e2e.mjs", "tests/e2e/hide-panels.e2e.mjs", "tests/e2e/bottom-bar.e2e.mjs", "tests/e2e/left-toolbar.e2e.mjs", "tests/e2e/toolbar-align.e2e.mjs", "tests/unit/workspace-background.test.js",
     ],
     related: [
       "documents", "inspector", "platform",
@@ -30,7 +30,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "project-picker", "titlebar-file-actions", "welcome-model-menu", "welcome-draft-trash", "ui-home-settings", "welcome-covers",
-      "editor-resources", "editor-resources-built", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-import-references", "tab-close-shortcut", "qa_flows",
+      "editor-resources", "editor-resources-built", "editor-startup", "shortcut-catalog", "section-shortcut", "canvas-fit-shortcuts", "shortcut-audit-more", "shortcut-audit-reorder", "shortcut-audit-colour-settings", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-recent-prune", "workspace-name-conflict", "image-delete-resource", "image-replace-undo", "video-delete-resource", "video-fixture-delete-resource", "export-document-change", "media-export-write-recovery", "close-unsaved-prompt", "welcome-import-references", "tab-close-shortcut", "toolbar-menu-a11y", "hide-panels", "bottom-bar", "left-toolbar", "toolbar-align", "qa_flows",
     ],
     remaining: [
       "Native OS picker behavior and physical touch devices require separate evidence.",
@@ -47,7 +47,7 @@ export const EDITOR_MODULES = [
       "tests/unit/version_store.test.js", "tests/unit/settings_compact.test.jsx", "tests/e2e/version-history-setting.e2e.mjs",
       "src/canvas/undo*", "src/canvas/editor/editor-history-asset-pins.js", "tests/unit/editor-history-asset-pins.test.js",
       "src/canvas/editor/scene_model_serialization.js", "src/canvas/editor/scene-node-serialization.js",
-      "tests/unit/scene-serialization-purity.test.js", "src/canvas/editor/scene_model_core.js", "src/canvas/editor/default-value-matcher.js",
+      "tests/unit/scene-serialization-purity.test.js", "tests/unit/layer_default_names.test.js", "src/canvas/editor/scene_model_core.js", "src/canvas/editor/default-value-matcher.js",
       "tests/unit/default-value-matcher.test.js", "src/canvas/editor/document-snapshot-state.js", "tests/unit/document-snapshot-state.test.js",
       "tests/e2e/document-dirty-state-checks.mjs", "src/canvas/editor/external-image-ingestion.js", "tests/unit/external-image-ingestion.test.js",
       "tests/e2e/external-image-history-checks.mjs", "tests/unit/scene-model-lint.test.js", "src/canvas/editor/editor_engine.js",
@@ -59,7 +59,7 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/editor_html_export.js",
       "src/canvas/editor/scene-video-export.js", "src/canvas/editor/mp4_audio_tracks.js", "tests/unit/mp4_audio_tracks.test.js", "src/canvas/editor/mp4_audio_decode.js", "tests/unit/mp4_audio_decode.test.js", "src/canvas/editor/editor_export_raster.js",
       "tests/e2e/editor-project-export.e2e.mjs",
-      "tests/unit/media_export.test.js", "src/canvas/editor/page_to_canvas_root.js", "tests/unit/page-to-canvas-root.test.js", "tests/unit/startup_tab_bar.test.jsx", "tests/unit/pages_polish.test.js",
+      "tests/unit/media_export.test.js", "tests/unit/media_export_write.test.js", "src/canvas/editor/page_to_canvas_root.js", "tests/unit/page-to-canvas-root.test.js", "tests/unit/startup_tab_bar.test.jsx", "tests/unit/pages_polish.test.js",
     ],
     related: [
       "workspace", "layers", "images", "platform", "compositing", "layout",
@@ -99,7 +99,7 @@ export const EDITOR_MODULES = [
     id: "canvas",
     title: "Canvas, camera and snapping",
     paths: [
-      "src/canvas/editor/editor_constants.js", "src/canvas/editor/workspace_grid_plan.js", "tests/unit/workspace_grid_plan.test.js", "tests/unit/zoom_snap.test.js",
+      "src/canvas/editor/editor_constants.js", "src/canvas/editor/workspace_grid_plan.js", "tests/unit/workspace_grid_plan.test.js", "tests/unit/zoom_snap.test.js", "tests/unit/snap_zoom.test.js", "tests/unit/snap_guides.test.js",
       "vendor/voo-canvas-core/dist/lib/skia/skia-renderer.js", "tests/unit/editor_panel_hover.test.js",
       "src/canvas/components/editor_free*", "src/canvas/components/editor_full*", "src/canvas/components/editor_page*",
       "src/canvas/editor/*viewport*", "src/canvas/editor/*snapp*", "src/canvas/editor/*tile*", "src/canvas/page_camera.js",
@@ -139,9 +139,9 @@ export const EDITOR_MODULES = [
       "canvas.gpui-camera-preview", "canvas.gpui-viewport-detail",
     ],
     suites: [
-      "editor-canvas-navigation", "editor-snapping", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
+      "editor-canvas-navigation", "editor-snapping", "drag-outside-canvas", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
       "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "canvas-drag-camera", "canvas-touch-pan", "canvas-touch-inertia", "canvas-large-document", "canvas-handle-boundary",
-      "editor-motion-timeline", "four-corner-handles", "editor-grid-panels",
+      "editor-motion-timeline", "four-corner-handles", "resume-export", "editor-grid-panels",
     ],
     remaining: [
       "Hardware FPS/memory gates run separately; passing geometry tests does not establish performance parity.",
@@ -191,8 +191,8 @@ export const EDITOR_MODULES = [
       "src/canvas/components/editor_layer*", "src/canvas/components/use*layer*", "src/canvas/editor/*node*", "src/canvas/editor/layer_selection.js",
       "src/canvas/components/image_editor.jsx", "src/canvas/editor/*frame*", "src/canvas/editor/*reparent*", "src/canvas/editor/*duplicate*",
       "src/canvas/editor/*paste*", "src/canvas/editor/*clipboard*", "src/canvas/editor/group-structure.js", "src/canvas/editor/doc_ops_groups.js",
-      "src/canvas/editor/editor_engine_groups.js", "src/canvas/editor/doc_ops_groups_helpers.js", "src/canvas/editor/reorder-layer-batch.js",
-      "src/canvas/components/editor_image_batch.js", "src/canvas/components/use_editor_dnd.js", "tests/unit/batch-layer-reorder.test.js",
+      "src/canvas/editor/editor_engine_groups.js", "src/canvas/editor/group_bounds.js", "tests/unit/group_bounds.test.js", "src/canvas/editor/doc_ops_groups_helpers.js", "src/canvas/editor/reorder-layer-batch.js",
+      "src/canvas/components/editor_image_batch.js", "src/canvas/components/layer_drag_autoscroll.js", "tests/unit/layer_drag_autoscroll.test.js", "src/canvas/components/use_editor_dnd.js", "tests/unit/clipboard_paste_formats.test.js", "tests/unit/batch-layer-reorder.test.js",
       "tests/unit/layer-hierarchy-stack.test.js", "tests/unit/container-command-boundaries.test.js",
       "tests/unit/layer_row_indent.test.jsx",
       "src/canvas/components/editor_canvas_tree_model.js", "tests/unit/editor_layer_tree_cache.test.js", "tests/unit/editor_layer_focus.test.js", "src/shared/settings.js",
@@ -210,7 +210,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "editor-layers-composition", "image-layer-window", "frame-alt-duplicate", "frame-reparent-contracts", "nested-placement",
-      "nested-object-lifecycle", "container-command-boundaries", "layers-panel-width", "input-focus-competition", "frame-tool-first-gesture", "layer-canvas-hover", "cross-document-paste",
+      "nested-object-lifecycle", "container-command-boundaries", "layers-panel-width", "input-focus-competition", "frame-tool-first-gesture", "layer-canvas-hover", "cross-document-paste", "layer-drag-autoscroll", "group-bounds-mixed",
     ],
     remaining: [
       "Browser File drops are injected DataTransfer events, not Finder/Explorer drag certification.",
@@ -229,7 +229,7 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/*sampling*", "src/canvas/editor/*readback*", "src/canvas/editor/doc_ops_clipping.js", "tests/unit/frame-clip-run.test.js",
       "src/canvas/editor/editor_engine_render.js", "src/canvas/editor/node_effects.js", "tests/unit/empty-effect-cache.test.js",
       "tests/unit/container-opacity.test.js", "src/canvas/editor/effect-source.js", "tests/unit/effect-paint-generation.test.js",
-      "tests/e2e/effect-resource-generation-checks.mjs",
+      "tests/e2e/effect-resource-generation-checks.mjs", "tests/e2e/complex-effects-fallback.e2e.mjs", "tests/e2e/effects-batch2.e2e.mjs", "tests/e2e/glow-svg-export.e2e.mjs",
     ],
     related: [
       "layers", "images", "vectors", "documents",
@@ -241,7 +241,7 @@ export const EDITOR_MODULES = [
       "compositing.artwork-parity", "compositing.clip-run-culling", "compositing.effect-resources",
     ],
     suites: [
-      "container-opacity", "svg-frame-clipping", "frame-clip-review", "nested-mask-lifecycle", "image-layer-alpha", "layout-mask-audit",
+      "container-opacity", "svg-frame-clipping", "frame-clip-review", "nested-mask-lifecycle", "image-layer-alpha", "layout-mask-audit", "complex-effects-fallback", "effects-batch2", "glow-svg-export",
       "ed04_pixel_consistency",
     ],
     remaining: [
@@ -258,7 +258,7 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/*pen*", "tests/unit/pen_overlay_color.test.js", "src/canvas/editor/*svg*", "src/canvas/editor/editor_export*", "src/canvas/figma/*", "src/canvas/pen/*",
       "src/canvas/codegen/*", "tests/unit/pen-midpoint-insertion.test.js", "tests/unit/pen_curve_math.test.js",
       "tests/unit/figma_worker_subscription.test.js",
-      "tests/unit/fill_none_and_svg_fidelity.test.js", "tests/e2e/gradient-shape-svg-export.e2e.mjs", "tests/e2e/shape-gradient-image-blend.e2e.mjs", "tests/e2e/composite-shape-export.e2e.mjs",
+      "tests/unit/fill_none_and_svg_fidelity.test.js", "tests/e2e/gradient-shape-svg-export.e2e.mjs", "tests/e2e/shape-gradient-image-blend.e2e.mjs", "tests/e2e/composite-shape-export.e2e.mjs", "tests/e2e/vector-vs-raster-svg.e2e.mjs", "tests/e2e/rect-image-fill-svg.e2e.mjs", "tests/e2e/image-fill-modes.e2e.mjs", "tests/e2e/complex-fill-modes.e2e.mjs", "tests/e2e/masked-image-fill-svg.e2e.mjs",
     ],
     related: [
       "selection", "compositing", "documents", "inspector", "images",
@@ -271,7 +271,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "pen-midpoint-insertion", "boolean-stroke-export", "boolean-resize", "destructive-boolean", "image-svg-parity", "figma-import-fidelity",
-      "html2nodes", "pen_join_rotation", "pen_join_cold_reopen", "browser-html-root-background", "browser-html-root-background-cold-reopen", "gradient-shape-svg-export", "shape-gradient-image-blend", "composite-shape-export",
+      "html2nodes", "pen_join_rotation", "pen_join_cold_reopen", "browser-html-root-background", "browser-html-root-background-cold-reopen", "gradient-shape-svg-export", "shape-gradient-image-blend", "composite-shape-export", "vector-vs-raster-svg", "rect-image-fill-svg", "image-fill-modes", "complex-fill-modes", "masked-image-fill-svg",
     ],
     remaining: [
       "Arbitrary third-party paths/fonts and every format round-trip loss require corpus expansion.",
@@ -377,7 +377,7 @@ export const EDITOR_MODULES = [
     title: "Inspector, menus and shared UI",
     paths: [
       "tests/e2e/editor-layers-composition.e2e.mjs", "tests/unit/legacy-panel-effects.test.js",
-      "src/canvas/components/panel_number_input.jsx", "src/canvas/components/use_scrub_drag.js", "src/canvas/components/vector_row.jsx", "src/canvas/components/scrub_field.jsx", "tests/e2e/inspector-control-cases.mjs", "tests/e2e/typography-inspector-cases.mjs", "tests/e2e/inspector-dropdown-surfaces.mjs",
+      "src/canvas/components/panel_number_input.jsx", "src/canvas/components/use_scrub_drag.js", "tests/unit/scrub_opacity_bounds.test.js", "tests/unit/selection_mixed_values.test.js", "src/canvas/components/editor_properties/transform-field-patches.js", "tests/unit/transform_dimension_bounds.test.js", "tests/unit/layer_rename_ime.test.js", "src/canvas/components/vector_row.jsx", "src/canvas/components/scrub_field.jsx", "tests/e2e/inspector-control-cases.mjs", "tests/e2e/typography-inspector-cases.mjs", "tests/e2e/inspector-dropdown-surfaces.mjs",
       "src/canvas/components/editor_hooks/use_editor_palette_actions.js",
       "tests/e2e/context-submenu-checks.mjs", "tests/unit/export_presets.test.js", "tests/unit/right_panel_phase1.test.jsx",
       "tests/unit/properties_panel_restructure.test.jsx", "src/canvas/color_picker/*", "src/canvas/components/popover_scope.js",
@@ -402,7 +402,7 @@ export const EDITOR_MODULES = [
       "src/shared/i18n/extended-zh.js", "src/canvas/icons.jsx",
       "src/canvas/components/editor_pen_subbar.jsx", "src/canvas/components/editor_properties/stroke_style_icons.jsx",
       "src/canvas/components/editor_export_dialog.jsx", "tests/unit/export_dialog.test.jsx",
-      "tests/e2e/inspector-export-formats.e2e.mjs",
+      "tests/e2e/inspector-export-formats.e2e.mjs", "tests/e2e/export-raster-hint.e2e.mjs", "tests/e2e/numeric-field-interactions.e2e.mjs", "tests/e2e/transform-field-controls.e2e.mjs", "tests/e2e/numeric-field-keyboard-paste.e2e.mjs", "tests/e2e/special-values.e2e.mjs", "tests/e2e/selection-gated-controls.e2e.mjs", "tests/e2e/mixed-kinds-panel.e2e.mjs", "tests/e2e/sticky-sections.e2e.mjs", "tests/e2e/sticky-sections-stack.e2e.mjs", "tests/e2e/properties-search.e2e.mjs", "tests/unit/properties_search.test.js", "tests/e2e/props-zoom-200.e2e.mjs", "tests/e2e/align-toolbar.e2e.mjs", "tests/e2e/align-entry-parity.e2e.mjs",
       "src/index.css", "src/theme-light.css", "src/canvas/components/ui/*", "design/*", "eslint-rules/design-system.cjs", "scripts/check-design.mjs",
     ],
     related: [
@@ -418,7 +418,7 @@ export const EDITOR_MODULES = [
     suites: [
       "inspector-controls", "ui-inspector-interaction", "ui-responsive-editor", "ui-global-interaction", "settings-i18n", "locale-lifecycle",
       "taskbar-mobile-reachability", "mobile-bottom-spacing", "toolbar-hover-menu", "impeccable-polish", "mobile-control-targets", "command_palette",
-      "design_tokens", "parameter-sliders", "export-preview-bounds", "inspector-export-formats", "comments-mobile", "comment-pan-renders",
+      "design_tokens", "parameter-sliders", "export-preview-bounds", "opacity-undo", "layer-rename-inputs", "inspector-export-formats", "export-raster-hint", "numeric-field-interactions", "transform-field-controls", "numeric-field-keyboard-paste", "special-values", "selection-gated-controls", "mixed-kinds-panel", "sticky-sections", "sticky-sections-stack", "properties-search", "props-zoom-200", "align-toolbar", "align-entry-parity", "comments-mobile", "comment-pan-renders",
     ],
     remaining: [
       "Not every inspector control/value/input method is individually certified by the current representative scenarios.",
@@ -521,10 +521,34 @@ export const EDITOR_MODULES = [
       "platform.dsh-plugin-market",
     ],
     suites: [
+      "confirm-action-modal",
+      "import-trigger-focus",
+      "export-dialog-keyboard",
+      "settings-drawer-narrow-keyboard",
+      "settings-drawer-narrow-axe",
+      "confirm-action-zoom200",
+      "export-dialog-narrow",
+      "settings-drawer-aria",
+      "settings-drawer-keyboard",
+      "settings-drawer-sections-axe",
+      "settings-drawer-axe",
+      "settings-drawer-focus",
+      "presentation-page-menu-focus-cycle",
+      "skills-panel-keyboard",
+      "top-bar-menu-isolation",
+      "presentation-page-menu-roving",
+      "presentation-page-menu-aria",
+      "page-delete-confirm",
+      "tab-close-confirm",
+      "confirm-action-close-tab",
+      "folder-delete-confirm",
+      "export-dialog-axe",
+      "command-palette-focus",
+      "settings-dialog-focus",
       "dialog-axe",
       "skill-removal-confirm",
       "skills-panel-a11y",
-      "app-error-recovery", "collab-undo", "onboarding-once",
+      "app-error-recovery", "collab-undo", "undo-shortcuts", "undo-batch", "group-undo", "text-edit-history", "text-edit-caret-zoom", "text-edit-mixed-caret", "text-edit-paste", "text-edit-word-paragraph", "text-edit-scroll-caret", "text-edit-click-away", "text-edit-escape-twice", "paste-undo-hierarchy", "lock-batch-undo", "batch-property-undo", "align-undo", "reparent-undo", "duplicate-selection-offset", "layer-search-batch", "search-hidden-locked-batch", "layer-annotation-undo", "nudge-undo-step", "delete-backspace-parity", "alt-drag-duplicate-undo", "multi-drag-constraints", "view-api-history", "canvas-create-keyboard-undo", "marquee-zoom-pan", "style-copy-reorder-bounds", "cross-page-cut-undo", "selection-export-empty", "paste-viewport-center", "drop-media-position", "media-import-failure", "export-resume-cache", "onboarding-once",
       "desktop-window-controls",
       "editor-fixture-startup", "browser-drawer", "browser-import-frame-resizer", "browser-import-wysiwyg-parity", "browser-topbar-actions",
       "pending-integration", "agent-model-catalog", "editor-loading", "editor-optional-loading", "comments-loading", "comments-lifecycle", "keyboard-a11y", "hand-tool-and-large-canvas",

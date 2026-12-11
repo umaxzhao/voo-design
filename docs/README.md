@@ -8,6 +8,7 @@
 - [engineering-workflow.md](engineering-workflow.md): module ownership, acceptance rows, affected checks and evidence limits
 - [cross-platform-known-boundaries.md](cross-platform-known-boundaries.md): expected macOS/Linux differences (font metrics, rasterization) and how to tell them from defects
 - [linux-release-acceptance.md](linux-release-acceptance.md): Linux build, packaging checks, AppImage patch, install and functional acceptance
+- [r8-acceptance-sealing-checklist.md](r8-acceptance-sealing-checklist.md): gap list for sealing the r8 acceptance package (owner action, nothing sealed here)
 
 ## Agents and MCP
 - [agents.md](agents.md): design agent, canvas tools, local CLI agents (Claude Code, Codex, OpenCode, Antigravity, DeepSeek Harness)

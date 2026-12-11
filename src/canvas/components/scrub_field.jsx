@@ -135,8 +135,15 @@ export default function ScrubField({
   className = undefined,
 }) {
   const inputRef = useRef(null);
+  // A malformed document can hand us NaN/Infinity; fields display a finite
+  // fallback instead of the literal text.
+  const safeValue = Number.isFinite(value)
+    ? value
+    : Number.isFinite(min) && min > 0
+      ? min
+      : 0;
   const scrub = useScrubDrag({
-    value,
+    value: safeValue,
     step,
     min,
     max,
@@ -188,7 +195,7 @@ export default function ScrubField({
         max={max}
         step={step}
         precision={precision}
-        value={value}
+        value={safeValue}
         placeholder={placeholder}
         onValueChange={onValueChange}
         onCommit={onCommit}
@@ -228,7 +235,7 @@ export default function ScrubField({
           {prefix}
         </span>
       )}
-      <ParameterRange testId={rangeTestId} {...{ value, min, max, step, ariaLabel, disabled, onValueChange, onCommit, onScrubStart, onScrubEnd }} />
+      <ParameterRange testId={rangeTestId} {...{ value: safeValue, min, max, step, ariaLabel, disabled, onValueChange, onCommit, onScrubStart, onScrubEnd }} />
       {field}
     </div>
   );

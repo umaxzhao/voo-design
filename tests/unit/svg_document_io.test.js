@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { svgBytesToVooFile, svgSaveLosses, isSvgFileName } from "../../src/canvas/store/svg_document_io.js";
+import { announceImportWarnings, svgBytesToVooFile, svgSaveLosses, isSvgFileName } from "../../src/canvas/store/svg_document_io.js";
 import { documentToSvg } from "../../src/canvas/editor/editor_svg.js";
 import { NODE_KIND } from "../../src/canvas/editor/scene_doc_factory.js";
 
@@ -66,5 +66,23 @@ describe('SVG text save/reopen coordinates', () => {
     expect(text).toMatchObject({x:22,y:46,fontSize:24,text:'Hello'});
     const reopened = svgBytesToVooFile(new TextEncoder().encode(documentToSvg(first))).document;
     expect(reopened.nodes.find(n => n.kind === 'text')).toMatchObject({x:text.x,y:text.y,fontSize:text.fontSize,text:text.text,fill:text.fill});
+  });
+});
+
+describe("import warnings", () => {
+  it("returns the importer's warnings with the document", () => {
+    const voo = svgBytesToVooFile(new TextEncoder().encode(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><use href="other.svg#x"/></svg>',
+    ));
+    expect(voo.warnings).toContain("use-external-href");
+  });
+
+  it("announces warnings to the editor from any entry", () => {
+    const events = [];
+    announceImportWarnings(["use-external-href"], "cover.svg", (event) => events.push(event));
+    announceImportWarnings([], "quiet.svg", (event) => events.push(event));
+    expect(events).toHaveLength(1);
+    expect(events[0].type).toBe("voo:import-warnings");
+    expect(events[0].detail).toEqual({ warnings: ["use-external-href"], fileName: "cover.svg" });
   });
 });

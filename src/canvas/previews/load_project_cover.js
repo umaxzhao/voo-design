@@ -47,8 +47,9 @@ async function readCover(item, driver, ignoreEmbedded) {
     if (bytes.byteLength > 100 * 1024 * 1024) throw new Error("COVER_FILE_TOO_LARGE");
     let file;
     if (/\.svg$/i.test(item.name ?? "")) {
-      const { svgBytesToVooFile } = await import("../store/svg_document_io.js");
+      const { announceImportWarnings, svgBytesToVooFile } = await import("../store/svg_document_io.js");
       file = svgBytesToVooFile(bytes);
+      announceImportWarnings(file.warnings, item.name ?? "");
     } else {
       const { isVooBinary, decodeVooBinary } = await import("../store/voo_binary.js");
       file = isVooBinary(bytes) ? decodeVooBinary(bytes) : JSON.parse(new TextDecoder().decode(bytes));

@@ -4,7 +4,7 @@
  */
 
 import { NODE_KIND } from "../editor/scene_model.js";
-import { parseSvgStringToNodes } from "../editor/editor_svg_import.js";
+import { parseSvgWithUiLanguage } from "../editor/editor_svg_import.js";
 import { runLocalVectorize } from "../editor/local_vectorize.js";
 import { TOOL_ERROR, finiteOrNull, toolError } from "./canvas-asset-shared.js";
 import { placeVectorizedNodes } from "./unlimited-svg-layers.js";
@@ -13,7 +13,7 @@ export function prepareRustorizerArtwork(svg, bounds, name = "Vectorized image")
   if (typeof svg !== "string" || !svg.trim()) {
     throw toolError(TOOL_ERROR.VECTOR_EMPTY, "Rustorizer returned an empty SVG.");
   }
-  const { nodes, viewBox } = parseSvgStringToNodes(svg, { preserveNamedGroups: true, preserveGaussianBlur: true });
+  const { nodes, viewBox } = parseSvgWithUiLanguage(svg, { preserveNamedGroups: true, preserveGaussianBlur: true });
   const viewport = viewBox && viewBox.width > 0 && viewBox.height > 0
     ? viewBox
     : { x: 0, y: 0, width: bounds.width, height: bounds.height };

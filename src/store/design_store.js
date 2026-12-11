@@ -127,7 +127,10 @@ export const useDesignStore = create((set, get) => {
       return true;
     }
     if (id === state.activeDocumentId) {
-      get().switchDocument(next[next.length - 1].id);
+      // Fall to the page that took the closed tab's place, else the previous one.
+      const closingIndex = state.openDocuments.findIndex((doc) => doc.id === id);
+      const neighbour = next[Math.min(closingIndex, next.length - 1)];
+      get().switchDocument(neighbour.id);
     }
     set({ openDocuments: next });
     return true;
@@ -253,12 +256,21 @@ export const useDesignStore = create((set, get) => {
     cameraBatcher.flush();
     forgetPageCamera(pageCameraCache(get().editorPageSession), id);
     set((state) => {
+      const before = {
+        nodes: state.nodes,
+        editingNodeIds: state.editingNodeIds,
+        editingNodeId: state.editingNodeId,
+        editorPageCameras: state.editorPageCameras,
+        editorArtboardLayouts: state.editorArtboardLayouts,
+        editorCamera: state.editorCamera,
+        pendingArtboardFitId: state.pendingArtboardFitId,
+      };
       const nextIds = state.editingNodeIds.filter((pId) => pId !== id);
       const nextNodes = state.nodes.filter((n) => n.id !== id);
       const nextFocused = state.editingNodeId === id ? (nextIds[0] || nextNodes[0]?.id || null) : state.editingNodeId;
       const { [id]: removedCamera, ...editorPageCameras } = state.editorPageCameras;
       const { [id]: removedLayout, ...editorArtboardLayouts } = state.editorArtboardLayouts;
-      return {
+      const next = {
         editingNodeIds: nextIds.length ? nextIds : (nextFocused ? [nextFocused] : []),
         editorPageCameras,
         editorArtboardLayouts,
@@ -267,6 +279,15 @@ export const useDesignStore = create((set, get) => {
         nodes: nextNodes,
         editingNodeId: nextFocused,
         isDirty: true,
+      };
+      return {
+        ...next,
+        redoStack: [],
+        undoStack: [...(state.undoStack || []), {
+          actionId: "page.delete",
+          undo: () => set(before),
+          redo: () => set(next),
+        }],
       };
     });
   },
@@ -300,12 +321,22 @@ export const useDesignStore = create((set, get) => {
   renameEditorPage: (id, name) => {
     name = String(name ?? "").trim();
     if (!name || !get().nodes.some((node) => node.id === id && node.data?.label !== name)) return;
-    set((state) => ({
-      nodes: state.nodes.map((n) =>
+    set((state) => {
+      const beforeNodes = state.nodes;
+      const nextNodes = state.nodes.map((n) =>
         n.id === id ? { ...n, data: { ...n.data, label: name } } : n
-      ),
-      isDirty: true,
-    }));
+      );
+      return {
+        nodes: nextNodes,
+        isDirty: true,
+        redoStack: [],
+        undoStack: [...(state.undoStack || []), {
+          actionId: "page.rename",
+          undo: () => set({ nodes: beforeNodes }),
+          redo: () => set({ nodes: nextNodes }),
+        }],
+      };
+    });
   },
 
   reorderEditorPage: (id, direction) => {
@@ -313,9 +344,19 @@ export const useDesignStore = create((set, get) => {
       const index = state.nodes.findIndex((node) => node.id === id);
       const target = index + direction;
       if (index < 0 || ![-1, 1].includes(direction) || target < 0 || target >= state.nodes.length) return state;
+      const beforeNodes = state.nodes;
       const nodes = [...state.nodes];
       [nodes[index], nodes[target]] = [nodes[target], nodes[index]];
-      return { nodes, isDirty: true };
+      return {
+        nodes,
+        isDirty: true,
+        redoStack: [],
+        undoStack: [...(state.undoStack || []), {
+          actionId: "page.reorder",
+          undo: () => set({ nodes: beforeNodes }),
+          redo: () => set({ nodes }),
+        }],
+      };
     });
   },
 

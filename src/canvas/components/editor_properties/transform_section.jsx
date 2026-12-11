@@ -174,7 +174,30 @@ export default function TransformSection({
   };
   return (
     <>
-      <StaticSection title={t("editor.props.transform")} storageKey="transform" extra={positionAction}>
+      <StaticSection
+        title={t("editor.props.transform")}
+        storageKey="transform"
+        extra={
+          <>
+            {positionAction}
+            {object?.id ? (
+              <button
+                type="button"
+                data-testid="transform-reset"
+                aria-label={t("editor.props.reset")}
+                title={t("editor.props.reset")}
+                onClick={() => {
+                  edit({ x: 0, y: 0, rotation: 0, shear: 0, flipH: false, flipV: false });
+                  commitNow?.();
+                }}
+                className="rounded-lg px-1.5 py-0.5 text-[10px] font-mono text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+              >
+                {t("editor.props.reset")}
+              </button>
+            ) : null}
+          </>
+        }
+      >
         <div data-transform-position className="flex items-start gap-2">
           {isRegion ? null : (
             <AnchorPointGrid
@@ -201,7 +224,6 @@ export default function TransformSection({
                   min={-COORD_LIMIT} max={COORD_LIMIT} value={commonX.value}
                   onValueChange={(value) => editPosition("x", value)} onCommit={commitNow}
                   ariaLabel="X" scrubHint={t("editor.props.dragToAdjust")}
-                  trailing={<MotionKeyframeButton motionKey={motionKey} property="x" />}
                 />
               )}
               {commonY.mixed ? (
@@ -220,10 +242,15 @@ export default function TransformSection({
                   min={-COORD_LIMIT} max={COORD_LIMIT} value={commonY.value}
                   onValueChange={(value) => editPosition("y", value)} onCommit={commitNow}
                   ariaLabel="Y" scrubHint={t("editor.props.dragToAdjust")}
-                  trailing={<MotionKeyframeButton motionKey={motionKey} property="y" />}
                 />
               )}
             </div>
+            {!commonX.mixed && !commonY.mixed ? (
+              <div data-transform-keyframes className="flex items-center justify-end gap-1">
+                <MotionKeyframeButton motionKey={motionKey} property="x" />
+                <MotionKeyframeButton motionKey={motionKey} property="y" />
+              </div>
+            ) : null}
             {/* Keep editable W/H beside position for every transformable object. */}
             {showDimensions ? (
               <TransformDimensionBar
@@ -259,7 +286,6 @@ export default function TransformSection({
                   min={-180} max={180} value={commonR.value}
                   onValueChange={(value) => edit({ rotation: value })} onCommit={commitNow}
                   ariaLabel={t("editor.props.rotation")} scrubHint={t("editor.props.dragToAdjust")}
-                  trailing={<MotionKeyframeButton motionKey={motionKey} property="rotation" />}
                 />
               )}
               {commonS.mixed ? (
@@ -280,6 +306,11 @@ export default function TransformSection({
                 />
               )}
             </div>
+            {!commonR.mixed && !commonS.mixed ? (
+              <div data-transform-rotation-keyframes className="flex items-center justify-end gap-1">
+                <MotionKeyframeButton motionKey={motionKey} property="rotation" />
+              </div>
+            ) : null}
             <div data-transform-actions className="flex items-center gap-1 shrink-0">
               <EditorTooltip title={t("editor.props.rotate90")} side="top">
                 <button

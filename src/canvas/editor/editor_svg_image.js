@@ -4,7 +4,7 @@
  */
 
 import { resolveCornerRadii } from "./scene_model_core.js";
-import { escapeXml, number } from "./editor_svg_xml.js";
+import { escapeXml, number, svgNodeTransform } from "./editor_svg_xml.js";
 
 export function roundedRectPathData(x, y, w, h, radii) {
   const { tl, tr, br, bl } = radii;
@@ -82,9 +82,10 @@ export function imageElement(
   const imgTag = `<image href="${href}" x="${number(node.x)}" y="${number(node.y)}" width="${number(
     node.width,
   )}" height="${number(node.height)}"${clipAttr}${maskAttr}${node.opacity != null && node.opacity < 1 ? ` opacity="${number(node.opacity)}"` : ""}/>`;
-
-  if (node.rotation) {
-    return `<g transform="rotate(${number(node.rotation)} ${number(node.x + node.width / 2)} ${number(node.y + node.height / 2)})">${imgTag}</g>`;
-  }
-  return imgTag;
+  const strokeTag = node.stroke && (node.strokeWidth ?? 0) > 0
+    ? `<rect x="${number(node.x)}" y="${number(node.y)}" width="${number(node.width)}" height="${number(node.height)}" fill="none" stroke="${escapeXml(node.stroke)}" stroke-width="${number(node.strokeWidth)}"${clipAttr}/>`
+    : "";
+  const transform = svgNodeTransform(node);
+  const content = imgTag + strokeTag;
+  return transform ? `<g ${transform}>${content}</g>` : content;
 }

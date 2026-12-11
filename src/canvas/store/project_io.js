@@ -12,12 +12,13 @@
  */
 
 import { getImageDataUrl, putImage } from "./db.js";
+import { confirmSaveLosses } from "./save_loss_confirm.js";
 import { mergeBlobsAsUrls } from "./image_cache.js";
 import { isBitmapSourceName, pickProjectSource } from "./pick-project-source.js";
 import { dataUrlToBlob } from "../../shared/db_wire.js";
 import { useDesignStore } from "../../store/design_store.js";
 import { addRecentFile } from "./recent_files.js";
-import { isSvgFileName, svgBytesToVooFile } from "./svg_document_io.js";
+import { announceImportWarnings, isSvgFileName, svgBytesToVooFile } from "./svg_document_io.js";
 import { buildFigContainer } from "../figma/voo-to-fig.js";
 import { serializeFigArchive } from "../figma/fig-file.js";
 import { createFigmaExportTemplate } from "../figma/figma-schema.js";
@@ -249,10 +250,7 @@ export function vooMainImageId(document) {
  * Asks before a save that would drop content. Returns false when the user
  * declines, so the document stays as it is instead of losing content silently.
  */
-function confirmSaveLosses(losses) {
-  const lines = losses.map((loss) => `• ${t(loss.key, loss.params)}`).join("\n");
-  return window.confirm(`${t("save.loss.intro")}\n${lines}\n\n${t("save.loss.confirm")}`);
-}
+
 
 /** Encodes the document in the format its file name asks for. */
 async function encodeForFormat(format, { vooFile, engine, sceneDoc, figSource, pageName, fileName }) {
@@ -463,7 +461,7 @@ export async function saveVooProject({
   const losses = formatSaveLosses(format, {
     pageCount: pages.length, sceneDoc: primaryDoc, psdOutputDepth: precisionPsd?.[23],
   });
-  if (losses.length > 0 && !confirmSaveLosses(losses)) return { canceled: true };
+  if (losses.length > 0 && !(await confirmSaveLosses(losses, { translate: (key, params) => t(key, params) }))) return { canceled: true };
   const rawSuggestedName =
     store.fileName ||
     (pageTitle
@@ -756,6 +754,7 @@ async function openVooProjectUnlocked({
  */
 async function openSvgSource({ store, bytes, name, path, handle }) {
   const vooFile = svgBytesToVooFile(bytes);
+  announceImportWarnings(vooFile.warnings, name);
   store.loadVooProject?.({
     vooData: vooFile,
     filePath: path,

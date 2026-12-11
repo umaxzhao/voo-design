@@ -90,6 +90,11 @@ function ShortcutReferenceModal({
                     >
                       <span className="text-neutral-300">
                         {t(item.labelKey)}
+                        {item.noteKey ? (
+                          <span className="ml-1 text-[10px] text-neutral-500">
+                            ({t(item.noteKey)})
+                          </span>
+                        ) : null}
                       </span>
                       <div className="flex flex-wrap items-center justify-end gap-1">
                         {keys.map((key) => (
@@ -122,6 +127,7 @@ ShortcutReferenceModal.propTypes = {
           key: PropTypes.string,
           keys: PropTypes.arrayOf(PropTypes.string),
           labelKey: PropTypes.string.isRequired,
+          noteKey: PropTypes.string,
         }),
       ).isRequired,
     }),
