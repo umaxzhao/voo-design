@@ -190,6 +190,9 @@ describe("Adversarial Challenger: Electron Headless Boot & IPC Contracts", () =>
         this.menuBarVisible = value;
       }
       isMaximized() { return false; }
+      // main.cjs schedules a show() fallback 1.2 s after ready; the test finishes
+      // first, so the timer would otherwise throw on the mock in the next file.
+      isVisible() { return true; }
       isDestroyed() {
         return this.destroyed;
       }
