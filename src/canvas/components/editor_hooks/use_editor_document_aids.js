@@ -175,6 +175,8 @@ export function useEditorDocumentAids({ focusedPageEngine, bump }) {
   }, []);
 
   const toggleCommentMode = useCallback(() => {
+    // Arming placement needs a visible panel; a closed panel disarms it below.
+    setCommentsOpen(true);
     setCommentMode((previous) => !previous);
   }, []);
 
