@@ -36,10 +36,10 @@ export default function EditorLayersTree({
     id="editor-layers-list"
     data-layers-list
     tabIndex={0}
-    role="listbox"
+    role={listEmpty ? "group" : "tree"}
     aria-label={t("editor.layers")}
-    aria-multiselectable="true"
-    aria-activedescendant={listActiveDescendantDomId}
+    aria-multiselectable={listEmpty ? undefined : "true"}
+    aria-activedescendant={listEmpty ? undefined : listActiveDescendantDomId}
     onKeyDown={handleListKeyDown}
     onMouseDown={(event) => {
       // Focusing the list on mousedown enables keyboard navigation after a
@@ -110,7 +110,7 @@ export default function EditorLayersTree({
     </>}
     {/* Canvas background layer row at the very bottom */}
     {showBackgroundRow ? <div
-      role="option"
+      role="treeitem"
       id="layer-row-canvas-background"
       aria-selected={isBackgroundSelected}
       tabIndex={-1}

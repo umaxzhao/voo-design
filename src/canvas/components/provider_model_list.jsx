@@ -238,7 +238,7 @@ export default function ProviderModelList({ providerId, configured = false }) {
             >
               <IconRefresh
                 size={11}
-                className={busy ? "animate-spin" : undefined}
+                aria-hidden="true" className={busy ? "animate-spin" : undefined}
               />
               <span>{t("settings.providers.syncModels")}</span>
             </button>

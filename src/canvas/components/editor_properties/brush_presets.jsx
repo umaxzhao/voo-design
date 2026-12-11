@@ -101,6 +101,7 @@ export default function BrushPresets({
         ref={fileInputRef}
         type="file"
         accept=".abr"
+        aria-label={t("editor.toolOptions.importABR")}
         className="hidden"
         onChange={handleImportABR}
       />

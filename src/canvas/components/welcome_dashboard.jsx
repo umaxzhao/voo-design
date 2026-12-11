@@ -197,7 +197,7 @@ export default function WelcomeDashboard() {
     handleCreateNew,
   });
 
-  const { handleOpenLocal: openLocalProject, handleOpenRecent, handleDrop, openNotice } = useWelcomeOpen({
+  const { handleOpenLocal: openLocalProject, handleOpenRecent, handleDrop, openNotice, dismissOpenNotice } = useWelcomeOpen({
     setWelcomeOpen,
     setIsDragOver,
   });
@@ -307,7 +307,7 @@ export default function WelcomeDashboard() {
       />
 
       {/* Main Workspace */}
-      <div className="welcome-main flex-1 flex flex-col min-w-0 min-h-0 bg-neutral-950 overflow-y-auto">
+      <section aria-label={t("welcome.workspace")} className="welcome-main flex-1 flex flex-col min-w-0 min-h-0 bg-neutral-950 overflow-y-auto">
         {activeTab === "trash" && fileList.length > 0 && (
           <header className="flex h-14 shrink-0 items-center justify-between px-8 bg-neutral-950/60 backdrop-blur-md sticky top-0 z-20 gap-4">
             <div className="ml-auto flex items-center gap-2.5 shrink-0">
@@ -323,7 +323,7 @@ export default function WelcomeDashboard() {
           </header>
         )}
 
-        <WelcomeOpenNotice t={t} notice={openNotice} />
+        <WelcomeOpenNotice t={t} notice={openNotice} onDismiss={dismissOpenNotice} />
         <WelcomeImportNotice t={t} notice={importWarnings} />
 
         {/* =================== TAB 1: RECENTS =================== */}
@@ -405,10 +405,10 @@ export default function WelcomeDashboard() {
                 }}
               />
             </Suspense>
-          </div>
+          </section>
         )}
 
-      </div>
+      </section>
 
       <WelcomeRenameModal
         t={t}

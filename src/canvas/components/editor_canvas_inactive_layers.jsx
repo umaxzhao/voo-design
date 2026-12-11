@@ -142,7 +142,7 @@ export default function EditorCanvasInactiveLayers({
                 data-canvas-id={canvasId}
                 data-layer-id={node.id}
                 data-inactive-layer="true"
-                role="option"
+                role="treeitem"
                 aria-selected={selected}
                 aria-label={label}
                 title={label}

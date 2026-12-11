@@ -223,7 +223,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const materializeEditorGeneratedOutput = useDesignStore(
     (state) => state.materializeEditorGeneratedOutput,
   );
-  const cameraZoom = useDesignStore((state) => state.editorCamera?.zoom ?? 1, (a, b) => a === b);
+  // The selector returns a number; zustand compares primitives with Object.is already.
+  const cameraZoom = useDesignStore((state) => state.editorCamera?.zoom ?? 1);
   const editorArtboardLayouts = useDesignStore(
     (state) => state.editorArtboardLayouts,
   );
@@ -1739,6 +1740,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             <canvas
               ref={workspaceCanvasRef}
               data-testid="workspace-skia-canvas"
+              aria-label={t("editor.canvas.label")}
               data-renderer-status={workspaceRendererStatus}
               hidden={workspaceRendererStatus !== "ready"}
               className="pointer-events-none absolute inset-0 h-full w-full"

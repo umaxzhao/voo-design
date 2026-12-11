@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { moveEditorMenuFocus } from "../editor_menu_navigation.js";
 import "./welcome_mobile_layout.css";
 import {
   File,
@@ -121,7 +122,7 @@ export function WelcomeSidebar({
                 : "text-neutral-400 hover:bg-neutral-800/50 hover:text-neutral-200"
             }`}
           >
-            <svg className="size-3.5 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+            <svg aria-hidden="true" className="size-3.5 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
               <circle cx="12" cy="12" r="10" />
               <polyline points="12 6 12 12 16 14" />
             </svg>
@@ -214,9 +215,12 @@ export function WelcomeSidebar({
                 }}
                 placeholder={t("welcome.folders.placeholder")}
                 aria-label={t("welcome.folders.placeholder")}
+                aria-required="true"
+                aria-invalid={folderError ? "true" : undefined}
+                aria-describedby={folderError ? "folder-name-error" : undefined}
                 className="w-full h-7 px-2 text-xs rounded-lg bg-neutral-900/80 text-neutral-200 placeholder-neutral-400 focus:outline-none focus:bg-neutral-800 transition-colors"
               />
-              {folderError && <p className="px-1 pt-1 text-[11px] text-rose-400">{folderError}</p>}
+              {folderError && <p id="folder-name-error" role="alert" className="px-1 pt-1 text-[11px] text-rose-400">{folderError}</p>}
             </form>
           )}
 
@@ -258,9 +262,18 @@ export function WelcomeSidebar({
         <div role="separator" aria-orientation="horizontal" className="mx-2.5 my-1.5 h-px bg-white/[0.08]" />
 
         {folderMenu && createPortal(
+          <div role="region" aria-label={folderMenu.folder.name}>
           <div
             role="menu"
             data-testid="sidebar-folder-menu"
+            onKeyDown={(event) => {
+              if (moveEditorMenuFocus(event, event.currentTarget)) return;
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                setFolderMenu(null);
+              }
+            }}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
             style={{ top: folderMenu.top, left: folderMenu.left }}
@@ -269,6 +282,7 @@ export function WelcomeSidebar({
             <button
               type="button"
               role="menuitem"
+              autoFocus
               onClick={(event) => {
                 setFolderMenu(null);
                 handleDeleteFolder(event, folderMenu.folder);
@@ -278,6 +292,7 @@ export function WelcomeSidebar({
               <Trash2 size={12} />
               <span>{t("welcome.folders.delete", { name: folderMenu.folder.name })}</span>
             </button>
+          </div>
           </div>,
           document.body,
         )}
@@ -297,7 +312,7 @@ export function WelcomeSidebar({
                 : "text-neutral-400 hover:bg-neutral-800/50 hover:text-neutral-200"
             }`}
           >
-            <svg className="size-3.5 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+            <svg aria-hidden="true" className="size-3.5 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
               <rect x="3" y="3" width="7" height="7" rx="1" />
               <rect x="14" y="3" width="7" height="7" rx="1" />
               <rect x="14" y="14" width="7" height="7" rx="1" />

@@ -14,6 +14,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { specRadius, specTypeScale } from "./lib/spec_tokens.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const OUT_FILE = resolve(ROOT, "src/canvas/stringers_styles_index.js");
@@ -232,6 +233,8 @@ for (const raw of catalog.styles ?? []) {
     sourceUrl: `${BASE_URL}?s=${encodeURIComponent(id)}`,
     colors: derivePalette(raw),
     font,
+    ...(specRadius(raw.design_md ?? "") ? { radius: specRadius(raw.design_md) } : {}),
+    ...(specTypeScale(raw.design_md ?? "") ? { typeScale: specTypeScale(raw.design_md) } : {}),
   });
 }
 

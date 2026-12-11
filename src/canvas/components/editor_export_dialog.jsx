@@ -265,6 +265,7 @@ export default function EditorExportDialog({
           disabled={busy}
           className="flex min-w-0 flex-col gap-3 disabled:opacity-40"
         >
+          <legend className="sr-only">{t("editor.exportFormat")}</legend>
           {formatGroups.filter(([, formats]) => formats.length).map(([group, formats]) => (
             <div key={group} role="group" aria-label={t(group)} className="flex flex-wrap gap-1">
               <span className="w-full text-[11px] text-neutral-400">{t(group)}</span>
@@ -385,7 +386,14 @@ export default function EditorExportDialog({
           </div>
         )}
         {video && busy && Number.isFinite(exportProgress) && (
-          <p role="status" className="text-[11px] text-neutral-300">
+          <p
+            role="progressbar"
+            aria-label={t("editor.export")}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(exportProgress * 100)}
+            className="text-[11px] text-neutral-300"
+          >
             {t("editor.motion.exportProgress", { percent: Math.round(exportProgress * 100) })}
           </p>
         )}

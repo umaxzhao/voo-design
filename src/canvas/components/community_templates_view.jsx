@@ -508,6 +508,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
   const [onlineTemplates, setOnlineTemplates] = useState([]);
   const [onlineCategories, setOnlineCategories] = useState([]);
   const [onlineLoadState, setOnlineLoadState] = useState(() => (IS_BROWSER_ENV ? "loading" : "ready"));
+  const [onlineReload, setOnlineReload] = useState(0);
 
   const isDesignTemplate = (template) =>
     typeof template.createDoc === "function" ||
@@ -590,6 +591,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
 
   useEffect(() => {
     const controller = new AbortController();
+    setOnlineLoadState("loading");
     fetch(TEMPLATE_API_URL, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error(`Template API returned ${response.status}`);
@@ -615,7 +617,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
         setOnlineLoadState("error");
       });
     return () => controller.abort();
-  }, []);
+  }, [onlineReload]);
 
   const title = (template) => {
     const key = `welcome.community.template.${template.id}`;
@@ -944,7 +946,17 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
               ))}
             </div>
           ) : loadState === "error" ? (
-            <p role="alert" className="py-20 text-center text-xs text-neutral-400">{t("welcome.community.loadFailed")}</p>
+            <div role="alert" className="flex flex-col items-center gap-3 py-20 text-center">
+              <p className="text-xs text-neutral-400">{t("welcome.community.loadFailed")}</p>
+              <button
+                type="button"
+                data-testid="community-templates-retry"
+                onClick={() => setOnlineReload((value) => value + 1)}
+                className="h-9 rounded-lg border border-white/15 px-4 text-xs text-neutral-200 outline-none transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/50"
+              >
+                {t("welcome.community.retry")}
+              </button>
+            </div>
           ) : filteredTemplates.length ? (
             <div
               data-testid="community-templates-masonry"

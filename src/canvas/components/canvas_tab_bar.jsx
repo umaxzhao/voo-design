@@ -130,7 +130,7 @@ export default function CanvasTabBar() {
                 role="img"
                 aria-label={t("canvasTabs.unsaved")}
                 title={t("canvasTabs.unsaved")}
-                className="size-1.5 shrink-0 rounded-full bg-amber-400"
+                className="size-1.5 shrink-0 rounded-full border border-amber-400"
               />
             ) : (
               <span
@@ -291,7 +291,7 @@ export default function CanvasTabBar() {
                       <span
                         role="img"
                         aria-label={t("canvasTabs.unsaved")}
-                        className="size-1.5 shrink-0 rounded-full bg-amber-400"
+                        className="size-1.5 shrink-0 rounded-full border border-amber-400"
                       />
                     ) : null}
                     {active && !welcomeOpen ? (

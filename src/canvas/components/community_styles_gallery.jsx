@@ -10,40 +10,146 @@ import CommunityCoverImage, { RetryableImage, coverImageProps } from "./communit
 
 const PAGE_SIZE = 24;
 const CHIP_BASE =
-  "rounded-lg px-3 py-1.5 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
+  "rounded-lg px-3 py-1.5 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 max-sm:min-h-11";
 const CHIP_ACTIVE = `${CHIP_BASE} bg-white/10 text-white`;
 const CHIP_IDLE = `${CHIP_BASE} text-neutral-400 hover:bg-white/5 hover:text-white`;
+const FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/40";
 
 function displayName(style, locale) {
   return locale === "zh" && style.nameZh ? style.nameZh : style.name;
 }
 
+/** The next preview index for a left/right key, wrapping at both ends. */
+export function nextShotIndex(index, key, total) {
+  if (total < 2) return 0;
+  if (key === "ArrowRight") return (index + 1) % total;
+  if (key === "ArrowLeft") return (index - 1 + total) % total;
+  return index;
+}
+
+/** Cache-busted retry URL that keeps an existing query string intact. */
+export function retryUrl(src, attempt) {
+  if (!attempt || !src) return src;
+  return `${src}${src.includes("?") ? "&" : "?"}retry=${attempt}`;
+}
+
+/** The card an arrow key moves focus to, or the same index at an edge. */
+export function nextCardIndex(index, key, columns, total) {
+  const delta = key === "ArrowRight" ? 1 : key === "ArrowLeft" ? -1 : key === "ArrowDown" ? columns : key === "ArrowUp" ? -columns : 0;
+  if (!delta) return index;
+  const next = index + delta;
+  return next >= 0 && next < total ? next : index;
+}
+
+/** Arrow keys move focus between the gallery cards, Enter opens one. */
+function handleCardKeyDown(event) {
+  if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].includes(event.key)) return;
+  const buttons = [...(event.currentTarget.closest(".grid")?.querySelectorAll('[data-testid^="community-style-card"]') ?? [])];
+  const index = buttons.indexOf(event.currentTarget);
+  if (index < 0) return;
+  const grid = event.currentTarget.closest(".grid");
+  const columns = grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 1;
+  const next = nextCardIndex(index, event.key, columns, buttons.length);
+  if (next !== index) {
+    event.preventDefault();
+    buttons[next].focus();
+  }
+}
+
 /** Vertical phone mockup stage matching ScreenBench Studio's gallery framing (dark-adapted). */
 function ReferenceSet({ style, all = false }) {
-  // The card is one small cover; the dialog is the full set. Cover images are
-  // downscaled thumbnails so a page of cards does not pull hundreds of MB.
-  const shots = all
-    ? style.previews
-    : [{ src: style.coverImage || style.previews[0].src, label: "" }];
-  const cover = all ? null : coverImageProps(style);
+  const { t } = useI18n();
+  // The card uses the light 640-wide variant when the index provides one.
+  // The detail view shows one full-size preview at a time and fetches the
+  // others only when the reader switches to them.
+  const [activeShot, setActiveShot] = useState(0);
+  const [failedSrc, setFailedSrc] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    setActiveShot(0);
+    setFailedSrc(null);
+    setAttempt(0);
+  }, [style.id]);
+  const shots = all ? style.previews : [style.cardPreview ? { label: "Card", src: style.cardPreview } : style.previews[0]];
+  const current = Math.min(activeShot, shots.length - 1);
+  const shotLabel = (label) => {
+    const key = `welcome.community.shot.${String(label).toLowerCase()}`;
+    const translated = t(key);
+    return translated === key ? label : translated;
+  };
+  const visible = all ? [shots[current]] : shots;
+  if (!visible.length || !visible[0]) return null;
   return (
     <div data-testid="community-style-stage" className="flex flex-col gap-2">
-      {shots.map((shot) => (
-        <figure key={shot.src} className="relative overflow-hidden rounded-2xl bg-neutral-900">
-          <RetryableImage
-            src={cover?.src ?? shot.src}
-            srcSet={all ? undefined : cover?.srcSet}
-            sizes={all ? undefined : cover?.sizes}
-            alt=""
+      {visible.map((shot) => (
+        <figure key={shot.src} className="overflow-hidden rounded-2xl bg-neutral-900">
+          <img
+            src={retryUrl(shot.src, failedSrc === shot.src ? attempt : 0)}
+            alt={all ? shot.label : ""}
             loading="lazy"
             decoding="async"
+            onError={() => setFailedSrc(shot.src)}
+            onLoad={() => setFailedSrc((current) => (current === shot.src ? null : current))}
+            ref={(element) => {
+              // A fast local 404 can fail before React attaches onError, so
+              // also read the element's own state when it mounts.
+              if (element?.complete && element.naturalWidth === 0) {
+                setFailedSrc((current) => (current === shot.src ? current : shot.src));
+              }
+            }}
             className="aspect-video w-full object-cover"
           />
+          {all && failedSrc === shot.src && (
+            <div role="alert" className="flex items-center gap-2 px-2 py-1.5 text-[11px] text-neutral-400">
+              <span>{t("welcome.community.imageFailed")}</span>
+              <button
+                type="button"
+                onClick={(event) => {
+                  // The alert can sit inside the card button; keep the retry
+                  // from also opening the style dialog.
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setAttempt((value) => value + 1);
+                }}
+                className={`rounded-md border border-white/15 px-2 py-1 text-[11px] text-neutral-200 ${FOCUS_RING} transition-colors hover:bg-white/10`}
+              >
+                {t("welcome.community.retry")}
+              </button>
+            </div>
+          )}
           {all && (
-            <figcaption className="px-2 py-1 text-[10px] text-neutral-400">{shot.label}</figcaption>
+            <figcaption className="px-2 py-1 text-[10px] text-neutral-400">{shotLabel(shot.label)}</figcaption>
           )}
         </figure>
       ))}
+      {all && shots.length > 1 && (
+        <div
+          role="group"
+          aria-label={t("welcome.community.previewImage")}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+            event.preventDefault();
+            const next = nextShotIndex(current, event.key, shots.length);
+            setActiveShot(next);
+            event.currentTarget.querySelectorAll("button")[next]?.focus();
+          }}
+          className="flex flex-wrap gap-1"
+        >
+          {shots.map((shot, index) => (
+            <button
+              key={shot.src}
+              type="button"
+              aria-pressed={index === current}
+              onClick={() => setActiveShot(index)}
+              className={`h-11 rounded-lg px-3 text-[11px] ${FOCUS_RING} transition-colors ${
+                index === current ? "bg-white/15 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              {shotLabel(shot.label)}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -110,9 +216,16 @@ function PhoneStage({ style, tall = false, shots = false }) {
 
 function StyleDialog({ style, locale, t, onClose, onUse }) {
   const dialogRef = useRef(null);
+  const returnFocusRef = useRef(typeof document !== "undefined" ? document.activeElement : null);
+  const closeDialog = () => {
+    const target = returnFocusRef.current;
+    onClose();
+    requestAnimationFrame(() => target?.focus?.({ preventScroll: true }));
+  };
   const [promptText, setPromptText] = useState("");
   const [loadingPrompt, setLoadingPrompt] = useState(Boolean(style?.cardUrl));
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -155,10 +268,14 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
     if (!promptText) return;
     try {
       await navigator.clipboard?.writeText(promptText);
+      setCopyFailed(false);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // ignore clipboard errors
+      // The clipboard can be blocked (permissions, insecure context).
+      setCopied(false);
+      setCopyFailed(true);
+      setTimeout(() => setCopyFailed(false), 2500);
     }
   };
 
@@ -167,10 +284,19 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onCancel={(event) => { event.preventDefault(); closeDialog(); }}
+      onKeyDown={(event) => {
+        if (event.key !== "Tab") return;
+        const nodes = [...event.currentTarget.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((el) => !el.disabled && el.getClientRects().length);
+        if (!nodes.length) return;
+        const first = nodes[0];
+        const last = nodes[nodes.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }}
       aria-labelledby="style-dialog-title"
       data-testid="community-style-dialog"
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) closeDialog(); }}
       className="m-auto w-[calc(100%-2rem)] max-w-4xl max-h-[86vh] overflow-y-auto rounded-2xl bg-neutral-900 p-0 text-white shadow-panel backdrop:bg-black/75"
     >
       <div className="flex items-center justify-between px-5 py-4">
@@ -183,9 +309,9 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
         <button
           type="button"
           autoFocus
-          onClick={onClose}
+          onClick={closeDialog}
           aria-label={t("welcome.community.close")}
-          className="rounded-lg p-1 text-neutral-400 hover:bg-white/10 hover:text-white"
+          className="rounded-lg p-1 text-neutral-400 hover:bg-white/10 hover:text-white max-sm:flex max-sm:size-11 max-sm:items-center max-sm:justify-center"
         >
           <X size={16} strokeWidth={1.5} />
         </button>
@@ -210,7 +336,7 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
               href={style.designMdUrl || style.cardUrl}
               target="_blank"
               rel="noreferrer"
-              className="w-fit rounded-md bg-white/[0.06] px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-white"
+              className="w-fit rounded-md bg-white/[0.06] px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-white max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
             >
               {t("welcome.community.designSpec")}
             </a>
@@ -220,17 +346,19 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
           <div className="flex min-h-0 flex-1 flex-col rounded-xl bg-neutral-950 p-4">
             <div className="mb-2.5 flex items-center justify-between gap-2">
               <span className="font-mono text-[10px] uppercase tracking-wider text-neutral-400">
-                PROMPT
+                {t("welcome.community.promptLabel")}
               </span>
               <button
                 type="button"
                 data-testid="copy-design-style-prompt"
                 disabled={!promptText}
                 onClick={() => void handleCopyPrompt()}
-                className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-white disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-white disabled:opacity-40 max-sm:min-h-11"
               >
                 {copied ? <Check size={11} /> : <Copy size={11} />}
-                <span>{copied ? t("welcome.community.copied") : t("welcome.community.copyContent")}</span>
+                <span role={copyFailed ? "alert" : undefined} className={copyFailed ? "text-rose-400" : undefined}>
+                  {copied ? t("welcome.community.copied") : copyFailed ? t("welcome.community.copyFailed") : t("welcome.community.copyContent")}
+                </span>
               </button>
             </div>
             <pre
@@ -245,7 +373,7 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
               type="button"
               data-testid="use-design-style"
               onClick={() => onUse(style)}
-              className="shrink-0 rounded-lg bg-white px-4 py-2 text-xs font-medium text-black transition-colors hover:bg-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+              className="shrink-0 rounded-lg bg-white px-4 py-2 text-xs font-medium text-black transition-colors hover:bg-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 max-sm:min-h-11"
             >
               {t("welcome.community.useStyle")}
             </button>
@@ -262,15 +390,21 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
   const [mode, setMode] = useState("all");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [activeStyle, setActiveStyle] = useState(null);
+  const [query, setQuery] = useState(searchQuery);
+  const searchInputRef = useRef(null);
+
+  useEffect(() => {
+    setQuery(searchQuery);
+  }, [searchQuery]);
 
   const filtered = useMemo(
-    () => filterDesignSystems(COMMUNITY_STYLE_PRESETS, { category, mode, query: searchQuery, t }),
-    [category, mode, searchQuery, t],
+    () => filterDesignSystems(COMMUNITY_STYLE_PRESETS, { category, mode, query, t }),
+    [category, mode, query, t],
   );
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [category, mode, searchQuery]);
+  }, [category, mode, query]);
 
   const visible = filtered.slice(0, visibleCount);
   const modeOptions = [
@@ -294,6 +428,44 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
 
   return (
     <div className="space-y-5" data-testid="community-styles-gallery">
+      <div className="relative" data-testid="community-style-search">
+        <svg className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-500" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="7" />
+          <path d="m16 16 5 5" />
+        </svg>
+        <input
+          type="search"
+          ref={searchInputRef}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setQuery("");
+              event.currentTarget.blur();
+            }
+          }}
+          placeholder={t("welcome.community.searchStyles")}
+          aria-label={t("welcome.community.searchStyles")}
+          enterKeyHint="search"
+          autoComplete="off"
+          className={`h-11 w-full rounded-xl border border-white/10 bg-white/[0.04] pl-10 pr-12 text-xs text-white placeholder:text-neutral-400 voo-focus-ring transition-colors focus-visible:border-[#a7ffd4]/50`}
+        />
+        {query ? (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              searchInputRef.current?.focus();
+            }}
+            aria-label={t("welcome.community.clearSearch")}
+            className={`absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-xl text-neutral-400 ${FOCUS_RING} transition-colors hover:text-white`}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        ) : null}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1" role="group" aria-label={t("welcome.community.categories")}>
           <button
@@ -352,13 +524,28 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
       </div>
 
       {applyError ? (
-        <p role="alert" className="text-xs text-rose-400">
+        <p role="alert" className="text-xs text-[color:var(--voo-error)]">
           {t("welcome.community.applyFailed")}
         </p>
       ) : null}
       {filtered.length === 0 ? (
-        <div className="rounded-xl bg-neutral-900 px-6 py-12 text-center text-xs text-neutral-400">
-          {t("designSystems.noMatch")}
+        <div className="flex flex-col items-center gap-3 rounded-xl bg-neutral-900 px-6 py-12 text-center text-xs text-neutral-400">
+          <span role="status">{t("designSystems.noMatch")}</span>
+          {query || category !== "all" || mode !== "all" ? (
+            <button
+              type="button"
+              data-testid="community-style-clear-filters"
+              onClick={() => {
+                setQuery("");
+                setCategory("all");
+                setMode("all");
+                searchInputRef.current?.focus();
+              }}
+              className="h-9 rounded-lg bg-white/10 px-3 text-xs text-neutral-100 transition-colors hover:bg-white/[0.16] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            >
+              {t("welcome.community.clearFilters")}
+            </button>
+          ) : null}
         </div>
       ) : (
         <>
@@ -374,8 +561,10 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
                   <button
                     type="button"
                     data-testid={`community-style-card-${style.id}`}
+                    aria-label={title}
                     onClick={() => setActiveStyle(style)}
-                    className="block w-full rounded-2xl text-left outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                    onKeyDown={handleCardKeyDown}
+                    className="block w-full rounded-2xl text-left outline-none transition-shadow hover:ring-1 hover:ring-white/15 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
                   >
                     <PhoneStage style={style} />
                   </button>
@@ -393,7 +582,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
                       type="button"
                       data-testid={`community-style-use-${style.id}`}
                       onClick={() => void handleUse(style)}
-                      className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-white/20"
+                      className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-white/20 max-sm:min-h-11 max-sm:min-w-11"
                     >
                       {t("welcome.community.useTemplate")}
                     </button>
@@ -408,7 +597,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
                 type="button"
                 data-testid="community-styles-load-more"
                 onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
-                className="rounded-lg bg-white/10 px-4 py-2 text-xs text-neutral-100 transition-colors hover:bg-white/[0.14] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                className="rounded-lg bg-white/10 px-4 py-2 text-xs text-neutral-100 transition-colors hover:bg-white/[0.14] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 max-sm:min-h-11"
               >
                 {t("welcome.community.loadMoreStyles")} ({filtered.length - visibleCount})
               </button>

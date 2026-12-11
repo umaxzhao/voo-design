@@ -208,12 +208,12 @@ export default function AppTitleBar() {
             onClick={handleNewOrExport}
             title={
               welcomeOpen
-                ? t("welcome.header.new")
+                ? t("welcome.actions.newFile")
                 : t("editor.export")
             }
             aria-label={
               welcomeOpen
-                ? t("welcome.header.new")
+                ? t("welcome.actions.newFile")
                 : t("editor.export")
             }
           >

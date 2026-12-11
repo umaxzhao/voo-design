@@ -44,7 +44,8 @@ export default function WelcomePromptSettings({
               <FlatSelect value={designSystemId} onChange={value => onSelectDesignSystem?.(value)} label={t("welcome.prompt.designSystem")} options={(designSystemOptions ?? []).map(system => ({
           value: system.id,
           label: system.label
-        }))} className="welcome-composer-select w-full min-w-0" triggerClassName="!h-9 !w-full !rounded-xl !bg-white/[0.045] !px-2.5 !text-xs hover:!bg-white/[0.075]" panelClassName="!z-[400]" portal />
+        }))} className="welcome-composer-select w-full min-w-0" triggerClassName="!h-9 !w-full !rounded-xl !bg-white/[0.045] !px-2.5 !text-xs hover:!bg-white/[0.075]" panelClassName="!z-[400]" portal triggerProps={{ id: "welcome-design-system-select", "aria-describedby": "welcome-design-system-hint" }} />
+              <span id="welcome-design-system-hint" className="text-[10px] leading-relaxed text-neutral-400">{t("welcome.prompt.designSystemHint")}</span>
             </ComposerField>
 
             <ComposerField label={t("welcome.prompt.candidates")}>

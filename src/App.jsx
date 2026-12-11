@@ -30,6 +30,7 @@ import {
   shouldHideInAppAiPage,
 } from "./shared/embed_mode.js";
 import { useI18n } from "./canvas/use_i18n.js";
+import { documentLabel, pageTitle } from "./canvas/components/canvas_tab_label.js";
 import { isAgentEnabled, useAgentEnabled } from "./canvas/use_editor_setting.js";
 import { useDesignStore } from "./store/design_store.js";
 import { closeActiveDocumentTab } from "./canvas/store/document_tab_close.js";
@@ -53,6 +54,14 @@ const hideInAppAi = shouldHideInAppAiPage();
 
 export default function App() {
   const activeDocumentId = useDesignStore(s => s.activeDocumentId);
+  const openDocuments = useDesignStore(s => s.openDocuments);
+  const fileName = useDesignStore(s => s.fileName);
+  const activeLabel = openDocuments?.find((document) => document.id === activeDocumentId)
+    ? documentLabel(openDocuments.find((document) => document.id === activeDocumentId), true, fileName)
+    : "";
+  useEffect(() => {
+    document.title = pageTitle(activeLabel);
+  }, [activeLabel]);
   const welcomeOpen = useDesignStore((s) => s.welcomeOpen);
   const documentLoading = useDesignStore((s) => s.documentLoading);
   // The AI panel state is managed in design_store for hybrid agent coordination
@@ -337,11 +346,21 @@ export default function App() {
   }, [firstRunOpen]);
 
   return (
+    <>
+    <a
+      href="#main-workspace"
+      className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[200] focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-black"
+    >
+      {t("app.skipToContent")}
+    </a>
     <main
+      id="main-workspace"
+      tabIndex={-1}
       data-embed={isEmbed ? "true" : undefined}
       className="app-root-frame relative flex h-full w-full select-none flex-col"
       style={{ background: "#000" }}
     >
+      <h1 className="sr-only">{activeLabel || "VOO Create"}</h1>
       {!isEmbed && <CrashRecoveryPrompt />}
       {!isEmbed && <ImageSizeNotice />}
       {!isEmbed && <AppTitleBar />}
@@ -522,5 +541,6 @@ export default function App() {
       />
       <ConfirmActionHost />
     </main>
+    </>
   );
 }

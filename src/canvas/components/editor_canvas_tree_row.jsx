@@ -44,7 +44,7 @@ export default function EditorCanvasTreeRow({
   return (
     <div
       id={`canvas-row-${page.id}`}
-      role="option"
+      role="treeitem"
       aria-selected={isActive}
       data-testid="editor-canvas-row"
       data-canvas-id={page.id}

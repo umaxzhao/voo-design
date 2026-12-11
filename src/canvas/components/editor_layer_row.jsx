@@ -55,12 +55,13 @@ export default function EditorLayerRow({
   const isDropTarget = Boolean(draggedChip && draggedChip.sourceNodeId !== object.id && !isGroupNode(object) && !isBoolean && hoveredRowId === object.id);
   return <>
     <div
-      role="option"
+      role="treeitem"
       id={`layer-row-${object.id}`}
       aria-selected={rowSelected}
       aria-label={object.name || undefined}
       {...draggable ? {
         "data-layer-row": true,
+        "aria-keyshortcuts": "Meta+BracketRight Meta+BracketLeft Control+BracketRight Control+BracketLeft",
         "data-layer-row-id": object.id,
         "data-layer-row-position": position,
         "data-layer-parent-id": object.parentId ?? ""
@@ -104,7 +105,7 @@ export default function EditorLayerRow({
           setDraggedChip(null);
         }
       }}
-      className={`relative rounded-xl transition-colors ${isDropTarget ? "bg-emerald-500/10" : ""}`}
+      className={`relative rounded-xl transition-colors ${isDropTarget ? "bg-emerald-500/10 ring-1 ring-emerald-400" : ""}`}
     >
       {!overId && dragId && slot === position && position >= 0 && (dragScope === "siblings" ? depth > 0 && object.parentId === dragParentId : depth === 0) ? <div
         data-testid={`layer-drop-line-${object.id}`}
@@ -128,8 +129,8 @@ export default function EditorLayerRow({
           if (event.target.closest?.("button, input, textarea, select, [data-no-drag]")) return;
           pickRow?.(object, index, event);
         }}
-        className={`group/layer relative flex min-h-7 select-none items-center gap-1.5 rounded-lg py-0 transition-colors ${dragId === object.id ? "opacity-40 " : ""}${
-        overId === object.id ? "bg-[#a7ffd4]/15 text-neutral-100" : rowSelected ? "bg-neutral-800 text-neutral-100" : "bg-transparent text-neutral-300 hover:bg-white/[0.06]"} ${draggable ? (dragId ? "touch-none " : "touch-pan-y ") + "cursor-default" : ""}`}
+        className={`group/layer relative flex min-h-8 select-none items-center gap-1.5 rounded-lg py-1 transition-colors ${dragId === object.id ? "opacity-40 " : ""}${
+        overId === object.id ? "bg-[#a7ffd4]/15 text-neutral-100" : rowSelected ? "bg-neutral-800 text-neutral-100 shadow-[inset_2px_0_0_#a7ffd4]" : "bg-transparent text-neutral-300 hover:bg-white/[0.06]"} ${draggable ? (dragId ? "touch-none " : "touch-pan-y ") + "cursor-default" : ""}`}
         style={{
           paddingLeft: layerIndentPx(depth),
           paddingRight: 8

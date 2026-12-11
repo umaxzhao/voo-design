@@ -10,6 +10,7 @@ import CommunityStylesGallery from "../../src/canvas/components/community_styles
 import CommunityCoverImage from "../../src/canvas/components/community_cover_image.jsx";
 import { COMMUNITY_STYLE_PRESETS } from "../../src/canvas/editor/design_system_presets.js";
 import { BRAND_REFERENCE_SETS } from "../../src/canvas/brand_reference_sets.js";
+import { nextCardIndex, nextShotIndex, retryUrl } from "../../src/canvas/components/community_styles_gallery.jsx";
 import {
   buildGenerationIntent,
   designSystemOptions,
@@ -20,7 +21,7 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="" />);
     expect(html).toContain('data-testid="community-styles-gallery"');
     expect(html).toContain('data-testid="community-style-stage"');
-    expect(html).toMatch(/\d+ \/ \d+/);
+    expect(html).toContain("651 / 651");
     expect(html).toContain('data-testid="community-style-card-native"');
     expect(html).toContain('data-testid="community-style-mode-light"');
     expect(html).toContain('data-testid="community-style-mode-dark"');
@@ -70,6 +71,67 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(set.previews.map((shot) => shot.label)).toEqual(["Desktop", "Phones", "Kit"]);
     expect(BRAND_REFERENCE_SETS.linear.previews.map((shot) => shot.label)).toEqual(["Desktop", "Phones", "Kit"]);
     expect(Object.keys(BRAND_REFERENCE_SETS).length).toBeGreaterThan(250);
+  it("switches previews with left/right keys and wraps", () => {
+    expect(nextShotIndex(0, "ArrowRight", 2)).toBe(1);
+    expect(nextShotIndex(1, "ArrowRight", 2)).toBe(0);
+    expect(nextShotIndex(0, "ArrowLeft", 2)).toBe(1);
+    expect(nextShotIndex(1, "ArrowLeft", 2)).toBe(0);
+    expect(nextShotIndex(0, "ArrowRight", 1)).toBe(0);
+    expect(nextShotIndex(0, "Tab", 2)).toBe(0);
+  });
+
+  it("builds a cache-busted retry URL without breaking existing queries", () => {
+    expect(retryUrl("community/a.png", 0)).toBe("community/a.png");
+    expect(retryUrl("community/a.png", 2)).toBe("community/a.png?retry=2");
+    expect(retryUrl("assets/a.webp?v=abc", 1)).toBe("assets/a.webp?v=abc&retry=1");
+  });
+
+  it("moves card focus with arrow keys and stops at the edges", () => {
+    expect(nextCardIndex(0, "ArrowRight", 4, 24)).toBe(1);
+    expect(nextCardIndex(0, "ArrowDown", 4, 24)).toBe(4);
+    expect(nextCardIndex(4, "ArrowUp", 4, 24)).toBe(0);
+    expect(nextCardIndex(3, "ArrowRight", 4, 24)).toBe(4);
+    expect(nextCardIndex(3, "ArrowDown", 4, 5)).toBe(3);
+    expect(nextCardIndex(0, "ArrowLeft", 4, 24)).toBe(0);
+    expect(nextCardIndex(0, "Tab", 4, 24)).toBe(0);
+  });
+
+  it("handles empty, single and filtered card lists", () => {
+    expect(nextCardIndex(0, "ArrowDown", 4, 0)).toBe(0);
+    expect(nextCardIndex(0, "ArrowRight", 4, 1)).toBe(0);
+    expect(nextCardIndex(1, "ArrowDown", 4, 2)).toBe(1);
+    expect(nextCardIndex(2, "ArrowDown", 3, 8)).toBe(5);
+    expect(nextCardIndex(5, "ArrowUp", 3, 8)).toBe(2);
+    expect(nextCardIndex(6, "ArrowRight", 3, 8)).toBe(7);
+    expect(nextCardIndex(7, "ArrowDown", 3, 8)).toBe(7);
+    expect(nextCardIndex(0, "ArrowUp", 4, 24)).toBe(0);
+    expect(nextCardIndex(5, "ArrowRight", 2, 6)).toBe(5);
+  });
+
+  it("renders a keyboard-usable, touch-sized search field", () => {
+    const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="" />);
+    expect(html).toContain('data-testid="community-style-search"');
+    expect(html).toContain('type="search"');
+    expect(html).toContain('aria-label="welcome.community.searchStyles"');
+    expect(html).toContain('enterKeyHint="search"');
+    expect(html).toContain("h-11");
+    expect(html).toContain("voo-focus-ring");
+    expect(html).toContain("hover:ring-1");
+    expect(html).toContain("max-sm:min-h-11");
+  });
+
+  it("shows the empty hint when the search has no match", () => {
+    const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="zzz-no-such-style" />);
+    expect(html).toContain('role="status"');
+    expect(html).toContain("designSystems.noMatch");
+    expect(html).toContain('data-testid="community-style-clear-filters"');
+  });
+
+  it("shows cn-* Chinese styles with their reference preview", () => {
+    const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="520" />);
+    expect(html).toContain("cn-520-confession");
+    expect(html).toContain("community/brand-references/previews/cn-520-confession-cn-mobile-640.avif");
+    expect(html).toContain('aria-label="520 告白"');
   });
 
   it("injects the selected Stringers style DESIGN.md automatically when the user sends a short prompt", () => {

@@ -244,7 +244,14 @@ export default function AgentPanelView({
         renamingSessionId, renameDraft, setRenameDraft, setRenamingSessionId, renameSession,
       }} />}
 
-      <div ref={transcriptScrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-2">
+      <div
+        ref={transcriptScrollRef}
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions text"
+        aria-label={t("agent.panel.title")}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-2"
+      >
         {isEmpty ? (
           <div className="flex flex-1 flex-col justify-center gap-5">
             <div className="flex flex-col items-center gap-3 text-center">
@@ -255,9 +262,38 @@ export default function AgentPanelView({
               >
                 <DesignBotAvatar bot={resolvedBot} size={62} animated />
               </span>
-              <h3 className="max-w-[280px] text-[15px] leading-snug text-neutral-200">
+              <h2 className="max-w-[280px] text-[15px] leading-snug text-neutral-200">
                 {t(resolvedBot.bot.greetingKey)}
-              </h3>
+              </h2>
+              <div
+                role="radiogroup"
+                aria-label={t("agent.bot.rosterTitle")}
+                data-testid="design-bot-lineup"
+                className="mt-1 flex items-center justify-center gap-1.5"
+              >
+                {stageBots.map((bot) => {
+                  const selected = bot.id === resolvedBot.id;
+                  return (
+                    <button
+                      key={bot.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      aria-label={`${bot.bot.codename} · ${getDesignBotRole(bot, t)}`}
+                      title={`${bot.bot.codename} · ${getDesignBotRole(bot, t)}`}
+                      data-testid={`design-bot-stage-${bot.id}`}
+                      onClick={() => handleSelectBot?.(bot.id)}
+                      className={`flex size-9 items-center justify-center rounded-xl transition-all ${
+                        selected
+                          ? "scale-110 bg-white/[0.12] ring-1 ring-white/25"
+                          : "opacity-65 hover:scale-105 hover:bg-white/[0.06] hover:opacity-100"
+                      }`}
+                    >
+                      <DesignBotAvatar bot={bot} size={selected ? 26 : 22} />
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             {!activeContext && <ul className="flex flex-col gap-2">
               {suggestionKeys.map((key) => (

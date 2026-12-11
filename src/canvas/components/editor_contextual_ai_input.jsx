@@ -300,7 +300,7 @@ function EditorContextualAiInput({
           }`}
         >
           {busy ? (
-            <Loader2 size={14} strokeWidth={1.75} className="animate-spin" />
+            <Loader2 size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
           ) : (
             <ArrowUp size={14} strokeWidth={2} />
           )}
