@@ -47,6 +47,24 @@ function applyCommon(node, ctx, layer) {
   }
   const { effects, layerBlur, backgroundBlur, noise } = effectsOf(node.raw);
   if (effects) layer.effects = effects;
+  // Text renders its own shadow field, so the first drop shadow belongs there
+  // (and leaves the effect list, or the next export would write it twice).
+  if (layer.kind === NODE_KIND.TEXT) {
+    const firstShadow = effects?.shadows?.[0];
+    if (firstShadow?.enabled) {
+      layer.shadow = { enabled: true, color: firstShadow.color, blur: firstShadow.blur,
+        offsetX: firstShadow.offsetX, offsetY: firstShadow.offsetY };
+      const rest = effects.shadows.slice(1);
+      if (rest.length) {
+        effects.shadows = rest;
+        effects.shadow = rest[0];
+      } else {
+        delete effects.shadows;
+        delete effects.shadow;
+        if (!Object.keys(effects).length) layer.effects = null;
+      }
+    }
+  }
   if (layerBlur > 0) layer.layerBlur = layerBlur;
   if (backgroundBlur > 0) layer.backgroundBlur = backgroundBlur;
   if (noise) layer.noise = noise;

@@ -569,10 +569,12 @@ it("keeps a text shadow alongside its stroke", async () => {
   const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
   const node = back.document.nodes[0];
   expect(node.stroke).toBe("#00ff00");
-  expect(node.effects.shadows[0]).toMatchObject({ color: "#ff0000", blur: 4, offsetX: 2, offsetY: 3 });
+  // Text renders its own shadow field, so the shadow returns there.
+  expect(node.shadow).toMatchObject({ color: "#ff0000", blur: 4, offsetX: 2, offsetY: 3 });
   // The shadow is written once, not added again on the next export.
   const twice = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer(back.document, await createFigmaExportTemplate()))))).vooFile;
-  expect(twice.document.nodes[0].effects.shadows).toHaveLength(1);
+  expect(twice.document.nodes[0].shadow).toMatchObject({ color: "#ff0000", blur: 4 });
+  expect(twice.document.nodes[0].effects?.shadows?.length ?? 0).toBe(0);
 });
 
 it.each([["upper", "UPPER"], ["lower", "LOWER"], ["title", "TITLE"]])("keeps the %s text case and underline", async (textCase, native) => {
@@ -797,6 +799,22 @@ it("keeps a gradient's length stops as fractions", async () => {
   const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
   expect(String(back.document.nodes[0].fill)).toContain("#ff0000");
   expect(String(back.document.nodes[0].fill)).toContain("#0000ff");
+});
+
+it("keeps a text shadow apart from its effect shadows", async () => {
+  const shadow = { enabled: true, color: "#ff0000", blur: 4, offsetX: 2, offsetY: 3 };
+  const effect = { enabled: true, color: "#0000ff", blur: 8, spread: 0, offsetX: 0, offsetY: 0, opacity: 50 };
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 100, height: 20, text: "Hi", fontSize: 16, fill: "#000000", shadow, effects: { shadows: [effect] } }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  const node = back.document.nodes[0];
+  expect(node.shadow).toMatchObject({ color: "#ff0000", blur: 4, offsetX: 2, offsetY: 3 });
+  // The text shadow leaves the effect list; only the blue effect remains there.
+  expect(node.effects.shadows.map((s) => [s.color, s.blur])).toEqual([["#0000ff", 8]]);
+  expect(node.effects.shadows).toHaveLength(1);
+  // A second export does not duplicate the text shadow.
+  const twice = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer(back.document, await createFigmaExportTemplate()))))).vooFile;
+  expect(twice.document.nodes[0].shadow).toMatchObject({ color: "#ff0000", blur: 4 });
+  expect(twice.document.nodes[0].effects.shadows).toHaveLength(1);
 });
 
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
