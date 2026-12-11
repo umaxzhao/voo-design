@@ -657,3 +657,18 @@ CLI 会话为什么停止产出事件（子进程卡住、上游模型无响应�
 - 修复后：第一段 HTML 的 `#ff0000` 图层成功落进文档，`authoringPixels().first` 为 `[255,0,0]`。
 - 仍未通过：下一条断言 `cursorPixels() > 20` 得到 0。authoring 帧里确实记录到光标（18 帧有 cursor，最后为 x=44,y=40），但 harness 用 `drawAgentCursorOverlay` 同步采样的 700×500 画布没有紫色像素，属于另一处独立漂移（光标绘制/采样时机），本轮未继续追。
 - 结论：落层链路本身是可用的，之前是 e2e 请求分类错误导致的假象；剩余失败是光标像素断言。
+
+## 第二十九轮：agent-authoring 的 cursorPixels 断言
+
+### 结论：光标画在 canvas 上，不是 DOM overlay
+
+`drawAgentCursorOverlay(ctx, cursor, viewport)`（`src/canvas/editor/chrome-agent-feedback.js`）把光标绘制到 2D canvas 上下文，所以不能改成"断言 DOM 元素位置"。
+
+### 为什么是 0 像素
+
+1. **采样时机**：断言执行时 `getAgentCursor(document)` 已经返回 null（本轮结束后光标被清除）。harness 的帧采样里记录了完整光标，因此改为在每帧保存 `lastCursor` 快照，断言时优先用实时值、否则用最后快照。
+2. **颜色不对**：光标使用当前 Bot 的 accent `#9B5CFF`（155,92,255），而旧断言只数 fallback 颜色 `#E5B2FF`（229,178,255）的精确像素。改为按 `cursor.accent`（±10）匹配。
+
+### 结果
+
+`cursorPixels()` 现在返回约 482 个 accent 像素（>20），该断言通过。e2e 仍未全绿：下一个断言（line 94）在 abort 后执行 `undo` 仍剩 4 个节点（期望 0），是另一处独立问题，本轮未处理。
