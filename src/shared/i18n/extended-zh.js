@@ -726,6 +726,7 @@ export default {
   "editor.shortcut.requiresColorTool": "需先启用颜色工具",
   "editor.shortcut.fillFamily": "再在填充菜单中选择渐变",
   "editor.shortcut.toolModeContext": "仅在带子模式的工具中生效；否则 ⌘1/⌘2 为缩放",
+  "editor.shortcut.bracketBrush": "在画笔、橡皮或修复工具中，[ 和 ] 调整笔刷大小",
   "editor.shortcut.paste": "粘贴图层",
   "editor.shortcut.pasteInPlace": "原位粘贴",
   "editor.shortcut.placeImage": "置入图片",
