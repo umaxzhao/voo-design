@@ -14,6 +14,10 @@ node scripts/canvas-perf/bench.mjs --baseline=/tmp/before.json --out=/tmp/after.
 # Profile one scenario: adds the top self-time functions and hot call paths.
 node scripts/canvas-perf/bench.mjs --nodes=5000 --scenarios=zoom,drag --profile
 
+# Deep zoom-out, where sub-pixel level of detail applies (see
+# docs/performance/canvas-camera-lod.md).
+node scripts/canvas-perf/bench.mjs --nodes=5000 --scenarios=pan,zoom --zoom-factor=0.02
+
 # Figma-alignment matrix: runs the real-browser suite behind each canvas action.
 node scripts/canvas-perf/parity.mjs --json=docs/canvas-parity-matrix.json --markdown=docs/canvas-parity-matrix.md
 ```
