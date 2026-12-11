@@ -60,6 +60,21 @@ describe("design index check", () => {
     ]);
   });
 
+  it("validates every palette role the semantic tokens read, not just the primary three", () => {
+    // surfaceMuted, textMuted, divider, actionHover and actionText all resolve
+    // through these roles; checking only paper/ink/brand let a bad soft, line
+    // or brandHover reach the design system as an undefined or invalid colour.
+    const base = CN_STYLES[0];
+    const colors = { ...base.colors, brandHover: "#12345", line: "transparent" };
+    delete colors.soft;
+    const report = checkCn([{ ...base, id: "cn-palette", colors }]);
+    expect(report.problems).toEqual(expect.arrayContaining([
+      "cn-palette: bad soft",
+      "cn-palette: bad line",
+      "cn-palette: bad brandHover",
+    ]));
+  });
+
   it("fails a cn entry with broken tokens or a wrong-sized reference", () => {
     const base = CN_STYLES[0];
     const report = checkCn([{

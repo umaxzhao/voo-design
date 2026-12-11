@@ -77,6 +77,9 @@ export function checkGetdesign() {
 
 const CN_RADIUS_ROLES = ["chip", "card", "button", "panel"];
 const CN_TYPE_ROLES = ["hero", "title", "body", "caption"];
+// Every role the semantic tokens resolve (surfaceMuted, textMuted, divider,
+// actionHover, actionText), so a malformed derived colour cannot slip through.
+const CN_COLOR_ROLES = ["paper", "white", "soft", "ink", "secondary", "line", "brand", "brandHover", "brandInk"];
 
 export function checkCn(entries = CN_STYLES) {
   const families = new Set(STRINGERS_APP_TYPES.map((item) => item.slug));
@@ -88,7 +91,7 @@ export function checkCn(entries = CN_STYLES) {
     if (!entry.nameZh) problems.push(`${entry.id}: no Chinese name`);
     if (!entry.font) problems.push(`${entry.id}: no font`);
     if (!["light", "dark"].includes(entry.mode)) problems.push(`${entry.id}: bad mode`);
-    for (const role of ["paper", "ink", "brand"]) if (!HEX.test(entry.colors?.[role] ?? "")) problems.push(`${entry.id}: bad ${role}`);
+    for (const role of CN_COLOR_ROLES) if (!HEX.test(entry.colors?.[role] ?? "")) problems.push(`${entry.id}: bad ${role}`);
     if (!(entry.appTypes ?? []).length) problems.push(`${entry.id}: no appTypes`);
     for (const type of entry.appTypes ?? []) if (!families.has(type)) problems.push(`${entry.id}: unknown family ${type}`);
     for (const role of CN_RADIUS_ROLES) if (!Number.isFinite(entry.radius?.[role])) problems.push(`${entry.id}: radius missing ${role}`);
