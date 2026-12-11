@@ -179,6 +179,12 @@ try {
     useDesignStore.getState().newVooProject({ label: "PerformanceAudit", width: 1440, height: 900 });
   });
   await page.waitForFunction(() => !!window.__vooEditor, null, { timeout: 60000 });
+  if (process.env.VOO_FPS_SAVED_FILE === "1") await page.evaluate(async () => {
+    // A document with a file path is not mirrored to the draft store, which
+    // isolates autosave cost from rendering in the FPS sample.
+    const { useDesignStore } = await import("/src/store/design_store.js");
+    useDesignStore.setState({ filePath: "/tmp/fps-benchmark.voo" });
+  });
   if (process.env.VOO_WASM_ENGINE === '1') {
     await page.waitForFunction(() => window.__vooEditor?.getWasmEngineStatus?.() === 'ready', null, { timeout: 30000 });
   }
@@ -310,6 +316,9 @@ try {
         let previous;
         let started;
         let selectIds;
+        // The sample drives the camera directly; mark the same gesture window
+        // a pointer-driven pan would have so draft autosave can defer.
+        window.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
         await new Promise(resolve => {
           function loop(now) {
             if (started === undefined) started = now;
@@ -338,6 +347,7 @@ try {
           }
           requestAnimationFrame(loop);
         });
+        window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
         const sorted = [...frames].sort((a,b) => a-b);
         const total = frames.reduce((a,b) => a+b, 0);
         return { ...(details ? { canvasDetails, gestureBackdropActive: !!document.querySelector('[data-voo-camera-preview]'),

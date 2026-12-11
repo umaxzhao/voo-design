@@ -15,6 +15,8 @@ import { saveDraftBytes } from "./draft_store.js";
 
 /** Quiet period after the last change before a draft copy is written. */
 export const DRAFT_AUTOSAVE_DELAY_MS = 1500;
+/** Longest a pointer gesture may starve the draft before one write is allowed. */
+export const DRAFT_MAX_DEFER_MS = 5000;
 
 /**
  * Largest page that still gets a stored cover. The cover is cosmetic and its
@@ -94,6 +96,7 @@ export async function writeDraftSnapshot({ store, enginesRef, snapshotsRef, skip
 export function createDraftAutosaver({
   write,
   delayMs = DRAFT_AUTOSAVE_DELAY_MS,
+  maxDeferMs = DRAFT_MAX_DEFER_MS,
   setTimer = (fn, ms) => setTimeout(fn, ms),
   clearTimer = (id) => clearTimeout(id),
   retryOnFalse = false,
@@ -103,6 +106,10 @@ export function createDraftAutosaver({
   let timer = null;
   let retryTimer = null;
   let attempts = 0;
+  let maxTimer = null;
+  let paused = false;
+  /** A write came due while paused and still has to happen. */
+  let deferred = false;
   const cancel = () => {
     if (timer !== null) clearTimer(timer);
     if (retryTimer !== null) clearTimer(retryTimer);
@@ -130,22 +137,72 @@ export function createDraftAutosaver({
       scheduleRetry();
     }
   };
+  const cancelMax = () => {
+    if (maxTimer !== null) clearTimer(maxTimer);
+    maxTimer = null;
+  };
+  const writeNow = (options) => {
+    deferred = false;
+    // Keep the retry/backoff path for every write, including gesture flushes.
+    return Promise.resolve(run(options?.skipCover));
+  };
+  const schedule = () => {
+    cancel();
+    timer = setTimer(() => {
+      timer = null;
+      if (paused) {
+        deferred = true;
+        return;
+      }
+      void writeNow({ skipCover: false });
+    }, delayMs);
+  };
+  /** One capped write per maxDeferMs for as long as the gesture lasts. */
+  const armMax = () => {
+    cancelMax();
+    maxTimer = setTimer(() => {
+      maxTimer = null;
+      if (!paused) return;
+      // Continuous edits keep resetting the debounce, so the cap also covers
+      // a still-pending write, not only one that already came due.
+      if (deferred || timer !== null) void writeNow({ skipCover: false });
+      armMax();
+    }, maxDeferMs);
+  };
   return {
-    notify() {
+    notify: schedule,
+    /** Hold writes while a pointer gesture owns the editor. */
+    pause() {
+      if (paused) return;
+      paused = true;
+      // Never starve the draft for the whole gesture.
+      armMax();
+    },
+    /** Release after the gesture; a write that came due is flushed now. */
+    resume({ flush = true } = {}) {
+      if (!paused) return Promise.resolve(false);
+      paused = false;
+      cancelMax();
+      const hadPending = timer !== null;
+      if (!deferred && !hadPending) return Promise.resolve(false);
+      if (!flush) {
+        if (deferred) schedule();
+        return Promise.resolve(false);
+      }
       cancel();
-      timer = setTimer(() => {
-        timer = null;
-        return run(false);
-      }, delayMs);
+      return writeNow({ skipCover: true });
     },
     flush(force = false) {
       const hadPending = timer !== null || retryTimer !== null;
       cancel();
-      if (hadPending || force) {
+      if (hadPending || force || deferred) {
         return Promise.resolve(run(true));
       }
       return Promise.resolve(false);
     },
-    cancel,
+    cancel() {
+      cancel();
+      deferred = false;
+    },
   };
 }
