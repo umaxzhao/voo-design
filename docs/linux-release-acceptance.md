@@ -313,3 +313,27 @@ User-facing steps (to be confirmed by the owner on the interactive desktop):
 4. Confirm with `Get-Acl` that the user has FullControl on the renamed parent.
 
 What is still missing to reproduce it here: an interactive session (session 1) and the exact launch method and user that produced the screenshot.
+
+## Windows web endpoint (Chrome over CDP, 2026-12-10)
+
+Chrome on the Windows host (`--headless=new --remote-debugging-port=9334`),
+driven by a Windows Node script with Playwright `connectOverCDP` (the WSL side
+cannot reach the Windows loopback). Evidence: `C:\Data\win-accept\matrix-*.png`
+and the exported `Design 1.png`.
+
+| Step | Result |
+| --- | --- |
+| Open `https://voo.run/editor/` | PASS |
+| New document | PASS |
+| Draw rectangle | PASS |
+| Select and move | PASS |
+| Undo | PASS |
+| Export PNG | PASS (`Design 1.png`, 21,916 B) |
+| Chinese input (`insertText`) | PASS |
+| Real IME | SKIP (no IME in headless Chrome) |
+
+The Windows native desktop endpoint stays SKIP: the SSH session is session 0
+and WebView2 cannot create a window there. The `EBWebView` error is from a
+second instance in another user context, not from the main app (see the
+WebView2 investigation above). GPU FPS on Windows native was therefore not
+measured; the WSL endpoint covers the RTX 3090 numbers.
