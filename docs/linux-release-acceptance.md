@@ -612,3 +612,51 @@ Fixes in this round:
 Still not verified: Linux packaging, native dialogs, Linux GUI
 rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
 host.
+
+## Acceptance IX - code-level only (2026-12-12, no WSL, branch `work/linux-ix-0343`)
+
+Same environment limit as V-VIII: macOS arm64 (Darwin 25.5.0), no `wsl.exe`,
+no `/mnt`, no Linux GUI toolchain and no Linux container/VM runtime. **No Linux
+build, window, dialog, IME or GPU step was run or is claimed as passed here.**
+The real-WSL records above still stand at their revisions.
+
+Branch state: `origin/release/consolidate-3` merged in (already fetched first;
+the merge was textually clean, no conflicts), then one fix on top.
+
+Gap found: in the Tauri shell (the Linux desktop build) the title bar
+maximize/restore button never changed its icon or label. `useWindowControls`
+only accepts the state from a `{ maximized }` result
+(`typeof result?.maximized === "boolean"`), but the bridge's `toggleMaximize`
+returned the raw `plugin:window|toggle_maximize` result, which is `null`. The
+Electron path (`electron/window-chrome.cjs`) does return `{ maximized }`, so
+this was Tauri/Linux only. No test pinned the Tauri window-control contract;
+`tests/e2e/desktop-window-controls.e2e.mjs` stubs a bridge that already returns
+`{ maximized }`, so it could not catch it.
+
+Fix in this round:
+
+- `src/shared/tauri_desktop_bridge.js`: `toggleMaximize` awaits the toggle and
+  returns `{ maximized: Boolean(await plugin:window|is_maximized) }`, matching
+  the Electron contract.
+- `tests/unit/tauri_window_controls.test.js` pins it: it failed before the
+  change (`expected null to deeply equal { maximized: true }` and the same for
+  `false`) and passes after.
+
+| Check | Result | Command |
+| --- | --- | --- |
+| New contract test, before the fix | FAIL, 2/2 (`expected null to deeply equal { maximized: ... }`) | `npx vitest run tests/unit/tauri_window_controls.test.js` |
+| New contract test, after | PASS, 2/2 | same |
+| Related Linux/Tauri/window title bar suites, twice in a row | PASS, 13 files / 96 tests each run | `npx vitest run tests/unit/tauri_window_controls.test.js tests/unit/tauri_desktop_file_io.test.js tests/unit/window_chrome.test.js tests/unit/window-chrome.test.js tests/unit/linux_menu_accelerators.test.js tests/unit/platform_router.test.js tests/unit/workspace_platform_badge.test.js tests/unit/titlebar_actions.test.jsx tests/unit/titlebar_hit_targets.test.jsx tests/unit/desktop-release.test.js tests/unit/appimage_compression.test.js tests/unit/patch_appimage_desktop.test.js tests/unit/gpu_memory.test.js` |
+| Design gate on the whole tree | PASS: `design: clean - 1720 file(s)` | `node scripts/check-design.mjs` |
+| Design indexes | PASS: stringers 301/301, getdesign 26/26, 0 problems | `npm run check:indexes` |
+
+Not measured here: the same icon behavior in a real Linux window manager (the
+`plugin:window|is_maximized` round trip is only asserted against a mocked
+invoke), and Tauri's resize event, which the bridge does not subscribe to
+(`onMaximizedChange` is a no-op), so a maximize done by the window manager or a
+title bar double-click is still only reflected by the Electron path. Both need
+a WSL/Linux host.
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host.

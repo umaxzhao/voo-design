@@ -213,7 +213,13 @@ export function installTauriDesktopBridge() {
       windowControls: {
         supported: platform === "linux",
         minimize: () => tauriInvoke("plugin:window|minimize"),
-        toggleMaximize: () => tauriInvoke("plugin:window|toggle_maximize"),
+        // The command returns nothing, but useWindowControls only takes the
+        // state from { maximized }; returning the raw result left the title bar
+        // icon on its old label after every toggle.
+        toggleMaximize: async () => {
+          await tauriInvoke("plugin:window|toggle_maximize");
+          return { maximized: Boolean(await tauriInvoke("plugin:window|is_maximized")) };
+        },
         isMaximized: () => tauriInvoke("plugin:window|is_maximized"),
         close: () => tauriInvoke("plugin:window|close"),
         onMaximizedChange: () => () => {},
