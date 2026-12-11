@@ -287,3 +287,29 @@ environment does not provide.
 - Windows native needs: an interactive session (session 1) plus a way to drive
   and capture it (PsExec -i 1 or RDP automation), and the MCP gateway started in
   that session.
+
+## Windows WebView2 data-directory error (investigation, 2026-12-10)
+
+Owner screenshot: "Microsoft Edge cannot read or write its data directory:
+`C:\Users\root\AppData\Local\run.voo.design.tauri\EBWebView`".
+
+Measured on the Windows host:
+
+| Check | Result |
+| --- | --- |
+| `C:\Users\root\AppData\Local\run.voo.design.tauri` | exists and is empty: no `EBWebView` (from WSL and from PowerShell: `Test-Path` false) |
+| ACL of the parent directory | owner `BUILTIN\Administrators`; `NT AUTHORITY\SYSTEM`, `BUILTIN\Administrators`, `Umax\root` all FullControl |
+| Session user | `Umax\root`, matching the directory owner group, so ownership is not the cause |
+| Relaunch of `C:\Data\tauri_r8_app\voo-design-tauri.exe` | creates a WebView2 process with `--user-data-dir=C:\Users\root\AppData\Local\run.voo.design.tauri\EBWebView`, but `EBWebView` is still absent afterwards (empty-directory cleanup on exit, or the WebView could not persist) |
+| The running main app | uses `C:\Users\umaxz\AppData\Local\run.voo.design.tauri\EBWebView` (owner `Umax\umaxz`), which is present and active |
+
+Conclusion: the error is not a permission problem on that directory, and it is not the running main app. It is triggered by a second instance started under a different user context (`root`) whose WebView2 profile cannot be created or written persistently. Since `EBWebView` does not exist, there was nothing to back up or rename.
+
+User-facing steps (to be confirmed by the owner on the interactive desktop):
+
+1. Close every VOO window; check Task Manager for leftover `msedgewebview2.exe` and end them.
+2. Start VOO as the same user that owns `C:\Users\umaxz\...` (the normal desktop shortcut), not as another account or as SYSTEM.
+3. If the error persists, rename `C:\Users\<user>\AppData\Local\run.voo.design.tauri\EBWebView` to `EBWebView.bak` and restart; it is a cache, and projects are stored elsewhere.
+4. Confirm with `Get-Acl` that the user has FullControl on the renamed parent.
+
+What is still missing to reproduce it here: an interactive session (session 1) and the exact launch method and user that produced the screenshot.
