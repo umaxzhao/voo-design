@@ -761,13 +761,16 @@ async function runKeyboardModel(browser) {
       localStorage.setItem("voo.agent.dockBotIds", JSON.stringify(["general"]));
     }, MOCK_USER);
     await context.route("https://voo.run/**", (route) => route.fulfill({ status: 404, body: "" }));
+    let mockReplies = 0;
     await context.route("https://voo.run/v1/ai/openai/**", async (route) => {
       // Keep the turn running long enough to exercise Escape.
       await new Promise((resolve) => setTimeout(resolve, 1200));
+      mockReplies += 1;
+      const reply = mockReplies === 1 ? "mock reply" : `mock reply ${mockReplies}`;
       await route.fulfill({
         status: 200,
         headers: { "content-type": "text/event-stream" },
-        body: 'data: {"id":"mock","choices":[{"index":0,"delta":{"content":"mock reply"}}]}\n\ndata: [DONE]\n\n',
+        body: `data: {"id":"mock","choices":[{"index":0,"delta":{"content":"${reply}"}}]}\n\ndata: [DONE]\n\n`,
       }).catch(() => {});
     });
 
@@ -830,6 +833,23 @@ async function runKeyboardModel(browser) {
     }, null, { timeout: 5000 });
     assert.equal(await page.evaluate(() => window.__copied), "mock reply");
 
+    // Retry replaces the last answer in place instead of appending a new turn.
+    const canvasHistoryBefore = await page.evaluate(() => window.__vooEditor.getHistoryEntries().length);
+    await page.locator('[data-testid="assistant-message-retry"]').last().click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="agent-cancel"]'), null, { timeout: 60000 });
+    await page.waitForFunction(() => document.querySelector('[data-testid="agent-panel"]')?.innerText.includes("mock reply 2"), null, { timeout: 30000 });
+    const retried = await page.evaluate(() => {
+      const session = JSON.parse(localStorage.getItem("voo_design_agent_sessions_v1") || "[]")[0];
+      return {
+        text: (session?.messages ?? []).filter((item) => item.kind === "text").map((item) => [item.role, item.content]),
+        historyRoles: (session?.history ?? []).map((entry) => entry.role),
+        canvasHistory: window.__vooEditor.getHistoryEntries().length,
+      };
+    });
+    assert.deepEqual(retried.text, [["user", "keyboard send"], ["assistant", "mock reply 2"]], "the answer is replaced, not appended");
+    assert.deepEqual(retried.historyRoles, ["user", "assistant"], "conversation history keeps one pair");
+    assert.ok(retried.canvasHistory - canvasHistoryBefore <= 1, "a retry is at most one canvas undo step");
+
     // Up/Down recall: only at the caret edges, and the draft comes back down.
     await textarea.fill("my draft");
     await page.keyboard.press("ArrowUp");
@@ -853,7 +873,7 @@ async function runKeyboardModel(browser) {
     // Escape when idle closes the panel.
     await page.keyboard.press("Escape");
     await panel.waitFor({ state: "detached", timeout: 5000 });
-    console.log("PASS keyboard model: Enter sends, Shift+Enter newlines, copy announces, Up/Down recall, Escape cancels/closes, Cmd+K and reply focus");
+    console.log("PASS keyboard model: Enter sends, Shift+Enter newlines, copy announces, retry replaces, Up/Down recall, Escape cancels/closes, Cmd+K and reply focus");
   } finally {
     await context.close();
   }

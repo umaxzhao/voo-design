@@ -29,6 +29,7 @@ import { createUnmountGuard } from "./agent-panel/unmount_guard.js";
 import { restoreDraft } from "./agent-panel/draft_recovery.js";
 import { readComposerDraft, saveComposerDraft } from "./agent-panel/composer_draft.js";
 import { composerKeyAction } from "./agent-panel/composer_keyboard.js";
+import { findRetryTarget, historyBeforeRetry } from "../agent/retry_target.js";
 import { CLI_MODEL_GROUPS, getModelDisplayLabel, getModelDisplayParts } from "./agent-panel/model_catalog.js";
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
 import { useUserStore } from "../store/user_store.js";
@@ -302,7 +303,7 @@ export default function CanvasAgentPanel({ onClose }) {
     });
   };
   const send = useCallback(
-    async (overrideText, contextAttachment, recoveryRequest, generationIntent, imageAttachments) => {
+    async (overrideText, contextAttachment, recoveryRequest, generationIntent, imageAttachments, retry = null) => {
       const targetContext = contextAttachment !== undefined ? contextAttachment : activeContext;
       const images = generationIntent?.attachments ?? imageAttachments ?? (overrideText === undefined ? attachments : []);
       const text = (overrideText ?? input).trim() || (images.length ? t("welcome.prompt.recreatePrompt") : "");
@@ -368,7 +369,7 @@ export default function CanvasAgentPanel({ onClose }) {
           travelMs: wa ? 140 : 360,
         });
       }
-      persistInput("");
+      if (!retry) persistInput("");
       if (overrideText === undefined) clearAttachments();
       setError(null); setConfigError(false); setCreditsError(false); setCancelled(false);
       setLastRequest(recoveryRequest ?? { text, context: targetContext, generation: generationIntent ?? null, attachments: images });
@@ -380,7 +381,7 @@ export default function CanvasAgentPanel({ onClose }) {
         kind: "text", role: "user", content: text,
         contextBadge: generationIntent ? { label: generationBadgeText(generationIntent), modelId: model } : (targetContext ? `@${contextLabel(targetContext, t)}` : undefined),
       };
-      setTranscript((prev) => [...prev, userItem]);
+      if (!retry) setTranscript((prev) => [...prev, userItem]);
       try {
         const referenceNote = referenceImageContext(images);
         let promptWithContext = generationIntent ? `${generationContextText(generationIntent)}\n${text}` : promptWithSelection(text, targetContext);
@@ -502,6 +503,11 @@ export default function CanvasAgentPanel({ onClose }) {
         }
       } finally {
         turnRef.current = null;
+        if (!succeeded && retry) {
+          // Put the previous answer and conversation history back.
+          historyRef.current = retry.history;
+          setTranscript((prev) => [...prev, ...retry.tail]);
+        }
         // Every failure path keeps the user's draft; a success does not.
         if (!succeeded && !controller.signal.aborted && overrideText === undefined) {
           setInput((current) => {
@@ -532,6 +538,17 @@ export default function CanvasAgentPanel({ onClose }) {
     },
     [busy, input, activeId, activeContext, selectedModel, activeBot, locale, t, attachments, clearAttachments, references.isReading],
   );
+  const retryLastReply = useCallback(async () => {
+    if (busy || turnRef.current) return;
+    const target = findRetryTarget(transcriptRef.current);
+    if (!target) return;
+    const truncated = transcriptRef.current.slice(0, target.userIndex + 1);
+    transcriptRef.current = truncated;
+    setTranscript(truncated);
+    const history = historyRef.current;
+    historyRef.current = historyBeforeRetry(history);
+    await send(target.prompt, undefined, undefined, undefined, undefined, { tail: target.tail, history });
+  }, [busy, send]);
   const keepCandidate = useCallback(async (candidate) => {
     const others = candidates
       .map((item) => item.frameId)
@@ -617,6 +634,7 @@ export default function CanvasAgentPanel({ onClose }) {
     error, configError, creditsError, staleNotice,
     onDismissStaleNotice: () => setStaleNotice(null),
     onCancelTurn: () => turnRef.current?.abort(),
+    onRetryLastReply: retryLastReply,
     onSubmit, input, onKeyDown, turnRef, references
   }} />;
 }

@@ -266,6 +266,7 @@ export default {
   "agent.connection.modifyApi": "Edit API Key",
   "agent.reasoning.label": "Reasoning effort",
   "agent.panel.copy": "Copy response",
+  "agent.panel.retryReply": "Regenerate response",
   "agent.panel.copied": "Copied",
   "agent.panel.copyFailed": "Could not copy",
   "agent.history.rename": "Rename conversation",

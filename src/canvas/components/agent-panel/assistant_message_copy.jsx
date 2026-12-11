@@ -1,6 +1,6 @@
 import { useState } from "react";
 import PropTypes from "prop-types";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, RotateCcw } from "lucide-react";
 
 /** Announced text for a copy attempt; the live region stays mounted. */
 export function copyStatusText(status, t) {
@@ -10,7 +10,7 @@ export function copyStatusText(status, t) {
 }
 
 /** Per-message copy affordance for assistant replies. */
-export default function AssistantMessageCopy({ content, t }) {
+export default function AssistantMessageCopy({ content, t, onRetry }) {
   const [status, setStatus] = useState("idle");
 
   const copy = async () => {
@@ -34,6 +34,18 @@ export default function AssistantMessageCopy({ content, t }) {
       >
         {copyStatusText(status, t)}
       </span>
+      {onRetry ? (
+        <button
+          type="button"
+          onClick={onRetry}
+          data-testid="assistant-message-retry"
+          aria-label={t("agent.panel.retryReply")}
+          title={t("agent.panel.retryReply")}
+          className="flex size-6 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-white/[0.08] hover:text-neutral-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5B2FF]/50"
+        >
+          <RotateCcw size={12} aria-hidden="true" />
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={copy}
@@ -51,4 +63,5 @@ export default function AssistantMessageCopy({ content, t }) {
 AssistantMessageCopy.propTypes = {
   content: PropTypes.string,
   t: PropTypes.func.isRequired,
+  onRetry: PropTypes.func,
 };

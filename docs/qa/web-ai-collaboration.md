@@ -346,3 +346,17 @@ e2e 新增场景：同一窗口里 Voo 输入 `draft for Voo`，切到 Hex 时�
 - 单测 `agent_assistant_message_copy.test.jsx`：按钮存在且有 aria-label、状态区 `aria-live=polite` + `aria-atomic=true`、copied/failed 文案。
 - e2e 键盘场景：聚焦复制按钮（`document.activeElement` 为它）→ 按 Enter → 状态变为 `copied`（“已复制”），捕获到写入剪贴板的内容等于 mock 回复 `mock reply`。
 - 相关单测连续两次 43 文件 / 395 用例通过；e2e 连续两次 PASS。
+
+### 9.18 最后一条助手消息的重新生成
+
+在最后一条助手回复的复制按钮旁新增“重新生成回复”（`data-testid="assistant-message-retry"`，`aria-label` 来自 `agent.panel.retryReply`，键盘可达；busy 时不显示）。行为：
+
+- 找到最后一条 assistant 文本及其前面的 user 提示词，保留原 user 气泡，移除旧回答和旧工具卡片；同时从对话 history 中弹出最后一对 user/assistant。
+- 用同一提示词重新发送（不追加新的 user 气泡、不清空当前草稿），成功后用新回答替换旧回答并持久化；失败或被取消时把旧回答/工具卡片和原 history 恢复。
+- 重试走正常的 Agent turn 批处理，画布修改仍然是最多一个 undo 步骤。
+
+测试：
+- 单测 `agent_retry_target.test.js`：定位最后一条回答、忽略 tool 项、无配对时返回 null、history 只弹出最后一对。
+- 单测 `agent_assistant_message_copy.test.jsx`：传入 onRetry 时才渲染带 aria-label 的重试按钮。
+- e2e：mock 模型第一次返回 `mock reply`，点击重试后返回 `mock reply 2`；断言持久化的 session 文本消息恰好是 `[["user","keyboard send"],["assistant","mock reply 2"]]`（回答被替换而非追加）、history 角色仍是一对 user/assistant、画布历史增量 ≤ 1。
+- 相关单测连续两次 44 文件 / 399 用例通过；e2e 连续两次 PASS。

@@ -19,6 +19,7 @@ import MessageBotBadge from "./message_bot_badge.jsx";
 import ComposerBotIdentity from "./composer_bot_identity.jsx";
 import { composerKeyAction } from "./composer_keyboard.js";
 import { promptHistoryFromTranscript, promptRecallAction, recallPrompt } from "./composer_history.js";
+import { findRetryTarget } from "../../agent/retry_target.js";
 
 /** Starter prompts shown on an empty conversation; each fills the composer. */
 const SUGGESTION_KEYS = [
@@ -68,7 +69,7 @@ export default function AgentPanelView({
   pipelineProgress, streamingText, candidates, keepCandidate,
   activeContext, setActiveContext, cancelled, lastRequest, send,
   error, configError, creditsError, staleNotice, onDismissStaleNotice,
-  onSubmit, input, onKeyDown, turnRef, references, onCancelTurn
+  onSubmit, input, onKeyDown, turnRef, references, onCancelTurn, onRetryLastReply
 }) {
   const composerRef = useRef(null);
   const historyIndexRef = useRef(-1);
@@ -109,6 +110,7 @@ export default function AgentPanelView({
   }, [busy]);
   const gpuQueue = useGpuQueue({ active: busy });
   const resolvedBot = activeBot ?? getDesignBotById("general");
+  const retryTarget = findRetryTarget(transcript);
   const suggestionKeys = resolvedBot.bot?.suggestionKeys ?? SUGGESTION_KEYS;
   const handleComposerChange = (event) => {
     historyIndexRef.current = -1;
@@ -298,7 +300,7 @@ export default function AgentPanelView({
                   <MessageBotBadge item={item} t={t} />
                   <div className="w-full rounded-2xl rounded-bl-md bg-[#141414] px-3.5 py-2.5 text-[12px] leading-relaxed text-neutral-200">
                     <div>{item.content}</div>
-                    <AssistantMessageCopy content={item.content} t={t} />
+                    <AssistantMessageCopy content={item.content} t={t} onRetry={!busy && retryTarget?.assistantIndex === index ? onRetryLastReply : undefined} />
                   </div>
                 </li>
               );
@@ -530,4 +532,5 @@ AgentPanelView.propTypes = {
   onKeyDown: PropTypes.func.isRequired,
   turnRef: PropTypes.object.isRequired,
   onCancelTurn: PropTypes.func,
+  onRetryLastReply: PropTypes.func,
 };

@@ -17,6 +17,14 @@ describe("assistant message copy action", () => {
     expect(markup).toContain('data-status="idle"');
   });
 
+  it("offers a labelled retry action only when a retry handler is provided", () => {
+    const withRetry = renderToStaticMarkup(<AssistantMessageCopy content="hello" t={t} onRetry={() => {}} />);
+    expect(withRetry).toContain('data-testid="assistant-message-retry"');
+    expect(withRetry).toContain('aria-label="重新生成回复"');
+    const withoutRetry = renderToStaticMarkup(<AssistantMessageCopy content="hello" t={t} />);
+    expect(withoutRetry).not.toContain('data-testid="assistant-message-retry"');
+  });
+
   it("announces copied and failed states politely", () => {
     expect(copyStatusText("idle", t)).toBe("");
     expect(copyStatusText("copied", t)).toBe("已复制");
