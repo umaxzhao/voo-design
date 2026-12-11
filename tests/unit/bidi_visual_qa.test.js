@@ -69,6 +69,24 @@ const CASES = [
     x: 20,
     y: 30,
   }],
+  ["Thai wrapping (no spaces)", {
+    text: "ภาษาไทยทดสอบการตัดบรรทัดโดยไม่ใช้ช่องว่าง",
+    fontSize: 20,
+    boxWidth: 100,
+    width: 200,
+    height: 120,
+    x: 20,
+    y: 30,
+  }],
+  ["emoji ZWJ sequence", {
+    text: "Hi 👩🏽‍💻 👨‍👩‍👧‍👦",
+    fontSize: 20,
+    boxWidth: 0,
+    width: 240,
+    height: 40,
+    x: 20,
+    y: 30,
+  }],
   ["vertical CJK (long paragraph)", VERTICAL_CJK],
 ];
 

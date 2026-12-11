@@ -121,6 +121,8 @@ RGBA pixels at 320x200 with 20 px text. Tolerance: 2% of pixels and mean error
 | vertical CJK, short column (`春眠`) | 153 | 0.0024 | 0.17 | pass |
 | vertical mixed orientation (`AB 12`, rotated Latin/digits) | 577 | 0.0090 | 1.64 | pass |
 | horizontal Latin (`Hello VOO 123`) | 0 | 0 | 0 | pass |
+| Thai wrapping, no spaces | 0 | 0 | 0 | pass |
+| emoji ZWJ sequence (`👩🏽‍💻`, family) | 0 | 0 | 0 | pass |
 | vertical CJK, long 3-column paragraph | 1,217 | 0.0190 | 1.27 | pass |
 
 The canvas painter centers each glyph in its column and the vertical SVG y
@@ -129,11 +131,23 @@ diagnosis found the same systematic error in every column: SVG ink was one
 device pixel right and below canvas ink, while the column advance matched
 (25 px). A half-pixel vertical raster offset in the SVG export (inverted on
 import) removes that shift and brings the vertical cases inside tolerance. The
-offset is applied only in the vertical branch, and the horizontal Latin, RTL and
-Devanagari pixel cases remain at exactly 0 differing pixels. For mixed
+offset is applied only in the vertical branch, and the horizontal Latin, RTL,
+Devanagari, Thai and emoji ZWJ pixel cases remain at exactly 0 differing pixels. For mixed
 orientation, rotated Latin/digit glyphs also centre on the column's middle
 baseline. This covers Chromium with the system `sans-serif` fallback; other
 browsers and font stacks are not asserted.
+
+## Thai line breaking
+
+Test: `tests/unit/thai_line_breaking_qa.test.js`,
+`ภาษาไทยทดสอบการตัดบรรทัดโดยไม่ใช้ช่องว่าง`.
+
+| Rule | Before | After |
+| --- | --- | --- |
+| Thai dictionary words stay whole once they fit the box | hard-break split them at graphemes (`ไทย` became `ไท` / `ย`) | `breakUnits` uses `Intl.Segmenter` for every script, so Thai words stay whole |
+| a word wider than the box | still hard-broken | still hard-broken, on graphemes |
+| line starts with a combining mark | avoided by grapheme splitting | unchanged |
+| canvas vs SVG export lines | same layout function | identical |
 
 ## CJK line breaking with mixed Latin
 

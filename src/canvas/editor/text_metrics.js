@@ -174,7 +174,9 @@ function wrapTextLines(ctx, node) {
           push(line, paragraphIndex);
           line = "";
         }
-        const units = hasCjk(token) ? breakUnits(token) : splitGraphemes(token);
+        // Word segmentation covers CJK, Thai (no spaces) and Latin alike;
+        // an over-wide unit is still hard-broken below.
+        const units = breakUnits(token);
         let index = 0;
         while (index < units.length) {
           if (units[index] === " " && wrapped.length > 0) {
