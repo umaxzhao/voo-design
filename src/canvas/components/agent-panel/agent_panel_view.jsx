@@ -379,7 +379,7 @@ export default function AgentPanelView({
           {busy && (
             <span
               data-testid="agent-gpu-queue"
-              className="max-w-[160px] truncate rounded-lg px-2 py-1 text-[10px] tabular-nums text-neutral-500"
+              className="max-w-[160px] truncate rounded-lg px-2 py-1 text-[10px] tabular-nums text-neutral-400"
             >
               {gpuQueueLabel(gpuQueue, t)}
             </span>

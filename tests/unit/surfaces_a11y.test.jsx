@@ -46,7 +46,7 @@ const renderSidebar = () =>
     />,
   );
 
-const renderAgent = () =>
+const renderAgent = (overrides = {}) =>
   renderToStaticMarkup(
     <AgentPanelView
       t={t} activeTitle="" activeBot={null} botMenuOpen={false} setBotMenuOpen={noop}
@@ -63,6 +63,7 @@ const renderAgent = () =>
       error={null} configError={false} creditsError={null} onSubmit={noop} input=""
       onKeyDown={noop} turnRef={{ current: null }}
       references={{ attachments: [], isReading: false, addFiles: async () => {}, onPaste: noop, removeAttachment: noop }}
+      {...overrides}
     />,
   );
 
@@ -123,6 +124,13 @@ describe("main surfaces accessibility", () => {
     const button = html.match(/<button[^>]*data-comment-id[\s\S]*?<\/button>/)?.[0] ?? "";
     expect(button).not.toBe("");
     expect(button).not.toMatch(/aria-label=/);
+  });
+
+  it("keeps the busy GPU queue label above the contrast floor", () => {
+    const html = renderAgent({ busy: true, gpuQueue: null });
+    const span = /<span[^>]*data-testid="agent-gpu-queue"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(span).not.toBe("");
+    expect(span).not.toContain("text-neutral-500");
   });
 
   it("keeps the bot switcher's list children valid for its role", () => {
