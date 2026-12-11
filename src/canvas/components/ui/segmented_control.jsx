@@ -19,6 +19,14 @@ export function SegmentedControl({
       role="radiogroup"
       data-testid={testId}
       aria-label={label}
+      onKeyDown={(event) => {
+        const delta = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+        if (!delta || disabled) return;
+        event.preventDefault();
+        const index = options.findIndex((option) => option.value === value);
+        const next = options[(index + delta + options.length) % options.length];
+        if (next) onChange(next.value);
+      }}
       className={`flex items-center gap-0.5 rounded-lg bg-neutral-950 p-0.5 select-none ${
         disabled ? "opacity-40 pointer-events-none" : ""
       } ${className}`}
@@ -32,6 +40,7 @@ export function SegmentedControl({
               type="button"
               role="radio"
               aria-checked={active}
+              tabIndex={active ? 0 : -1}
               title={title || (typeof optionLabel === "string" ? optionLabel : undefined)}
               disabled={disabled}
               onClick={() => onChange(optionValue)}

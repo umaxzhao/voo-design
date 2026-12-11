@@ -73,7 +73,7 @@ function highlightCssValue(rawValue) {
     } else if (/^-?\d/.test(token)) {
       cls = "text-[#fcd34d]";
     } else if (token.startsWith('"')) {
-      cls = "text-[#fda4af]";
+      cls = "text-rose-300";
     } else if (rawValue[match.index + token.length] === "(") {
       cls = "text-[#a7ffd4]";
     }

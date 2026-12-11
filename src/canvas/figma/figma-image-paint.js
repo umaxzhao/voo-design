@@ -1,5 +1,23 @@
 import { figmaMatrix } from "./figma-node-transform.js";
 
+/**
+ * Native image filter sliders, as the editor adjustment each one maps to and
+ * the scale between them. Figma ranges every slider over -1..1; the editor
+ * stores each adjustment in its own range, so the value is multiplied by the
+ * scale on import and divided by it on export.
+ */
+export const IMAGE_FILTER_FIELDS = Object.freeze({
+  exposure: 2,
+  contrast: 100,
+  saturation: 100,
+  temperature: 100,
+  tint: 100,
+  highlights: 100,
+  shadows: 100,
+  brightness: 100,
+  vibrance: 100,
+});
+
 /** Native STRETCH stores the manual crop's normalized image sampling matrix. */
 export function figmaImagePaint(paint) {
   const mode = paint.imageScaleMode ?? paint.scaleMode ?? "FILL";

@@ -127,8 +127,8 @@ export function attachPinterestClipper({ doc = globalThis.document, chrome = glo
       });
       if (response?.ok) {
         btn.textContent = "✓ Sent to VOO";
-        btn.style.borderColor = "#b2ffd6";
-        btn.style.color = "#b2ffd6";
+        btn.style.borderColor = "#a7ffd4";
+        btn.style.color = "#a7ffd4";
       } else {
         btn.textContent = "Retry";
         btn.style.borderColor = "#f87171";

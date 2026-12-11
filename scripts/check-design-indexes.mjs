@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Validates the Stringers and getdesign catalog indexes: duplicate ids or
- * slugs, missing required fields, and malformed entries.
+ * Validates the Stringers, getdesign and cn-* community catalog indexes:
+ * duplicate ids or slugs, missing required fields, and malformed entries.
  *
  *   npm run check:indexes
  *
@@ -12,6 +12,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { STRINGERS_APP_TYPES, STRINGERS_STYLES } from "../src/canvas/stringers_styles_index.js";
 import { GETDESIGN_MD_CATEGORIES, GETDESIGN_MD_SYSTEMS } from "../src/canvas/getdesign_md_index.js";
+import { CN_STYLES } from "../src/canvas/cn_styles_index.js";
+import { imageHeaderSize } from "../src/canvas/editor/image_header_size.js";
 
 const ROOT = resolve(import.meta.dirname ?? new URL("..", import.meta.url).pathname, "..");
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -72,15 +74,79 @@ export function checkGetdesign() {
   return { entries: entries.length, uniqueIds: new Set(entries.map((entry) => entry.id)).size, uniqueSlugs: new Set(entries.map(slugOf)).size, withoutSpec: entries.filter((entry) => !entry.cardUrl).length, problems };
 }
 
+const CN_RADIUS_ROLES = ["chip", "card", "button", "panel"];
+const CN_TYPE_ROLES = ["hero", "title", "body", "caption"];
+
+export function checkCn(entries = CN_STYLES) {
+  const families = new Set(STRINGERS_APP_TYPES.map((item) => item.slug));
+  const problems = [];
+  for (const slug of duplicates(entries.map((entry) => entry.id))) problems.push(`duplicate id ${slug}`);
+  for (const slug of duplicates(entries.map((entry) => entry.slug))) problems.push(`duplicate slug ${slug}`);
+  for (const entry of entries) {
+    if (!entry.name) problems.push(`${entry.id}: no name`);
+    if (!entry.nameZh) problems.push(`${entry.id}: no Chinese name`);
+    if (!entry.font) problems.push(`${entry.id}: no font`);
+    if (!["light", "dark"].includes(entry.mode)) problems.push(`${entry.id}: bad mode`);
+    for (const role of ["paper", "ink", "brand"]) if (!HEX.test(entry.colors?.[role] ?? "")) problems.push(`${entry.id}: bad ${role}`);
+    if (!(entry.appTypes ?? []).length) problems.push(`${entry.id}: no appTypes`);
+    for (const type of entry.appTypes ?? []) if (!families.has(type)) problems.push(`${entry.id}: unknown family ${type}`);
+    for (const role of CN_RADIUS_ROLES) if (!Number.isFinite(entry.radius?.[role])) problems.push(`${entry.id}: radius missing ${role}`);
+    const scale = entry.typeScale ?? {};
+    for (const role of CN_TYPE_ROLES) if (!Number.isFinite(scale[role])) problems.push(`${entry.id}: type missing ${role}`);
+    if (CN_TYPE_ROLES.every((role) => Number.isFinite(scale[role])) && !(scale.hero > scale.title && scale.title > scale.body && scale.body >= scale.caption)) {
+      problems.push(`${entry.id}: type scale out of order`);
+    }
+    const spec = localSpec(entry.slug);
+    if (!spec) {
+      problems.push(`${entry.id}: no DESIGN.md`);
+    } else {
+      const name = spec.match(/^name:\s*"?([^"\n]+)"?$/m)?.[1]?.trim();
+      if (name && name !== entry.slug) problems.push(`${entry.id}: DESIGN.md name ${name}`);
+      const heading = spec.match(/^#\s+(.+?)\s+·\s+设计规范/m)?.[1];
+      if (heading && entry.nameZh && heading !== entry.nameZh) problems.push(`${entry.id}: DESIGN.md heading ${heading}`);
+    }
+    const references = [
+      [entry.coverImage, { width: 480, height: 270 }],
+      [entry.cardPreview, { width: 640, height: 360 }],
+      [`community/brand-references/${entry.slug}-cn-mobile.avif`, { width: 1536, height: 864 }],
+      [`community/brand-references/${entry.slug}-cn-web.avif`, { width: 1536, height: 864 }],
+    ];
+    for (const [file, expected] of references) {
+      if (!file) continue;
+      const full = resolve(ROOT, "public", file);
+      if (!existsSync(full)) {
+        problems.push(`${entry.id}: missing reference ${file}`);
+        continue;
+      }
+      const actual = imageHeaderSize(readFileSync(full));
+      if (!actual) problems.push(`${entry.id}: unreadable reference ${file}`);
+      else if (actual.width !== expected.width || actual.height !== expected.height) {
+        problems.push(`${entry.id}: ${file} is ${actual.width}x${actual.height}, expected ${expected.width}x${expected.height}`);
+      }
+    }
+  }
+  return { entries: entries.length, uniqueIds: new Set(entries.map((entry) => entry.id)).size, uniqueSlugs: new Set(entries.map((entry) => entry.slug)).size, problems };
+}
+
 export function checkDesignIndexes() {
   const stringers = checkStringers();
   const getdesign = checkGetdesign();
-  return { stringers, getdesign, problems: [...stringers.problems.map((p) => `stringers: ${p}`), ...getdesign.problems.map((p) => `getdesign: ${p}`)] };
+  const cn = checkCn();
+  return {
+    stringers,
+    getdesign,
+    cn,
+    problems: [
+      ...stringers.problems.map((p) => `stringers: ${p}`),
+      ...getdesign.problems.map((p) => `getdesign: ${p}`),
+      ...cn.problems.map((p) => `cn: ${p}`),
+    ],
+  };
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop())) {
   const report = checkDesignIndexes();
-  for (const [name, index] of [["stringers", report.stringers], ["getdesign", report.getdesign]]) {
+  for (const [name, index] of [["stringers", report.stringers], ["getdesign", report.getdesign], ["cn", report.cn]]) {
     console.log(`${name}: ${index.entries} entries · ${index.uniqueIds} unique ids · ${index.uniqueSlugs} unique slugs · ${index.problems.length} problems`);
     for (const problem of index.problems.slice(0, 10)) console.log(`  - ${problem}`);
   }

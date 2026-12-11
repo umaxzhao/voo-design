@@ -203,7 +203,7 @@ export default function EditorCanvasPresets({
                     {labelOf(item)} · {item.w}×{item.h}
                   </span>
                   {active ? (
-                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#b2ffd6]" />
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#a7ffd4]" />
                   ) : null}
                 </button>
               );

@@ -104,10 +104,9 @@ const ALLOWED_HUES = new Set([
  * Design.md and made one up, three times over. A scale with a hole in it does
  * not get respected, it gets patched locally.
  *
- * Known duplication, deliberately left legal for now: #b2ffd6 (the node port
- * colour, from tailwind.config.js) is visually indistinguishable from #a7ffd4.
- * Collapsing them is a separate cleanup — it touches ~50 call sites — and
- * until then both are real, so both are registered.
+ * The node-port mint and the system mint were once two values (#a7ffd4 and
+ * #b2ffd6) that no eye could tell apart; they have been collapsed into the
+ * single mint below, so the port colour and the system colour are one.
  */
 const ACCENTS = {
   "#a7ffd4":
@@ -117,8 +116,7 @@ const ACCENTS = {
   "#E5B2FF":
     "purple — AI & editor (AI actions, masks, layer highlight, generation)",
   "#eed0ff": "purple, text variant — for text sitting on a purple wash",
-  "#b2ffd6":
-    "node port: image (tailwind.config.js port.image) — see note above",
+
   "#b2ccff": "node port: text (tailwind.config.js port.text)",
   "#ffe066": "yellow — library & assets highlight",
   "#fb7185": "error text (rose-400) — semantic --voo-error",

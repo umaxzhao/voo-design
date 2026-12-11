@@ -70,7 +70,7 @@ export default function EditorFreePage({ page }) {
                     ? ""
                     : "ring-1 ring-white/10"
                   : focused
-                    ? "ring-1 ring-[#b2ffd6]/60"
+                    ? "ring-1 ring-[#a7ffd4]/60"
                     : "ring-1 ring-white/10"
           }`}
           style={{
