@@ -49,6 +49,16 @@ impl rustybuzz::ttf_parser::OutlineBuilder for OutlineRecorder {
     fn close(&mut self) { self.0.push(GlyphOp::Close); }
 }
 
+/// One shaping result, reused across layers and across measure/outline calls.
+struct ShapedRun {
+    /// (glyph id, x offset, y offset, x advance) in font units.
+    glyphs: Vec<(u16, i32, i32, i32)>,
+    /// Summed x advance in font units.
+    advance: i32,
+    /// Font units per em of the face, kept so a cache hit needs no face data.
+    units: f32,
+}
+
 pub struct TextMeasurer {
     database: fontdb::Database,
     faces: RefCell<HashMap<(String, u16, bool), Option<fontdb::ID>>>,
@@ -56,6 +66,11 @@ pub struct TextMeasurer {
     outlines: RefCell<HashMap<(fontdb::ID, u16), Option<Rc<GlyphEntry>>>>,
     /// `<defs>` path markup per outline id.
     outline_defs: RefCell<std::collections::BTreeMap<String, String>>,
+    /// Shaped runs by face and text. Layout measures a run and the SVG pass
+    /// outlines it again; the same string in many layers shapes once.
+    runs: RefCell<HashMap<(fontdb::ID, String), Option<Rc<ShapedRun>>>>,
+    #[cfg(test)]
+    shape_calls: std::cell::Cell<usize>,
 }
 
 impl TextMeasurer {
@@ -63,7 +78,10 @@ impl TextMeasurer {
         let mut database = fontdb::Database::new();
         database.load_system_fonts();
         Self { database, faces: RefCell::new(HashMap::new()), outlines: RefCell::new(HashMap::new()),
-            outline_defs: RefCell::new(std::collections::BTreeMap::new()) }
+            outline_defs: RefCell::new(std::collections::BTreeMap::new()),
+            runs: RefCell::new(HashMap::new()),
+            #[cfg(test)]
+            shape_calls: std::cell::Cell::new(0) }
     }
 
     /// The loaded font database, so a rasterizer can reuse it instead of
@@ -107,21 +125,38 @@ impl TextMeasurer {
         }).flatten()
     }
 
+    /// Shape `text` with one face, remembering the result. The scale is
+    /// applied by the caller, so the cache is independent of font size.
+    fn shape_run(&self, id: fontdb::ID, text: &str) -> Option<Rc<ShapedRun>> {
+        if let Some(cached) = self.runs.borrow().get(&(id, text.to_owned())).cloned() {
+            return cached;
+        }
+        let shaped = self.database.with_face_data(id, |data, face_index| {
+            let face = rustybuzz::Face::from_slice(data, face_index)?;
+            let mut buffer = rustybuzz::UnicodeBuffer::new();
+            buffer.push_str(text);
+            let shaped = rustybuzz::shape(&face, &[], buffer);
+            #[cfg(test)]
+            self.shape_calls.set(self.shape_calls.get() + 1);
+            let glyphs: Vec<(u16, i32, i32, i32)> = shaped.glyph_infos().iter()
+                .zip(shaped.glyph_positions())
+                .map(|(info, position)| (info.glyph_id as u16, position.x_offset, position.y_offset, position.x_advance))
+                .collect();
+            let advance = shaped.glyph_positions().iter().map(|position| position.x_advance).sum();
+            Some(Rc::new(ShapedRun { glyphs, advance, units: face.units_per_em() as f32 }))
+        }).flatten();
+        self.runs.borrow_mut().insert((id, text.to_owned()), shaped.clone());
+        shaped
+    }
+
     /// Width of `text` in the given style, or None when no face resolves.
     pub fn measure(&self, text: &str, family: &str, size: f32, weight: u16, italic: bool) -> Option<f32> {
         if text.is_empty() {
             return Some(0.0);
         }
         let id = self.face_id(family, weight, italic)?;
-        self.database.with_face_data(id, |data, face_index| {
-            let face = rustybuzz::Face::from_slice(data, face_index)?;
-            let mut buffer = rustybuzz::UnicodeBuffer::new();
-            buffer.push_str(text);
-            let shaped = rustybuzz::shape(&face, &[], buffer);
-            let units = face.units_per_em() as f32;
-            let advance: i32 = shaped.glyph_positions().iter().map(|position| position.x_advance).sum();
-            Some(advance as f32 / units.max(1.0) * size)
-        }).flatten()
+        let run = self.shape_run(id, text)?;
+        Some(run.advance as f32 / run.units.max(1.0) * size)
     }
 
     /// Outline commands for one glyph in font units, built once per face/glyph.
@@ -193,9 +228,7 @@ impl TextMeasurer {
         self.database.with_face_data(id, |data, face_index| {
             let face = rustybuzz::Face::from_slice(data, face_index)?;
             let scale = size / face.units_per_em().max(1) as f32;
-            let mut buffer = rustybuzz::UnicodeBuffer::new();
-            buffer.push_str(text);
-            let shaped = rustybuzz::shape(&face, &[], buffer);
+            let run = self.shape_run(id, text)?;
             let mut markup = String::with_capacity(text.len() * 24);
             // The scale is the same for every glyph of this run.
             let mut scale_attr = String::from(" scale(");
@@ -204,11 +237,11 @@ impl TextMeasurer {
             write_fixed(&mut scale_attr, -scale, 5);
             scale_attr.push(')');
             let mut pen = 0.0f32;
-            for (info, position) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
-                let glyph_x = x + (pen + position.x_offset as f32) * scale;
-                let glyph_y = baseline - position.y_offset as f32 * scale;
-                self.glyph_use(&mut markup, id, info.glyph_id as u16, glyph_x, glyph_y, &scale_attr);
-                pen += position.x_advance as f32;
+            for &(glyph, x_offset, y_offset, x_advance) in &run.glyphs {
+                let glyph_x = x + (pen + x_offset as f32) * scale;
+                let glyph_y = baseline - y_offset as f32 * scale;
+                self.glyph_use(&mut markup, id, glyph, glyph_x, glyph_y, &scale_attr);
+                pen += x_advance as f32;
             }
             Some((markup, pen * scale))
         }).flatten()
@@ -237,6 +270,22 @@ fn fontdb_family(name: &str) -> fontdb::Family<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shapes_a_repeated_run_once() {
+        let measurer = TextMeasurer::new();
+        assert!(measurer.measure("Total 120", "Helvetica", 20.0, 400, false).unwrap() > 0.0);
+        let after_first = measurer.shape_calls.get();
+        assert_eq!(after_first, 1, "the first call shapes");
+        measurer.measure("Total 120", "Helvetica", 20.0, 400, false).unwrap();
+        measurer.measure("Total 120", "Helvetica", 40.0, 400, false).unwrap();
+        measurer.outline("Total 120", "Helvetica", 20.0, 400, false, 0.0, 10.0).unwrap();
+        assert_eq!(measurer.shape_calls.get(), after_first,
+            "the same text and face is shaped once, whatever the size or caller");
+        // A different string still shapes.
+        measurer.measure("Total 121", "Helvetica", 20.0, 400, false).unwrap();
+        assert_eq!(measurer.shape_calls.get(), after_first + 1);
+    }
 
     #[test]
     fn measures_real_advances_and_falls_back_for_unknown_families() {
