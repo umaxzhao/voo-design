@@ -256,3 +256,84 @@ Authoritative summary; details are in the sections above and in
   below 44 px, e.g. `agent-context-detach` 20x20, "Back to canvas" 101x28) and
   four not-applicable states (`editor-tool-options-menu`). Those are CSS issues
   in the shared tree, not a baseline problem.
+
+## Windows + WSL matrix (2026-12-10)
+
+The Windows SSH session runs in **session 0**. The desktop app starts there (the
+process stays alive with a `.voo` argument) but WebView2 cannot create a window
+(`MainWindowTitle` empty), screen capture fails with an invalid handle, and no
+MCP gateway listens on 8790. `query session` shows an interactive `console`
+(session 1), but reaching it needs `PsExec -i 1` or an RDP/WinRM tool that this
+environment does not provide.
+
+| Endpoint | open | save | export PNG/PDF | import FIG | Chinese input | GPU FPS |
+| --- | --- | --- | --- | --- | --- | --- |
+| Windows native (Tauri app) | SKIP | SKIP | SKIP | SKIP | SKIP | SKIP |
+| WSL desktop (headless browser + AppImage) | PASS | PASS | PASS | PASS (File object) | FAIL | PASS |
+
+- WSL details: editor mounted (`open: true`); `exportPng` returns a PNG data URL;
+  22-page export matrix (PPTX/PDF/SVG/PNG) passed earlier; `.voo` import passes
+  when a `File` object is passed (`{"success":true,"fileName":"form-poster.voo"}`);
+  the native save dialog smoke passed.
+- WSL FAIL/SKIP reasons: importing by *path* returns `canceled` (no native
+  picker in the browser fixture); `addTextAt` creates a text node whose `text`
+  reads `null` (needs investigation, recorded as FAIL, not passed); real IME
+  composition in the app is not automatable (ibus/libpinyin works at system
+  level, see above).
+- GPU FPS: the headed run under WSLg on the RTX 3090 measured pan/zoom/drag at
+  59.38 FPS, p95 16.9 ms (`VOO_FPS_HEADED=1`); headless falls back to
+  SwiftShader. This belongs to the WSL endpoint; Windows native GPU is SKIP
+  with the rest.
+- Windows native needs: an interactive session (session 1) plus a way to drive
+  and capture it (PsExec -i 1 or RDP automation), and the MCP gateway started in
+  that session.
+
+## Windows WebView2 data-directory error (investigation, 2026-12-10)
+
+Owner screenshot: "Microsoft Edge cannot read or write its data directory:
+`C:\Users\root\AppData\Local\run.voo.design.tauri\EBWebView`".
+
+Measured on the Windows host:
+
+| Check | Result |
+| --- | --- |
+| `C:\Users\root\AppData\Local\run.voo.design.tauri` | exists and is empty: no `EBWebView` (from WSL and from PowerShell: `Test-Path` false) |
+| ACL of the parent directory | owner `BUILTIN\Administrators`; `NT AUTHORITY\SYSTEM`, `BUILTIN\Administrators`, `Umax\root` all FullControl |
+| Session user | `Umax\root`, matching the directory owner group, so ownership is not the cause |
+| Relaunch of `C:\Data\tauri_r8_app\voo-design-tauri.exe` | creates a WebView2 process with `--user-data-dir=C:\Users\root\AppData\Local\run.voo.design.tauri\EBWebView`, but `EBWebView` is still absent afterwards (empty-directory cleanup on exit, or the WebView could not persist) |
+| The running main app | uses `C:\Users\umaxz\AppData\Local\run.voo.design.tauri\EBWebView` (owner `Umax\umaxz`), which is present and active |
+
+Conclusion: the error is not a permission problem on that directory, and it is not the running main app. It is triggered by a second instance started under a different user context (`root`) whose WebView2 profile cannot be created or written persistently. Since `EBWebView` does not exist, there was nothing to back up or rename.
+
+User-facing steps (to be confirmed by the owner on the interactive desktop):
+
+1. Close every VOO window; check Task Manager for leftover `msedgewebview2.exe` and end them.
+2. Start VOO as the same user that owns `C:\Users\umaxz\...` (the normal desktop shortcut), not as another account or as SYSTEM.
+3. If the error persists, rename `C:\Users\<user>\AppData\Local\run.voo.design.tauri\EBWebView` to `EBWebView.bak` and restart; it is a cache, and projects are stored elsewhere.
+4. Confirm with `Get-Acl` that the user has FullControl on the renamed parent.
+
+What is still missing to reproduce it here: an interactive session (session 1) and the exact launch method and user that produced the screenshot.
+
+## Windows web endpoint (Chrome over CDP, 2026-12-10)
+
+Chrome on the Windows host (`--headless=new --remote-debugging-port=9334`),
+driven by a Windows Node script with Playwright `connectOverCDP` (the WSL side
+cannot reach the Windows loopback). Evidence: `C:\Data\win-accept\matrix-*.png`
+and the exported `Design 1.png`.
+
+| Step | Result |
+| --- | --- |
+| Open `https://voo.run/editor/` | PASS |
+| New document | PASS |
+| Draw rectangle | PASS |
+| Select and move | PASS |
+| Undo | PASS |
+| Export PNG | PASS (`Design 1.png`, 21,916 B) |
+| Chinese input (`insertText`) | PASS |
+| Real IME | SKIP (no IME in headless Chrome) |
+
+The Windows native desktop endpoint stays SKIP: the SSH session is session 0
+and WebView2 cannot create a window there. The `EBWebView` error is from a
+second instance in another user context, not from the main app (see the
+WebView2 investigation above). GPU FPS on Windows native was therefore not
+measured; the WSL endpoint covers the RTX 3090 numbers.
