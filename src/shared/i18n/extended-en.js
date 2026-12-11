@@ -2401,6 +2401,7 @@ export default {
   "agent.guestHint.steps": "The assistant hit its tool-step limit. Ask for a smaller piece, then continue.",
   "agent.guestHint.model": "This model is not available. Pick another one in Settings.",
   "agent.guestHint.signIn": "Sign in to use this model or route.",
+  "agent.firstUse.guest": "You can try VOO Cloud without an account. Sign in to keep your work.",
   "agent.creditsRemaining": "{count} free credits left",
   "agent.guestHint.network": "Check your connection, then retry.",
   "agent.guestHint.busy": "The service is busy. Wait a few seconds and retry.",

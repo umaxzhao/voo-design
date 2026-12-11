@@ -2326,6 +2326,7 @@ export default {
   "agent.guestHint.steps": "助手达到了工具步数上限，可拆成更小的任务后继续。",
   "agent.guestHint.model": "该模型不可用，请在设置中更换模型。",
   "agent.guestHint.signIn": "登录后才能使用该模型或线路。",
+  "agent.firstUse.guest": "无需账号即可试用 VOO Cloud，登录后可保存你的作品。",
   "agent.creditsRemaining": "免费额度剩余 {count}",
   "agent.guestHint.network": "请检查网络连接后重试。",
   "agent.guestHint.busy": "服务繁忙，请稍候几秒重试。",

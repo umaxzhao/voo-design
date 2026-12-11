@@ -276,6 +276,14 @@ export default function AgentPanelView({
               <h2 className="max-w-[280px] text-[15px] leading-snug text-neutral-200">
                 {t(resolvedBot.bot.greetingKey)}
               </h2>
+              {!signedIn ? (
+                <p
+                  data-testid="agent-first-use-hint"
+                  className="max-w-[280px] text-[11px] leading-snug text-neutral-400"
+                >
+                  {t("agent.firstUse.guest")}
+                </p>
+              ) : null}
             </div>
             {!activeContext && <ul className="flex flex-col gap-2">
               {suggestionKeys.map((key) => (
