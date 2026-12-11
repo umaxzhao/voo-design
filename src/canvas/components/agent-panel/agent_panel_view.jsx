@@ -127,7 +127,20 @@ const GUEST_HINT = {
   "cli.failed": "agent.guestHint.unavailable",
 };
 
+/**
+ * Codes that only mean "your credits are gone" whichever surface raised them:
+ * a chat turn, an image render or a priced-model check. They share one line so
+ * the visitor reads the same next step everywhere; other media failures keep
+ * their retry/busy hint, where "quota used up" would simply be untrue.
+ */
+const CREDITS_HINT_CODES = new Set([
+  "insufficientCredits",
+  "providerQuota",
+  "modelNotPriced",
+]);
+
 export function guestHintKey(errorCode) {
+  if (CREDITS_HINT_CODES.has(errorCode)) return "agent.guestHint.credits";
   return GUEST_HINT[errorCode] ?? null;
 }
 
