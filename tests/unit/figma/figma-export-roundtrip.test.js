@@ -753,6 +753,16 @@ it("keeps a gradient primary stroke", async () => {
   expect(back.document.nodes[0].strokeWidth).toBe(3);
 });
 
+it("keeps a primary stroke's opacity", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ff0000", stroke: "#0000ff", strokeWidth: 2, strokeOpacity: 0.3 }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  expect(container.message.nodeChanges.at(-1).strokePaints).toEqual([{ type: "SOLID", color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 0.3, visible: true, blendMode: "NORMAL" }]);
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ stroke: "#0000ff", strokeWidth: 2 });
+  // Native paint opacity is a float32, so compare it approximately.
+  expect(back.document.nodes[0].strokeOpacity).toBeCloseTo(0.3, 5);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },

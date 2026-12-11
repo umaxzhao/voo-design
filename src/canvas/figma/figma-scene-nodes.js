@@ -178,10 +178,12 @@ function buildLeaf(node, box, ctx) {
   const strokeColor = strokePaints[0]?.stroke ?? null;
   const stroke = strokeColor ?? "transparent";
   const strokeWidth = strokeColor && asNumber(node.raw.strokeWeight) > 0 ? asNumber(node.raw.strokeWeight) : 0;
+  // The first paint's opacity is the primary stroke's, as with the fill list.
+  const strokeOpacity = strokePaints[0]?.strokeOpacity;
   const layered = strokePaints.length > 1 ? { strokes: strokePaints } : {};
 
   if (ELLIPSE_TYPES.has(node.type)) {
-    return applyCommon(node, ctx, { ...createEllipseNode({ ...box, fill, stroke, strokeWidth }), ...layered, name: node.name });
+    return applyCommon(node, ctx, { ...createEllipseNode({ ...box, fill, stroke, strokeWidth }), ...(strokeOpacity !== undefined ? { strokeOpacity } : {}), ...layered, name: node.name });
   }
 
   if (!RECT_TYPES.has(node.type) && !CONTAINER_TYPES.has(node.type) && !VECTOR_TYPES.has(node.type)) {
@@ -190,7 +192,7 @@ function buildLeaf(node, box, ctx) {
   const rect = createRectNode({ ...box, fill, stroke, strokeWidth });
   const radius = asNumber(node.raw.cornerRadius);
   if (radius > 0) rect.cornerRadius = radius;
-  return applyCommon(node, ctx, { ...rect, ...layered, name: node.name });
+  return applyCommon(node, ctx, { ...rect, ...(strokeOpacity !== undefined ? { strokeOpacity } : {}), ...layered, name: node.name });
 }
 
 /**

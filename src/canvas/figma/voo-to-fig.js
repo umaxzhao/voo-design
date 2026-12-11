@@ -101,8 +101,11 @@ function strokePaintsOf(node) {
     return node.strokes.flatMap((stroke) => paintOf(stroke.stroke, stroke.strokeOpacity ?? 1, stroke.visible !== false, stroke.blendMode));
   }
   if (!(node.strokeWidth > 0)) return [];
-  // A gradient stroke has no hex colour; keep it as a native paint.
-  return solidPaints(node.stroke).length ? solidPaints(node.stroke) : paintOf(node.stroke);
+  // A gradient stroke has no hex colour; keep it as a native paint. Its own
+  // sub-opacity multiplies the paint opacity, like a fill's.
+  const paints = solidPaints(node.stroke);
+  const opacity = Number.isFinite(node.strokeOpacity) ? Math.max(0, Math.min(1, node.strokeOpacity)) : 1;
+  return paints.length ? paints.map((paint) => ({ ...paint, opacity: paint.opacity * opacity })) : paintOf(node.stroke, opacity);
 }
 
 function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", imageAsset = null, imageStyle = null) {
