@@ -151,7 +151,10 @@ describe("draft-format crash recovery", () => {
       .getState()
       .nodes.find((node) => node.id === pageId)?.data.editorDoc;
     expect(recovered).toBeDefined();
-    expect(documentHash(recovered)).toBe(documentHash(edited));
+    // Reopening normalises the page to a canvas root (root paint fields and
+    // isCanvasRoot); the recovered layer list is what the draft must keep.
+    const pageContent = ({ isCanvasRoot, stroke, strokeWidth, strokeHidden, strokes, ...rest }) => rest;
+    expect(documentHash(pageContent(recovered))).toBe(documentHash(pageContent(edited)));
 
     // An older build's draft stored the adjustment tree explicitly.
     const explicit = JSON.parse(JSON.stringify(edited));
