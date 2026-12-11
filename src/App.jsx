@@ -392,6 +392,25 @@ export default function App() {
             </div>
           </div>
         </div>
+        {/* Zero-height anchor at the canvas edge: the perch sits above the
+            split handle, so its DOM order matches its visual order. */}
+        {mobileBotSplit && (
+          <div className="relative h-0 shrink-0">
+            <button
+              type="button"
+              data-testid="mobile-bot-perch"
+              aria-label={t("agent.bot.switch")}
+              title={activeBot?.bot?.codename || "Voo"}
+              onClick={() => {
+                const trigger = workspaceRef.current?.querySelector('[data-testid="design-bot-trigger"]');
+                trigger?.click();
+              }}
+              className="mobile-bot-perch hidden"
+            >
+              <DesignBotAvatar bot={activeBot} size={52} animated />
+            </button>
+          </div>
+        )}
         {mobileSplit && (
           <button
             type="button"
@@ -422,21 +441,6 @@ export default function App() {
                   : "hidden"
               }
             >
-              {mobileBotSplit && (
-                <button
-                  type="button"
-                  data-testid="mobile-bot-perch"
-                  aria-label={t("agent.bot.switch")}
-                  title={activeBot?.bot?.codename || "Voo"}
-                  onClick={() => {
-                    const trigger = workspaceRef.current?.querySelector('[data-testid="design-bot-trigger"]');
-                    trigger?.click();
-                  }}
-                  className="mobile-bot-perch hidden"
-                >
-                  <DesignBotAvatar bot={activeBot} size={52} animated />
-                </button>
-              )}
               <Suspense fallback={null}>
                 <CanvasAgentPanel
                   onClose={() => {

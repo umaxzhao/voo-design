@@ -288,8 +288,8 @@ own focus contracts.
 | 5 | Settings | title bar |
 | 6 | Canvas (`role=application`, "Canvas") | canvas |
 | 7 | Tools | floating |
-| 8 | Split handle | floating |
-| 9 | Bot perch | floating |
+| 8 | Bot perch | floating |
+| 9 | Split handle | floating |
 | 10 | Design bot trigger | agent panel |
 | 11-13 | Conversations, New conversation, Collapse panel | agent panel |
 | 14-16 | Three suggestion chips | agent panel |
@@ -303,6 +303,6 @@ accessible name), the `sr-only` reference-image file input was a second
 invisible stop next to its visible button (now `tabindex=-1`), and the tools
 sheet declared itself a panel without moving or trapping focus (it is now a
 `role=dialog` using `useDialogA11y`: focus enters, Tab stays inside, Escape
-closes and returns to the Tools toggle). Remaining flag: the bot perch
-(y=537) follows the split handle (y=555), a minor DOM-order inversion that
-matches how the two are mounted.
+closes and returns to the Tools toggle). The bot perch now precedes the
+split handle in both DOM and visual order (537 vs 555), asserted by the focus
+test instead of flagged.

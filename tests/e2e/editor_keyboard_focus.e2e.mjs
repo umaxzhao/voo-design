@@ -72,9 +72,15 @@ await withEditorBrowser(async ({ page }) => {
   const canvasIndex = beforeWrap.findIndex((entry) => entry.testid === "editor-pages");
   assert.equal(canvasIndex, 5, `the canvas is not the stop after the title bar: ${JSON.stringify(beforeWrap.map(identity))}`);
   const toolsIndex = beforeWrap.findIndex((entry) => entry.testid === "mobile-tools-toggle");
+  const perchIndex = beforeWrap.findIndex((entry) => entry.testid === "mobile-bot-perch");
+  const handleIndex = beforeWrap.findIndex((entry) => entry.testid === "mobile-split-handle");
   const panelIndex = beforeWrap.findIndex((entry) => entry.sections.includes("agent-panel"));
   assert.ok(toolsIndex > canvasIndex, "the tools toggle comes before the canvas");
-  assert.ok(panelIndex > toolsIndex, "the agent panel comes before the floating controls");
+  assert.ok(perchIndex > -1 && handleIndex > perchIndex,
+    `the bot perch does not precede the split handle: ${JSON.stringify(beforeWrap.map(identity))}`);
+  assert.ok(beforeWrap[perchIndex].y < beforeWrap[handleIndex].y,
+    `DOM order does not match visual order: perch y=${beforeWrap[perchIndex].y}, handle y=${beforeWrap[handleIndex].y}`);
+  assert.ok(panelIndex > handleIndex, "the agent panel comes before the split handle");
   assert.ok(beforeWrap.some((entry) => entry.label.startsWith("Describe what to create")), "the composer is unreachable");
 
   // And back: Shift+Tab from the canvas returns to the last title bar control.
@@ -118,6 +124,5 @@ await withEditorBrowser(async ({ page }) => {
     order: beforeWrap.map((entry) => entry.testid || entry.label),
     sheetOrder: sheetOrder.map((entry) => entry.testid || entry.label),
     settingsOrder: settingsOrder.map((entry) => entry.label),
-    notes: ["mobile-bot-perch (y=537) follows the split handle (y=555): DOM order, a minor visual inversion."],
   }, null, 1));
 }, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
