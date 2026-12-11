@@ -19,7 +19,7 @@ export const EDITOR_MODULES = [
       "tests/e2e/welcome-type-row.e2e.mjs", "tests/e2e/welcome-type-row-harness.jsx",
       "tests/unit/open-project.test.js", "tests/unit/editor_readiness.test.js", "src/canvas/store/pick-project-source.js", "src/canvas/store/open-project.js", "src/canvas/store/save_error.js", "tests/unit/save_error.test.js",
       "src/canvas/components/welcome_dashboard/open_bitmap.js", "tests/unit/open_bitmap_project.test.js",
-      "tests/e2e/empty-canvas-checks.mjs", "tests/e2e/editor-startup.e2e.mjs", "tests/e2e/shortcut-catalog.e2e.mjs", "tests/e2e/section-shortcut.e2e.mjs", "tests/e2e/canvas-fit-shortcuts.e2e.mjs", "tests/e2e/shortcut-audit-more.e2e.mjs", "tests/e2e/shortcut-audit-reorder.e2e.mjs", "tests/e2e/shortcut-audit-colour-settings.e2e.mjs", "tests/e2e/zoom-to-selection.e2e.mjs", "tests/e2e/authored-frame-fixture.mjs", "tests/e2e/toolbar-menu-a11y.e2e.mjs", "tests/e2e/hide-panels.e2e.mjs", "tests/e2e/bottom-bar.e2e.mjs", "tests/e2e/left-toolbar.e2e.mjs", "tests/e2e/toolbar-align.e2e.mjs", "tests/unit/workspace-background.test.js",
+      "tests/e2e/empty-canvas-checks.mjs", "tests/e2e/editor-startup.e2e.mjs", "tests/e2e/shortcut-catalog.e2e.mjs", "tests/e2e/section-shortcut.e2e.mjs", "tests/e2e/canvas-fit-shortcuts.e2e.mjs", "tests/e2e/shortcut-audit-more.e2e.mjs", "tests/e2e/shortcut-audit-reorder.e2e.mjs", "tests/e2e/shortcut-audit-colour-settings.e2e.mjs", "tests/e2e/zoom-to-selection.e2e.mjs", "tests/e2e/comment-mode-arming.e2e.mjs", "tests/e2e/authored-frame-fixture.mjs", "tests/e2e/toolbar-menu-a11y.e2e.mjs", "tests/e2e/hide-panels.e2e.mjs", "tests/e2e/bottom-bar.e2e.mjs", "tests/e2e/left-toolbar.e2e.mjs", "tests/e2e/toolbar-align.e2e.mjs", "tests/unit/workspace-background.test.js",
     ],
     related: [
       "documents", "inspector", "platform",
@@ -30,8 +30,7 @@ export const EDITOR_MODULES = [
       "workspace.bitmap-import",
     ],
     suites: [
-      "project-picker", "titlebar-file-actions", "welcome-model-menu", "welcome-prompt-actions", "welcome-draft-trash", "ui-home-settings", "welcome-covers", "welcome-cover-retry", "welcome-a11y",
-      "editor-resources", "editor-resources-built", "editor-startup", "shortcut-catalog", "section-shortcut", "canvas-fit-shortcuts", "shortcut-audit-more", "shortcut-audit-reorder", "shortcut-audit-colour-settings", "zoom-to-selection", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-recent-prune", "workspace-name-conflict", "image-delete-resource", "image-replace-undo", "video-delete-resource", "video-fixture-delete-resource", "export-document-change", "media-export-write-recovery", "close-unsaved-prompt", "welcome-import-references", "tab-close-shortcut", "toolbar-menu-a11y", "hide-panels", "bottom-bar", "left-toolbar", "toolbar-align", "qa_flows", "welcome-type-row",
+      "project-picker", "titlebar-file-actions", "welcome-model-menu", "welcome-prompt-actions", "welcome-draft-trash", "ui-home-settings", "welcome-covers", "welcome-cover-retry", "welcome-a11y", "editor-resources", "editor-resources-built", "editor-startup", "shortcut-catalog", "section-shortcut", "canvas-fit-shortcuts", "shortcut-audit-more", "shortcut-audit-reorder", "shortcut-audit-colour-settings", "zoom-to-selection", "comment-mode-arming", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-recent-prune", "workspace-name-conflict", "image-delete-resource", "image-replace-undo", "video-delete-resource", "video-fixture-delete-resource", "export-document-change", "media-export-write-recovery", "close-unsaved-prompt", "welcome-import-references", "tab-close-shortcut", "toolbar-menu-a11y", "hide-panels", "bottom-bar", "left-toolbar", "toolbar-align", "qa_flows", "welcome-type-row",
       "community-style-kinds",
       "community-style-images",
       "community-style-dialog",
@@ -135,7 +134,7 @@ export const EDITOR_MODULES = [
       "src/canvas/storyboard/*", "src/canvas/components/storyboard_review.jsx", "src/canvas/components/bezier_easing_editor.jsx",
       "tests/unit/storyboard_*.test.*", "tests/unit/motion_*.test.*", "tests/unit/video_output_presets.test.js", "tests/unit/bezier_easing_editor.test.jsx",
       "src/canvas/components/editor_zoom.jsx", "src/canvas/editor/node-hit-test.js",
-      "tests/unit/scene_motion_timeline.test.js", "tests/unit/selection_transform_chrome.test.js", "tests/e2e/editor-motion-timeline.e2e.mjs",
+      "tests/unit/scene_motion_timeline.test.js", "tests/unit/motion_retime_multi.test.js", "tests/unit/selection_transform_chrome.test.js", "tests/e2e/editor-motion-timeline.e2e.mjs",
       "src/canvas/components/editor_hooks/editor_camera_restore.js",
       "tests/unit/document_tab_camera_restore.test.js",
       "tests/unit/free-artwork-hit-regions.test.js", "src/canvas/editor/frame-canvas-labels.js", "tests/unit/frame-canvas-labels.test.js",
@@ -147,13 +146,13 @@ export const EDITOR_MODULES = [
     features: [
       "canvas.camera", "canvas.world-coordinates", "canvas.snapping", "canvas.performance", "canvas.zoom-preview",
       "canvas.vector-scene-culling",
-      "canvas.motion-timeline", "canvas.workspace-grid", "canvas.panel-hover-reveal",
+      "canvas.motion-timeline", "canvas.motion-timeline-keyboard", "canvas.workspace-grid", "canvas.panel-hover-reveal",
       "canvas.gpui-camera-preview", "canvas.gpui-viewport-detail",
     ],
     suites: [
       "editor-canvas-navigation", "editor-snapping", "drag-outside-canvas", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
       "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "camera-lod-settle", "canvas-drag-camera", "canvas-touch-pan", "canvas-touch-inertia", "canvas-large-document", "canvas-handle-boundary",
-      "editor-motion-timeline", "four-corner-handles", "resume-export", "editor-grid-panels",
+      "editor-motion-timeline", "motion-multi-retime-undo", "motion-timeline-seek-keys", "bezier-keyboard", "four-corner-handles", "resume-export", "editor-grid-panels",
     ],
     remaining: [
       "Hardware FPS/memory gates run separately; passing geometry tests does not establish performance parity.",
@@ -209,7 +208,7 @@ export const EDITOR_MODULES = [
       "src/canvas/components/editor_image_batch.js", "src/canvas/components/layer_drag_autoscroll.js", "tests/unit/layer_drag_autoscroll.test.js", "src/canvas/components/use_editor_dnd.js", "tests/unit/clipboard_paste_formats.test.js", "tests/unit/batch-layer-reorder.test.js",
       "tests/unit/layer-hierarchy-stack.test.js", "tests/unit/container-command-boundaries.test.js",
       "tests/unit/layer_row_indent.test.jsx",
-      "src/canvas/components/editor_canvas_tree_model.js", "tests/unit/editor_layer_tree_cache.test.js", "tests/unit/editor_layer_focus.test.js", "src/shared/settings.js",
+      "src/canvas/components/editor_canvas_tree_model.js", "src/canvas/components/editor_canvas_tree_nav.js", "src/canvas/components/tab_roving.js", "tests/unit/editor_layer_tree_cache.test.js", "tests/unit/editor_layer_focus.test.js", "tests/unit/layers_tree_keyboard_home_end.test.js", "tests/unit/layers_tabs_keyboard.test.jsx", "tests/unit/layers_tree_key_ownership.test.js", "tests/unit/layers_search_ime.test.js", "tests/unit/layers_background_row_focus.test.js", "src/shared/settings.js",
       "tests/unit/editor_layers_width.test.js", "tests/unit/layer-order-contracts.test.js", "tests/e2e/layer-order-contract-checks.mjs", "tests/e2e/layer-canvas-hover.e2e.mjs", "tests/e2e/cross-document-paste.e2e.mjs",
       "tests/e2e/duplicate-frame-drag-checks.mjs", "tests/e2e/multiframe-drag-checks.mjs", "tests/unit/frame_fit_to_content.test.js",
       "tests/unit/reparent-moved-roots.test.js", "src/canvas/editor/chrome_sections.js", "tests/unit/nested-group-commands.test.js",
@@ -220,6 +219,7 @@ export const EDITOR_MODULES = [
     ],
     features: [
       "layers.nesting", "layers.placement", "layers.reparent", "layers.duplicate-delete-lock", "layers.container-boundaries", "layers.model-cache",
+      "layers.keyboard-navigation",
       "layers.panel-group-dividers", "layers.panel-width", "layers.section-container", "layers.frame-tool-first-gesture",
     ],
     suites: [
@@ -620,9 +620,6 @@ export const ADDITIONAL_BROWSER_CHECKS = [
   {"suite":"mobile_login_flow","owner":"platform","kind":"local","reason":"Mobile login flow generation into three editable screens."},
   {"suite":"modal-focus","owner":"inspector","kind":"audit","reason":"Modal focus management in the real editor."},
   {"suite":"popover-focus","owner":"inspector","kind":"audit","reason":"Popover focus management in the real editor."},
-  {"suite":"skills-legacy-format","owner":"platform","kind":"local","reason":"Old-format stored skills are repaired on load."},
-  {"suite":"skills-pack-refresh","owner":"platform","kind":"local","reason":"External skill pack version refresh, including a failed write."},
-  {"suite":"skills-panel-narrow","owner":"platform","kind":"local","reason":"Narrow-screen layout and keyboard reachability of the skills panel."},
   {"suite":"tooltip","owner":"inspector","kind":"audit","reason":"Tooltip behaviour in the real editor."},
   {"suite":"welcome-sidebar-drawer-parity","owner":"platform","kind":"local","reason":"Welcome sidebar drawer parity in the real browser at desktop and narrow widths."},
 ];

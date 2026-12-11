@@ -272,10 +272,10 @@ function EditorContextualAiInput({
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
             aria-label={placeholder}
-            className={`no-scrollbar w-full bg-transparent px-1 text-[12px] focus:outline-none disabled:opacity-50 font-sans resize-none ${
+            className={`no-scrollbar w-full px-1 text-[12px] focus:outline-none disabled:opacity-50 font-sans resize-none ${
               embedded
-                ? "text-neutral-100 placeholder:text-neutral-400"
-                : "text-black placeholder:text-black/45"
+                ? "bg-transparent text-neutral-100 placeholder:text-neutral-400"
+                : "bg-neutral-200 text-black placeholder:text-black/60"
             } ${expanded ? "" : "h-7 py-1.5"}`}
           />
         </div>

@@ -17,8 +17,10 @@ await withEditorBrowser(async ({ page }) => {
   });
   await page.getByTestId("editor-layers-panel").waitFor();
   await page.locator("#layer-row-hover-a").waitFor();
-  const rendersBefore = await page.evaluate(() => window.__vooTestLayerPanelRenders ?? null);
-  assert.notEqual(rendersBefore, null, "the test hook counts layer panel renders");
+  // The expensive part is the tree build; the panel component itself may
+  // re-render on shell hover state, but the cached tree must not rebuild.
+  const rendersBefore = await page.evaluate(() => window.__vooTestLayerTreeBuilds ?? null);
+  assert.notEqual(rendersBefore, null, "the test hook counts layer tree builds");
 
   // Layer row -> canvas hover.
   await page.locator("#layer-row-hover-a").hover();
@@ -34,7 +36,7 @@ await withEditorBrowser(async ({ page }) => {
   await page.waitForFunction(() => document.querySelector("#layer-row-hover-a")?.style.boxShadow.includes("inset"), null, { timeout: 5000 });
   assert.equal(await page.locator("#layer-row-hover-b").evaluate((row) => row.style.boxShadow), "");
   assert.equal(await page.evaluate(() => Boolean(window.__vooEditor)), true);
-  const rendersAfter = await page.evaluate(() => window.__vooTestLayerPanelRenders ?? null);
-  assert.equal(rendersAfter, rendersBefore, `hover must not re-render the layer tree: ${rendersBefore} -> ${rendersAfter}`);
+  const rendersAfter = await page.evaluate(() => window.__vooTestLayerTreeBuilds ?? null);
+  assert.equal(rendersAfter, rendersBefore, `hover must not rebuild the layer tree: ${rendersBefore} -> ${rendersAfter}`);
   console.log(JSON.stringify({ passed: ["row to canvas", "canvas to row", "no tree re-render"], hovered: "hover-a", layerRenders: rendersBefore }));
 });

@@ -1,5 +1,8 @@
 import { useDesignStore } from "../../../store/design_store.js";
 import { AI_GEN_TYPES } from "./welcome_constants.js";
+import { openSignIn as openSignInAction } from "../agent-panel/sign_in.js";
+import { guestHintNeedsAccount } from "../agent-panel/guest_hints.js";
+import { resolvedErrorCode } from "../../error_text.js";
 
 export function useWelcomePromptSubmit({
   promptText,
@@ -18,6 +21,7 @@ export function useWelcomePromptSubmit({
   locale,
   t,
   openAgentSettings,
+  openSignIn = openSignInAction,
   handleCreateNew,
 }) {
   const handlePromptSubmit = async (event) => {
@@ -35,7 +39,7 @@ export function useWelcomePromptSubmit({
       : t(activePreset.label);
 
     setSubmitting(true);
-    setConfigNotice("");
+    setConfigNotice(null);
     try {
       if (!userPrompt && !attachments.some((item) => item.kind === "image")) {
         handleCreateNew?.();
@@ -69,9 +73,26 @@ export function useWelcomePromptSubmit({
           "../../agent/agent_provider.js"
         );
         await resolveAgentProvider(intent.modelId);
-      } catch {
-        setConfigNotice(t("welcome.prompt.configNeeded"));
-        openAgentSettings();
+      } catch (failure) {
+        // The notice carries its own next step. A model that needs an account
+        // is fixed by signing in: the Providers tab has no sign-in, so sending
+        // a signed-out visitor there leaves them at a dead end.
+        const needsAccount = guestHintNeedsAccount(
+          resolvedErrorCode(failure),
+        );
+        const notice = needsAccount
+          ? {
+              text: t("agent.guestHint.signIn"),
+              labelKey: "user.signIn",
+              onOpen: openSignIn,
+            }
+          : {
+              text: t("welcome.prompt.configNeeded"),
+              labelKey: "welcome.prompt.openSettings",
+              onOpen: openAgentSettings,
+            };
+        setConfigNotice(notice);
+        notice.onOpen();
         return;
       }
       intent.label = docLabel;

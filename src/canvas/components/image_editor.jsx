@@ -3220,6 +3220,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               setSelectedInstanceChild(null);
               engine?.selectGroup(id);
             }}
+            onEnterGroup={(id) => engine?.enterGroup?.(id)}
             onToggle={(index) =>
               engine?.updateNode(layers[index].id, {
                 visible: !layers[index].visible,

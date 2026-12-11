@@ -1,7 +1,7 @@
 import { readSseJson, CHAT_ERROR, DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_STREAM_IDLE_TIMEOUT_MS, normalizeToolMessageOrder } from "./chat_stream.js";
 import { buildStallDiagnostic, reportStall } from "./stall_diagnostics.js";
 import { googleEndpoint, normalizeGoogleModel } from "../../shared/providers/provider_google_adapter.js";
-import { creditsBalanceFromResponse } from "../../shared/providers/provider_credentials.js";
+import { creditsBalanceFromPayload, creditsBalanceFromResponse } from "../../shared/providers/provider_credentials.js";
 
 /**
  * Simple JSON Schema keywords passed through unchanged. Everything else is
@@ -402,6 +402,18 @@ export async function streamGoogleVertexChatTurn({ config, messages, tools, sign
       parsedError?.error === "insufficientCredits" ||
       parsedError?.code === "insufficientCredits"
     ) {
+      // Same as the OpenAI-compatible stream: the body's balance is the only
+      // number left when the header is stripped, and the UI caches it.
+      const bodyBalance = creditsBalanceFromPayload(parsedError);
+      if (
+        nextBalance === null &&
+        bodyBalance !== null &&
+        typeof window !== "undefined"
+      ) {
+        window.dispatchEvent(
+          new CustomEvent("voo-credits-balance", { detail: { balance: bodyBalance } }),
+        );
+      }
       throw Object.assign(new Error("insufficientCredits"), {
         code: "insufficientCredits",
         status: response.status,
