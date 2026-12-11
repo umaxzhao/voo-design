@@ -54,7 +54,7 @@ const BUTTON = `${BUTTON_BASE} text-neutral-300 hover:bg-white/10 hover:text-whi
 const AI_BUTTON = `${BUTTON_BASE} text-accent-purple hover:bg-white/10 hover:text-white`;
 const ACTIVE_BUTTON = `${BUTTON_BASE} bg-white/15 text-white hover:bg-white/20`;
 const AI_SPLIT_MAIN = "flex h-7 w-6 shrink-0 items-center justify-center text-accent-purple transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]";
-const AI_SPLIT_CHEVRON = "flex h-7 w-5 shrink-0 items-center justify-center border-l border-white/10 text-accent-purple transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]";
+const AI_SPLIT_CHEVRON = "flex h-7 w-6 shrink-0 items-center justify-center border-l border-white/10 text-accent-purple transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]";
 
 /** The AI input opens on the web account the user picked during onboarding. */
 export function defaultAiInputMode() {
