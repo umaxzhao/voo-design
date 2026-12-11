@@ -18,7 +18,9 @@ real-interaction flow in every configured browser profile through the shared
    the downloaded file has an `<svg>` root;
 9. **import-psd** — import `tests/fixtures/roundtrip/poster-1.psd` and wait
    for its `Artwork` group;
-10. **export-pdf** — reopen the export dialog, choose PDF (raster), export
+10. **persist-assets** — read the imported image ids back from IndexedDB and
+    check each one resolves to a non-empty `Blob`;
+11. **export-pdf** — reopen the export dialog, choose PDF (raster), export
     and check the downloaded file starts with `%PDF-`.
 
 Profiles:
@@ -41,13 +43,13 @@ with its real pointer/download assertions; `fail` would mean it threw and the
 remaining steps were not run. Errors are console and page errors collected for
 the whole session. Two consecutive runs produced this matrix.
 
-| Profile | Browser | Engine | open | draw | select | move | undo | export PNG | import FIG | export SVG | import PSD | export PDF | Errors |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| desktop | Chromium | 156.0.8078.4 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
-| desktop | WebKit | 27.2 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
-| desktop | Firefox | 157.0 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
-| mobile-390 | Chromium | 156.0.8078.4 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
-| mobile-390 | WebKit | 27.2 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
+| Profile | Browser | Engine | open | draw | select | move | undo | export PNG | import FIG | export SVG | import PSD | persist assets | export PDF | Errors |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| desktop | Chromium | 156.0.8078.4 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
+| desktop | WebKit | 27.2 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
+| desktop | Firefox | 157.0 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
+| mobile-390 | Chromium | 156.0.8078.4 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
+| mobile-390 | WebKit | 27.2 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
 
 ### Fixed: PSD import in WebKit
 

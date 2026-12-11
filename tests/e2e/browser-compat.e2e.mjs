@@ -186,6 +186,25 @@ async function runFlow(page, { browserName, profileId }, screenshots) {
   await step("import-psd", () => importFixture(page, PSD_FIXTURE, "Artwork"));
   await shot("imported-psd");
 
+  await step("persist-assets", async () => {
+    // The PSD's picture layers were written to IndexedDB by putImage; read them
+    // back in the real engine to prove the stored bytes resolve to Blobs.
+    const stored = await page.evaluate(async () => {
+      const ids = [...new Set(window.__vooEditor.getDocument().nodes
+        .map((node) => node.imageId)
+        .filter(Boolean))];
+      const { getImageBlobMap } = await import("/src/canvas/store/db.js");
+      const blobs = await getImageBlobMap(ids);
+      return ids.map((id) => {
+        const blob = blobs.get(id);
+        return blob ? { id, size: blob.size, type: blob.type } : { id, missing: true };
+      });
+    });
+    if (!stored.length) throw new Error("Imported PSD has no image assets");
+    const missing = stored.filter((item) => item.missing || !item.size);
+    if (missing.length) throw new Error(`Assets missing from IndexedDB: ${JSON.stringify(missing)}`);
+  });
+
   await step("export-pdf", async () => {
     const dialog = await openExportDialog(page);
     await dialog.getByRole("button", { name: "PDF (raster)", exact: true }).click();
