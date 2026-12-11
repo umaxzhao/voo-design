@@ -21,6 +21,7 @@ const SCENARIOS = [
   { label: "boundary-767x1024", width: 767, height: 1024 },
   { label: "tablet-portrait-768x1024", width: 768, height: 1024 },
   { label: "tablet-landscape-1024x768", width: 1024, height: 768 },
+  { label: "desktop-1440x900", width: 1440, height: 900 },
 ];
 
 const auditAt = (scenario) => withEditorBrowser(async ({ page }) => {

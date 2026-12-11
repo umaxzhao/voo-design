@@ -248,3 +248,26 @@ Surface check at the boundary (`tests/e2e/mobile_breakpoint_surfaces.e2e.mjs`):
 | 768 | yes | modal dialog | yes | none |
 
 Both browser audits are green twice across all ten scenarios after the move.
+
+## Desktop regression check (1024 and 1440)
+
+Added 1440x900 to both audits next to the existing 1024x768, then compared the
+same layout probe on f09005a6 (before the 768 move) and 7b99caa5 (after):
+**0 differing measurements at either size**.
+
+| Measurement | 1024x768 (before = after) | 1440x900 (before = after) |
+| --- | --- | --- |
+| Workspace direction | row | row |
+| Top bar | 1024x40 | 1440x40 |
+| Toolbar | 408x42 at x=308 | 408x42 at x=516 |
+| Canvas (`editor-pages`) | 1020x724 | 1436x856 |
+| Artboard page | 304x203 | 600x400 |
+| Layers panel | 256 wide | 256 wide |
+| Properties panel | 288 wide | 288 wide |
+| Settings drawer | 976x691 | 1040x760 |
+| Export dialog | 256x589 | 256x589 |
+| Document scrollWidth | 1024 (= innerWidth) | 1440 (= innerWidth) |
+
+Axe reports 0 violations on the long-press menu, settings drawer and export
+dialog at both sizes, every mounted panel fits without internal overflow, and
+the titlebar/export touch targets stay 44px and unclipped.
