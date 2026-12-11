@@ -598,5 +598,7 @@ export const ADDITIONAL_BROWSER_CHECKS = [
   {"suite":"image-electron","owner":"platform","kind":"native","reason":"Separate isolated Electron and native filesystem acceptance."},
   {"suite":"image-network","owner":"images","kind":"network","reason":"Separate real model downloads, inference and network acceptance."},
   {"suite":"hosted-web-image","owner":"platform","kind":"local","reason":"Loads the downloadable MV3 extension in full Chromium and exercises both providers with local fixtures on their production origins."},
+  {"suite":"local_model_loading_lag","owner":"platform","kind":"hardware","reason":"Needs a built app, a real VOO Local Engine and GGUF weights on disk; measures the wall-clock lag between the LLM loading and the busy label leaving its loading state."},
+  {"suite":"local_engine_settings_mobile","owner":"platform","kind":"local","reason":"Needs a built app and a VOO Local Engine; audits the Settings local-engine page at 390 px for horizontal overflow, 44 px targets and text wrapping with injected download and delete states."},
   {"suite":"ui-audit","owner":"inspector","kind":"audit","reason":"Generic layout scan and per-platform screenshot baselines; fails on known open findings until fixed or accepted with a reason."},
 ];

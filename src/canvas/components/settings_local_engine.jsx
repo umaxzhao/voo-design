@@ -17,6 +17,7 @@ import {
   VOO_HF_HUB_ORIGIN,
   VOO_HF_MIRROR_ORIGIN,
   VOO_LOCAL_ENGINE_CAPABILITY_ORDER,
+  diskSpaceVerdict,
   VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT,
   VOO_LOCAL_ENGINE_SETTING_KEY,
   detectBrowserHardwareEstimate,
@@ -26,6 +27,7 @@ import {
 } from "../../shared/local_engine_contract.js";
 import {
   cancelVooEngineModelInstall,
+  pauseVooEngineModelInstall,
   discoverVooLocalEngine,
   getVooEngineModelProgress,
   installVooEngineModel,
@@ -37,6 +39,12 @@ import {
   resolveHfEndpoint,
 } from "../../shared/hf_endpoint_preference.js";
 import { useI18n } from "../use_i18n.js";
+import LocalModelDeleteConfirm from "./local_model_delete_confirm.jsx";
+import { deleteBlockedReason, freedBytesForModel } from "./local_model_management.js";
+import LocalModelDownloadProgress, {
+  downloadSpeedBytesPerSecond,
+  smoothSpeedBytesPerSecond,
+} from "./local_model_download_progress.jsx";
 import {
   IconAlertTriangle,
   IconCheck,
@@ -166,6 +174,7 @@ export default function SettingsLocalEngine() {
     health: null,
     hardware: null,
     runtimes: null,
+    storage: null,
     models: defaultModelList(),
   });
   const hardwareProfile = useMemo(
@@ -177,7 +186,8 @@ export default function SettingsLocalEngine() {
   const [activeCategory, setActiveCategory] = useState("all");
   const [hfEndpoint, setHfEndpoint] = useState(readStoredHfEndpoint);
   const [progressByModel, setProgressByModel] = useState({});
-  const pollTimerRef = useRef(null);
+  const [confirmRemoveId, setConfirmRemoveId] = useState(null);
+  const pollTimersRef = useRef(new Map());
   const hfTouchedRef = useRef(false);
 
   const pickHfEndpoint = (next) => {
@@ -225,6 +235,7 @@ export default function SettingsLocalEngine() {
           health: result.health || null,
           hardware: result.hardware || null,
           runtimes: result.runtimes || null,
+          storage: result.storage ?? null,
           models: result.models?.length ? result.models : defaultModelList(),
         });
         if (result.endpoint) setEndpoint(result.endpoint);
@@ -238,23 +249,35 @@ export default function SettingsLocalEngine() {
 
   useEffect(() => {
     void refresh({ ensureDesktopRunning: hasDesktopBridge });
+    const timers = pollTimersRef.current;
     return () => {
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+      for (const timer of timers.values()) clearInterval(timer);
+      timers.clear();
     };
   }, []);
 
   const pollDownload = useCallback(
     (modelId) => {
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-      pollTimerRef.current = setInterval(async () => {
+      const timers = pollTimersRef.current;
+      if (timers.has(modelId)) return;
+      const timer = setInterval(async () => {
         try {
           const res = await getVooEngineModelProgress(modelId, { endpoint });
           const progress = res?.progress;
           if (!progress) return;
-          setProgressByModel((prev) => ({ ...prev, [modelId]: progress }));
+          setProgressByModel((prev) => {
+            const at = Date.now();
+            const next = { ...progress, at };
+            const sample = downloadSpeedBytesPerSecond(prev[modelId], next);
+            next.speedBytesPerSecond = smoothSpeedBytesPerSecond(
+              prev[modelId]?.speedBytesPerSecond,
+              sample,
+            );
+            return { ...prev, [modelId]: next };
+          });
           if (progress.status !== "downloading") {
-            clearInterval(pollTimerRef.current);
-            pollTimerRef.current = null;
+            clearInterval(timer);
+            timers.delete(modelId);
             if (progress.status === "failed") {
               const model = state.models.find((entry) => entry.id === modelId) ?? { id: modelId };
               setNotice(
@@ -269,13 +292,21 @@ export default function SettingsLocalEngine() {
             void refresh({ targetEndpoint: endpoint });
           }
         } catch {
-          clearInterval(pollTimerRef.current);
-          pollTimerRef.current = null;
+          clearInterval(timer);
+          timers.delete(modelId);
         }
       }, 600);
+      timers.set(modelId, timer);
     },
     [endpoint, refresh, t, state.models, storageDir],
   );
+
+  // A download can already be running when the panel opens (or several at once).
+  useEffect(() => {
+    for (const model of state.models) {
+      if (model.download?.status === "downloading") pollDownload(model.id);
+    }
+  }, [pollDownload, state.models]);
 
   async function handleStartOrReconnect() {
     setNotice("");
@@ -358,6 +389,7 @@ export default function SettingsLocalEngine() {
           health: discovered.health || null,
           hardware: discovered.hardware || null,
           runtimes: discovered.runtimes || null,
+          storage: discovered.storage ?? null,
           models: discovered.models?.length ? discovered.models : defaultModelList(),
         });
       }
@@ -389,6 +421,7 @@ export default function SettingsLocalEngine() {
   }
 
   async function handleCancelInstall(modelId) {
+    setNotice("");
     try {
       await cancelVooEngineModelInstall(modelId, { endpoint });
       setProgressByModel((prev) => {
@@ -396,19 +429,81 @@ export default function SettingsLocalEngine() {
         delete next[modelId];
         return next;
       });
+      // The partial .part file is kept, so Download resumes instead of restarting.
+      setNotice(t("localEngine.panel.downloadCancelled"));
       await refresh({ targetEndpoint: endpoint });
-    } catch {
-      // ignore
+    } catch (error) {
+      setNotice(
+        t("localEngine.panel.installFailedReason", {
+          reason: error?.code || error?.message || "cancel_failed",
+        }),
+      );
+    }
+  }
+
+  async function handlePauseInstall(modelId) {
+    setNotice("");
+    try {
+      await pauseVooEngineModelInstall(modelId, { endpoint });
+      setNotice(t("localEngine.panel.downloadPaused"));
+      const res = await getVooEngineModelProgress(modelId, { endpoint });
+      if (res?.progress) {
+        setProgressByModel((prev) => ({ ...prev, [modelId]: res.progress }));
+      }
+    } catch (error) {
+      setNotice(
+        t("localEngine.panel.installFailedReason", {
+          reason: error?.code || error?.message || "pause_failed",
+        }),
+      );
     }
   }
 
   async function handleRemove(modelId) {
     if (busy) return;
+    const model = state.models.find((entry) => entry.id === modelId);
+    const live = progressByModel[modelId] || model?.download;
+    const blocked = deleteBlockedReason({
+      busy: Boolean(busy),
+      downloading: live?.status === "downloading",
+      connected: state.connected,
+      hasDesktopBridge,
+    });
+    if (blocked) {
+      setNotice(
+        blocked === "downloading"
+          ? t("localEngine.panel.deleteBlockedDownloading")
+          : blocked === "disconnected"
+            ? t("localEngine.panel.statusDisconnected")
+            : t("localEngine.panel.deleteBlockedBusy"),
+      );
+      return;
+    }
+    const freedBytes = freedBytesForModel(model);
     setBusy(`remove:${modelId}`);
     setNotice("");
+    setConfirmRemoveId(null);
     try {
       await removeVooEngineModel(modelId, { endpoint });
+      setProgressByModel((prev) => {
+        const next = { ...prev };
+        delete next[modelId];
+        return next;
+      });
       await refresh({ targetEndpoint: endpoint });
+      setNotice(
+        t("localEngine.panel.deleteFreed", {
+          name: model?.name || modelId,
+          size: formatSize(freedBytes),
+        }),
+      );
+    } catch (error) {
+      setNotice(
+        t("localEngine.panel.deleteFailed", {
+          name: model?.name || modelId,
+          reason: error?.code || error?.message || "unknown",
+        }),
+      );
     } finally {
       setBusy("");
     }
@@ -677,6 +772,25 @@ export default function SettingsLocalEngine() {
           })}
         </div>
 
+        <div
+          data-testid="local-engine-installed-summary"
+          className="px-0.5 text-[11px] text-neutral-400"
+        >
+          {state.models.some((model) => model.installed)
+            ? t("localEngine.panel.installedSummary", {
+                count: state.models.filter((model) => model.installed).length,
+                size: formatSize(
+                  state.models
+                    .filter((model) => model.installed)
+                    .reduce(
+                      (sum, model) => sum + (Number(model.sizeBytes) || Number(model.expectedBytes) || 0),
+                      0,
+                    ),
+                ),
+              })
+            : t("localEngine.panel.noModelsInstalled")}
+        </div>
+
         {/* Categorized model groups with clear purpose descriptions */}
         <div className="flex flex-col gap-3">
           {visibleGroups.map((group) => (
@@ -698,7 +812,27 @@ export default function SettingsLocalEngine() {
                 {group.models.map((model) => {
                   const live = progressByModel[model.id] || model.download;
                   const isDownloading = live?.status === "downloading";
+                  const isPaused = live?.status === "paused";
                   const pct = live?.percent ?? 0;
+                  const diskFreeBytes = Number(state.storage?.freeBytes) || 0;
+                  const diskSpace = diskSpaceVerdict({
+                    freeBytes: diskFreeBytes,
+                    requiredBytes: Number(model.expectedBytes) || 0,
+                  });
+                  const deleteBlocked = deleteBlockedReason({
+                    busy: Boolean(busy),
+                    downloading: isDownloading,
+                    connected: state.connected,
+                    hasDesktopBridge,
+                  });
+                  const deleteBlockedText =
+                    deleteBlocked === "downloading"
+                      ? t("localEngine.panel.deleteBlockedDownloading")
+                      : deleteBlocked === "busy"
+                        ? t("localEngine.panel.deleteBlockedBusy")
+                        : deleteBlocked === "disconnected"
+                          ? t("localEngine.panel.statusDisconnected")
+                          : "";
                   const isBundled = model.tier === "bundled";
                   const stateId = localModelStateOf({ ...model, download: live ?? model.download });
                   const stateLabel = t(LOCAL_MODEL_STATE_LABEL_KEY[stateId], {
@@ -716,7 +850,9 @@ export default function SettingsLocalEngine() {
                           <LocalModelIcon model={model} />
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-100">
-                              <span className="truncate">{model.name}</span>
+                              <span className="truncate" title={model.name}>
+                                {model.name}
+                              </span>
                               {isModelRecommendedForHardware(model, hardwareProfile) ? (
                                 <span className="rounded-md bg-[#a7ffd4]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#a7ffd4]">
                                   {t("localEngine.panel.recommended")}
@@ -733,8 +869,25 @@ export default function SettingsLocalEngine() {
                                 ? stateLabel
                                 : model.installed
                                   ? `${stateLabel} · ${formatSize(model.sizeBytes || model.expectedBytes)}`
-                                  : `${formatSize(model.expectedBytes)} · ${stateLabel}`}
+                                  : model.configurableSource
+                                    ? `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.sourceConfigurable")}`
+                                    : `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.downloadable")}${
+                                        diskFreeBytes > 0
+                                          ? ` · ${t("localEngine.panel.diskFree", { size: formatSize(diskFreeBytes) })}`
+                                          : ""
+                                      }`}
                             </div>
+                            {diskSpace.status === "insufficient" ? (
+                              <div
+                                data-testid={`local-engine-disk-warning-${model.id}`}
+                                className="mt-0.5 text-[10px] leading-4 text-amber-300"
+                              >
+                                {t("localEngine.panel.diskInsufficient", {
+                                  needed: formatSize(diskSpace.neededBytes),
+                                  free: formatSize(diskSpace.freeBytes),
+                                })}
+                              </div>
+                            ) : null}
                           </div>
                         </div>
 
@@ -769,13 +922,28 @@ export default function SettingsLocalEngine() {
                               </a>
                             );
                           })()}
-                          {isDownloading ? (
-                            <Button
-                              type="button"
-                              onClick={() => void handleCancelInstall(model.id)}
-                            >
-                              {t("localEngine.panel.cancel")}
-                            </Button>
+                      {isDownloading || isPaused ? (
+                            <>
+                              <Button
+                                type="button"
+                                data-testid={isPaused ? `local-engine-resume-${model.id}` : `local-engine-pause-${model.id}`}
+                                onClick={() =>
+                                  isPaused
+                                    ? void handleInstall(model.id)
+                                    : void handlePauseInstall(model.id)
+                                }
+                              >
+                                {isPaused
+                                  ? t("localEngine.panel.resume")
+                                  : t("localEngine.panel.pause")}
+                              </Button>
+                              <Button
+                                type="button"
+                                onClick={() => void handleCancelInstall(model.id)}
+                              >
+                                {t("localEngine.panel.cancel")}
+                              </Button>
+                            </>
                           ) : model.installed ? (
                             isBundled ? (
                               <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-400">
@@ -793,8 +961,9 @@ export default function SettingsLocalEngine() {
                                   type="button"
                                   variant="ghost"
                                   data-testid={`local-engine-delete-${model.id}`}
-                                  disabled={Boolean(busy) || (!state.connected && !hasDesktopBridge)}
-                                  onClick={() => void handleRemove(model.id)}
+                                  disabled={Boolean(deleteBlocked)}
+                                  title={deleteBlockedText || undefined}
+                                  onClick={() => setConfirmRemoveId(model.id)}
                                 >
                                   {t("localEngine.panel.delete")}
                                 </Button>
@@ -825,8 +994,21 @@ export default function SettingsLocalEngine() {
                               <Button
                                 type="button"
                                 data-testid={`local-engine-download-${model.id}`}
-                                disabled={Boolean(busy) || !canEngineInstall}
-                                title={!canEngineInstall ? t("localEngine.panel.statusDisconnected") : undefined}
+                                disabled={
+                                  Boolean(busy) ||
+                                  !canEngineInstall ||
+                                  diskSpace.status === "insufficient"
+                                }
+                                title={
+                                  !canEngineInstall
+                                    ? t("localEngine.panel.statusDisconnected")
+                                    : diskSpace.status === "insufficient"
+                                      ? t("localEngine.panel.diskInsufficient", {
+                                          needed: formatSize(diskSpace.neededBytes),
+                                          free: formatSize(diskSpace.freeBytes),
+                                        })
+                                      : undefined
+                                }
                                 onClick={() => void handleInstall(model.id)}
                               >
                                 <IconDownload size={12} className="mr-1 inline" />
@@ -837,13 +1019,32 @@ export default function SettingsLocalEngine() {
                         </div>
                       </div>
 
-                      {isDownloading ? (
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
-                          <div
-                            className="h-full rounded-full bg-[#a7ffd4] transition-all"
-                            style={{ width: `${Math.max(4, Math.min(100, pct))}%` }}
-                          />
-                        </div>
+                      {confirmRemoveId === model.id ? (
+                        <LocalModelDeleteConfirm
+                          modelName={model.name}
+                          sizeBytes={freedBytesForModel(model)}
+                          disabledReason={deleteBlockedText}
+                          onConfirm={() => void handleRemove(model.id)}
+                          onKeep={() => setConfirmRemoveId(null)}
+                          t={t}
+                        />
+                      ) : null}
+                      {isDownloading || isPaused ? (
+                        <LocalModelDownloadProgress
+                          percent={pct}
+                          downloadedBytes={live?.downloadedBytes ?? 0}
+                          totalBytes={live?.totalBytes ?? 0}
+                          speedBytesPerSecond={isDownloading ? live?.speedBytesPerSecond ?? 0 : 0}
+                          paused={isPaused}
+                          t={t}
+                        />
+                      ) : null}
+                      {live?.status === "failed" ? (
+                        <p role="alert" className="text-[11px] leading-4 text-rose-300">
+                          {t("localEngine.panel.installFailedReason", {
+                            reason: live.error || "unknown",
+                          })}
+                        </p>
                       ) : null}
                     </div>
                   );

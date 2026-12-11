@@ -112,6 +112,95 @@ export const VOO_LOCAL_ENGINE_SETTING_KEY = Object.freeze({
   DEFAULT_MODELS_BY_CAPABILITY: "voo.localEngineDefaultModels",
 });
 
+/** Free space kept after a model download (indexes, temp files, KV writes). */
+export const LOCAL_MODEL_DISK_MARGIN_BYTES = 512 * 1024 * 1024;
+
+/**
+ * Whether `requiredBytes` (plus margin) fits in `freeBytes`.
+ * Unknown free space is reported as `unknown` but not treated as a failure:
+ * the download then relies on the runtime's own error handling.
+ */
+export function diskSpaceVerdict({
+  freeBytes,
+  requiredBytes,
+  marginBytes = LOCAL_MODEL_DISK_MARGIN_BYTES,
+} = {}) {
+  const required = Number(requiredBytes) || 0;
+  const margin = Number(marginBytes) || 0;
+  const neededBytes = required > 0 ? required + margin : 0;
+  const free = Number(freeBytes);
+  if (!Number.isFinite(free) || free <= 0 || neededBytes <= 0) {
+    return {
+      status: "unknown",
+      ok: true,
+      freeBytes: Number.isFinite(free) && free > 0 ? free : null,
+      neededBytes,
+    };
+  }
+  if (neededBytes <= free) {
+    return { status: "enough", ok: true, freeBytes: free, neededBytes };
+  }
+  return {
+    status: "insufficient",
+    ok: false,
+    freeBytes: free,
+    neededBytes,
+    shortfallBytes: neededBytes - free,
+  };
+}
+
+/** Context the local engine runs llama-server with (`--ctx-size`). */
+export const LOCAL_LLM_CONTEXT_SIZE = 32768;
+
+/**
+ * Effective bytes per KV element for q8_0 caches. q8_0 stores 32 values in
+ * 34 bytes (1.0625), but the measured Qwen3-4B idle RSS matches 1 byte per
+ * element; the scale overhead is absorbed by the runtime constant below.
+ */
+export const LOCAL_LLM_KV_BYTES_PER_ELEMENT = 1;
+
+/**
+ * Compute buffers and allocator slack, measured around one short generation.
+ * Calibration (2026-12-11, llama-server, 32k context, q8_0 K/V):
+ * Qwen3-4B = 2.497 GB weights + 2.416 GB KV + 0.150 GB = 5.063 GB predicted,
+ * 5.06 GB peak RSS measured. Qwen 4 35B A3B (41 layers, 2 KV heads, 256/256)
+ * predicts 1.376 GB of KV at the same context.
+ */
+export const LOCAL_LLM_RUNTIME_OVERHEAD_BYTES = 150_000_000;
+
+/** KV-cache bytes from GGUF shape metadata (layers, KV heads, head dims, context). */
+export function estimateKvCacheBytes({
+  layers,
+  kvHeads,
+  keyLength,
+  valueLength = keyLength,
+  contextLength = LOCAL_LLM_CONTEXT_SIZE,
+  bytesPerElement = LOCAL_LLM_KV_BYTES_PER_ELEMENT,
+} = {}) {
+  const count = Number(layers) || 0;
+  const heads = Number(kvHeads) || 0;
+  const key = Number(keyLength) || 0;
+  const value = Number(valueLength) || key;
+  const context = Number(contextLength) || 0;
+  const elementBytes = Number(bytesPerElement) || 0;
+  if (!count || !heads || !context || (!key && !value)) return 0;
+  return Math.round(count * heads * (key + value) * context * elementBytes);
+}
+
+/**
+ * Estimated resident memory for a local LLM: mapped weights, the KV cache
+ * derived from GGUF metadata, and a small measured runtime constant. Shared by
+ * the engine (selection) and the picker (fit labels).
+ */
+export function estimateLocalLlmMemoryBytes(
+  sizeBytes,
+  { kvCacheBytes = 0, runtimeOverheadBytes = LOCAL_LLM_RUNTIME_OVERHEAD_BYTES } = {},
+) {
+  const bytes = Number(sizeBytes) || 0;
+  if (!bytes) return 0;
+  return Math.round(bytes + (Number(kvCacheBytes) || 0) + (Number(runtimeOverheadBytes) || 0));
+}
+
 export function readLocalDefaultModels(storage = globalThis.localStorage) {
   try {
     const raw = storage?.getItem?.(VOO_LOCAL_ENGINE_SETTING_KEY.DEFAULT_MODELS_BY_CAPABILITY);
@@ -151,8 +240,14 @@ export function resolveDefaultModelForCapability(capability, models = [], stored
   if (preferredId && capModels.some((m) => m.id === preferredId)) {
     return preferredId;
   }
-  const installed = capModels.find((m) => m.installed);
-  return installed?.id ?? capModels[0].id;
+  const installed = capModels.filter((m) => m.installed);
+  if (capability === "llm" && installed.length) {
+    // Smallest runnable LLM first: a 31 GB model on a 24 GB machine is not a
+    // default, it is a startup timeout. Users can still pin a bigger model.
+    const sizeOf = (m) => Number(m.sizeBytes ?? m.expectedBytes ?? Infinity);
+    return [...installed].sort((a, b) => sizeOf(a) - sizeOf(b))[0].id;
+  }
+  return installed[0]?.id ?? capModels[0].id;
 }
 
 export const VOO_LOCAL_ENGINE_IPC_CHANNEL = Object.freeze({
@@ -657,6 +752,19 @@ export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
     configurableSource: false,
   }),
 ]);
+
+/**
+ * Qwen3-4B companion shipped beside FLUX.2 Klein. It is also the compact chat
+ * LLM the engine falls back to when larger weights do not fit in memory, so
+ * the picker and the daemon share its id, path and size.
+ */
+export const VOO_COMPANION_LLM = Object.freeze({
+  id: "qwen3-4b-q4",
+  label: "Qwen3 4B (Compact)",
+  subdir: "sd-server/flux2-klein-4b-q4",
+  filename: "Qwen3-4B-Q4_K_M.gguf",
+  sizeBytes: 2_497_281_312,
+});
 
 export const VOO_ALL_CATALOG_MODELS = Object.freeze([
   ...VOO_LIGHTWEIGHT_ASSETS,

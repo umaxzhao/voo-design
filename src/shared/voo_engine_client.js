@@ -203,6 +203,7 @@ export async function discoverVooLocalEngine({
         capabilities: capRes?.capabilities ?? null,
         runtimes: capRes?.runtimes ?? health?.runtimes ?? null,
         modelsRoot: modRes?.modelsRoot ?? health?.modelsRoot ?? null,
+        storage: modRes?.storage ?? null,
         models: modRes?.models ?? [],
       };
     } catch {
@@ -240,6 +241,7 @@ export async function discoverVooLocalEngine({
         capabilities: status.capabilities,
         runtimes: status.runtimes,
         modelsRoot: status.modelsRoot,
+        storage: status.storage ?? null,
         models: status.models || [],
       };
     }
@@ -284,6 +286,7 @@ export async function discoverVooLocalEngine({
       capabilities: capRes?.capabilities ?? null,
       runtimes: capRes?.runtimes ?? health?.runtimes ?? null,
       modelsRoot: modRes?.modelsRoot ?? health?.modelsRoot ?? null,
+      storage: modRes?.storage ?? null,
       models: modRes?.models ?? [],
     };
   } catch {
@@ -316,6 +319,35 @@ export async function fetchVooEngineModels(
   { timeoutMs = 3000, fetch: fetchImpl } = {},
 ) {
   return localRequest(endpointUrl(endpoint, "/models"), {
+    timeoutMs,
+    fetch: fetchImpl,
+  });
+}
+
+/**
+ * The LLM the engine would run for a request: memory-aware, resolved before
+ * the first turn so the UI can name it and gate capabilities correctly.
+ */
+export async function fetchVooEnginePlannedLlm(
+  endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+  requestedModelId = "",
+  { timeoutMs = 3000, fetch: fetchImpl } = {},
+) {
+  const query = requestedModelId
+    ? `?requested=${encodeURIComponent(String(requestedModelId).replace(/^local::/i, ""))}`
+    : "";
+  return localRequest(endpointUrl(endpoint, `/models/planned${query}`), {
+    timeoutMs,
+    fetch: fetchImpl,
+  });
+}
+
+/** Installed local LLM candidates with their size and whether they fit this machine. */
+export async function fetchVooEngineLlmCandidates(
+  endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+  { timeoutMs = 3000, fetch: fetchImpl } = {},
+) {
+  return localRequest(endpointUrl(endpoint, "/models/llm-candidates"), {
     timeoutMs,
     fetch: fetchImpl,
   });
@@ -554,6 +586,18 @@ export async function cancelVooEngineModelInstall(
   const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
   return localRequest(
     endpointUrl(endpoint, `/models/${encodeURIComponent(modelId)}/cancel`),
+    { method: "POST", headers, timeoutMs: 5000, fetch: fetchImpl },
+  );
+}
+
+/** Pauses a running download; the partial file is kept for a later resume. */
+export async function pauseVooEngineModelInstall(
+  modelId,
+  { endpoint = VOO_ENGINE_DEFAULT_ENDPOINT, token, fetch: fetchImpl } = {},
+) {
+  const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
+  return localRequest(
+    endpointUrl(endpoint, `/models/${encodeURIComponent(modelId)}/pause`),
     { method: "POST", headers, timeoutMs: 5000, fetch: fetchImpl },
   );
 }

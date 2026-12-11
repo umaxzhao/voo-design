@@ -7,6 +7,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import AgentPanelView from "./agent-panel/agent_panel_view.jsx";
 import { usePromptAttachments } from "./use_prompt_attachments.js";
+import { useRunningLocalModel } from "./agent-panel/use_running_local_model.js";
+import {
+  isLocalModelLoading,
+  localImageInputState,
+} from "./agent-panel/local_runtime_model.js";
 import { useI18n } from "../use_i18n.js";
 import { getSetting, onSettingChange, setSetting } from "../../shared/settings.js";
 import { DEFAULT_AGENT_MODEL } from "../../shared/agent-defaults.js";
@@ -107,8 +112,6 @@ export default function CanvasAgentPanel({ onClose }) {
   const { t, locale } = useI18n();
   const [activeBot, selectBot] = useActiveDesignBot();
   const [botMenuOpen, setBotMenuOpen] = useState(false);
-  const references = usePromptAttachments(t);
-  const { attachments, clearAttachments } = references;
   const [sessions, setSessions] = useState(() => loadStoredSessions());
   // Bootstrap once without an effect that calls changing session handlers.
   const initialSessionRef = useRef(null);
@@ -149,6 +152,14 @@ export default function CanvasAgentPanel({ onClose }) {
   const [selectedModel, setSelectedModel] = useState(
     () => getModelForBot(activeBot.id) || DEFAULT_AGENT_MODEL,
   );
+  // The engine can run a smaller model than the one requested; label that one
+  // and gate image input on what actually runs.
+  const localRuntime = useRunningLocalModel(selectedModel, { busy });
+  const runningLocalModelId = localRuntime.modelId;
+  const activeModelId = runningLocalModelId || selectedModel;
+  const imageInput = localImageInputState(activeModelId);
+  const references = usePromptAttachments(t, { canAttachImages: imageInput.supported });
+  const { attachments, clearAttachments } = references;
   const isVooCloudSignedIn = useUserStore((state) => Boolean(state.user?.isLoggedIn));
   const modelGroups = useModelGroups();
   useEffect(() => {
@@ -761,6 +772,15 @@ export default function CanvasAgentPanel({ onClose }) {
     t, activeTitle, activeBot, botMenuOpen, setBotMenuOpen, handleSelectBot,
     historyOpen, setHistoryOpen, setModelMenuOpen,
     startNewSession, onClose, modelMenuOpen, modelGroups, currentModel,
+    shownModelId: activeModelId,
+    imageInputSupported: imageInput.supported,
+    imageInputMessage: imageInput.supported ? "" : t(imageInput.messageKey),
+    localModelLoading: isLocalModelLoading({
+      busy,
+      modelId: activeModelId,
+      loadedModelId: localRuntime.loadedModelId,
+    }),
+    localModelName: getModelDisplayParts(activeModelId).modelName,
     handleSelectModel, sessions, activeId, openSession, removeSession,
     renamingSessionId: sessionRename.sessionId, renameDraft: sessionRename.draft,
     setRenameDraft: sessionRename.setDraft, setRenamingSessionId: sessionRename.setSessionId,
