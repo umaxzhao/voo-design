@@ -29,7 +29,7 @@ const { openRecentItem, DRAFT_MISSING_KEY, OPEN_FAILED_KEY } = await import(
   "../../src/canvas/components/welcome_dashboard/open_recent.js"
 );
 const draftStore = await vi.importActual("../../src/canvas/store/draft_store.js");
-const { createDraftAutosaver } = await import("../../src/canvas/store/draft_autosave.js");
+const { createDraftAutosaver, DRAFT_MAX_DEFER_MS } = await import("../../src/canvas/store/draft_autosave.js");
 const en = (await import("../../src/shared/i18n/welcome-en.js")).default;
 const zh = (await import("../../src/shared/i18n/welcome-zh.js")).default;
 
@@ -157,6 +157,42 @@ describe("createDraftAutosaver", () => {
     saver.cancel();
     timers.forEach((t) => t.fn?.());
     expect(write).not.toHaveBeenCalled();
+  });
+
+  it("defers a due write during a gesture and flushes it on release", async () => {
+    const { timers, setTimer, clearTimer } = makeTimers();
+    const write = vi.fn().mockResolvedValue(true);
+    const saver = createDraftAutosaver({ write, setTimer, clearTimer });
+    saver.pause();
+    saver.notify();
+    timers.find((timer) => timer.ms === 1500)?.fn?.();
+    expect(write).not.toHaveBeenCalled();
+    await saver.resume();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledWith({ skipCover: true });
+  });
+
+  it("lets a long gesture write once at the defer cap", () => {
+    const { timers, setTimer, clearTimer } = makeTimers();
+    const write = vi.fn().mockResolvedValue(true);
+    const saver = createDraftAutosaver({ write, setTimer, clearTimer });
+    saver.pause();
+    saver.notify();
+    timers.find((timer) => timer.ms === 1500)?.fn?.();
+    expect(write).not.toHaveBeenCalled();
+    timers.find((timer) => timer.ms === DRAFT_MAX_DEFER_MS)?.fn?.();
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("still flushes while paused for close or blur", async () => {
+    const { timers, setTimer, clearTimer } = makeTimers();
+    const write = vi.fn().mockResolvedValue(true);
+    const saver = createDraftAutosaver({ write, setTimer, clearTimer });
+    saver.pause();
+    saver.notify();
+    await saver.flush(true);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledWith({ skipCover: true });
   });
 
   it("flush commits a pending write immediately with skipCover:true", async () => {

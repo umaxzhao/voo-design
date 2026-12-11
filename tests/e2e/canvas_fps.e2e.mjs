@@ -310,6 +310,9 @@ try {
         let previous;
         let started;
         let selectIds;
+        // The sample drives the camera directly; mark the same gesture window
+        // a pointer-driven pan would have so draft autosave can defer.
+        window.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
         await new Promise(resolve => {
           function loop(now) {
             if (started === undefined) started = now;
@@ -338,6 +341,7 @@ try {
           }
           requestAnimationFrame(loop);
         });
+        window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
         const sorted = [...frames].sort((a,b) => a-b);
         const total = frames.reduce((a,b) => a+b, 0);
         return { ...(details ? { canvasDetails, gestureBackdropActive: !!document.querySelector('[data-voo-camera-preview]'),

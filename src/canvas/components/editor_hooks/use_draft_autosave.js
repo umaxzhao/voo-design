@@ -37,6 +37,36 @@ export function useDraftAutosave({ enginesRef, snapshotsRef, revision }) {
     void saver.flush(true);
   }, [fileName, filePath, editingNodeId, saver]);
 
+  // Do not encode a 50k-layer document in the middle of a pan, zoom or drag:
+  // hold the draft until the gesture ends (bounded by the saver's max defer).
+  useEffect(() => {
+    let wheelTimer = null;
+    const pause = () => saver.pause();
+    const resume = () => { void saver.resume(); };
+    // Wheel pans/zooms have no pointerup; release shortly after the last one.
+    const onWheel = () => {
+      saver.pause();
+      if (wheelTimer) clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(() => {
+        wheelTimer = null;
+        resume();
+      }, 250);
+    };
+    window.addEventListener("pointerdown", pause, true);
+    window.addEventListener("pointerup", resume, true);
+    window.addEventListener("pointercancel", resume, true);
+    window.addEventListener("wheel", onWheel, { capture: true, passive: true });
+    window.addEventListener("blur", resume);
+    return () => {
+      if (wheelTimer) clearTimeout(wheelTimer);
+      window.removeEventListener("pointerdown", pause, true);
+      window.removeEventListener("pointerup", resume, true);
+      window.removeEventListener("pointercancel", resume, true);
+      window.removeEventListener("wheel", onWheel, true);
+      window.removeEventListener("blur", resume);
+    };
+  }, [saver]);
+
   // Debounced real-time autosave on every edit revision.
   useEffect(() => {
     if (useDesignStore.getState().filePath) {

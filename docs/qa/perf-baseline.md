@@ -1039,6 +1039,25 @@ FPS harness 的文本层改为 5 种文种（拉丁、中文、阿拉伯、天�
 - 没有做产品代码改动。FPS harness 新增 `VOO_FPS_SAVED_FILE=1` 诊断开关
   （把文档标记为已有文件路径，从而不写草稿），用于这次 A/B。
 
+### 5.40 后续：手势期间延后草稿编码
+
+- 机制：`pointerdown` / `wheel` 时暂停草稿 saver；`pointerup` / `pointercancel` /
+  `blur`，或 wheel 停止 250 ms 后恢复，若有到期写入则立即 flush（走 `skipCover`
+  路径）。最长 **5 s** 后允许一次写入，避免长手势完全饿死草稿；关闭/隐藏/卸载
+  仍然走原有的 `flush(true)`。
+- 测量（5000 节点、500 张 512² 图片、文本、嵌套组，fit zoom，硬件 GPU）：
+
+| 配置 | 平移 FPS | 缩放 FPS | p95 ms |
+| --- | ---: | ---: | ---: |
+| autosave 开启（5.39） | 52.05 / 52.38 | 60 | 16.8 |
+| autosave 关闭（5.39） | 60 / 60 | 60 | 16.7 |
+| autosave 开启 + 手势延后（两次） | **60 / 60** | 60 | 16.7–16.8 |
+
+- 手势结束时立即写入草稿；关闭/失焦/隐藏仍会 flush；长手势在 5 s 上限处写一次。
+  单测新增 3 项：手势结束后 flush、5 s 上限、暂停中 flush（关闭场景）。
+- 测量方式：FPS harness 在采样期间派发合成的 `pointerdown`/`pointerup`，模拟真实
+  指针手势窗口；真实鼠标/触控板手势走同一组监听器。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
