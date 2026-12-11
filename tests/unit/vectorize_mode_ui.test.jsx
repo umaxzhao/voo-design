@@ -72,6 +72,29 @@ describe("Vectorize fill/line choice", () => {
     expect(html).toMatch(/data-testid="vectorize-advanced-reset"[^>]*disabled=""/);
   });
 
+  it("shows a non-blocking hint when the source and mode disagree", () => {
+    updateEditorSetting(VECTORIZE_MODE_SETTING, "line");
+    let html = renderToStaticMarkup(
+      <EditorAiMenuSection onVectorize={() => {}} onDone={() => {}} sourceKind="photo" />,
+    );
+    expect(html).toContain('data-testid="vectorize-mode-hint"');
+    expect(html).not.toMatch(/data-testid="more-vectorize"[^>]*disabled=""/);
+    html = renderToStaticMarkup(
+      <EditorAiMenuSection onVectorize={() => {}} onDone={() => {}} sourceKind="line-art" />,
+    );
+    expect(html).not.toContain('data-testid="vectorize-mode-hint"');
+
+    updateEditorSetting(VECTORIZE_MODE_SETTING, "fill");
+    html = renderToStaticMarkup(
+      <EditorAiMenuSection onVectorize={() => {}} onDone={() => {}} sourceKind="line-art" />,
+    );
+    expect(html).toContain('data-testid="vectorize-mode-hint"');
+    html = renderToStaticMarkup(
+      <EditorAiMenuSection onVectorize={() => {}} onDone={() => {}} sourceKind="photo" />,
+    );
+    expect(html).not.toContain('data-testid="vectorize-mode-hint"');
+  });
+
   it("persists threshold and detail like the mode", () => {
     updateEditorSetting(VECTORIZE_MODE_SETTING, "line");
     updateEditorSetting(VECTORIZE_THRESHOLD_SETTING, 220);

@@ -29,6 +29,7 @@ import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
 import { useMobileQuickbarPortal } from "./editor_hooks/use_mobile_quickbar_portal.js";
 import { VectorizeAdvancedControls, VectorizeModeToggle } from "./editor_ai_taskbar_buttons.jsx";
 import { useVectorizeDetail, useVectorizeMode, useVectorizeThreshold } from "../use_editor_setting.js";
+import { classifyVectorizeSource, vectorizeModeHintKey } from "../editor/vectorize_source_classify.js";
 import { assetUrl } from "../asset_url.js";
 import ChromeExtensionGuideModal from "./chrome_extension_guide_modal.jsx";
 import ImageTo3dQuickPopover from "./image_to_3d_quick_popover.jsx";
@@ -161,7 +162,7 @@ function MoreMenuItem({
   );
 }
 
-/** Vectorize row: the action, its persisted Fill/Line choice and line knobs. */
+/** Vectorize row: the action, its persisted Fill/Line choice, line knobs and hint. */
 function VectorizeMenuItemRow({
   item,
   onSelect,
@@ -171,6 +172,7 @@ function VectorizeMenuItemRow({
   detail,
   onThresholdChange,
   onDetailChange,
+  hint = null,
   disabled,
 }) {
   return (
@@ -190,8 +192,50 @@ function VectorizeMenuItemRow({
           disabled={disabled}
         />
       ) : null}
+      {hint ? (
+        <p data-testid="editor-taskbar-vectorize-hint" className="px-2.5 text-[10px] leading-snug text-neutral-400">
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
+}
+
+/** Classifies the first selected image from a small bitmap sample for the hint. */
+function useVectorizeSourceKind(engine, ids) {
+  const key = ids.join(",");
+  const cache = useRef({ key: null, value: null });
+  if (cache.current.key !== key) {
+    cache.current = { key, value: classifySelectedImage(engine, key) };
+  }
+  return cache.current.value;
+}
+
+function classifySelectedImage(engine, key) {
+  if (!key || typeof document === "undefined") return null;
+  const first = key.split(",")[0];
+  const entry =
+    engine?.getNode?.(first) ??
+    engine?.getDocument?.()?.nodes?.find((candidate) => candidate.id === first);
+  const bitmap = entry ? engine?.getNodeBitmap?.(entry) : null;
+  if (!bitmap) return null;
+  try {
+    const size = 64;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return null;
+    context.drawImage(bitmap, 0, 0, size, size);
+    return classifyVectorizeSource({
+      data: context.getImageData(0, 0, size, size).data,
+      width: size,
+      height: size,
+    });
+  } catch {
+    // A tainted or not-yet-decoded bitmap simply means no hint.
+    return null;
+  }
 }
 
 // Coordinates are in the editor overlay's viewport coordinate system.
@@ -374,6 +418,9 @@ function EditorContextualTaskBar({
   const [vectorizeMode, setVectorizeMode] = useVectorizeMode();
   const [vectorizeThreshold, setVectorizeThreshold] = useVectorizeThreshold();
   const [vectorizeDetail, setVectorizeDetail] = useVectorizeDetail();
+  const vectorizeSource = useVectorizeSourceKind(engine, type === "image" || type === "multi" ? ids : []);
+  const vectorizeHintKey = vectorizeModeHintKey(vectorizeMode, vectorizeSource?.kind ?? null);
+  const vectorizeHint = vectorizeHintKey ? t(vectorizeHintKey) : null;
   useEffect(() => {
     setModel3dOrbitActive(false);
     if (node?.kind !== "model3d") return undefined;
@@ -1875,6 +1922,7 @@ function EditorContextualTaskBar({
             detail={vectorizeDetail}
             onThresholdChange={setVectorizeThreshold}
             onDetailChange={setVectorizeDetail}
+            hint={vectorizeHint}
             disabled={false}
           />
           <div className="my-1 h-px bg-white/10" />
@@ -1895,6 +1943,7 @@ function EditorContextualTaskBar({
                 detail={vectorizeDetail}
                 onThresholdChange={setVectorizeThreshold}
                 onDetailChange={setVectorizeDetail}
+                hint={vectorizeHint}
                 disabled={vectorizeBusy}
               />
             ) : (

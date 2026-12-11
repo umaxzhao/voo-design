@@ -16,6 +16,7 @@ import ScrubField from "./scrub_field.jsx";
 import { useScrubDrag } from "./use_scrub_drag.js";
 import { useI18n } from "../use_i18n.js";
 import { VECTORIZE_DETAIL_DEFAULT, VECTORIZE_THRESHOLD_DEFAULT, useVectorizeDetail, useVectorizeMode, useVectorizeThreshold } from "../use_editor_setting.js";
+import { vectorizeModeHintKey } from "../editor/vectorize_source_classify.js";
 import { CAPABILITY, isCapabilitySupported } from "../platform_capabilities.js";
 import { isHostAvailable } from "../rpc.js";
 import {
@@ -294,6 +295,7 @@ export function EditorAiMenuSection({
   onVectorize = null,
   vectorizeBusy = false,
   vectorizeDisabled = false,
+  sourceKind = null,
   onImageTo3d = null,
   onImageTo3dSettings = null,
   imageTo3dBusy = false,
@@ -305,6 +307,7 @@ export function EditorAiMenuSection({
   const [vectorizeMode, setVectorizeMode] = useVectorizeMode();
   const [vectorizeThreshold, setVectorizeThreshold] = useVectorizeThreshold();
   const [vectorizeDetail, setVectorizeDetail] = useVectorizeDetail();
+  const vectorizeHintKey = vectorizeModeHintKey(vectorizeMode, sourceKind);
   const [retouchOpen, setRetouchOpen] = useState(false);
   const canSplitLayers =
     isCapabilitySupported(CAPABILITY.AI_LAYER_SPLIT) && isHostAvailable();
@@ -437,6 +440,11 @@ export function EditorAiMenuSection({
               disabled={vectorizeBusy || vectorizeDisabled}
             />
           ) : null}
+          {vectorizeHintKey ? (
+            <p data-testid="vectorize-mode-hint" className="px-2.5 pb-1 text-[10px] leading-snug text-neutral-400">
+              {t(vectorizeHintKey)}
+            </p>
+          ) : null}
         </div>
       ) : null}
       {onImageTo3d ? (
@@ -480,6 +488,7 @@ EditorAiMenuSection.propTypes = {
   onVectorize: PropTypes.func,
   vectorizeBusy: PropTypes.bool,
   vectorizeDisabled: PropTypes.bool,
+  sourceKind: PropTypes.oneOf(["photo", "line-art"]),
   onImageTo3d: PropTypes.func,
   onImageTo3dSettings: PropTypes.func,
   imageTo3dBusy: PropTypes.bool,
