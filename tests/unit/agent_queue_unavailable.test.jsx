@@ -457,4 +457,27 @@ describe("a guest whose trial balance is used up", () => {
     expect(count(html, "agent.guestHint.credits")).toBe(1);
     expect(count(html, 'data-testid="agent-credits-signin-btn"')).toBe(1);
   });
+
+  it("still offers sign-in next to a spent balance when the error is not about the account", () => {
+    // The error banner carries only the network hint and a retry, so gating the
+    // balance line's sign-in on "no error at all" left "0 free credits left"
+    // with no next step: the trial is over and only an account continues it.
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::voo-trial", creditsBalance: 0,
+      error: "Offline", errorCode: "networkInterrupted",
+    });
+    expect(html).toContain("agent.guestHint.credits");
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("keeps one sign-in action when the error banner already has it", () => {
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::voo-trial", creditsBalance: 0,
+      error: "Something failed", errorCode: "providerUnauthorized",
+    });
+    expect(count(html, "agent.guestHint.signIn")).toBe(1);
+    expect(count(html, 'data-testid="agent-credits-signin-btn"')).toBe(1);
+  });
 });

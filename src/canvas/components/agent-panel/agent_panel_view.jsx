@@ -159,6 +159,10 @@ export default function AgentPanelView({
   // send: nothing is left and the only next step is signing in.
   const trialExhausted =
     !signedIn && isTrialModel && typeof creditsBalance === "number" && creditsBalance <= 0;
+  // The error banner already carries the account hint and its button for a
+  // credits or sign-in failure. Any other error still leaves the spent balance
+  // as the only place that says the trial is over and an account continues it.
+  const balanceNeedsAccount = trialExhausted && !guestAccountHint;
   const handleComposerChange = (event) => {
     historyIndexRef.current = -1;
     historyDraftRef.current = "";
@@ -501,7 +505,7 @@ export default function AgentPanelView({
           className="mx-4 mb-2 flex flex-wrap items-center gap-2 text-[11px] text-neutral-400"
         >
           <span>{t("agent.creditsRemaining", { count: creditsBalance })}</span>
-          {trialExhausted && !error ? (
+          {balanceNeedsAccount ? (
             <>
               <span data-testid="agent-guest-hint" className="opacity-80">
                 {t("agent.guestHint.credits")}
