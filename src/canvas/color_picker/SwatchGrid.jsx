@@ -1,6 +1,7 @@
 import PropTypes from "prop-types";
 import { useRef } from "react";
 import { useI18n } from "../use_i18n.js";
+import { PICKER_LABEL_CLASS } from "./picker_label.js";
 
 /** Grid-aware roving index for the preset swatches. */
 export function nextSwatchIndex(key, index, count, columns = 9) {
@@ -44,7 +45,7 @@ export function SwatchGrid({ onSelectColor, swatches = DEFAULT_SWATCHES }) {
 
   return (
     <div className="flex flex-col gap-1.5 pt-1">
-      <span className="text-[10px] font-mono text-neutral-500">{t("editor.colorPicker.presets")}</span>
+      <span className={PICKER_LABEL_CLASS}>{t("editor.colorPicker.presets")}</span>
       <div
         ref={gridRef}
         onKeyDown={(event) => {

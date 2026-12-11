@@ -241,7 +241,7 @@ export function GradientStopsBar({
           />
         ))}
       </div>
-      <p className="text-[9px] font-mono text-neutral-500 text-right">
+      <p className="text-[9px] font-mono text-neutral-400 text-right">
         {t("editor.colorPicker.dragOffToDelete")}
       </p>
     </div>
