@@ -1364,13 +1364,14 @@ function EditorContextualTaskBar({
         ? toolItem("ai-enhance", <IconWand size={14} strokeWidth={1.5} />, label("autoEnhance"), t("editor.taskbar.aiToolHints.enhance"), () => { void onAutoEnhance(); })
         : null,
     [AI_ACTION.VECTORIZE]: () =>
-      onVectorize
-        ? toolItem("ai-vectorize", <IconBend size={14} strokeWidth={1.5} />, unlimitedSvgBusy ? t("editor.unlimitedSvg.cancel") : label("vectorize"), t("editor.taskbar.aiToolHints.vectorize"), () => {
+      onVectorize || runUnlimitedSvg
+        ? toolItem("ai-vectorize", <IconBend size={14} strokeWidth={1.5} />, unlimitedSvgBusy ? t("editor.unlimitedSvg.cancel") : vectorizeBusy ? t("editor.vectorize.cancel") : label("vectorize"), vectorizeProgress ? `${t("editor.vectorize.progress")} ${vectorizeProgress.index + 1}/${vectorizeProgress.total}` : t("editor.taskbar.aiToolHints.vectorize"), () => {
             setMoreOpen(false);
             setAdjustOpen(false);
             setImageTo3dOpen(false);
             closeAiInput();
-            void runUnlimitedSvg();
+            if (onVectorize) void onVectorize(vectorizeMode, { threshold: vectorizeThreshold, detail: vectorizeDetail });
+            else void runUnlimitedSvg();
           })
         : null,
     [AI_ACTION.IMAGE_TO_3D]: () =>
@@ -1414,7 +1415,23 @@ function EditorContextualTaskBar({
   const allAiTools = aiToolGroups.flatMap((group) =>
     group.items.map((item) => ({ ...item, context: group.context })),
   );
-  const batchVectorizeItem = type === "multi" ? allAiTools.find((item) => item.id === "ai-vectorize") ?? null : null;
+  const batchVectorizeItem = (() => {
+    if (type !== "multi" || !onVectorize) return null;
+    const ids = engine?.getSelectedIds?.() ?? [];
+    const allImages = ids.length > 0 && ids.every((id) => {
+      const entry = engine?.getNode?.(id) ?? engine?.getDocument?.()?.nodes?.find((candidate) => candidate.id === id);
+      return entry?.kind === "image";
+    });
+    if (!allImages) return null;
+    return toolItem("ai-vectorize", <IconBend size={14} strokeWidth={1.5} />, vectorizeBusy ? t("editor.vectorize.cancel") : label("vectorize"), vectorizeProgress ? `${t("editor.vectorize.progress")} ${vectorizeProgress.index + 1}/${vectorizeProgress.total}` : t("editor.taskbar.aiToolHints.vectorize"), () => {
+      setMoreOpen(false);
+      setAdjustOpen(false);
+      setImageTo3dOpen(false);
+      closeAiInput();
+      void onVectorize(vectorizeMode, { threshold: vectorizeThreshold, detail: vectorizeDetail });
+    });
+  })();
+  if (batchVectorizeItem && !allAiTools.some((item) => item.id === "ai-vectorize")) allAiTools.push(batchVectorizeItem);
   const imagePrimaryIds = new Set([
     "ai-remove-bg",
     "ai-repaint-btn",
@@ -1429,10 +1446,6 @@ function EditorContextualTaskBar({
   // The AI menu is the single home for every AI action; the face only shows
   // the quick subset that fits. Hidden quick actions stay reachable here.
   const aiTools = allAiTools;
-  const secondaryImageTools =
-    type === "image"
-      ? aiTools.filter((item) => !primaryImageTools.some((tool) => tool.id === item.id))
-      : [];
   const primaryImageActions = visibleImageTools.length ? (
     <div
       data-testid="editor-taskbar-image-primary"
@@ -2391,35 +2404,6 @@ function EditorContextualTaskBar({
           <div className="my-1 h-px bg-white/10" />
         </> : null}
         {type === "image" ? <>
-          {secondaryImageTools.map((item) =>
-            item.id === "ai-vectorize" ? (
-              <VectorizeMenuItemRow
-                key={item.id}
-                item={item}
-                onSelect={() => {
-                  item.onClick();
-                  setMoreOpen(false);
-                }}
-                mode={vectorizeMode}
-                onModeChange={setVectorizeMode}
-                threshold={vectorizeThreshold}
-                detail={vectorizeDetail}
-                onThresholdChange={setVectorizeThreshold}
-                onDetailChange={setVectorizeDetail}
-                disabled={vectorizeBusy}
-              />
-            ) : (
-              <MoreMenuItem
-                key={item.id}
-                {...item}
-                onClick={() => {
-                  item.onClick();
-                  setMoreOpen(false);
-                }}
-              />
-            ),
-          )}
-          {secondaryImageTools.length ? <div className="my-1 h-px bg-white/10" /> : null}
           <MoreMenuItem id="crop" label={label("crop")} icon={<IconCrop size={14} strokeWidth={1.5} />} onClick={() => { engine?.setTool?.(TOOL.CROP); setMoreOpen(false); }} />
           <MoreMenuItem id="replace" label={label("replace")} icon={<IconSwap size={14} strokeWidth={1.5} />} onClick={() => { fileRef.current?.click(); setMoreOpen(false); }} />
           <MoreMenuItem id="adjust" label={label("adjust")} icon={<IconAdjust size={14} strokeWidth={1.5} />} onClick={() => { setAdjustOpen(true); setMoreOpen(false); }} />
