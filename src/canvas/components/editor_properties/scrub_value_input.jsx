@@ -2,6 +2,7 @@ import PropTypes from "prop-types";
 import { useRef, useState } from "react";
 import { useScrubDrag } from "../use_scrub_drag.js";
 import { parseValueInput } from "../../editor/scrub_math.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /**
  * The value readout on a slider row, Figma-style: an editable number instead
@@ -87,39 +88,41 @@ export default function ScrubValueInput({
   }
 
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      aria-label={ariaLabel}
-      title={scrubHint}
-      {...scrub}
-      onClick={() => {
-        // A scrub ending on this spot still fires click; ignore that one.
-        if (scrubbedRef.current) {
-          scrubbedRef.current = false;
-          return;
-        }
-        setEditing(true);
-      }}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-        event.preventDefault();
-        const direction = event.key === "ArrowUp" ? 1 : -1;
-        onChange(
-          parseValueInput(value + direction * step, {
-            step,
-            min,
-            max,
-            fallback: value,
-          }),
-        );
-        onCommitRef.current?.();
-      }}
-      className={`cursor-text touch-none select-none rounded-md px-1 py-0.5 text-right text-[10px] font-mono tabular-nums text-neutral-400 transition-colors hover:text-neutral-200 disabled:cursor-default disabled:opacity-40 ${className ?? ""}`}
-    >
-      {format(value)}
-    </button>
+    <EditorTooltip title={scrubHint}>
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label={ariaLabel}
+        title={scrubHint}
+        {...scrub}
+        onClick={() => {
+          // A scrub ending on this spot still fires click; ignore that one.
+          if (scrubbedRef.current) {
+            scrubbedRef.current = false;
+            return;
+          }
+          setEditing(true);
+        }}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+          event.preventDefault();
+          const direction = event.key === "ArrowUp" ? 1 : -1;
+          onChange(
+            parseValueInput(value + direction * step, {
+              step,
+              min,
+              max,
+              fallback: value,
+            }),
+          );
+          onCommitRef.current?.();
+        }}
+        className={`cursor-text touch-none select-none rounded-md px-1 py-0.5 text-right text-[10px] font-mono tabular-nums text-neutral-400 transition-colors hover:text-neutral-200 disabled:cursor-default disabled:opacity-40 ${className ?? ""}`}
+      >
+        {format(value)}
+      </button>
+    </EditorTooltip>
   );
 }
 

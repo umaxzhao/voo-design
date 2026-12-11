@@ -151,7 +151,7 @@ export default function EditorTooltip({
   if (pos?.side === "right") transform = "translate-y-[-50%]";
 
   return (
-    <div
+    <span
       ref={triggerRef}
       onPointerEnter={handlePointerEnter}
       onPointerLeave={handlePointerLeave}
@@ -187,7 +187,7 @@ export default function EditorTooltip({
             document.body,
           )
         : null}
-    </div>
+    </span>
   );
 }
 

@@ -6,6 +6,7 @@ import { cropModeFields } from "../../editor/crop_panel_fields.js";
 import { useI18n } from "../../use_i18n.js";
 import { StaticSection, sectionRowClass } from "./property_section.jsx";
 import ToolSliderField from "./tool_slider_field.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 export default function CropProperties({
   cropRatio = null,
@@ -64,22 +65,28 @@ export default function CropProperties({
       </div>
 
       {!imageCropMode && (
-        <button
-          type="button"
-          data-testid="crop-smart"
-          disabled={!activeCropRatio}
-          onClick={() => onAutoCrop()}
-          title={
+        <EditorTooltip title={
             activeCropRatio
               ? t("editor.crop.smartHint")
               : t("editor.crop.smartNeedsRatio")
-          }
-          className={`${sectionRowClass} justify-center text-[10px] disabled:opacity-40 ${
-            activeCropRatio ? "text-neutral-200" : "text-neutral-500"
-          }`}
-        >
-          {t("editor.crop.smart")}
-        </button>
+          }>
+<button
+            type="button"
+            data-testid="crop-smart"
+            disabled={!activeCropRatio}
+            onClick={() => onAutoCrop()}
+            title={
+              activeCropRatio
+                ? t("editor.crop.smartHint")
+                : t("editor.crop.smartNeedsRatio")
+            }
+            className={`${sectionRowClass} justify-center text-[10px] disabled:opacity-40 ${
+              activeCropRatio ? "text-neutral-200" : "text-neutral-500"
+            }`}
+          >
+            {t("editor.crop.smart")}
+          </button>
+        </EditorTooltip>
       )}
 
       {showCropRatio && (

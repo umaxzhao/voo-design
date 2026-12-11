@@ -22,6 +22,7 @@ import {
   defaultRetouchStrengths,
   hasRetouchWork,
 } from "../editor/portrait_retouch_plan.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /**
  * The single-image AI actions that live in the taskbar's More menu.
@@ -144,17 +145,19 @@ const MENU_ITEM =
 /** One AI row of the AI tools menu: a purple Lucide icon and a label. */
 function AiMenuItem({ icon: Icon, label, testId, disabled, onClick, title }) {
   return (
-    <button
-      type="button"
-      data-testid={testId}
-      disabled={disabled}
-      title={title}
-      onClick={onClick}
-      className={MENU_ITEM}
-    >
-      <Icon size={13} className="shrink-0 text-accent-purple" />
-      <span className="min-w-0 truncate">{label}</span>
-    </button>
+    <EditorTooltip title={title}>
+      <button
+        type="button"
+        data-testid={testId}
+        disabled={disabled}
+        title={title}
+        onClick={onClick}
+        className={MENU_ITEM}
+      >
+        <Icon size={13} className="shrink-0 text-accent-purple" />
+        <span className="min-w-0 truncate">{label}</span>
+      </button>
+    </EditorTooltip>
   );
 }
 
@@ -314,17 +317,19 @@ export function EditorAiMenuSection({
             onClick={run(onImageTo3d)}
           />
           {onImageTo3dSettings ? (
-            <button
-              type="button"
-              data-testid="more-image-to-3d-settings"
-              aria-label={t("hy3d.openSettings")}
-              title={t("hy3d.openSettings")}
-              disabled={imageTo3dBusy}
-              onClick={run(onImageTo3dSettings)}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
-            >
-              <IconSettings size={12} strokeWidth={1.5} />
-            </button>
+            <EditorTooltip title={t("hy3d.openSettings")} className="shrink-0">
+              <button
+                type="button"
+                data-testid="more-image-to-3d-settings"
+                aria-label={t("hy3d.openSettings")}
+                title={t("hy3d.openSettings")}
+                disabled={imageTo3dBusy}
+                onClick={run(onImageTo3dSettings)}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
+              >
+                <IconSettings size={12} strokeWidth={1.5} />
+              </button>
+            </EditorTooltip>
           ) : null}
         </div>
       ) : null}

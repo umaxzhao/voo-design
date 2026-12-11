@@ -18,6 +18,7 @@ import {
   STACK_BLEND_MODES,
   normalizeFilterMask,
 } from "../../editor/live_filter_stack.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 export const DEFAULT_VALUE = 50;
 const PARAM_VALUE_LABELS = {
@@ -371,35 +372,41 @@ export default function LiveFilterStack({
                 >
                   <IconChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setEntryMask(
-                      entry,
-                      entry.mask ? null : maskFromSelection(),
-                    )
-                  }
-                  disabled={!entry.mask && selectionContours.length === 0}
-                  aria-pressed={Boolean(entry.mask)}
-                  aria-label={
+                <EditorTooltip title={
                     entry.mask
                       ? t("editor.liveFilters.maskRemove")
                       : t("editor.liveFilters.maskFromSelection")
-                  }
-                  title={
-                    entry.mask
-                      ? t("editor.liveFilters.maskRemove")
-                      : t("editor.liveFilters.maskFromSelection")
-                  }
-                  data-testid={`live-filter-mask-${entry.kind}`}
-                  className={`px-1 text-[10px] font-mono disabled:cursor-default disabled:opacity-30 ${
-                    entry.mask
-                      ? "text-[#a7ffd4] hover:text-white"
-                      : "text-neutral-400 hover:text-white"
-                  }`}
-                >
-                  M
-                </button>
+                  }>
+<button
+                    type="button"
+                    onClick={() =>
+                      setEntryMask(
+                        entry,
+                        entry.mask ? null : maskFromSelection(),
+                      )
+                    }
+                    disabled={!entry.mask && selectionContours.length === 0}
+                    aria-pressed={Boolean(entry.mask)}
+                    aria-label={
+                      entry.mask
+                        ? t("editor.liveFilters.maskRemove")
+                        : t("editor.liveFilters.maskFromSelection")
+                    }
+                    title={
+                      entry.mask
+                        ? t("editor.liveFilters.maskRemove")
+                        : t("editor.liveFilters.maskFromSelection")
+                    }
+                    data-testid={`live-filter-mask-${entry.kind}`}
+                    className={`px-1 text-[10px] font-mono disabled:cursor-default disabled:opacity-30 ${
+                      entry.mask
+                        ? "text-[#a7ffd4] hover:text-white"
+                        : "text-neutral-400 hover:text-white"
+                    }`}
+                  >
+                    M
+                  </button>
+                </EditorTooltip>
                 <button
                   type="button"
                   onClick={() => {

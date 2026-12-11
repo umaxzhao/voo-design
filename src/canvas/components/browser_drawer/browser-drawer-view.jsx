@@ -16,6 +16,7 @@ import {
   Globe,
   MoreHorizontal,
 } from "lucide-react";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 export default function BrowserDrawerView({ model, onClose }) {
   const {
@@ -176,16 +177,18 @@ export default function BrowserDrawerView({ model, onClose }) {
           </button>
 
           {/* Action 2: Import Entire Page */}
-          <button
-            type="button"
-            aria-label={t("browser.importPage")}
-            title={t("browser.importPage")}
-            disabled={isLoading}
-            onClick={handleImportFullPage}
-            className="flex size-8 md:size-8 max-md:size-11 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white disabled:opacity-40 transition-colors cursor-pointer"
-          >
-            <Download size={15} />
-          </button>
+          <EditorTooltip title={t("browser.importPage")}>
+            <button
+              type="button"
+              aria-label={t("browser.importPage")}
+              title={t("browser.importPage")}
+              disabled={isLoading}
+              onClick={handleImportFullPage}
+              className="flex size-8 md:size-8 max-md:size-11 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white disabled:opacity-40 transition-colors cursor-pointer"
+            >
+              <Download size={15} />
+            </button>
+          </EditorTooltip>
 
           {/* Action 3: Capture Viewport Screenshot */}
           <button

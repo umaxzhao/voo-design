@@ -6,6 +6,7 @@ import { expandRectByHandle } from "../editor/outpaint_geometry.js";
 import { defaultOutpaintRect } from "../editor/outpaint_direction.js";
 import { MODEL_ROUTE_ID } from "../../shared/model-routes.js";
 import { useEditorAiCredits } from "./editor_local_repaint_button.jsx";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /**
  * Outpaint frame: the user drags the selected layer's edges or corners
@@ -260,20 +261,22 @@ export default function EditorOutpaintOverlay({
             <span>{t("credits.payNow")}</span>
           </button>
         ) : null}
-        <button
-          type="button"
-          data-testid="outpaint-apply"
-          disabled={busy || !grown || isInsufficient}
-          onClick={() => {
-            if (!checkBeforeRun()) return;
-            onSubmit(rect);
-          }}
-          aria-label={t("editor.outpaint.apply")}
-          title={t("editor.outpaint.apply")}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-black transition-all hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-30"
-        >
-          <IconCheck size={14} />
-        </button>
+        <EditorTooltip title={t("editor.outpaint.apply")} className="shrink-0">
+          <button
+            type="button"
+            data-testid="outpaint-apply"
+            disabled={busy || !grown || isInsufficient}
+            onClick={() => {
+              if (!checkBeforeRun()) return;
+              onSubmit(rect);
+            }}
+            aria-label={t("editor.outpaint.apply")}
+            title={t("editor.outpaint.apply")}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-black transition-all hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-30"
+          >
+            <IconCheck size={14} />
+          </button>
+        </EditorTooltip>
         <button
           type="button"
           data-testid="outpaint-cancel"
