@@ -241,6 +241,33 @@ SVG 的绝大多数属性值没有实体。
 回归：45 个 SVG/布尔/渐变/adjustments 测试文件共 522 个用例，连续两次全部通过
 （4.01s / 3.69s）。
 
+## 50k 文档的导出、编辑与保存
+
+在上一节的 49,500 节点文档上（确定性 UUID/getRandomValues，每次测量前 `gc()`，堆取 5 次
+GC 后的值），依次测量 SVG 导出、FIG 导出、100 次编辑和保存：
+
+| 阶段 | 中位时间 | 产物 | hash | 保留堆 |
+| --- | --- | --- | --- | --- |
+| 载入 50k SVG | - | 4,396,367 B 输入，49,500 节点 | document `e491fc8935ff7c49fc8326ade6d47a7f2a46614e86cf6fde5287f3b12ba763f4` / geometry `2893802c89a3efbf23fcbc91085373a0f275c9fb0561411bb1f18b615a399016` | 62.8MB（较空进程 +23.1MB） |
+| SVG 导出 | 104.5ms | 8,632,693 B | `89f2448b8855a9eeceb8621b24cccd6fb1954fc1c4960703c603059c6814f753` | 73.1MB |
+| FIG canvas 导出 | 935ms | 1,692,595 B | `57437375288380387e1c106079aa009367c5871448e164fefa8a72068acc71d7` | 45.7MB |
+| FIG 归档（zip） | 1,083ms | 1,659,048 B | 含导出时间戳，不比较 | - |
+| 100 次编辑后 | - | - | document `4c84c46d8c2f5b5079806a0eb17bb5099d5a16dadc53e73c048b05b0f5dc8285` / geometry `7170abe07f33beacabc4a39d61924d6adedff4898e87312e9a840172a4148d41` | 45.7MB |
+| 保存 `.voo` | 314ms | 164,164,577 B | `cd78e85458bdc6d3f6208fb6e52cfb06b417b1f45d55fbfbb998d2e457d4212d` | 45.7MB（峰值 heap ~432MB / external ~317MB） |
+| 重新解码 | - | - | document `4c84c46d8c2f5b5079806a0eb17bb5099d5a16dadc53e73c048b05b0f5dc8285`（与保存前一致） | - |
+
+- 各 hash 在多次运行间稳定；载入的 document/geometry 与上一节 50k 基线一致。
+- FIG 归档的 `meta.json` 含 `exported_at` 时间戳，因此只对 `canvas.fig` 比较 hash；归档大小稳定。
+- **新的内存热点是保存**：文档常驻只有 23.1MB，但 `.voo` 头是 164MB——每个节点都完整
+  序列化了共享的默认 adjustments；编码时峰值 heap ~432MB、external ~317MB。保存、解码
+  与哈希完成后保留堆回落到 ~45MB，没有泄漏，但峰值约为文档的 7 倍。
+- SVG 首次导出后进程堆 +10.3MB，重复导出不再增长（一次性代码/缓存），不是逐次泄漏。
+- 100 次编辑与保存后没有额外常驻增长。
+- FIG 导出时根层超过 94×94 兄弟上限，基准中临时按 5000/组包装；hash 仍稳定。
+
+回归：45 个 SVG/布尔/渐变/adjustments 测试文件共 522 个用例，连续两次全部通过
+（3.03s / 2.92s）。
+
 ## 改动文件
 
 - `src/canvas/editor/svg-boolean.js`（包含树前序 + 完整操作序列，所有布尔可标记）
