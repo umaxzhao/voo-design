@@ -15,6 +15,7 @@ import AssistantMessageCopy from "./assistant_message_copy.jsx";
 import AgentSessionHistory from "./agent_session_history.jsx";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
 import DesignBotMenu from "./design_bot_menu.jsx";
+import AgentBusyStatus from "./agent_busy_status.jsx";
 
 /** Starter prompts shown on an empty conversation; each fills the composer. */
 const SUGGESTION_KEYS = [
@@ -57,6 +58,7 @@ export default function AgentPanelView({
   historyOpen, setHistoryOpen, setModelMenuOpen,
   startNewSession, onClose, modelMenuOpen, modelGroups, currentModel,
   shownModelId, imageInputSupported = true, imageInputMessage = "",
+  localModelLoading = false, localModelName = "",
   reasoningEfforts, reasoningEffort, onSelectReasoningEffort,
   renamingSessionId, renameDraft, setRenamingSessionId, setRenameDraft,
   renameSession,
@@ -238,10 +240,14 @@ export default function AgentPanelView({
               </li>
             )}
             {busy && (
-              <li className="flex items-center gap-2 text-[12px] text-neutral-400">
-                <DesignBotAvatar bot={resolvedBot} size={20} mood="thinking" />
-                {pipelineProgress ? t(`agent.authoring.${pipelineProgress.status === "cancelled" || pipelineProgress.status === "failed" ? pipelineProgress.status : pipelineProgress.stage}`) : streamingText || t("agent.panel.busy")}
-              </li>
+              <AgentBusyStatus
+                bot={resolvedBot}
+                t={t}
+                pipelineProgress={pipelineProgress}
+                streamingText={streamingText}
+                localModelLoading={localModelLoading}
+                localModelName={localModelName}
+              />
             )}
           </ol>
         )}
@@ -413,6 +419,8 @@ AgentPanelView.propTypes = {
   shownModelId: PropTypes.string,
   imageInputSupported: PropTypes.bool,
   imageInputMessage: PropTypes.string,
+  localModelLoading: PropTypes.bool,
+  localModelName: PropTypes.string,
   t: PropTypes.func.isRequired,
   activeTitle: PropTypes.string,
   activeBot: PropTypes.object,

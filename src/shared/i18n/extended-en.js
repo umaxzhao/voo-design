@@ -2477,6 +2477,7 @@ export default {
   "agent.panel.selectionPlaceholder": "Describe how to change the selected objects",
   "agent.panel.send": "Send",
   "agent.panel.busy": "Working…",
+  "agent.panel.loadingLocalModel": "Loading local model {model}…",
   "agent.panel.notConfigured": "Set the agent API key, base URL and model in settings first.",
   "agent.panel.configureAgent": "Configure agent",
   "agent.panel.failed": "The agent could not finish this request.",

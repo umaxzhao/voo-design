@@ -4,11 +4,14 @@ import { describe, expect, it } from "vitest";
 import AgentAttachControl from "../../src/canvas/components/agent-panel/agent_attach_control.jsx";
 import { getModelDisplayParts } from "../../src/canvas/components/agent-panel/model_catalog.js";
 import {
+  isLocalModelLoading,
   loadedLocalLlmModelId,
   localImageInputState,
   plannedLocalLlmModelId,
   resolveEffectiveLocalModel,
 } from "../../src/canvas/components/agent-panel/local_runtime_model.js";
+import AgentBusyStatus from "../../src/canvas/components/agent-panel/agent_busy_status.jsx";
+import { getDesignBotById } from "../../src/shared/agent_persona.js";
 import extendedEn from "../../src/shared/i18n/extended-en.js";
 import extendedZh from "../../src/shared/i18n/extended-zh.js";
 
@@ -149,5 +152,50 @@ describe("picker label for the compact local model", () => {
     const parts = getModelDisplayParts("local::qwen3-4b-q4");
     expect(parts.platformName).toBe("VOO Local Engine");
     expect(parts.modelName).toBe("Qwen3 4B (Compact)");
+  });
+});
+
+describe("local model loading state", () => {
+  it("is loading only while a local turn runs before the model loaded", () => {
+    expect(
+      isLocalModelLoading({ busy: true, modelId: "local::qwen3-4b-q4", loadedModelId: null }),
+    ).toBe(true);
+    expect(
+      isLocalModelLoading({ busy: true, modelId: "local::qwen3-4b-q4", loadedModelId: "local::qwen3-4b-q4" }),
+    ).toBe(false);
+    expect(isLocalModelLoading({ busy: false, modelId: "local::qwen3-4b-q4" })).toBe(false);
+    expect(isLocalModelLoading({ busy: true, modelId: "credits::gemini-4-neon" })).toBe(false);
+  });
+
+  it("renders a spinner and the model name during the cold start", () => {
+    const t = (key, vars) =>
+      key === "agent.panel.loadingLocalModel"
+        ? `Loading local model ${vars.model}…`
+        : key;
+    const html = renderToStaticMarkup(
+      React.createElement(AgentBusyStatus, {
+        bot: getDesignBotById("general"),
+        t,
+        localModelLoading: true,
+        localModelName: "Qwen3 4B (Compact)",
+      }),
+    );
+    expect(html).toContain('data-testid="local-model-spinner"');
+    expect(html).toContain("Loading local model Qwen3 4B (Compact)");
+  });
+
+  it("returns to the stream text once loaded and ships the copy in both locales", () => {
+    const t = (key) => key;
+    const html = renderToStaticMarkup(
+      React.createElement(AgentBusyStatus, {
+        bot: getDesignBotById("general"),
+        t,
+        streamingText: "Placing editable elements…",
+      }),
+    );
+    expect(html).toContain("Placing editable elements…");
+    expect(html).not.toContain('data-testid="local-model-spinner"');
+    expect(extendedEn["agent.panel.loadingLocalModel"]).toContain("{model}");
+    expect(extendedZh["agent.panel.loadingLocalModel"]).toContain("{model}");
   });
 });

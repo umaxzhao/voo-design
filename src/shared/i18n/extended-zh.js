@@ -2402,6 +2402,7 @@ export default {
   "agent.panel.selectionPlaceholder": "描述要如何修改选中的对象",
   "agent.panel.send": "发送",
   "agent.panel.busy": "处理中…",
+  "agent.panel.loadingLocalModel": "正在加载本地模型 {model}…",
   "agent.panel.notConfigured": "请先在设置中配置 Agent 的 API Key、Base URL 和模型。",
   "agent.panel.configureAgent": "配置智能体",
   "agent.panel.failed": "Agent 未能完成本次请求。",

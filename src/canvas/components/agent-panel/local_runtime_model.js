@@ -44,3 +44,15 @@ export function localImageInputState(modelId) {
   if (supportsVision(id)) return { supported: true, messageKey: "" };
   return { supported: false, messageKey: "agent.panel.imageInputUnsupported" };
 }
+
+/**
+ * True while a local turn is in flight but no LLM has finished loading yet:
+ * the cold-start window the composer should label instead of saying "Working".
+ */
+export function isLocalModelLoading({ busy = false, modelId = null, loadedModelId = null } = {}) {
+  return (
+    Boolean(busy) &&
+    String(modelId ?? "").startsWith("local::") &&
+    !loadedModelId
+  );
+}

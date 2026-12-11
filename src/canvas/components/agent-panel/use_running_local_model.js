@@ -19,11 +19,11 @@ import {
  */
 export function useRunningLocalModel(requestedModelId, { pollMs = 4000 } = {}) {
   const isLocal = String(requestedModelId ?? "").startsWith("local::");
-  const [runningModelId, setRunningModelId] = useState(null);
+  const [runtime, setRuntime] = useState({ modelId: null, loadedModelId: null });
 
   useEffect(() => {
     if (!isLocal) {
-      setRunningModelId(null);
+      setRuntime({ modelId: null, loadedModelId: null });
       return undefined;
     }
     let active = true;
@@ -42,16 +42,22 @@ export function useRunningLocalModel(requestedModelId, { pollMs = 4000 } = {}) {
           plannedModelId = plannedLocalLlmModelId(plan);
         }
         if (active) {
-          setRunningModelId(
-            resolveEffectiveLocalModel({
+          const next = {
+            modelId: resolveEffectiveLocalModel({
               requestedModelId,
               loadedModelId,
               plannedModelId,
             }),
+            loadedModelId: loadedModelId ? `local::${loadedModelId}` : null,
+          };
+          setRuntime((prev) =>
+            prev.modelId === next.modelId && prev.loadedModelId === next.loadedModelId
+              ? prev
+              : next,
           );
         }
       } catch {
-        if (active) setRunningModelId(null);
+        if (active) setRuntime({ modelId: null, loadedModelId: null });
       }
       if (active) timer = setTimeout(read, pollMs);
     };
@@ -62,5 +68,5 @@ export function useRunningLocalModel(requestedModelId, { pollMs = 4000 } = {}) {
     };
   }, [isLocal, requestedModelId, pollMs]);
 
-  return runningModelId;
+  return runtime;
 }
