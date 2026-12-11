@@ -618,9 +618,11 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           }
         }
         if (current.length) rings.push(current);
-        const usable = orderRingsForChain(
-          rings.filter((ring) => ring.length > 1),
-        );
+        const ringList = rings.filter((ring) => ring.length > 1);
+        const ordered = orderRingsForChain(ringList);
+        // A containment cycle cannot be rebuilt faithfully; keep the path.
+        if (ordered.length !== ringList.length) return penNode;
+        const usable = ordered;
         if (usable.length >= 2) {
           let boolean = createPenNode(
             usable[0].ring,

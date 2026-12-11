@@ -34,14 +34,14 @@
 
 `svgSaveLosses()` 只对**无法保留身份**的布尔图层报告 `svg.save.lossBoolean`：
 
-- 来自 mask/clip 的布尔（`maskBase`）只要合并出至少两个环，就会被打上完整的
-  `data-voo-boolean` 操作序列并在重开时重建，不再告警；
-- 仍告警的是无法表达为布尔链的情况：没有 `maskBase`（普通布尔图层的来源树不随
-  outline 导出）、或合并结果不足两个环；
+- 任何布尔图层（不再要求 `maskBase`）只要合并 outline 至少有两个环且包含关系是一棵森林，
+  就会被打上完整的 `data-voo-boolean` 操作序列并在重开时重建，不再告警；
+- 仍告警的是无法表达为布尔链的情况：合并结果不足两个环（单个轮廓或空），或环的包含
+  关系成环（重合/交叉轮廓，无法构成包含树，导入时保留为 path）；
 - 原先的 `svg.save.lossMaskGroup` 已移除：clip 引用去重且布尔组可重建后，没有对应的真实损失。
 
 测试在合成文档上断言“不可保留的布尔会告警、普通 clip 组不告警”，并在真实
-`graphic-*.svg` 夹具与合成的嵌套 even-odd 夹具上断言 `[]`。
+`graphic-*.svg` 夹具、合成的嵌套 even-odd 夹具、普通布尔与嵌套布尔 mask 基座上断言 `[]`。
 
 ## 导出保留尝试
 
@@ -64,9 +64,12 @@
 - 导入器识别该属性，把 path 的各个子路径环拆成 pen source，按序列用 `createBooleanNode`
   逐级重建布尔组，outline 不变；缺少序列项时按环的嵌套深度奇偶回退；
 - 重开后 `kind: boolean`、`operation` 为链的最后一步、`sources >= 2`，`clipTo` 与图层数均保持。
-  两环用例与嵌套用例都是普通通过测试。
-- 仍然只有 `maskBase` 布尔会被标记：普通布尔图层的 `sources` 可能包含文字、图片或分组，
-  合并 outline 只能保留外观，无法还原原始来源树，因此继续告警。
+  两环用例、嵌套用例、普通布尔与嵌套布尔 mask 基座都是普通通过测试。
+- 标记不再要求 `maskBase`：mask/clip 基座是布尔时（如 `graphic-*.svg` 的 luminance mask），
+  标签写在 `<mask>` 内的 path 上，重开仍是布尔 mask 基座；普通布尔图层也能保留布尔身份。
+- 仍不能往返的是**来源树**：重开得到的是 pen 环组成的布尔链，原来的文字/图片/分组来源
+  不会还原（外观保持，可编辑性丢失）。单环/空 outline 与包含关系成环的 outline 仍以 path
+  导出并保留告警。
 
 ## 失败测试
 
@@ -84,35 +87,51 @@
 ## 两次运行结果（连续）
 
 ```
-RUN 1: ✓ tests/unit/svg_document_io.test.js (9 tests) 7ms
+RUN 1: ✓ tests/unit/path_boolean_engine.test.js (14 tests) 5ms
+       ✓ tests/unit/boolean_engine_e2e.test.js (68 tests) 33ms
+       ✓ tests/unit/path_boolean_topological_invariants.test.js (27 tests) 39ms
+       ✓ tests/unit/challenger_m1_boolean_stress.test.js (22 tests) 70ms
+       ✓ tests/unit/svg_defs_import.test.js (9 tests) 12ms
+       ✓ tests/unit/boolean-resize.test.js (15 tests) 12ms
+       ✓ tests/unit/svg_document_io.test.js (9 tests) 6ms
        ✓ tests/unit/svg-scene-raster.test.js (3 tests) 4ms
-       ✓ tests/unit/svg_defs_import.test.js (9 tests) 15ms
-       ✓ tests/unit/container-opacity.test.js (8 tests) 6ms
-       ✓ tests/unit/boolean-outline.test.js (15 tests) 9ms
-       ✓ tests/unit/format_roundtrip_qa.test.js (17 tests) 133ms
-       ✓ tests/unit/stroke-paint-consistency.test.js (9 tests) 10ms
-       ✓ tests/unit/fill_none_and_svg_fidelity.test.js (11 tests) 11ms
-       ✓ tests/unit/roundtrip.test.js (16 tests) 87ms
-       Test Files 9 passed (9) | Tests 97 passed (97) | Duration 1.15s
-
-RUN 2: ✓ tests/unit/svg_document_io.test.js (9 tests) 8ms
-       ✓ tests/unit/svg-scene-raster.test.js (3 tests) 4ms
-       ✓ tests/unit/svg_defs_import.test.js (9 tests) 17ms
-       ✓ tests/unit/container-opacity.test.js (8 tests) 6ms
        ✓ tests/unit/boolean-outline.test.js (15 tests) 8ms
-       ✓ tests/unit/format_roundtrip_qa.test.js (17 tests) 130ms
-       ✓ tests/unit/stroke-paint-consistency.test.js (9 tests) 11ms
-       ✓ tests/unit/fill_none_and_svg_fidelity.test.js (11 tests) 13ms
-       ✓ tests/unit/roundtrip.test.js (16 tests) 79ms
-       Test Files 9 passed (9) | Tests 97 passed (97) | Duration 1.13s
+       ✓ tests/unit/container-opacity.test.js (8 tests) 18ms
+       ✓ tests/unit/path-boolean-contract.test.js (8 tests) 6ms
+       ✓ tests/unit/format_roundtrip_qa.test.js (20 tests) 122ms
+       ✓ tests/unit/stroke-paint-consistency.test.js (9 tests) 9ms
+       ✓ tests/unit/fill_none_and_svg_fidelity.test.js (11 tests) 10ms
+       ✓ tests/unit/roundtrip.test.js (16 tests) 72ms
+       Test Files 15 passed (15) | Tests 254 passed (254) | Duration 1.10s
+
+RUN 2: ✓ tests/unit/path_boolean_engine.test.js (14 tests) 5ms
+       ✓ tests/unit/boolean_engine_e2e.test.js (68 tests) 34ms
+       ✓ tests/unit/path_boolean_topological_invariants.test.js (27 tests) 41ms
+       ✓ tests/unit/challenger_m1_boolean_stress.test.js (22 tests) 94ms
+       ✓ tests/unit/svg_document_io.test.js (9 tests) 7ms
+       ✓ tests/unit/svg_defs_import.test.js (9 tests) 13ms
+       ✓ tests/unit/boolean-resize.test.js (15 tests) 14ms
+       ✓ tests/unit/svg-scene-raster.test.js (3 tests) 4ms
+       ✓ tests/unit/container-opacity.test.js (8 tests) 5ms
+       ✓ tests/unit/boolean-outline.test.js (15 tests) 8ms
+       ✓ tests/unit/path-boolean-contract.test.js (8 tests) 6ms
+       ✓ tests/unit/format_roundtrip_qa.test.js (20 tests) 123ms
+       ✓ tests/unit/stroke-paint-consistency.test.js (9 tests) 9ms
+       ✓ tests/unit/fill_none_and_svg_fidelity.test.js (11 tests) 10ms
+       ✓ tests/unit/roundtrip.test.js (16 tests) 72ms
+       Test Files 15 passed (15) | Tests 254 passed (254) | Duration 1.40s
 ```
 
-17 个往返用例 = 6 个 FIG/PSD 无损用例 + 3 个 SVG 内容用例 + 3 个 SVG clip/`clipTo` 用例
-+ 3 个 SVG 布尔身份用例 + 1 个嵌套 even-odd 重建用例 + 1 个包含树前序用例。
+20 个往返用例 = 6 个 FIG/PSD 无损用例 + 3 个 SVG 内容用例 + 3 个 SVG clip/`clipTo` 用例
++ 3 个 SVG 布尔身份用例 + 1 个嵌套 even-odd 重建用例 + 1 个包含树前序用例
++ 1 个普通布尔用例 + 1 个嵌套布尔 mask 基座用例 + 1 个单环告警用例。
 
-相关回归（97 个用例两次全部通过）：`svg_document_io`(9)、`svg-scene-raster`(3)、
-`svg_defs_import`(9)、`container-opacity`(8)、`boolean-outline`(15)、
-`stroke-paint-consistency`(9)、`fill_none_and_svg_fidelity`(11)、`roundtrip`(16)。
+相关回归（254 个用例两次全部通过，15 个文件）：`path_boolean_engine`(14)、
+`boolean_engine_e2e`(68)、`path_boolean_topological_invariants`(27)、
+`challenger_m1_boolean_stress`(22)、`svg_defs_import`(9)、`boolean-resize`(15)、
+`svg_document_io`(9)、`svg-scene-raster`(3)、`boolean-outline`(15)、
+`container-opacity`(8)、`path-boolean-contract`(8)、`stroke-paint-consistency`(9)、
+`fill_none_and_svg_fidelity`(11)、`roundtrip`(16)。
 
 ## 限制
 
@@ -120,10 +139,12 @@ RUN 2: ✓ tests/unit/svg_document_io.test.js (9 tests) 8ms
   引用/尺寸，不是像素级保真。
 - FIG 夹具不含图片资产，图片资产路径只在 PSD 上验证。
 - 文本“0/0”表示导入器把 PSD 文字层栅格化为图片，不是往返丢失。
+- 布尔图层只保留合并后的外观与布尔 kind：原始来源树（文字、图片、分组等）不往返，
+  重开是 pen 环组成的布尔链；单环/空 outline 与包含关系成环的 outline 仍以 path 导出并告警。
 
 ## 改动文件
 
-- `src/canvas/editor/svg-boolean.js`（包含树前序 + 完整操作序列）
-- `src/canvas/editor/editor_svg_import.js`（按序列重建布尔链）
-- `tests/unit/format_roundtrip_qa.test.js`（嵌套 even-odd 与包含树前序用例）
+- `src/canvas/editor/svg-boolean.js`（包含树前序 + 完整操作序列，所有布尔可标记）
+- `src/canvas/editor/editor_svg_import.js`（按序列重建布尔链，成环时保留 path）
+- `tests/unit/format_roundtrip_qa.test.js`（嵌套 even-odd、包含树前序、普通布尔、嵌套布尔 mask 基座、单环告警）
 - `docs/qa/format-roundtrip-qa.md`（本报告）

@@ -70,10 +70,12 @@ export function orderRingsForChain(rings) {
  * boolean result never cross, so the containment parity reproduces the fill.
  */
 export function booleanRingChain(node) {
-  if (!node?.maskBase) return null;
   const rings = booleanContours(node);
   if (rings.length < 2) return null;
   const ordered = orderRingsForChain(rings);
+  // Coincident or crossing rings can form a containment cycle; the chain
+  // would drop rings, so keep the outline as a path and its loss warning.
+  if (ordered.length !== rings.length) return null;
   return {
     rings: ordered.map((entry) => entry.ring),
     operations: ordered

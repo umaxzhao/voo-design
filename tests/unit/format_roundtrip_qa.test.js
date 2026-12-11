@@ -317,6 +317,9 @@ describe("format import/export roundtrip", () => {
         (node) => node.maskBase && node.maskType === "luminance",
       );
       expect(secondMask).toBeDefined();
+      expect(secondMask.kind).toBe("boolean");
+      expect(secondMask.operation).toBe("subtract");
+      expect(secondMask.sources.length).toBeGreaterThanOrEqual(2);
       expect(secondMask.clipTo).toBe(secondNodes[0].id);
       expect(secondNodes.filter((node) => node.maskBase && !node.clipTo)).toHaveLength(1);
     });
@@ -363,6 +366,105 @@ describe("format import/export roundtrip", () => {
     expect(
       allNodes(second.document).find((node) => node.clipTo === booleanAfter.id),
     ).toBeDefined();
+  });
+
+  it("tags an ordinary boolean and rebuilds it on reimport", () => {
+    const rect = (x, y, w, h) => ({ type: "rect", x, y, w, h });
+    const boolean = {
+      id: "ordinary-boolean",
+      kind: "boolean",
+      operation: "subtract",
+      visible: true,
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      fill: "#ff0000",
+      sources: [rect(0, 0, 100, 100), rect(25, 25, 50, 50)],
+    };
+    const doc = { width: 120, height: 120, nodes: [boolean] };
+    expect(svgSaveLosses({ pageCount: 1, sceneDoc: doc })).toEqual([]);
+    const exported = documentToSvg(doc, {});
+    expect(exported).toContain('data-voo-boolean="subtract"');
+
+    const second = svgBytesToVooFile(new TextEncoder().encode(exported));
+    const rebuilt = allNodes(second.document).find(
+      (node) => node.kind === "boolean",
+    );
+    expect(rebuilt).toBeDefined();
+    expect(rebuilt.operation).toBe("subtract");
+    expect(rebuilt.sources).toHaveLength(2);
+  });
+
+  it("keeps a nested boolean mask base tagged inside the mask", () => {
+    const rect = (x, y, w, h) => ({ type: "rect", x, y, w, h });
+    const maskBase = {
+      id: "mask-base",
+      kind: "boolean",
+      operation: "union",
+      maskBase: true,
+      maskType: "luminance",
+      visible: true,
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      fill: "#ffffff",
+      sources: [
+        rect(0, 0, 100, 20),
+        rect(0, 80, 100, 20),
+        rect(0, 0, 20, 100),
+        rect(80, 0, 20, 100),
+        rect(40, 40, 20, 20),
+      ],
+    };
+    const child = {
+      id: "masked-child",
+      kind: "rect",
+      visible: true,
+      x: 10,
+      y: 10,
+      width: 80,
+      height: 80,
+      fill: "#00ff00",
+      clipTo: "mask-base",
+    };
+    const doc = { width: 120, height: 120, nodes: [maskBase, child] };
+    expect(svgSaveLosses({ pageCount: 1, sceneDoc: doc })).toEqual([]);
+    const exported = documentToSvg(doc, {});
+    expect(exported).toContain('data-voo-boolean="subtract,union"');
+
+    const second = svgBytesToVooFile(new TextEncoder().encode(exported));
+    const rebuilt = allNodes(second.document).find(
+      (node) => node.maskBase && node.maskType === "luminance",
+    );
+    expect(rebuilt).toBeDefined();
+    expect(rebuilt.kind).toBe("boolean");
+    expect(rebuilt.operation).toBe("union");
+    expect(rebuilt.sources[0]).toMatchObject({
+      type: "boolean",
+      booleanOperation: "subtract",
+    });
+  });
+
+  it("keeps a single-ring boolean as a path and reports the loss", () => {
+    const boolean = {
+      id: "single-ring",
+      kind: "boolean",
+      operation: "union",
+      visible: true,
+      x: 0,
+      y: 0,
+      width: 10,
+      height: 10,
+      fill: "#000000",
+      sources: [{ type: "rect", x: 0, y: 0, w: 10, h: 10 }],
+    };
+    const doc = { width: 20, height: 20, nodes: [boolean] };
+    expect(svgSaveLosses({ pageCount: 1, sceneDoc: doc }).map((loss) => loss.key)).toEqual([
+      "svg.save.lossBoolean",
+    ]);
+    expect(documentToSvg(doc, {})).not.toContain("data-voo-boolean");
   });
 
   it("orders sibling holes and islands in containment pre-order", () => {
