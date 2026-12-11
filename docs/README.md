@@ -24,6 +24,7 @@ Run `node scripts/verify-editor-release.mjs` on the exact clean commit being rel
 - [qa/visual-regression.md](qa/visual-regression.md): PR-only pixel gate over the key editor surfaces (20 screenshots in dark/light), its thresholds, diff artifacts and baseline update policy
 - [qa/browser-compat.md](qa/browser-compat.md): Chromium/WebKit/Firefox smoke matrix for the draw → select → move → undo → PNG export flow
 - [qa/indexeddb-blob-audit.md](qa/indexeddb-blob-audit.md): every IndexedDB store and whether it can hand WebKit a Blob/File
+- [qa/feature-detection.md](qa/feature-detection.md): optional browser APIs (File System Access, OPFS, SharedArrayBuffer, OffscreenCanvas, WebGL2, WebCodecs, createImageBitmap) and their fallbacks
 
 ## Performance
 - [Evidence map](performance/README.md): distinguishes CPU, historical raster FPS, current GPU FPS and WASM results; no mixed-backend aggregate

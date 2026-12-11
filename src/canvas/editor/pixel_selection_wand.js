@@ -5,6 +5,7 @@
 import { contourBounds, traceMaskContours } from "./mask_contour.js";
 import { contoursToMask, mapContoursToDoc } from "./pixel_selection_contour.js";
 import { blurMask } from "./pixel_selection_morphology.js";
+import { createCanvas } from "./upscale-canvas.js";
 
 /**
  * Inverts a pixel selection: everything the outline excluded becomes selected
@@ -120,7 +121,7 @@ export function wandSelectFromBitmap(
   if (px < 0 || py < 0 || px >= srcW || py >= srcH) return null;
 
   // Rasterise source into an offscreen canvas to read pixels.
-  const canvas = new OffscreenCanvas(srcW, srcH);
+  const canvas = createCanvas(srcW, srcH);
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return null;
   ctx.drawImage(source, 0, 0);
