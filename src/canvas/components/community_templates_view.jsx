@@ -503,6 +503,14 @@ export function isDesignTemplate(template) {
   );
 }
 
+/** Which online templates one community tab consumes; the rest own their catalogs. */
+export function onlineTemplatesForTab(tab, templates) {
+  const list = Array.isArray(templates) ? templates : [];
+  if (tab === "templates") return list.filter(isDesignTemplate);
+  if (tab === "prompts") return list.filter((template) => !isDesignTemplate(template));
+  return [];
+}
+
 export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignStyle }) {
   const { t, locale } = useI18n();
   const [viewMode, setViewMode] = useState("templates");
@@ -539,8 +547,8 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
   const userPromptPosts = userPosts.filter((p) => p.kind === COMMUNITY_POST_KIND.PROMPT);
   const userDiscussionPosts = userPosts.filter((p) => p.kind === COMMUNITY_POST_KIND.DISCUSSION);
 
-  const onlineDesignTemplates = onlineTemplates.filter(isDesignTemplate);
-  const onlinePromptTemplates = onlineTemplates.filter((template) => !isDesignTemplate(template));
+  const onlineDesignTemplates = onlineTemplatesForTab("templates", onlineTemplates);
+  const onlinePromptTemplates = onlineTemplatesForTab("prompts", onlineTemplates);
   const isPromptMode = viewMode === "prompts";
   const isSkillMode = viewMode === "skills";
   const templates = isSkillMode

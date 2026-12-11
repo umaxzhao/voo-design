@@ -48,6 +48,20 @@ await withEditorBrowser(
     // deterministic aspect placeholder rather than a broken image.
     const fallback = masonry.locator("div.w-full.bg-neutral-900");
     assert.equal(await fallback.count(), 9);
+    // Only Inspiration consumes the API image templates; the other tabs keep
+    // their own catalogs instead of leaking design items.
+    const apiPreview =
+      'img[src*="/v1/template-images/"], img[src*="/editor/community-inspiration/"]';
+    assert.equal(await masonry.locator(apiPreview).count(), 24);
+    for (const tab of ["styles", "skills", "prompts", "discussions"]) {
+      await page.getByTestId(`community-tab-${tab}`).click();
+      await page.waitForTimeout(1200);
+      assert.equal(
+        await page.locator(apiPreview).count(),
+        0,
+        `${tab} must not render inspiration images`,
+      );
+    }
   },
   {
     openDocument: false,
