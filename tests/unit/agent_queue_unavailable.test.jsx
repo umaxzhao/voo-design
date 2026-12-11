@@ -157,3 +157,74 @@ describe("guest hints for the wider error set", () => {
     expect(html).not.toContain('data-testid="agent-guest-hint"');
   });
 });
+
+describe("guest hints vs the known error codes", () => {
+  it("never returns an unknown hint for a known code", async () => {
+    const { knownErrorCodes } = await import("../../src/canvas/error_text.js");
+    const { guestHintKey } = await import("../../src/canvas/components/agent-panel/agent_panel_view.jsx");
+    const codes = knownErrorCodes();
+    expect(codes.length).toBeGreaterThan(20);
+    for (const code of codes) {
+      const hint = guestHintKey(code);
+      expect(hint === null || hint.startsWith("agent.guestHint."), code).toBe(true);
+    }
+  });
+
+  it("covers every agent-facing code", async () => {
+    const { guestHintKey } = await import("../../src/canvas/components/agent-panel/agent_panel_view.jsx");
+    for (const code of ["networkInterrupted", "streamInterrupted", "tooManyRequests",
+      "providerQuota", "providerServerBusy", "providerUpstreamTimeout",
+      "agentContextOverflow", "agentStepLimit", "providerModelNotFound",
+      "providerUnauthorized", "localBackend.unreachable", "agentNotConfigured",
+      "providerKeyRequired", "providerModerationBlocked", "agent.connection.desktopOnly",
+      "providerTimeout", "noRepaintRouteAvailable", "cli.bridgeDisconnected"]) {
+      expect(guestHintKey(code), code).toBeTruthy();
+    }
+  });
+
+  it("falls back to the raw text for an unmapped code", async () => {
+    const { guestHintKey } = await import("../../src/canvas/components/agent-panel/agent_panel_view.jsx");
+    expect(guestHintKey("unknownCode")).toBeNull();
+    const html = render({ error: "Raw upstream detail", errorCode: "unknownCode", signedIn: false });
+    expect(html).toContain("Raw upstream detail");
+    expect(html).not.toContain('data-testid="agent-guest-hint"');
+  });
+});
+
+describe("guest guidance for exhausted credits", () => {
+  it("tells a signed-out visitor what signing in unlocks", () => {
+    const html = render({ creditsError: true, error: "Out of VOO credits", signedIn: false });
+    expect(html).toContain("agent.guestHint.credits");
+  });
+
+  it("does not tell a signed-in user to sign in", () => {
+    const html = render({ creditsError: true, error: "Out of VOO credits", signedIn: true });
+    expect(html).not.toContain("agent.guestHint.credits");
+  });
+
+  it("maps the backend's own provider codes", async () => {
+    const { guestHintKey } = await import("../../src/canvas/components/agent-panel/agent_panel_view.jsx");
+    // providerErrorCode() in shared/providers/provider_credentials.js emits these.
+    for (const code of ["modelNotPriced", "upstreamNotConfigured", "notSignedIn", "tooManyRequests"]) {
+      expect(guestHintKey(code), code).toBeTruthy();
+    }
+  });
+});
+
+describe("guest hints for media generation", () => {
+  it.each([
+    ["generateImageFailed", "agent.guestHint.retry"],
+    ["generateImageTimeout", "agent.guestHint.busy"],
+    ["generateImageNoResult", "agent.guestHint.retry"],
+    ["mediaGenerationIncomplete", "agent.guestHint.retry"],
+    ["mediaCollectionIncomplete", "agent.guestHint.retry"],
+    ["videoDurationInvalid", "agent.guestHint.video"],
+    ["videoDurationUnsupported", "agent.guestHint.video"],
+    ["noImage", "agent.guestHint.retry"],
+    ["noVideo", "agent.guestHint.retry"],
+    ["jobTimeout", "agent.guestHint.busy"],
+  ])("maps %s", (errorCode, key) => {
+    const html = render({ error: "Something failed", errorCode, signedIn: false });
+    expect(html).toContain(key);
+  });
+});

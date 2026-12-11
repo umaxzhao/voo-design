@@ -31,14 +31,53 @@ import { applyAccountCloudDefaults } from "../components/onboarding/account_defa
 const LIKES_STORAGE_KEY = "voo.user.likes";
 const CREDITS_BALANCE_KEY = "voo.user.creditsBalance";
 
-/** Last known balance, so the panel shows it before the first request. */
-function readCachedCreditsBalance() {
+/**
+ * A cached balance older than this is not worth showing. Deployments may set
+ * VITE_CREDITS_BALANCE_TTL_MS; without it the 24 hour default applies.
+ */
+const CONFIGURED_CREDITS_BALANCE_TTL_MS = Number(
+  import.meta.env?.VITE_CREDITS_BALANCE_TTL_MS,
+);
+const DEFAULT_CREDITS_BALANCE_TTL_MS =
+  Number.isFinite(CONFIGURED_CREDITS_BALANCE_TTL_MS) && CONFIGURED_CREDITS_BALANCE_TTL_MS > 0
+    ? CONFIGURED_CREDITS_BALANCE_TTL_MS
+    : 24 * 60 * 60 * 1000;
+let creditsBalanceTtlMs = DEFAULT_CREDITS_BALANCE_TTL_MS;
+
+/** How long a cached balance stays valid (24 hours unless overridden). */
+export function creditsBalanceCacheTtl() {
+  return creditsBalanceTtlMs;
+}
+
+/** Overrides the cache lifetime; a non-positive value restores the default. */
+export function setCreditsBalanceCacheTtl(ms) {
+  creditsBalanceTtlMs =
+    Number.isFinite(ms) && ms > 0 ? ms : DEFAULT_CREDITS_BALANCE_TTL_MS;
+}
+
+/**
+ * Last known balance with its timestamp, so the panel shows it before the
+ * first request. A server response overwrites it; a corrupt or expired entry
+ * is dropped instead of shown.
+ */
+export function readCachedCreditsBalance() {
   try {
     const raw = globalThis.localStorage?.getItem(CREDITS_BALANCE_KEY);
     if (raw === null || raw === undefined) return null;
-    const value = Number(raw);
-    return Number.isFinite(value) ? value : null;
+    const parsed = JSON.parse(raw);
+    const balance = Number(parsed?.balance);
+    const at = Number(parsed?.at);
+    if (!Number.isFinite(balance) || !Number.isFinite(at) || Date.now() - at > creditsBalanceTtlMs) {
+      globalThis.localStorage?.removeItem(CREDITS_BALANCE_KEY);
+      return null;
+    }
+    return balance;
   } catch {
+    try {
+      globalThis.localStorage?.removeItem(CREDITS_BALANCE_KEY);
+    } catch {
+      // Nothing to recover.
+    }
     return null;
   }
 }
@@ -46,7 +85,10 @@ function readCachedCreditsBalance() {
 function saveCachedCreditsBalance(balance) {
   try {
     if (typeof balance === "number" && Number.isFinite(balance)) {
-      globalThis.localStorage?.setItem(CREDITS_BALANCE_KEY, String(balance));
+      globalThis.localStorage?.setItem(
+        CREDITS_BALANCE_KEY,
+        JSON.stringify({ balance, at: Date.now() }),
+      );
     } else {
       globalThis.localStorage?.removeItem(CREDITS_BALANCE_KEY);
     }
@@ -235,6 +277,7 @@ export const useUserStore = create((set, get, api) => {
       if (!token) {
         saveAuthToken("");
         clearSavedUser();
+        saveCachedCreditsBalance(null);
         set({
           user: guestUser(),
           creditsBalance: null,
@@ -246,6 +289,7 @@ export const useUserStore = create((set, get, api) => {
       }
       if (token !== previousToken) {
         saveAuthToken(token);
+        saveCachedCreditsBalance(null);
         set({
           creditsBalance: null,
           creditsLedger: [],
@@ -410,6 +454,7 @@ export const useUserStore = create((set, get, api) => {
         // Ignore network errors; local logout still happens.
       }
       saveBrowserCreditsAvailable(null);
+      saveCachedCreditsBalance(null);
       const resetUser = guestUser();
       clearSavedUser();
       set({
