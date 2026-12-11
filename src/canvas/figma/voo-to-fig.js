@@ -18,6 +18,7 @@ import { parseFigmaPathContours } from "./figma-path-nodes.js";
 import { nativeImagePaintTransform } from "./figma-image-paint.js";
 import { booleanOutlineNode } from "../editor/boolean-outline.js";
 import { normalizeConstraints } from "../editor/constraint-values.js";
+import { normalizeDash, normalizeStrokeProps, STROKE_DASH, WIDTH_PROFILE } from "../editor/stroke_style.js";
 
 /** Layers written here live in their own session; the file's DOCUMENT and CANVAS use session 0. */
 const LAYER_SESSION_ID = 1;
@@ -199,6 +200,13 @@ export function figSaveLosses(sceneDoc, { pageCount } = {}) {
       .map((node) => node.kind),
   );
   if (kinds.size > 0) losses.push({ key: "fig.save.lossKinds", params: { kinds: [...kinds].join(", ") } });
+  const profiles = new Set(nodes.map((node) => normalizeStrokeProps(node).profile)
+    .filter((profile) => profile !== WIDTH_PROFILE.UNIFORM));
+  if (profiles.size > 0) losses.push({ key: "fig.save.lossStrokeWidthProfiles", params: { profiles: [...profiles].join(", ") } });
+  // The kiwi schema stores dash lengths, not a preset name: "dashed" reopens as
+  // its expanded pattern and stops following later stroke-width changes.
+  const dashPresets = nodes.filter((node) => [STROKE_DASH.DASHED, STROKE_DASH.DOTTED].includes(normalizeDash(node.strokeDash))).length;
+  if (dashPresets > 0) losses.push({ key: "fig.save.lossDashPresets", params: { count: dashPresets } });
   let straight = 0, relayout = 0;
   for (const node of nodes) {
     if (node.kind !== NODE_KIND.TEXT || !node.textPath) continue;
@@ -351,6 +359,8 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
   };
   // Optional fields are set only when present: no empty spread object per layer.
   if (node.strokeWidth > 0) Object.assign(base, nativeStrokeFields(node));
+  // The kiwi schema has no stroke-width-profile field, so a non-uniform
+  // profile cannot be stored in a .fig file; figSaveLosses reports it.
   // Figma serializes the blur radius. Canvas2D stores Gaussian sigma.
   if (effects.length) base.effects = effects;
   if (node.cornerSmoothing > 0) base.cornerSmoothing = node.cornerSmoothing;

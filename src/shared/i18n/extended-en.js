@@ -2447,6 +2447,8 @@ export default {
   "settings.assistant.imageModelId": "Image model ID",
   "agent.panel.title": "VOO Agent",
   "fig.save.lossKinds": "{kinds} layers cannot be written to .fig yet",
+  "fig.save.lossStrokeWidthProfiles": "{profiles} stroke width profiles cannot be written to .fig yet",
+  "fig.save.lossDashPresets": "{count} dash presets will be saved as fixed dash lengths","
   "fig.save.lossPathGlyphs": "{count} curved text layers will use font layout when reopened because their original glyph data cannot be reused",
   "fig.save.lossTextPath": "{count} curved text layers will be saved as straight text",
   "fig.save.lossPsdTextPixels": "{count} PSD text layers will be laid out from the font. Their glyph pixels may change",
