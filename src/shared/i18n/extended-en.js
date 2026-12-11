@@ -2452,6 +2452,7 @@ export default {
   "agent.htmlPipeline.createdVariants": "Created {count} variants side by side (frames {frames}). Compare them, keep the best one and delete the others.",
   "agent.panel.resume": "Resume",
   "agent.panel.resumePrompt": "Continue the cancelled request from the current canvas. Inspect existing changes first and complete only the remaining work.",
+  "agent.panel.continuePrompt": "Continue from where you stopped. Do not repeat what you already wrote; finish the reply.",
   "agent.panel.emptyHint": "The agent can create and edit on the canvas. Enter to send, Shift + Enter for a new line.",
   "agent.panel.emptyTitle": "Hi, what shall we create together today?",
   "agent.panel.placeholder": "Describe what to create on the canvas",

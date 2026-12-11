@@ -63,7 +63,7 @@ export default function AgentPanelView({
   pipelineProgress, streamingText, candidates, keepCandidate,
   activeContext, setActiveContext, cancelled, lastRequest, send,
   error, configError, creditsError, onSubmit, input, onKeyDown, turnRef, references,
-  onRetryStuck,
+  onRetryStuck, onResume,
 }) {
   const composerRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -278,7 +278,8 @@ export default function AgentPanelView({
           <button type="button" className="rounded-lg px-3 py-2 text-neutral-300 hover:bg-white/10"
             onClick={() => send(lastRequest.text, lastRequest.context, undefined, lastRequest.generation, lastRequest.attachments)}>{t("agent.panel.retry")}</button>
           {cancelled && <button type="button" className="rounded-lg px-3 py-2 text-neutral-300 hover:bg-white/10"
-            onClick={() => send(`${lastRequest.text}\n\n${t("agent.panel.resumePrompt")}`, lastRequest.context, lastRequest, lastRequest.generation, lastRequest.attachments)}>{t("agent.panel.resume")}</button>}
+            data-testid="agent-resume"
+            onClick={onResume ?? (() => send(`${lastRequest.text}\n\n${t("agent.panel.resumePrompt")}`, lastRequest.context, lastRequest, lastRequest.generation, lastRequest.attachments))}>{t("agent.panel.resume")}</button>}
         </div>
       )}
       {error && (
@@ -466,6 +467,7 @@ AgentPanelView.propTypes = {
   setActiveContext: PropTypes.func.isRequired,
   cancelled: PropTypes.bool,
   onRetryStuck: PropTypes.func,
+  onResume: PropTypes.func,
   lastRequest: PropTypes.object,
   send: PropTypes.func.isRequired,
   error: PropTypes.string,

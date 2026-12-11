@@ -2377,6 +2377,7 @@ export default {
   "agent.htmlPipeline.createdVariants": "已并排生成 {count} 套设计方案（画板 {frames}）。可对比效果，保留最满意的一套。",
   "agent.panel.resume": "继续",
   "agent.panel.resumePrompt": "从当前画布继续已取消的请求。先检查现有更改，仅完成剩余工作。",
+  "agent.panel.continuePrompt": "从上次停下的地方继续。不要重复已经写过的内容，把回复补完。",
   "agent.panel.emptyHint": "Agent 可以在画布上创建和编辑内容。Enter 发送，Shift + Enter 换行。",
   "agent.panel.emptyTitle": "Hi，今天我们一起来创意点什么？",
   "agent.panel.placeholder": "描述要在画布上创建的内容",

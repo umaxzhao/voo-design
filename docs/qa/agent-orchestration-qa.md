@@ -522,3 +522,20 @@ CLI 会话为什么停止产出事件（子进程卡住、上游模型无响应�
 2. 流式场景：advance 每 100 ms 发文本且不返回 → 点 Stop → 断言运行结束、部分文本仍可见、没有 alert。
 
 连续两次运行通过；`agent_cancel_polish` 与 25 个相关单元用例也通过。
+
+## 第二十二轮：Stop 之后的"继续"
+
+### 现状与实现
+
+- 已存在 Resume（`agent.panel.resume`），但它把**原始提示词 + resumePrompt** 重新发一次，产生新的 user/assistant 消息，并没有接续已保留的部分回复。
+- 现在：中止时保留 partial 并记录其消息 id；点"继续"时发送 `agent.panel.continuePrompt`（"从上次停下的地方继续，不要重复已经写过的内容"），历史里已经包含该 partial 作为 assistant 上下文。成功返回后按 id 找到原消息，把新文本合并进**同一条** assistant 消息（`continued: true`），历史中最后一条 assistant 也替换为合并文本，会话只持久化一次。
+
+### 测试
+
+`tests/e2e/agent_continue_partial.e2e.mjs`（本地 Vite 编辑器 + 真实面板 + 假 web-cli-bridge）：
+
+1. 第一次 advance 发出 "partial one " 后挂起 → 点 Stop → 断言 partial 仍在且出现 Resume 按钮；
+2. 点"继续" → 第二次 advance 返回 "and the rest" → 断言第二次请求的 messages 中包含 partial（作为 assistant 上下文）；
+3. 断言持久化会话里只有一条包含 partial 的 assistant 消息，内容为 `partial one … and the rest`，且 DOM 中没有重复的 partial。
+
+连续两次运行通过；`agent_stop_button` 也两次通过，15 个相关单元用例通过。

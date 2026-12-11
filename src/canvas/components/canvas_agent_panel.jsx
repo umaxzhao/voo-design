@@ -130,6 +130,9 @@ export default function CanvasAgentPanel({ onClose }) {
   // same request on the new model once the abort settles.
   const pendingModelRetryRef = useRef(null);
   const lastAgentActivityRef = useRef(0);
+  // The kept partial reply and whether the next run continues it.
+  const partialReplyRef = useRef(null);
+  const continuingRef = useRef(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [selectedModel, setSelectedModel] = useState(
     () => getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL,
@@ -451,13 +454,25 @@ export default function CanvasAgentPanel({ onClose }) {
         });
         controller.signal.throwIfAborted();
         if (generationIntent) await persistGenerationIfHasLayers(generationIntent);
-        const replyItem = { kind: "text", role: "assistant", content: reply, botId: activeBot.id };
-        historyRef.current = [
-          ...historyRef.current,
-          { role: "user", content: promptWithContext },
-          { role: "assistant", content: reply },
-        ];
-        const messages = [...transcriptRef.current, replyItem];
+        let messages;
+        if (continuingRef.current && partialReplyRef.current) {
+          // Continue: append to the stopped reply instead of starting a new
+          // one, and keep the conversation history on that same turn.
+          const { id, content } = partialReplyRef.current;
+          const merged = `${content}\n\n${reply}`.trim();
+          messages = transcriptRef.current.map((item) => (item.id === id ? { ...item, content: merged, continued: true } : item));
+          historyRef.current = [...historyRef.current.slice(0, -1), { role: "assistant", content: merged }];
+          continuingRef.current = false;
+          partialReplyRef.current = null;
+        } else {
+          const replyItem = { kind: "text", role: "assistant", content: reply, botId: activeBot.id };
+          historyRef.current = [
+            ...historyRef.current,
+            { role: "user", content: promptWithContext },
+            { role: "assistant", content: reply },
+          ];
+          messages = [...transcriptRef.current, replyItem];
+        }
         setTranscript(messages);
         persist({
           id: sessionId,
@@ -473,7 +488,8 @@ export default function CanvasAgentPanel({ onClose }) {
           // as a partial assistant reply.
           const partial = streamingTextRef.current.trim();
           if (partial) {
-            const partialItem = { kind: "text", role: "assistant", content: partial, botId: activeBot.id };
+            const partialItem = { id: `partial_${Date.now()}`, kind: "text", role: "assistant", content: partial, botId: activeBot.id };
+            partialReplyRef.current = { id: partialItem.id, content: partial };
             historyRef.current = [
               ...historyRef.current,
               { role: "user", content: text },
@@ -555,6 +571,17 @@ export default function CanvasAgentPanel({ onClose }) {
     },
     [busy, input, activeId, activeContext, selectedModel, activeBot, locale, t, attachments, clearAttachments, references.isReading],
   );
+  const continuePartial = useCallback(() => {
+    if (!partialReplyRef.current || !lastRequest) return false;
+    continuingRef.current = true;
+    send(t("agent.panel.continuePrompt"), lastRequest.context, lastRequest, lastRequest.generation, lastRequest.attachments);
+    return true;
+  }, [lastRequest, send, t]);
+  const resumeLast = useCallback(() => {
+    if (continuePartial()) return;
+    if (!lastRequest) return;
+    send(`${lastRequest.text}\n\n${t("agent.panel.resumePrompt")}`, lastRequest.context, lastRequest, lastRequest.generation, lastRequest.attachments);
+  }, [continuePartial, lastRequest, send, t]);
   const retryStuckQueue = useCallback(() => {
     if (!lastRequest) return;
     pendingQueueRetryRef.current = lastRequest;
@@ -648,7 +675,7 @@ export default function CanvasAgentPanel({ onClose }) {
     pipelineProgress, streamingText, candidates, keepCandidate,
     activeContext, setActiveContext, cancelled, lastRequest, send,
     error, configError, creditsError, onSubmit, input, onKeyDown, turnRef, references,
-    onRetryStuck: retryStuckQueue,
+    onRetryStuck: retryStuckQueue, onResume: resumeLast,
   }} />;
 }
 CanvasAgentPanel.propTypes = { onClose: PropTypes.func };
