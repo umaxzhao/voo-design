@@ -1437,10 +1437,22 @@ const MOTION_INTENT_RE =
 const MOTION_SKILL_META_RE =
   /\b(?:motion|lottie|storyboard|animat\w*|choreograph\w*|video\s+delivery|keyframe)\b|(?:动效|动画|分镜|关键帧|宣传视频)/i;
 
+/**
+ * Case fold for one mention check: composed, lowercase, one sigma. A name
+ * read from disk can be decomposed, and lowercasing is context-sensitive
+ * ("ΟΔΟΣ" ends in a final sigma), while the brief may spell either form.
+ */
+function foldMention(value) {
+  return String(value ?? "")
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/\u03c2/g, "\u03c3");
+}
+
 /** True when a skill name is mentioned in the brief as a word, not inside one. */
 export function mentionsSkillName(text, name) {
-  const haystack = String(text ?? "").toLowerCase();
-  const needle = String(name ?? "").trim().toLowerCase();
+  const haystack = foldMention(text);
+  const needle = foldMention(name).trim();
   if (!needle) return false;
   // Only ASCII word edges need a boundary: CJK names have no spaces and are
   // expected to match as substrings ("海报" inside "设计一张海报价").

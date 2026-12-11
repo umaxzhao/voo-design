@@ -1716,6 +1716,18 @@ describe("mentionsSkillName", () => {
     expect(mentionsSkillName("anything", "")).toBe(false);
     expect(mentionsSkillName("anything", "   ")).toBe(false);
   });
+
+  it("matches canonically equivalent names and briefs", () => {
+    // A name from disk can be decomposed while the typed brief is composed.
+    expect(mentionsSkillName("make a Café poster", "Cafe\u0301 Poster")).toBe(true);
+    expect(mentionsSkillName("make a Cafe\u0301 poster", "Café Poster")).toBe(true);
+  });
+
+  it("folds a final sigma like the search filter does", () => {
+    expect(mentionsSkillName("use ΟΔΟΣ layout", "ΟΔΟΣ")).toBe(true);
+    expect(mentionsSkillName("use οδοσ layout", "ΟΔΟΣ")).toBe(true);
+    expect(mentionsSkillName("use οδος layout", "ΟΔΟΣ")).toBe(true);
+  });
 });
 
 describe("resultCountLabel", () => {
