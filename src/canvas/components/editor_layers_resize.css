@@ -21,7 +21,7 @@
 }
 .editor-layers-resize:hover,
 .editor-layers-resize:focus-visible {
-  background: rgb(178 255 214 / 45%);
+  background: rgb(167 255 212 / 45%);
 }
 .editor-layers-resize[hidden],
 .editor-narrow .editor-layers-resize {

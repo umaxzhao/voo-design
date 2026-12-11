@@ -34,6 +34,11 @@ const { scanCss } = require("../design/scan_css.cjs");
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DOC = "Design.md";
 
+// Generated from the installed Tailwind package for agent-authored documents:
+// the full standard palette is the product there, so the rgb() palette check
+// (which would reject every gray/blue scale it ships) stands down for it.
+const GENERATED_CSS = /(^|\/)tailwind_lite\.css$/;
+
 const eslint = createLinter(ROOT);
 
 export async function runDesignSelfTest() {
@@ -55,6 +60,12 @@ export async function runDesignSelfTest() {
       code: ".bad { box-shadow: inset 0 2px 4px black; }",
       css: true,
       assert: (findings) => findings.length > 0 && findings.some((f) => f.label === "flat"),
+    },
+    {
+      name: "Catches an off-palette colour written as rgb()",
+      code: ".bad { border-color: rgb(59 130 246); }",
+      css: true,
+      assert: (findings) => findings.some((f) => f.label === "palette"),
     },
     {
       name: "Permits compliant design token usage",
@@ -163,7 +174,7 @@ async function main() {
 
   for (const f of files) {
     if (f.css) {
-      for (const m of scanCss(f.code)) {
+      for (const m of scanCss(f.code, { generated: GENERATED_CSS.test(f.path) })) {
         findings.push({ file: f.path, line: m.line, col: 1, label: m.label, text: m.message });
       }
       continue;
