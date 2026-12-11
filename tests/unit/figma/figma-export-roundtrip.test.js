@@ -53,6 +53,25 @@ it("keeps a frame's background paint on the frame through the save path", async 
   expect(back.document.nodes.filter((n) => !n.parentId)).toHaveLength(1);
 });
 
+it("keeps a frame's image background through the save path", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 6, 6, 6]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const hashHex = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
+  const image = { hash, hashHex, bytes, name: "cover" };
+  const assets = new Map([["cover", image]]);
+  const doc = { nodes: [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 200, height: 120 },
+    { id: "bg", parentId: "f", name: "Frame Background", kind: "image", isFrameBackground: true, x: 0, y: 0, width: 200, height: 120,
+      imageId: "cover", fill: "data:image/png;base64,iVBORw0KGgo=", imageScaleMode: "tile", imageTileScale: 2 },
+  ] };
+  const container = buildFigContainer(doc, await createFigmaExportTemplate(), { imageAssets: assets });
+  const frame = container.message.nodeChanges.find((n) => n.name === "Frame");
+  // The background image is the frame's own paint, with its asset and sampling style.
+  expect(frame.fillPaints?.[0]).toMatchObject({ type: "IMAGE", image: { hash }, scale: 2, imageScaleMode: "TILE" });
+  const back = (await figBytesToVooFileStreaming(await serializeFigArchive(container, { name: "Frame", images: assets }))).vooFile;
+  expect(back.document.nodes.find((n) => n.isFrameBackground)).toMatchObject({ kind: "image", imageId: `img-${hashHex}`, imageScaleMode: "tile", imageTileScale: 2 });
+});
+
 it("keeps an ellipse's arc through the save path", async () => {
   const nodes = [{ id: "e", name: "E", kind: "ellipse", x: 0, y: 0, width: 100, height: 60, fill: "#ff0000",
     arcStart: 30, arcSweep: 120, arcInnerRadius: 0.5 }];
@@ -197,6 +216,19 @@ it("keeps auto-layout container and child sizing", async () => {
   expect(frame.autoLayout).toMatchObject({ direction: "horizontal", gap: 12, crossGap: 8, padding: { left: 10, top: 20, right: 30, bottom: 40 },
     justifyContent: "space-between", alignItems: "center", widthMode: "hug", heightMode: "fixed", wrap: true });
   expect(child).toMatchObject({ layoutGrow: 1, layoutAlign: "stretch" });
+});
+
+it("keeps a wrapped auto-layout's line distribution", async () => {
+  const nodes = [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200,
+      autoLayout: { direction: "horizontal", gap: 12, wrap: true, alignContent: "space-between",
+        padding: { left: 0, top: 0, right: 0, bottom: 0 } } },
+  ];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  const frame = container.message.nodeChanges.find((n) => n.name === "Frame");
+  expect(frame.stackCounterAlignContent).toBe("SPACE_BETWEEN");
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes[0].autoLayout).toMatchObject({ wrap: true, alignContent: "space-between" });
 });
 
 it("keeps pin constraints of a frame child", async () => {
@@ -485,7 +517,8 @@ it("keeps newlines, emoji and RTL text", async () => {
   expect(back.document.nodes.map((n) => n.text)).toEqual(samples);
 });
 
-it("reads a large document back whole", async () => {
+// 20k layers: ~2s alone, over the 5s default under the full suite's parallel load.
+it("reads a large document back whole", { timeout: 30_000 }, async () => {
   const frames = 10, perFrame = 2000;
   const nodes = [];
   for (let f = 0; f < frames; f++) nodes.push({ id: "f" + f, name: "Frame" + f, kind: "group", isFrame: true, x: f * 100, y: 0, width: 2000, height: 2000 });
@@ -648,6 +681,17 @@ it("keeps a text's gradient fill and stroke", async () => {
   const node = back.document.nodes[0];
   expect(node.fill.startsWith("linear-gradient")).toBe(true);
   expect(node).toMatchObject({ stroke: "#00ff00", strokeWidth: 2 });
+});
+
+it("keeps a text shadow's opacity through the save path", async () => {
+  const shadow = { enabled: true, color: "#ff000080", blur: 4, offsetX: 2, offsetY: 3 };
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 100, height: 20, text: "Hi", fontSize: 16, fill: "#000000", shadow }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  const effect = container.message.nodeChanges.find((n) => n.name === "T").effects[0];
+  expect(effect.color.a).toBeCloseTo(0.5, 2);
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  // The text shadow field has no opacity of its own, so the alpha rides the colour.
+  expect(back.document.nodes[0].shadow).toMatchObject({ color: "#ff000080", blur: 4, offsetX: 2, offsetY: 3 });
 });
 
 it("keeps a text shadow alongside its stroke", async () => {
@@ -917,6 +961,16 @@ it("keeps a stroke on an image layer", async () => {
   expect(back.document.nodes[0].strokeOpacity).toBeCloseTo(0.5, 5);
 });
 
+it("keeps a hidden stroke hidden through the save path", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ffffff",
+    stroke: "#ff0000", strokeWidth: 2, strokeHidden: true }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  // The paint is written with its colour but not shown; Figma has no separate hidden flag.
+  expect(container.message.nodeChanges.at(-1).strokePaints[0]).toMatchObject({ type: "SOLID", visible: false });
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ stroke: "#ff0000", strokeWidth: 2, strokeHidden: true });
+});
+
 it("keeps an image stroke through the save path", async () => {
   const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 7, 7, 7]);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
@@ -1149,4 +1203,20 @@ it("writes a connected graph with no orphan nodes or unused blobs", async () => 
   }
   expect([...referenced].filter((i) => i >= container.message.blobs.length)).toEqual([]);
   expect(container.message.blobs.map((_, i) => i).filter((i) => !referenced.has(i))).toEqual([]);
+});
+
+it("keeps a frame background's paint opacity through the save path", async () => {
+  const doc = { nodes: [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 200, height: 120 },
+    { id: "bg", parentId: "f", name: "Frame Background", kind: "rect", isFrameBackground: true, x: 0, y: 0, width: 200, height: 120,
+      fill: "#3366cc", fillOpacity: 0.4, stroke: "#112233", strokeWidth: 2, strokeOpacity: 0.25 },
+  ] };
+  const container = buildFigContainer(doc, await createFigmaExportTemplate());
+  const frame = container.message.nodeChanges.find((n) => n.name === "Frame");
+  expect(frame.fillPaints?.[0]).toMatchObject({ opacity: 0.4 });
+  expect(frame.strokePaints?.[0]).toMatchObject({ opacity: 0.25 });
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  const background = back.document.nodes.find((n) => n.isFrameBackground);
+  expect(background.fillOpacity).toBeCloseTo(0.4, 5);
+  expect(background.strokeOpacity).toBeCloseTo(0.25, 5);
 });

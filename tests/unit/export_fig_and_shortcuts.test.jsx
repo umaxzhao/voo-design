@@ -11,9 +11,13 @@ import { handleModifierShortcut } from "../../src/canvas/editor-shortcut-modifie
 import { handleViewShortcut } from "../../src/canvas/editor-shortcut-view.js";
 import { handleDrawingShortcut } from "../../src/canvas/editor-shortcut-drawing.js";
 import { useEditorShortcuts } from "../../src/canvas/use_editor_shortcuts.js";
+import { handleToolShortcut } from "../../src/canvas/editor-shortcut-tools.js";
+import { handleExportShortcut } from "../../src/canvas/editor/export_shortcut.js";
 import {
   DESIGN_SHORTCUT_GROUPS,
 } from "../../src/shared/editor-shortcut-catalog.js";
+import en from "../../src/shared/i18n/extended-en.js";
+import zh from "../../src/shared/i18n/extended-zh.js";
 import { mediaExportFormat, mediaExportFilename } from "../../src/shared/media-export.js";
 import { exportFilename } from "../../src/canvas/editor/export_filename.js";
 import { parseFigFile } from "../../src/canvas/figma/fig-file.js";
@@ -302,6 +306,132 @@ describe("Ctrl+] and Ctrl+[ layer ordering shortcuts", () => {
   });
 });
 
+describe("Paste in place", () => {
+  it.each([
+    ["Control", { ctrlKey: true }],
+    ["Meta", { metaKey: true }],
+  ])("keeps the layer position on %s+Shift+V", (name, modifiers) => {
+    const engine = {
+      canPasteFromInternalClipboard: () => true,
+      paste: vi.fn(),
+      pasteInPlace: vi.fn(),
+    };
+    const event = createKeyEvent({ code: "KeyV", shiftKey: true, ...modifiers });
+
+    const handled = handleModifierShortcut(event, { engine });
+
+    expect(handled).toBe(true);
+    expect(engine.pasteInPlace).toHaveBeenCalledOnce();
+    expect(engine.paste).not.toHaveBeenCalled();
+  });
+
+  it("still pastes normally without Shift", () => {
+    const engine = {
+      canPasteFromInternalClipboard: () => true,
+      paste: vi.fn(),
+      pasteInPlace: vi.fn(),
+    };
+    const event = createKeyEvent({ code: "KeyV", metaKey: true });
+
+    handleModifierShortcut(event, { engine });
+
+    expect(engine.paste).toHaveBeenCalledOnce();
+    expect(engine.pasteInPlace).not.toHaveBeenCalled();
+  });
+});
+
+describe("Show/hide selection", () => {
+  it.each([
+    ["Control", { ctrlKey: true }],
+    ["Meta", { metaKey: true }],
+  ])("hides the selected layers on %s+Shift+H", (name, modifiers) => {
+    const updateNodes = vi.fn();
+    const engine = {
+      getSelectedGroup: () => null,
+      getSelectedNodes: () => [{ id: "a", visible: true }, { id: "b" }],
+      updateNodes,
+    };
+    const event = createKeyEvent({ code: "KeyH", shiftKey: true, ...modifiers });
+
+    const handled = handleModifierShortcut(event, { engine });
+
+    expect(handled).toBe(true);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(updateNodes).toHaveBeenCalledWith([
+      { id: "a", visible: false },
+      { id: "b", visible: false },
+    ]);
+  });
+
+  it("shows the selection again when a selected layer is hidden", () => {
+    const updateNodes = vi.fn();
+    const engine = {
+      getSelectedGroup: () => null,
+      getSelectedNodes: () => [{ id: "a", visible: false }, { id: "b" }],
+      updateNodes,
+    };
+    const event = createKeyEvent({ code: "KeyH", shiftKey: true, metaKey: true });
+
+    handleModifierShortcut(event, { engine });
+
+    expect(updateNodes).toHaveBeenCalledWith([
+      { id: "a", visible: true },
+      { id: "b", visible: true },
+    ]);
+  });
+
+  it("toggles the selected group as one unit", () => {
+    const updateNodes = vi.fn();
+    const engine = {
+      getSelectedGroup: () => ({ id: "group", visible: true }),
+      getSelectedNodes: () => [{ id: "child-1", visible: true }],
+      updateNodes,
+    };
+    const event = createKeyEvent({ code: "KeyH", shiftKey: true, metaKey: true });
+
+    handleModifierShortcut(event, { engine });
+
+    expect(updateNodes).toHaveBeenCalledWith([{ id: "group", visible: false }]);
+  });
+
+  it("leaves Cmd/Ctrl+H to the platform", () => {
+    const updateNodes = vi.fn();
+    const engine = {
+      getSelectedGroup: () => null,
+      getSelectedNodes: () => [{ id: "a", visible: true }],
+      updateNodes,
+    };
+    const event = createKeyEvent({ code: "KeyH", metaKey: true });
+
+    expect(handleModifierShortcut(event, { engine })).toBe(false);
+    expect(updateNodes).not.toHaveBeenCalled();
+  });
+});
+
+describe("Place image", () => {
+  it.each([
+    ["Control", { ctrlKey: true }],
+    ["Meta", { metaKey: true }],
+  ])("opens the media picker on %s+Shift+K", (name, modifiers) => {
+    const onPlaceMedia = vi.fn();
+    const event = createKeyEvent({ code: "KeyK", shiftKey: true, ...modifiers });
+
+    const handled = handleModifierShortcut(event, { engine: {}, onPlaceMedia });
+
+    expect(handled).toBe(true);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(onPlaceMedia).toHaveBeenCalledOnce();
+  });
+
+  it("leaves Cmd/Ctrl+K to the command palette", () => {
+    const onPlaceMedia = vi.fn();
+    const event = createKeyEvent({ code: "KeyK", metaKey: true });
+
+    expect(handleModifierShortcut(event, { engine: {}, onPlaceMedia })).toBe(false);
+    expect(onPlaceMedia).not.toHaveBeenCalled();
+  });
+});
+
 describe("Agent shortcut conflict resolution", () => {
   it("provides clean conflict-free shortcut definition for Agent panel in catalog", () => {
     const viewGroup = DESIGN_SHORTCUT_GROUPS.find((g) => g.id === "view");
@@ -403,5 +533,52 @@ describe("Agent shortcut conflict resolution", () => {
     expect(handled).toBe(true);
     expect(event.preventDefault).toHaveBeenCalled();
     expect(layoutSelection).toHaveBeenCalledWith(expect.any(Function), "left");
+  });
+});
+
+describe("Export shortcut parity (Figma Shift+Cmd+E)", () => {
+  it("routes Shift+Cmd+E to the export event and lists it in the cheat sheet", () => {
+    vi.stubGlobal("window", { dispatchEvent: vi.fn() });
+    vi.stubGlobal("CustomEvent", class { constructor(type) { this.type = type; } });
+    const event = createKeyEvent({ code: "KeyE", metaKey: true, shiftKey: true });
+
+    expect(handleExportShortcut(event)).toBe(true);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(window.dispatchEvent).toHaveBeenCalledOnce();
+
+    const editGroup = DESIGN_SHORTCUT_GROUPS.find((g) => g.id === "edit");
+    const row = editGroup.shortcuts.find((s) => s.key === "⇧⌘E");
+    expect(row).toBeDefined();
+    expect(row.labelKey).toBe("editor.shortcut.export");
+    expect(en[row.labelKey]).toBeTruthy();
+    expect(zh[row.labelKey]).toBeTruthy();
+  });
+});
+
+describe("Flip shortcut parity (Figma Shift+H / Shift+V)", () => {
+  it.each([
+    ["KeyH", "⇧H", "editor.shortcut.flipHorizontal", "flipHorizontal"],
+    ["KeyV", "⇧V", "editor.shortcut.flipVertical", "flipVertical"],
+  ])("routes %s to the matching engine flip and lists %s in the cheat sheet", (code, key, labelKey, engineMethod) => {
+    const engine = {
+      flipHorizontal: vi.fn(),
+      flipVertical: vi.fn(),
+      getSelectionTransform: () => null,
+    };
+    const event = createKeyEvent({ code, shiftKey: true });
+    const toolRef = { current: TOOL.SELECT };
+
+    const handled = handleToolShortcut(event, { engine, toolRef });
+
+    expect(handled).toBe(true);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(engine[engineMethod]).toHaveBeenCalledOnce();
+
+    const editGroup = DESIGN_SHORTCUT_GROUPS.find((g) => g.id === "edit");
+    const row = editGroup.shortcuts.find((s) => s.key === key);
+    expect(row).toBeDefined();
+    expect(row.labelKey).toBe(labelKey);
+    expect(en[labelKey]).toBeTruthy();
+    expect(zh[labelKey]).toBeTruthy();
   });
 });

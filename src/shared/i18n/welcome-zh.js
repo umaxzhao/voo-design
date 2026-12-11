@@ -296,6 +296,7 @@ export default {
   "welcome.prompt.styleAuto": "自动风格",
   "welcome.prompt.styleAutoHint": "按提示词自动选择一套风格 kit",
   "welcome.prompt.modelLabel": "模型",
+  "welcome.prompt.trialCredits": "免费试用额度剩余 {count}",
   "welcome.prompt.sizeLabel": "画布尺寸",
   "welcome.prompt.sizeAuto": "自动",
   "welcome.prompt.sizePreset": "该类型默认",

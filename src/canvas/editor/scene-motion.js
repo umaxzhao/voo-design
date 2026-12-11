@@ -179,3 +179,39 @@ export function evaluateMotionDocument(doc, time) {
     }),
   }, doc);
 }
+
+
+/**
+ * Retimes a set of keyframes by one delta. Moving removes each original first;
+ * copying leaves it in place. Values and easing travel with the frame so a
+ * multi-selection drag stays one document edit.
+ */
+export function retimeMotionKeyframes(doc, entries, delta, { copy = false } = {}) {
+  if (!Array.isArray(entries) || entries.length === 0 || !Number.isFinite(delta)) return doc;
+  const round = (time) => Math.round(time * 1e6) / 1e6;
+  // Read every source before mutating: a target that lands on another selected
+  // frame must not replace the value the later entry still has to carry.
+  const sources = entries
+    .map((entry) => {
+      const node = doc.nodes.find((item) => item.id === entry.nodeId);
+      const track = node?.animations?.find((item) => item.property === entry.property);
+      const source = track?.keyframes?.find((frame) => frame.time === entry.time);
+      return source
+        ? { ...entry, value: source.value, easing: source.easing, target: Math.max(0, round(entry.time + delta)) }
+        : null;
+    })
+    .filter(Boolean);
+  let next = doc;
+  if (!copy) {
+    for (const entry of sources) {
+      next = changeMotionKeyframe({ ...next, timeline: getMotionTimeline(next) }, entry.nodeId, entry.property, entry.time, null);
+    }
+  }
+  for (const entry of sources) {
+    next = changeMotionKeyframe(next, entry.nodeId, entry.property, entry.target, entry.value);
+    if (entry.easing) {
+      next = setMotionKeyframeEasing(next, entry.nodeId, entry.property, entry.target, entry.easing);
+    }
+  }
+  return next;
+}

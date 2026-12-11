@@ -15,12 +15,16 @@ await withEditorBrowser(async ({ page }) => {
     e.selectExactly(["a", "b"]);
     useDesignStore.setState({ editorCamera: { zoom: 1, panX: 80, panY: 60 }, pendingArtboardFitId: null });
   });
+  // setDoc can recreate the engine; wait for the new instance instead of
+  // reading a stale/null test hook.
+  await page.waitForFunction(() => Boolean(window.__vooEditor && window.__vooStore?.activeDocumentId), null, { timeout: 15000 });
   await page.waitForTimeout(300);
   const positions = () => page.evaluate(() => Object.fromEntries(["a", "b", "c"].map((id) => { const n = window.__vooEditor.getNode(id); return [id, { x: n.x, y: n.y, width: n.width, height: n.height }]; })));
   const before = await positions();
-  const distributeH = page.getByRole("button", { name: "Even horizontal centres", exact: true });
+  const properties = page.getByTestId("editor-properties-panel");
+  const distributeH = properties.getByRole("button", { name: "Even horizontal centres", exact: true });
   assert.equal(await distributeH.getAttribute("aria-disabled"), "true", "distribute needs three layers");
-  await page.getByRole("button", { name: "Align left", exact: true }).click();
+  await properties.getByRole("button", { name: "Align left", exact: true }).click();
   await page.waitForTimeout(200);
   const aligned = await positions();
   assert.equal(aligned.a.x, 100); assert.equal(aligned.b.x, 100);

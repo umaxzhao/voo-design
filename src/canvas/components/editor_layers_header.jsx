@@ -1,7 +1,8 @@
 import { IconSearch, IconSwap, IconChevronDown, IconClose } from "../icons.jsx";
 import { layerPanelModelType } from "./editor_layers_contract.js";
 import EditorTooltip from "./editor_tooltip.jsx";
-import { nextTabIndex } from "./settings_tab_strip.jsx";
+import { handleLayersTabKeyDown } from "./editor_layers_tabs.js";
+import { handleLayersSearchKeyDown } from "./editor_layers_search.js";
 export default function EditorLayersHeader({
   model
 }) {
@@ -28,15 +29,6 @@ export default function EditorLayersHeader({
     label: t("editor.assets")
   }];
   const activePanelTab = Math.max(0, panelTabs.findIndex(tab => tab.key === panelTab));
-  // APG tabs pattern, as in SettingsTabStrip: one roving tab stop, arrows
-  // select and focus the neighbouring tab instead of nudging artwork.
-  const handleTabKeyDown = (event) => {
-    const target = nextTabIndex(event.key, activePanelTab, panelTabs.length);
-    if (target === null) return;
-    event.preventDefault();
-    setPanelTab(panelTabs[target].key);
-    event.currentTarget.querySelectorAll('[role="tab"]')[target]?.focus();
-  };
   const panelHeader = <div
     className="flex items-center justify-between gap-2 px-1 pb-1.5 pt-1 mb-2"
   >
@@ -44,7 +36,7 @@ export default function EditorLayersHeader({
       role="tablist"
       aria-label={t("editor.props.panelTabs")}
       data-testid="editor-layers-tabs"
-      onKeyDown={handleTabKeyDown}
+      onKeyDown={(event) => handleLayersTabKeyDown(event, { activeTab: panelTab, onSelect: setPanelTab })}
       className="relative flex min-w-0 flex-1 items-center rounded-xl bg-white/[0.04] p-0.5"
     >
       <span
@@ -139,23 +131,15 @@ export default function EditorLayersHeader({
     type="text"
     value={search}
     onChange={event => setSearch(event.target.value)}
-    onKeyDown={event => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        if (search) {
-          setSearch("");
-        } else {
-          setShowSearch(false);
-          listRef.current?.focus?.();
-        }
-      } else if (event.key === "ArrowDown" || event.key === "Enter") {
-        event.preventDefault();
-        const target = panelTab === "assets"
-          ? event.currentTarget.closest("aside")?.querySelector("button[data-resource-id]:not(:disabled)")
-          : listRef.current;
-        target?.focus();
-      }
-    }}
+    onKeyDown={event =>
+      handleLayersSearchKeyDown(event, {
+        search,
+        setSearch,
+        setShowSearch,
+        listRef,
+        panelTab,
+      })
+    }
     placeholder={t(panelTab === "assets" ? "editor.assets.search" : "editor.layers.search")}
     aria-label={t(panelTab === "assets" ? "editor.assets.search" : "editor.layers.search")}
     className="mb-2 w-full rounded-xl bg-neutral-900 px-2.5 py-1.5 text-[11px] font-mono text-neutral-200 placeholder:text-neutral-400 outline-none transition-colors hover:bg-neutral-800"

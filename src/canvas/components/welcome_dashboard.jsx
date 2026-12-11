@@ -81,7 +81,7 @@ export default function WelcomeDashboard() {
   const { attachments, attachmentError, addFiles: handleAttachmentsSelected } = references;
   const [candidates, setCandidates] = useState(1);
   const [submitting, setSubmitting] = useState(false);
-  const [configNotice, setConfigNotice] = useState("");
+  const [configNotice, setConfigNotice] = useState(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [activeMenuId, setActiveMenuId] = useState(null);
 
@@ -172,7 +172,7 @@ export default function WelcomeDashboard() {
   const handleSelectModel = (nextModelId) => {
     setModelId(nextModelId);
     void setActiveBotModel(nextModelId);
-    setConfigNotice("");
+    setConfigNotice(null);
   };
 
   const openAgentSettings = openAgentModelSettings;

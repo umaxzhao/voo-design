@@ -43,6 +43,18 @@ export function parseEasing(value) {
     : NAMED_POINTS.linear;
 }
 
+/** One keyboard step for a handle coordinate: arrows move 0.01, Shift 0.1. */
+export function bezierKeyboardStep(key, { shiftKey = false } = {}) {
+  const step = shiftKey ? 0.1 : 0.01;
+  switch (key) {
+    case "ArrowLeft": return [-step, 0];
+    case "ArrowRight": return [step, 0];
+    case "ArrowUp": return [0, step];
+    case "ArrowDown": return [0, -step];
+    default: return null;
+  }
+}
+
 export function formatBezier(points) {
   return `cubic-bezier(${clampBezier(points).map(round).join(", ")})`;
 }
@@ -89,6 +101,16 @@ export default function BezierEasingEditor({ value, onChange, className = "" }) 
     next[dragRef.current * 2 + 1] = y;
     update(next, false);
   };
+  const onHandleKeyDown = (event, index) => {
+    const delta = bezierKeyboardStep(event.key, { shiftKey: event.shiftKey });
+    if (!delta) return;
+    event.preventDefault();
+    const next = [...pointsRef.current];
+    next[index * 2] += delta[0];
+    next[index * 2 + 1] += delta[1];
+    update(next, true);
+  };
+
   const end = () => {
     if (dragRef.current === null) return;
     dragRef.current = null;
@@ -140,8 +162,12 @@ export default function BezierEasingEditor({ value, onChange, className = "" }) 
               cy={point.y}
               r="5"
               fill="#a7ffd4"
-              className="cursor-grab"
+              className="cursor-grab outline-none focus-visible:stroke-white"
+              tabIndex={0}
+              role="slider"
+              aria-label={t(index === 0 ? "editor.motion.easing.x1" : "editor.motion.easing.x2")}
               onPointerDown={(event) => drag(event, index)}
+              onKeyDown={(event) => onHandleKeyDown(event, index)}
             />
           ))}
         </svg>

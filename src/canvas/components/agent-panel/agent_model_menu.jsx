@@ -6,6 +6,7 @@ import { ProviderLogo } from "../provider_icons.jsx";
 import { useI18n } from "../../use_i18n.js";
 import { getModelDisplayParts } from "./model_catalog.js";
 import { localModelFitText } from "./local_model_fit.js";
+import { openSignIn } from "./sign_in.js";
 
 const useMenuMeasureEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -17,6 +18,7 @@ export default function AgentModelMenu({
   onClose,
   triggerRef,
   composerRef,
+  signedIn = true,
 }) {
   const { t } = useI18n();
   const menuRef = useRef(null);
@@ -173,6 +175,25 @@ export default function AgentModelMenu({
           })}
         </div>
       ))}
+      {!signedIn && (
+        <div className="flex flex-col gap-1.5 px-2 pb-1 pt-2">
+          <p className="text-[11px] leading-snug text-neutral-400">
+            {t("agent.guestHint.signIn")}
+          </p>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="agent-model-menu-signin"
+            onClick={() => {
+              onClose();
+              openSignIn();
+            }}
+            className="min-h-9 rounded-xl bg-white px-3 text-left text-[12px] font-medium text-black transition-opacity hover:opacity-90"
+          >
+            {t("credits.signInToContinue")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -192,4 +213,5 @@ AgentModelMenu.propTypes = {
   onClose: PropTypes.func.isRequired,
   triggerRef: PropTypes.shape({ current: PropTypes.object }).isRequired,
   composerRef: PropTypes.shape({ current: PropTypes.object }).isRequired,
+  signedIn: PropTypes.bool,
 };

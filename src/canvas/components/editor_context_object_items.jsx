@@ -1,4 +1,6 @@
 import PropTypes from "prop-types";
+import { copyImageToClipboard } from "../download.js";
+import { copySelectionAsPng } from "../editor/copy_selection_png.js";
 import EditorContextSubmenu from "./editor_context_submenu.jsx";
 
 export default function EditorContextObjectItems({ model }) {
@@ -318,6 +320,21 @@ export default function EditorContextObjectItems({ model }) {
           onClick={() => run(() => engine.copySelectedSvg?.())}
         >
           <span>{t("editor.menu.copySvg")}</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          data-testid="editor-menu-copy-png"
+          className={itemClass}
+          onClick={() =>
+            run(() =>
+              void copySelectionAsPng(engine, copyImageToClipboard).catch(() =>
+                window.alert(t("editor.menu.copyPngFailed")),
+              ),
+            )
+          }
+        >
+          <span>{t("editor.menu.copyPng")}</span>
         </button>
         <button
           type="button"

@@ -342,7 +342,7 @@ export default function CommunityPostComposer({ initialKind = COMMUNITY_POST_KIN
             type="submit"
             disabled={!canSubmit}
             data-testid="community-composer-submit"
-            className="rounded-lg bg-white px-4 py-2 text-xs font-medium text-black transition-colors hover:bg-neutral-200 disabled:bg-white/10 disabled:text-neutral-500"
+            className="rounded-lg bg-white px-4 py-2 text-xs font-medium text-black transition-colors hover:bg-neutral-200 disabled:bg-white/10 disabled:text-neutral-400"
           >
             {t("welcome.community.postPublish")}
           </button>

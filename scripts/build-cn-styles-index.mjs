@@ -72,19 +72,53 @@ function readableInk(hex) {
   return withWhite >= withBlack ? "#FFFFFF" : "#000000";
 }
 
-function roleColors(own) {
+/** Linear mix of two hex colours, rounded per channel (0 = a, 1 = b). */
+function mixHex(a, b, ratio) {
+  const channels = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const [r1, g1, b1] = channels(a);
+  const [r2, g2, b2] = channels(b);
+  return `#${[r1 + (r2 - r1) * ratio, g1 + (g2 - g1) * ratio, b1 + (b2 - b1) * ratio]
+    .map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0"))
+    .join("")}`.toUpperCase();
+}
+
+/** The colour the token table labels as the primary action, if the spec names one. */
+const ACTION_LABEL = /行动|按钮|CTA|主色/;
+
+function actionColor(md, own) {
+  const table = md.split(/^## 配色 token$/m)[1]?.split(/^## /m)[0] ?? "";
+  const palette = new Set(Object.values(own).map((hex) => hex.toUpperCase()));
+  for (const row of table.matchAll(/^\|\s*([^|]+?)\s*\|\s*`(#[0-9A-Fa-f]{6})`\s*\|/gm)) {
+    const hex = row[2].toUpperCase();
+    if (ACTION_LABEL.test(row[1]) && palette.has(hex)) return hex;
+  }
+  return null;
+}
+
+function roleColors(own, md = "") {
   const out = {};
   for (const [name, hex] of Object.entries(own)) {
     if (ROLE_MAP[name]) out[ROLE_MAP[name]] = hex;
   }
-  // The first accent colour that is not a neutral role is the primary action.
-  const accent = Object.entries(own).find(([name]) => !ROLE_MAP[name])?.[1];
+  // The token table names the primary action, so it decides the brand colour;
+  // frontmatter order only breaks ties. Otherwise a background tint declared
+  // first (paper tape, lilac) would become the button colour.
+  const accent = actionColor(md, own) ?? Object.entries(own).find(([name]) => !ROLE_MAP[name])?.[1];
   out.brand = out.brand ?? accent ?? own.ink ?? "#000000";
-  out.brandHover = out.brand;
-  out.brandInk = readableInk(out.brand);
   out.paper = out.paper ?? own.canvas ?? "#FFFFFF";
+  // The hover state is the pressed tint of the brand, not the brand again: a
+  // spec rarely declares a separate hover colour, and copying the base makes
+  // actionHover a no-op. Darken on light surfaces, lighten on dark ones.
+  const darkSurface = relativeLuminance(out.paper) < 0.25;
+  out.brandHover = out.brandHover ?? mixHex(out.brand, darkSurface ? "#FFFFFF" : "#000000", 0.14);
+  out.brandInk = readableInk(out.brand);
   out.white = out.white ?? own.surface ?? "#FFFFFF";
-  out.soft = out.soft ?? own.raised ?? out.paper;
+  // Raised surface: a tint of the canvas toward the ink, so a muted card or
+  // chip reads as a layer above the page instead of vanishing into it.
+  out.soft = out.soft ?? own.raised ?? mixHex(out.paper, out.ink ?? own.ink ?? "#000000", darkSurface ? 0.14 : 0.06);
   out.ink = out.ink ?? own.ink ?? "#000000";
   out.secondary = out.secondary ?? own["ink-2"] ?? out.ink;
   // Prefer the explicit hairline from the spec; never borrow the secondary text colour.
@@ -146,15 +180,15 @@ const AESTHETIC_FAMILY = {
  * specs never writes the index, so tests can compare the checked-in file with
  * what the generator would produce now.
  */
-export function buildCnStyles() {
-  const dirs = readdirSync(DESIGN_DIR, { withFileTypes: true })
+export function buildCnStyles({ designDir = DESIGN_DIR } = {}) {
+  const dirs = readdirSync(designDir, { withFileTypes: true })
     .filter((d) => d.isDirectory() && d.name.startsWith("cn-"))
     .map((d) => d.name)
     .sort();
 
   const entries = [];
   for (const slug of dirs) {
-    const md = readFileSync(resolve(DESIGN_DIR, slug, "DESIGN.md"), "utf8");
+    const md = readFileSync(resolve(designDir, slug, "DESIGN.md"), "utf8");
     const fm = frontmatter(md);
     const description = field(fm, "description");
     const headingMatch = md.match(/^# (.+?) · 设计规范/m);
@@ -191,12 +225,15 @@ export function buildCnStyles() {
       designMdUrl: `community/design-md/${slug}/DESIGN.md`,
       sourceName: "VOO 原创",
       sourceUrl: `community/design-md/${slug}/DESIGN.md`,
-      colors: roleColors(colors(fm)),
+      colors: roleColors(colors(fm), md),
       font: fontLine(md),
     });
   }
   return entries;
 }
+
+/** Kept for the index checker, which asks for the entries, not the file. */
+export const buildCnEntries = buildCnStyles;
 
 const invokedDirectly =
   process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
