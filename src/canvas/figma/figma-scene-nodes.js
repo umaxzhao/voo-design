@@ -192,7 +192,19 @@ function buildLeaf(node, box, ctx) {
 
   if (VECTOR_TYPES.has(node.type)) {
     const pen = vectorToPenNode(node.raw, box, ctx.blobs, vectorColors(node.raw));
-    if (pen) return applyCommon(node, ctx, { ...pen, name: node.name });
+    if (pen) {
+      // A path keeps its stacked strokes like any leaf; an outlined stroke is
+      // already baked into the geometry, so it is not added again.
+      const outlined = asArray(node.raw.strokeGeometry).length > 0;
+      const pathStrokes = outlined ? [] : strokePaintsOf(node.raw);
+      const primary = pathStrokes[0];
+      return applyCommon(node, ctx, {
+        ...pen, name: node.name,
+        ...(primary && (!pen.stroke || pen.stroke === "transparent")
+          ? { stroke: primary.stroke, strokeWidth: primary.strokeWidth, strokeOpacity: primary.strokeOpacity ?? 1 } : {}),
+        ...(pathStrokes.length > 1 ? { strokes: pathStrokes } : {}),
+      });
+    }
     note(ctx, `approximated:${node.type}`);
   }
 

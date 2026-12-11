@@ -846,6 +846,15 @@ it("keeps stacked strokes with no primary width", async () => {
   expect(back.document.nodes[0].strokes).toMatchObject([{ stroke: "#000000" }, { stroke: "#0000ff", strokeOpacity: 0.5, blendMode: "multiply" }]);
 });
 
+it("keeps stacked strokes on a Boolean result", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "boolean", operation: "union", x: 0, y: 0, width: 100, height: 100, fill: "#ff0000", strokeWidth: 2,
+    strokes: [{ stroke: "#000000", strokeWidth: 2 }, { stroke: "#0000ff", strokeWidth: 2, strokeOpacity: 0.5 }],
+    sources: [{ type: "rect", x: 0, y: 0, w: 60, h: 60 }, { type: "rect", x: 40, y: 40, w: 60, h: 60 }] }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(back.document.nodes[0].kind).toBe("path");
+  expect(back.document.nodes[0].strokes).toMatchObject([{ stroke: "#000000" }, { stroke: "#0000ff", strokeOpacity: 0.5 }]);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
