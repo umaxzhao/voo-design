@@ -27,7 +27,26 @@ describe("canvas context menu target", () => {
   });
 
   it("excludes the panel subtrees by selector", () => {
-    expect(CANVAS_CONTEXT_MENU_EXCLUSIONS).toContain("[data-testid=editor-properties-panel]");
-    expect(CANVAS_CONTEXT_MENU_EXCLUSIONS).toContain("input");
+    for (const selector of [
+      "input",
+      "[data-testid=editor-properties-panel]",
+      "[data-testid=editor-layers-panel]",
+      "[data-testid=page-switcher]",
+      "[data-testid=agent-panel]",
+      "[data-testid=editor-contextual-taskbar]",
+    ]) {
+      expect(CANVAS_CONTEXT_MENU_EXCLUSIONS).toContain(selector);
+    }
+  });
+
+  it("rejects targets in every floating panel", () => {
+    for (const selector of [
+      "[data-testid=editor-layers-panel]",
+      "[data-testid=page-switcher]",
+      "[data-testid=agent-panel]",
+      "[data-testid=editor-contextual-taskbar]",
+    ]) {
+      expect(isCanvasContextMenuTarget(targetIn(selector))).toBe(false);
+    }
   });
 });
