@@ -141,6 +141,14 @@ describe("free trial quota and guest error hints", () => {
     expect(html).toContain("agent.creditsRemaining");
   });
 
+  it("keeps the trial line for a guest who picked another model", () => {
+    // The balance is the free trial's, not the current model's: a guest keeps
+    // it in view after switching to a local model, or the only line that says
+    // how much trial is left vanishes with the model.
+    const html = render({ shownModelId: "local::qwen4-max", creditsBalance: 42, signedIn: false });
+    expect(html).toContain('data-testid="agent-credits-balance"');
+  });
+
   it("hides the balance for a paid model", () => {
     const html = render({ shownModelId: "claude:claude-opus-5-5", creditsBalance: 42 });
     expect(html).not.toContain('data-testid="agent-credits-balance"');
@@ -467,6 +475,12 @@ describe("a guest whose trial balance is used up", () => {
       shownModelId: "credits::voo-trial", creditsBalance: 0,
       error: "Offline", errorCode: "networkInterrupted",
     });
+    expect(html).toContain("agent.guestHint.credits");
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("offers sign-in for a spent trial on a model that is not the trial one", () => {
+    const html = render({ shownModelId: "local::qwen4-max", creditsBalance: 0, signedIn: false });
     expect(html).toContain("agent.guestHint.credits");
     expect(html).toContain('data-testid="agent-credits-signin-btn"');
   });

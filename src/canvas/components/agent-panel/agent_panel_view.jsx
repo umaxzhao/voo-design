@@ -155,10 +155,15 @@ export default function AgentPanelView({
   // Both account hints end in the same next step, so both carry the sign-in
   // button; a hint that only says "sign in" with no button would be a dead end.
   const guestAccountHint = guestHint != null && ACCOUNT_REQUIRED_HINTS.has(guestHint);
+  // The balance belongs to the free trial, not to the current model: a guest
+  // keeps it in view whichever model they picked, because switching away must
+  // not take away the only line that says how much trial is left. A signed-in
+  // user's trial balance only means something on the trial model itself.
+  const trialBalanceKnown = typeof creditsBalance === "number";
+  const showTrialBalance = trialBalanceKnown && (isTrialModel || !signedIn);
   // A known zero balance is the same news as the credits error, just before a
   // send: nothing is left and the only next step is signing in.
-  const trialExhausted =
-    !signedIn && isTrialModel && typeof creditsBalance === "number" && creditsBalance <= 0;
+  const trialExhausted = !signedIn && trialBalanceKnown && creditsBalance <= 0;
   // The error banner already carries the account hint and its button for a
   // credits or sign-in failure. Any other error still leaves the spent balance
   // as the only place that says the trial is over and an account continues it.
@@ -313,7 +318,7 @@ export default function AgentPanelView({
                 {t(resolvedBot.bot.greetingKey)}
               </h2>
               {!signedIn &&
-              creditsBalance == null &&
+              !showTrialBalance &&
               !creditsError &&
               !needsAccountModel &&
               !ACCOUNT_REQUIRED_HINTS.has(guestHintKey(errorCode)) ? (
@@ -499,7 +504,7 @@ export default function AgentPanelView({
         </div>
       )}
       <StaleDocumentNotice notice={staleNotice} onDismiss={onDismissStaleNotice} t={t} />
-      {isTrialModel && typeof creditsBalance === "number" ? (
+      {showTrialBalance ? (
         <div
           data-testid="agent-credits-balance"
           className="mx-4 mb-2 flex flex-wrap items-center gap-2 text-[11px] text-neutral-400"
