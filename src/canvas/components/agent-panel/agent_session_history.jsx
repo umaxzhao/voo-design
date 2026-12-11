@@ -49,7 +49,7 @@ export default function AgentSessionHistory({
             aria-label={t("agent.history.search")}
             placeholder={t("agent.history.search")}
             data-testid="agent-session-search"
-            className="h-8 min-w-0 flex-1 bg-transparent text-[12px] text-neutral-100 outline-none placeholder:text-neutral-500 max-sm:h-11"
+            className="h-8 min-w-0 flex-1 bg-transparent text-[12px] text-neutral-100 outline-none placeholder:text-neutral-400 max-sm:h-11"
           />
           {query ? (
             <button
