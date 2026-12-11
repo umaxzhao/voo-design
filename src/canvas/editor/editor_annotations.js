@@ -189,6 +189,17 @@ export function createAnnotations({
     setDoc(ops.updateNode(getDoc(), id, { text }), { commit: false });
   }
 
+  /** Drops the edit without touching the document or the history stack. */
+  function cancelTextEdit() {
+    if (!editingTextId) return;
+    editingTextId = null;
+    commitTextPlacement = null;
+    cancelTextPlacement = null;
+    originalText = null;
+    requestRender();
+    notify();
+  }
+
   function endTextEdit(text) {
     const id = editingTextId;
     const commitPlacement = commitTextPlacement;
@@ -238,6 +249,7 @@ export function createAnnotations({
       beginTextEdit,
       updateTextEdit,
       endTextEdit,
+      cancelTextEdit,
     },
   };
 }

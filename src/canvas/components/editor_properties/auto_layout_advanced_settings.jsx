@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SlidersHorizontal } from "lucide-react";
 import { useI18n } from "../../use_i18n.js";
+import { usePopoverFocus } from "../use_popover_focus.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 const useViewportLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /** The inspector scrolls; advanced fields must float outside its clipping box. */
@@ -13,6 +15,18 @@ export default function AutoLayoutAdvancedSettings({ children }) {
   const triggerRef = useRef(null);
   const panelRef = useRef(null);
   const label = t("editor.autoLayout.advanced");
+  usePopoverFocus({
+    open: Boolean(open && position),
+    surfaceRef: panelRef,
+    onClose: () => setOpen(false),
+    returnFocusRef: triggerRef,
+    shouldCloseOnEscape: (event) => {
+      if (event.target?.matches?.("input")) return false;
+      return ![...document.querySelectorAll('[role="listbox"]:not([data-layers-list])')].some(
+        (menu) => menu.getClientRects().length > 0,
+      );
+    },
+  });
 
   useViewportLayoutEffect(() => {
     if (!open || !panelRef.current) return;
@@ -27,10 +41,6 @@ export default function AutoLayoutAdvancedSettings({ children }) {
   }, [open]);
 
   useEffect(() => {
-    if (open && position) panelRef.current?.querySelector("button, input")?.focus();
-  }, [open, position]);
-
-  useEffect(() => {
     if (!open) return undefined;
     const close = () => setOpen(false);
     const outside = (event) => {
@@ -39,39 +49,29 @@ export default function AutoLayoutAdvancedSettings({ children }) {
         event.target.closest?.('[role="listbox"]')) return;
       close();
     };
-    const escape = (event) => {
-      if (event.key !== "Escape" || event.target?.matches?.("input")) return;
-      const nested = [...document.querySelectorAll('[role="listbox"]:not([data-layers-list])')]
-        .some((menu) => menu.getClientRects().length > 0);
-      if (nested) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      close();
-      triggerRef.current?.focus();
-    };
     document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("keydown", escape, true);
     window.addEventListener("resize", close);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("keydown", escape, true);
       window.removeEventListener("resize", close);
     };
   }, [open]);
 
   return <>
-    <button
-      ref={triggerRef}
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      onClick={() => setOpen((value) => !value)}
-      className="flex size-7 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/[0.06]"
-    >
-      <SlidersHorizontal size={14} />
-    </button>
+    <EditorTooltip title={label}>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={label}
+        title={label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="flex size-7 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/[0.06]"
+      >
+        <SlidersHorizontal size={14} />
+      </button>
+    </EditorTooltip>
     {open ? createPortal(
       <div
         ref={panelRef}

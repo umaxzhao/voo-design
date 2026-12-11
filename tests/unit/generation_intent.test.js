@@ -3,6 +3,7 @@ import {
   DEFAULT_STYLE_ID,
   buildGenerationIntent,
   buildGenerationPrompt,
+  composerGenerationIntent,
   generationBadgeText,
   generationContextText,
   referenceImageContext,
@@ -43,6 +44,12 @@ describe("welcome generation intent", () => {
     expect(prompt).toContain("welcome.guide.landing");
     expect(prompt).toContain("Style — Linear Dark");
     expect(prompt).toContain(STYLE_KITS.linear.palette.accent);
+  });
+
+  it("drops the broad scene guidance for a single primitive shape brief", () => {
+    const prompt = buildGenerationPrompt({ preset: landing, prompt: "画一个 200×120 的红色圆角矩形", styleId: DEFAULT_STYLE_ID, t });
+    expect(prompt).toContain("Creation guide — single primitive shape");
+    expect(prompt).not.toContain("welcome.guide.landing");
   });
 
   it("omits the style block when the user keeps automatic styling", () => {
@@ -111,6 +118,13 @@ describe("welcome generation intent", () => {
       { kind: "file", name: "brief.pen" },
     ])).toContain("poster.png");
     expect(referenceImageContext([{ kind: "file", name: "brief.pen" }])).toBe("");
+  });
+
+  it("keeps a template request when the composer prompt is empty", () => {
+    const intent = composerGenerationIntent({ preset: landing, prompt: "   ", t });
+    expect(intent).not.toBeNull();
+    expect(intent.kind).toBe("landing");
+    expect(intent.prompt).toContain("Creation guide");
   });
 
   it("serialises structural context for the agent turn", () => {

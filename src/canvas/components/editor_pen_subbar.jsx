@@ -16,6 +16,7 @@ import {
   IconMove,
 } from "../icons.jsx";
 import { useI18n } from "../use_i18n.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const SUB_TOOLS = [
   { id: "move", icon: IconMove, labelKey: "editor.pen.subMove" },
@@ -61,15 +62,18 @@ export default function EditorPenSubbar({
 
       <div className="mx-0.5 h-4 w-px bg-white/10" />
 
-      <button
-        type="button"
-        onClick={() => onCloseEdit?.()}
-        aria-label={t("editor.pen.closeEdit")}
-        title={t("editor.pen.closeEdit")}
-        className="rounded-full p-2 text-neutral-400 transition-all hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
-      >
-        <IconClose size={16} />
-      </button>
+      <EditorTooltip title={t("editor.pen.closeEdit")}>
+
+        <button
+          type="button"
+          onClick={() => onCloseEdit?.()}
+          aria-label={t("editor.pen.closeEdit")}
+          title={t("editor.pen.closeEdit")}
+          className="rounded-full p-2 text-neutral-400 transition-all hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
+        >
+          <IconClose size={16} />
+        </button>
+      </EditorTooltip>
     </div>
   );
 }

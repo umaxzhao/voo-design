@@ -90,7 +90,11 @@ export function updateNodes(doc, updates) {
     patchMap = new Map();
     for (const item of updates) {
       if (!item || !item.id) continue;
-      patchMap.set(item.id, item.patch ?? item);
+      const patch = item.patch ?? item;
+      // One layer can appear several times (a layout patch and a style patch
+      // from batch_mutate_layers). Merging keeps every field; overwriting
+      // silently dropped all but the last patch.
+      patchMap.set(item.id, { ...(patchMap.get(item.id) ?? {}), ...patch });
     }
   } else if (typeof updates === "object") {
     patchMap = new Map();

@@ -3,6 +3,9 @@ export default {
   // Keep essential properties-panel section labels available before the
   // deferred full dictionary chunk has finished loading.
   "editor.panels.show": "显示面板",
+  "editor.status.cursor": "光标",
+  "editor.status.noSelection": "无选中",
+  "editor.panels.hide": "隐藏面板",
   "editor.props.transform": "变换",
   "editor.props.position": "位置",
   "editor.props.frame": "画框",
@@ -133,6 +136,8 @@ export default {
   "node.rendererSaveFailed": "无法保存更改，已停止刷新",
   "common.loading": "加载中…",
   "common.close": "关闭",
+  "offline.updateAvailable": "有新版本可用。",
+  "offline.reload": "重新加载",
   "common.apply": "应用",
   "common.search": "搜索",
   "common.noResults": "无结果",

@@ -17,6 +17,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 import {
   aspectCss,
   DEFAULT_VIDEO_OUTPUT,
@@ -178,16 +179,18 @@ function ShotVideoPreview({ shot, index, t }) {
         />
       </div>
       <div className="flex items-center gap-1">
-        <button
-          type="button"
-          data-testid={`shot-preview-play-${index}`}
-          aria-label={t(playing ? "storyboard.pauseClip" : "storyboard.playClip")}
-          title={t(playing ? "storyboard.pauseClip" : "storyboard.playClip")}
-          onClick={toggle}
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-white/[0.08] text-neutral-200 hover:bg-white/[0.16] hover:text-white"
-        >
-          {playing ? <Pause size={9} /> : <Play size={9} />}
-        </button>
+        <EditorTooltip title={t(playing ? "storyboard.pauseClip" : "storyboard.playClip")} className="shrink-0">
+          <button
+            type="button"
+            data-testid={`shot-preview-play-${index}`}
+            aria-label={t(playing ? "storyboard.pauseClip" : "storyboard.playClip")}
+            title={t(playing ? "storyboard.pauseClip" : "storyboard.playClip")}
+            onClick={toggle}
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-white/[0.08] text-neutral-200 hover:bg-white/[0.16] hover:text-white"
+          >
+            {playing ? <Pause size={9} /> : <Play size={9} />}
+          </button>
+        </EditorTooltip>
         <span className="shrink-0 font-mono text-[9px] tabular-nums text-neutral-400">
           {current.toFixed(2)} / {end.toFixed(2)}s
         </span>
@@ -454,7 +457,8 @@ export default function StoryboardReview({
                   event.dataTransfer.effectAllowed = "move";
                   event.dataTransfer.setData("text/voo-shot", String(index));
                 }}
-                className="cursor-grab text-neutral-500 hover:text-neutral-300 active:cursor-grabbing"
+                data-testid={`storyboard-drag-${index}`}
+                className="cursor-grab text-neutral-400 hover:text-neutral-300 active:cursor-grabbing"
               >
                 <GripVertical size={11} />
               </span>
@@ -471,28 +475,32 @@ export default function StoryboardReview({
               <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] ${STATE_TONE[shot.state] ?? STATE_TONE.draft}`}>
                 {t(`storyboard.state.${shot.state ?? "draft"}`)}
               </span>
-              <button
-                type="button"
-                data-testid={`storyboard-up-${index}`}
-                aria-label={t("storyboard.moveUp")}
-                title={t("storyboard.moveUp")}
-                disabled={index === 0}
-                onClick={() => onMove?.(index, index - 1)}
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-white/10 hover:text-white disabled:opacity-25"
-              >
-                <ChevronUp size={10} />
-              </button>
-              <button
-                type="button"
-                data-testid={`storyboard-down-${index}`}
-                aria-label={t("storyboard.moveDown")}
-                title={t("storyboard.moveDown")}
-                disabled={index === shots.length - 1}
-                onClick={() => onMove?.(index, index + 1)}
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-white/10 hover:text-white disabled:opacity-25"
-              >
-                <ChevronDown size={10} />
-              </button>
+              <EditorTooltip title={t("storyboard.moveUp")} className="shrink-0">
+                <button
+                  type="button"
+                  data-testid={`storyboard-up-${index}`}
+                  aria-label={t("storyboard.moveUp")}
+                  title={t("storyboard.moveUp")}
+                  disabled={index === 0}
+                  onClick={() => onMove?.(index, index - 1)}
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white disabled:opacity-25"
+                >
+                  <ChevronUp size={10} />
+                </button>
+              </EditorTooltip>
+              <EditorTooltip title={t("storyboard.moveDown")} className="shrink-0">
+                <button
+                  type="button"
+                  data-testid={`storyboard-down-${index}`}
+                  aria-label={t("storyboard.moveDown")}
+                  title={t("storyboard.moveDown")}
+                  disabled={index === shots.length - 1}
+                  onClick={() => onMove?.(index, index + 1)}
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white disabled:opacity-25"
+                >
+                  <ChevronDown size={10} />
+                </button>
+              </EditorTooltip>
               <label className="ml-auto flex items-center gap-1 text-[10px] text-neutral-500">
                 {t("node.storyboard.duration")}
                 <input
@@ -506,17 +514,19 @@ export default function StoryboardReview({
                 />
                 {t("node.storyboard.secondsUnit")}
               </label>
-              <button
-                type="button"
-                onClick={() => onRemove(index)}
-                disabled={shots.length <= 1}
-                data-testid={`storyboard-delete-${index}`}
-                aria-label={t("storyboard.rippleDelete")}
-                title={t("storyboard.rippleDelete")}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-white/10 hover:text-rose-300 disabled:opacity-30"
-              >
-                <Trash2 size={11} />
-              </button>
+              <EditorTooltip title={t("storyboard.rippleDelete")} className="shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onRemove(index)}
+                  disabled={shots.length <= 1}
+                  data-testid={`storyboard-delete-${index}`}
+                  aria-label={t("storyboard.rippleDelete")}
+                  title={t("storyboard.rippleDelete")}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-rose-300 disabled:opacity-30"
+                >
+                  <Trash2 size={11} />
+                </button>
+              </EditorTooltip>
             </div>
             <textarea
               rows={2}
@@ -857,45 +867,51 @@ export default function StoryboardReview({
                       onChange={(event) => setSplitTimes((times) => ({ ...times, [shot.id]: event.currentTarget.valueAsNumber }))}
                       className={`${FIELD} h-5 w-14 text-right`}
                     />
-                    <button
-                      type="button"
-                      data-testid={`storyboard-split-${index}`}
-                      disabled={busy || !canSplit}
-                      onClick={() => onSplitShot?.(index, value)}
-                      title={t("storyboard.splitShot")}
-                      aria-label={t("storyboard.splitShot")}
-                      className={`${MINI} text-neutral-400 hover:bg-white/10 hover:text-white`}
-                    >
-                      <Scissors size={10} />
-                    </button>
+                    <EditorTooltip title={t("storyboard.splitShot")}>
+                      <button
+                        type="button"
+                        data-testid={`storyboard-split-${index}`}
+                        disabled={busy || !canSplit}
+                        onClick={() => onSplitShot?.(index, value)}
+                        title={t("storyboard.splitShot")}
+                        aria-label={t("storyboard.splitShot")}
+                        className={`${MINI} text-neutral-400 hover:bg-white/10 hover:text-white`}
+                      >
+                        <Scissors size={10} />
+                      </button>
+                    </EditorTooltip>
                   </>
                 );
               })() : null}
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setVideoIndex(index);
-                  videoInputRef.current?.click();
-                }}
-                data-testid={`storyboard-video-${index}`}
-                title={t("storyboard.attachVideo")}
-                aria-label={t("storyboard.attachVideo")}
-                className={`${MINI} ${shot.videoAsset ? "text-[#b2ffd6]" : "text-neutral-400 hover:bg-white/10 hover:text-white"}`}
-              >
-                <Video size={10} />
-                {shot.videoAsset ? t("storyboard.videoReady") : null}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onUseSelection(index)}
-                title={t("storyboard.useSelection")}
-                aria-label={t("storyboard.useSelection")}
-                className={`${MINI} ml-auto text-neutral-400 hover:bg-white/10 hover:text-white`}
-              >
-                <ImagePlus size={10} />
-              </button>
+              <EditorTooltip title={t("storyboard.attachVideo")} className="shrink-0">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setVideoIndex(index);
+                    videoInputRef.current?.click();
+                  }}
+                  data-testid={`storyboard-video-${index}`}
+                  title={t("storyboard.attachVideo")}
+                  aria-label={t("storyboard.attachVideo")}
+                  className={`${MINI} ${shot.videoAsset ? "text-[#b2ffd6]" : "text-neutral-400 hover:bg-white/10 hover:text-white"}`}
+                >
+                  <Video size={10} />
+                  {shot.videoAsset ? t("storyboard.videoReady") : null}
+                </button>
+              </EditorTooltip>
+              <EditorTooltip title={t("storyboard.useSelection")} className="ml-auto">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onUseSelection(index)}
+                  title={t("storyboard.useSelection")}
+                  aria-label={t("storyboard.useSelection")}
+                  className={`${MINI} ml-auto text-neutral-400 hover:bg-white/10 hover:text-white`}
+                >
+                  <ImagePlus size={10} />
+                </button>
+              </EditorTooltip>
             </div>
           </div>
         ))}
@@ -943,26 +959,30 @@ export default function StoryboardReview({
         >
           {t("browser.cancel")}
         </button>
-        <button
-          type="button"
-          onClick={onApprove}
-          disabled={!ready || busy}
-          data-testid="storyboard-approve"
-          title={ready ? undefined : t("storyboard.approveHint")}
-          className={`${MINI} bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12] hover:text-white`}
-        >
-          {t("storyboard.approve")}
-        </button>
-        <button
-          type="button"
-          onClick={onRenderMp4}
-          disabled={!ready || busy}
-          data-testid="storyboard-render"
-          title={ready ? undefined : t("storyboard.approveHint")}
-          className={`${MINI} bg-[#E5B2FF] px-2.5 font-medium text-black hover:bg-[#eed0ff]`}
-        >
-          {busy ? t("storyboard.working") : t("storyboard.renderMp4")}
-        </button>
+        <EditorTooltip title={ready ? undefined : t("storyboard.approveHint")}>
+          <button
+            type="button"
+            onClick={onApprove}
+            disabled={!ready || busy}
+            data-testid="storyboard-approve"
+            title={ready ? undefined : t("storyboard.approveHint")}
+            className={`${MINI} bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12] hover:text-white`}
+          >
+            {t("storyboard.approve")}
+          </button>
+        </EditorTooltip>
+        <EditorTooltip title={ready ? undefined : t("storyboard.approveHint")}>
+          <button
+            type="button"
+            onClick={onRenderMp4}
+            disabled={!ready || busy}
+            data-testid="storyboard-render"
+            title={ready ? undefined : t("storyboard.approveHint")}
+            className={`${MINI} bg-[#E5B2FF] px-2.5 font-medium text-black hover:bg-[#eed0ff]`}
+          >
+            {busy ? t("storyboard.working") : t("storyboard.renderMp4")}
+          </button>
+        </EditorTooltip>
       </div>
     </div>
   );

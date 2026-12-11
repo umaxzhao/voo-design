@@ -69,9 +69,7 @@ export function filterDesignSystems(systems, { category = "all", mode = "all", q
     } else if (category !== "all") {
       if (!system.appTypes?.includes(category)) return false;
     }
-    if (mode !== "all" && system.builtIn) {
-      if (system.mode !== mode) return false;
-    }
+    if (mode !== "all" && system.mode && system.mode !== mode) return false;
     if (!needle) return true;
     const haystack = [
       system.id,

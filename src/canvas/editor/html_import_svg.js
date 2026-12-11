@@ -2,7 +2,7 @@
 
 import { parseInlineStyle } from "./html_import_style.js";
 import { NODE_KIND } from "./scene_model.js";
-import { parseSvgStringToNodes } from "./editor_svg_import.js";
+import { parseSvgWithUiLanguage } from "./editor_svg_import.js";
 
 const SVG_TAGS = new Set([
   "svg",
@@ -18,6 +18,17 @@ const SVG_TAGS = new Set([
   "defs",
   "clippath",
   "mask",
+  "switch",
+  "symbol",
+  "use",
+  "image",
+  "title",
+  "desc",
+  "marker",
+  "lineargradient",
+  "radialgradient",
+  "stop",
+  "pattern",
 ]);
 
 function escapeAttribute(value) {
@@ -71,7 +82,7 @@ function viewBoxOrigin(element) {
 /** SVG paths and shapes stay editable and retain their nested group identity. */
 export function importInlineSvg(element, box, parentId) {
   const markup = serializeSvgTree(element);
-  const parsed = parseSvgStringToNodes(markup);
+  const parsed = parseSvgWithUiLanguage(markup);
   if (!parsed.nodes.length) return [];
   const origin = viewBoxOrigin(element);
   const scaleX = box.width / (parsed.width || box.width);

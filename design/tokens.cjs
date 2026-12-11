@@ -121,6 +121,8 @@ const ACCENTS = {
     "node port: image (tailwind.config.js port.image) — see note above",
   "#b2ccff": "node port: text (tailwind.config.js port.text)",
   "#ffe066": "yellow — library & assets highlight",
+  "#fb7185": "error text (rose-400) — semantic --voo-error",
+  "#fcd34d": "warning text (amber-300) — semantic --voo-warning",
 };
 
 /**

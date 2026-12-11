@@ -2,6 +2,7 @@ import PropTypes from "prop-types";
 import { useI18n } from "../../use_i18n.js";
 import { STROKE_ALIGN } from "../../editor/stroke_style.js";
 import { NODE_KIND } from "../../editor/scene_doc_factory.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 export function strokeAlignmentState(node) {
   const closed = node.kind !== NODE_KIND.TEXT && (node.kind !== NODE_KIND.PATH ||
@@ -79,23 +80,25 @@ export default function StrokeAlignmentControl({
       className={`flex h-7 shrink-0 items-center gap-0.5 rounded-lg bg-neutral-800 p-0.5 ${disabled ? "opacity-40" : ""}`}
     >
       {ALIGNMENTS.map(({ value: alignment, label, position }) => (
-        <button
-          key={alignment}
-          type="button"
-          aria-label={t(label)}
-          title={t(label)}
-          data-inspector-control="toggle"
-          aria-pressed={value === alignment}
-          disabled={disabled}
-          onClick={() => onChange(alignment)}
-          className={`flex h-6 w-6 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
-            value === alignment
-              ? "bg-white/[0.12] text-white"
-              : "text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200"
-          }`}
-        >
-          <StrokePositionIcon position={position} />
-        </button>
+        <EditorTooltip title={t(label)} key={alignment}>
+          <button
+            key={alignment}
+            type="button"
+            aria-label={t(label)}
+            title={t(label)}
+            data-inspector-control="toggle"
+            aria-pressed={value === alignment}
+            disabled={disabled}
+            onClick={() => onChange(alignment)}
+            className={`flex h-6 w-6 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+              value === alignment
+                ? "bg-white/[0.12] text-white"
+                : "text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200"
+            }`}
+          >
+            <StrokePositionIcon position={position} />
+          </button>
+        </EditorTooltip>
       ))}
     </div>
   );

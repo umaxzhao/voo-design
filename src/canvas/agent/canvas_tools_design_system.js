@@ -51,8 +51,8 @@ function mapEngineError(error, context) {
   });
 }
 
-function requireEditor() {
-  const editor = typeof window !== "undefined" ? window.__vooEditor : null;
+function requireEditor(context = {}) {
+  const editor = context?.editor ?? (typeof window !== "undefined" ? window.__vooEditor : null);
   if (!editor) {
     throw Object.assign(new Error(TOOL_ERROR.NO_EDITOR), {
       code: TOOL_ERROR.NO_EDITOR,
@@ -198,8 +198,8 @@ function normalizeComponentResult(result, fallbackLayerId = null) {
   };
 }
 
-function createComponent(args = {}) {
-  const editor = requireEditor();
+function createComponent(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const layerId = requireId(args.layerId, "layerId");
   const node = requireNode(editor, layerId);
   const name =
@@ -232,8 +232,8 @@ function createComponent(args = {}) {
   };
 }
 
-function createInstance(args = {}) {
-  const editor = requireEditor();
+function createInstance(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const componentId = requireId(args.componentId, "componentId");
   const x = args.x;
   const y = args.y;
@@ -290,8 +290,8 @@ function createInstance(args = {}) {
   };
 }
 
-function listStyles(args = {}) {
-  const editor = requireEditor();
+function listStyles(args = {}, context = {}) {
+  const editor = requireEditor(context);
   if (args.type !== undefined && !STYLE_TYPES.includes(args.type)) {
     invalidArgs(`Invalid argument "type": expected one of ${STYLE_TYPES.join(", ")}, got ${JSON.stringify(args.type)}`);
   }
@@ -302,8 +302,8 @@ function listStyles(args = {}) {
   return { ok: true, styles: library };
 }
 
-function createStyle(args = {}) {
-  const editor = requireEditor();
+function createStyle(args = {}, context = {}) {
+  const editor = requireEditor(context);
   if (!STYLE_TYPES.includes(args.type)) invalidArgs(`Invalid argument "type": expected one of ${STYLE_TYPES.join(", ")}, got ${JSON.stringify(args.type)}`);
   if (typeof args.name !== "string" || args.name.trim() === "") invalidArgs(`Invalid argument "name": expected a non-empty string, got ${JSON.stringify(args.name)}`);
   let fromLayerId = args.fromLayerId ?? args.fromNodeId ?? null;
@@ -338,8 +338,8 @@ function createStyle(args = {}) {
   };
 }
 
-function applyStyle(args = {}) {
-  const editor = requireEditor();
+function applyStyle(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const layerId = requireId(args.layerId, "layerId");
   if (!STYLE_TYPES.includes(args.type)) invalidArgs(`Invalid argument "type": expected one of ${STYLE_TYPES.join(", ")}, got ${JSON.stringify(args.type)}`);
   const styleId = requireId(args.styleId, "styleId");
@@ -356,8 +356,8 @@ function applyStyle(args = {}) {
   return { ok: true, layerId, type: args.type, styleId };
 }
 
-function listVariables(args = {}) {
-  const editor = requireEditor();
+function listVariables(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const doc = migrateColorVariablesV1(getDocument(editor));
   const model = getVariablesModel(doc);
   const collections = model.collections.filter(
@@ -381,8 +381,8 @@ function listVariables(args = {}) {
   return { ok: true, collections, variables };
 }
 
-function bindVariable(args = {}) {
-  const editor = requireEditor();
+function bindVariable(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const layerId = requireId(args.layerId, "layerId");
   const variableId = requireId(args.variableId, "variableId");
   const target = args.target ?? "fill";

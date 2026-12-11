@@ -11,7 +11,7 @@
     max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
 }
 
-@media (width <= 640px) {
+@media (width <= 768px) {
   [data-editor-context-surface] [role="menuitem"] {
     min-height: 48px;
   }
@@ -19,7 +19,7 @@
 
 /* A narrow mouse window keeps separate tool and menu actions. Give each
    its own space in the existing horizontally scrollable toolbar. */
-@media (width <= 640px) and (pointer: fine) {
+@media (width <= 768px) and (pointer: fine) {
   [data-testid="design-editor"] .editor-toolbar-family {
     width: max-content;
     height: 48px;

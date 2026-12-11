@@ -1,5 +1,4 @@
-import { AGENT_SETTING } from "../../agent/agent-settings.js";
-import { setSetting } from "../../../shared/settings.js";
+import { setActiveBotModel } from "../../agent/agent-model-selection.js";
 
 /**
  * The default `cli:model` each onboarding agent runs. The panel sends turns to
@@ -18,6 +17,6 @@ export function applyAgentModel(agent) {
   // profile model. Never persist a model route our agent runner cannot use.
   if (Object.hasOwn(AGENT_DEFAULT_MODELS, agent) && AGENT_DEFAULT_MODELS[agent] === null) return false;
   const model = AGENT_DEFAULT_MODELS[agent] ?? AGENT_DEFAULT_MODELS.claude;
-  setSetting(AGENT_SETTING.MODEL, model);
+  void setActiveBotModel(model);
   return true;
 }

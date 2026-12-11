@@ -32,7 +32,11 @@ function drillOneLevel(api, hit) {
   const selectedGroupId = api.getSelectedGroup?.()?.id ?? api.getSelectedGroupId?.() ?? null;
   const decision = canvasDrillTarget(doc, hit, { selectedIds, selectedGroupId });
   if (!decision || decision.action !== "select") return false;
-  api.setIsolationGroupId?.(decision.node.parentId ?? null);
+  // `setIsolationGroupId` is engine-internal (it is stripped from the public
+  // API); `enterGroup` is the public door and also selects the target child.
+  if (!api.enterGroup?.(decision.node.id)) {
+    api.setIsolationGroupId?.(decision.node.parentId ?? null);
+  }
   api.select(decision.node.id);
   return true;
 }
@@ -217,8 +221,12 @@ export function handleEditorDoubleClick(event, { api, nodeHandleUnder } = {}) {
   // With a Frame/Group already selected, double-click first drills into it;
   // the leaf editor owns the next double-click.
   const selected = api.getSelected?.() ?? api.getSelectedNodes?.()?.[0] ?? null;
+  // A group selection lists every member, so the primary selected node can be
+  // the leaf while the group is still the unit that owns the selection.
+  const selectedGroup = api.getSelectedGroup?.() ?? null;
   const selectedIsContainer = Boolean(
-    selected && (isFrameSelectionBoundary(selected) || selected.kind === NODE_KIND.GROUP),
+    selectedGroup ||
+      (selected && (isFrameSelectionBoundary(selected) || selected.kind === NODE_KIND.GROUP)),
   );
   if (hit && selectedIsContainer && currentTool === TOOL.SELECT && drillOneLevel(api, hit)) return;
   // With nothing selected, a directly editable leaf wins: text edits in place

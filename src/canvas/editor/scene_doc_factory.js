@@ -36,8 +36,14 @@ export function newId() {
   return crypto.randomUUID();
 }
 
+const NEUTRAL_ADJUSTMENTS_MARK = Symbol("voo.neutralAdjustments");
+
+/**
+ * The neutral adjustment record. Its mark is non-enumerable, so JSON, object
+ * spread and structured clone never carry it into a real document value.
+ */
 export function createDefaultAdjustments() {
-  return {
+  const adjustments = {
     brightness: { enabled: true, value: 0 },
     contrast: { enabled: true, value: 0 },
     hue: { enabled: true, value: 0, colorize: false, bands: null },
@@ -157,21 +163,42 @@ export function createDefaultAdjustments() {
     // Non-destructive live filter stack (Affinity Live Filters); empty = none.
     liveFilters: [],
   };
+  Object.defineProperty(adjustments, NEUTRAL_ADJUSTMENTS_MARK, { value: true });
+  return adjustments;
 }
 
-/** Freeze a value and everything below it, so sharing it is safe. */
+/** True only for a record built by `createDefaultAdjustments` and not rebuilt. */
+export function isNeutralAdjustments(value) {
+  return value?.[NEUTRAL_ADJUSTMENTS_MARK] === true;
+}
+
 function deepFreeze(value) {
   if (!value || typeof value !== "object" || Object.isFrozen(value)) return value;
-  Object.freeze(value);
-  for (const child of Object.values(value)) deepFreeze(child);
-  return value;
+  for (const key of Object.keys(value)) deepFreeze(value[key]);
+  return Object.freeze(value);
 }
 
 /**
- * Every node starts neutral, so one frozen instance is shared instead of
- * building the adjustment tree per node. A change copies the branch it edits.
+ * The one neutral adjustment record FIG imports share instead of materializing
+ * a 45-key object per layer. Frozen so an in-place edit fails loudly instead of
+ * changing every layer. Structured clone does not preserve frozenness, so
+ * `freezeSharedAdjustments` re-freezes the shared copy after a worker transfer.
  */
-const DEFAULT_ADJUSTMENTS = deepFreeze(createDefaultAdjustments());
+export const NEUTRAL_ADJUSTMENTS = deepFreeze(createDefaultAdjustments());
+
+/** Re-freeze adjustment records that several nodes share after a structured clone. */
+export function freezeSharedAdjustments(document) {
+  const seen = new Map();
+  for (const page of document?.pages ?? []) {
+    for (const node of page?.sceneDoc?.nodes ?? []) {
+      const adjustments = node?.adjustments;
+      if (!adjustments || typeof adjustments !== "object") continue;
+      const count = (seen.get(adjustments) ?? 0) + 1;
+      seen.set(adjustments, count);
+      if (count === 2) deepFreeze(adjustments);
+    }
+  }
+}
 
 export function getBaseDefaults() {
   return {
@@ -184,7 +211,10 @@ export function getBaseDefaults() {
     rotation: 0,
     shear: 0,
     clipTo: null,
-    adjustments: DEFAULT_ADJUSTMENTS,
+    // Layers that never touch their adjustments share the one frozen neutral
+    // record. Editors replace the object on edit, so this stays read-only and
+    // autosave can recognise it by identity instead of a 45-key deep compare.
+    adjustments: NEUTRAL_ADJUSTMENTS,
     effects: null,
     prompt: "",
   };

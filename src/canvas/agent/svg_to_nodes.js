@@ -34,6 +34,8 @@
  *   are ignored with a warning: defs/gradients are NOT flattened.
  */
 
+import { estimatedBaselineOffset } from "../editor/text_baseline.js";
+
 const IDENTITY_MATRIX = Object.freeze([1, 0, 0, 1, 0, 0]);
 const DEFAULT_FILL = "#000000";
 const DEFAULT_SOURCE_SIZE = 100;
@@ -1209,7 +1211,11 @@ function buildTextElement(attrs, paint, matrix, ctx, element) {
       const textWidth = estimateSvgTextWidth(tContent, tFontSize, letterSpacing);
       const anchorOffsetX = calculateSvgTextAnchorOffset(textAnchor, textWidth);
 
-      const tpt = applyMatrix(matrix, tx + anchorOffsetX, ty - tFontSize);
+      const tpt = applyMatrix(
+        matrix,
+        tx + anchorOffsetX,
+        ty - estimatedBaselineOffset(tFontSize),
+      );
       nodes.push({
         kind: "text",
         x: round(tpt.x),
@@ -1255,7 +1261,11 @@ function buildTextElement(attrs, paint, matrix, ctx, element) {
   const textWidth = estimateSvgTextWidth(content, fontSize, letterSpacing);
   const anchorOffsetX = calculateSvgTextAnchorOffset(textAnchor, textWidth);
 
-  const pt = applyMatrix(matrix, x + anchorOffsetX, y - fontSize);
+  const pt = applyMatrix(
+    matrix,
+    x + anchorOffsetX,
+    y - estimatedBaselineOffset(fontSize),
+  );
   return {
     kind: "text",
     x: round(pt.x),

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { confirmAction } from "./confirm_action_service.js";
 import {
   ChevronDown,
   Clock3,
@@ -23,6 +24,7 @@ import {
   WELCOME_FOLDERS_EVENT,
   WELCOME_MENU_ACTION_EVENT,
 } from "./welcome_dashboard/welcome_events.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /** Shows open projects as tabs on desktop and a single project menu on mobile. */
 export default function CanvasTabBar() {
@@ -90,9 +92,15 @@ export default function CanvasTabBar() {
         welcomeOpen={welcomeOpen}
         onSwitch={switchDocument}
         onClose={(id) =>
-          closeDocument(id, () =>
-            autoSave ? true : window.confirm(t("editor.exit.confirmBody")),
-          )
+          closeDocument(id, () => {
+            if (autoSave) return true;
+            void confirmAction({
+              title: t("editor.exit.confirmTitle"),
+              body: t("editor.exit.confirmBody"),
+              testId: "confirm-close-tab",
+            }).then((confirmed) => { if (confirmed) closeDocument(id, () => true); });
+            return false;
+          })
         }
         onNew={() => newVooProject()}
       />
@@ -123,7 +131,7 @@ export default function CanvasTabBar() {
                 role="img"
                 aria-label={t("canvasTabs.unsaved")}
                 title={t("canvasTabs.unsaved")}
-                className="size-1.5 shrink-0 rounded-full bg-amber-400"
+                className="size-1.5 shrink-0 rounded-full border border-amber-400"
               />
             ) : (
               <span
@@ -284,7 +292,7 @@ export default function CanvasTabBar() {
                       <span
                         role="img"
                         aria-label={t("canvasTabs.unsaved")}
-                        className="size-1.5 shrink-0 rounded-full bg-amber-400"
+                        className="size-1.5 shrink-0 rounded-full border border-amber-400"
                       />
                     ) : null}
                     {active && !welcomeOpen ? (
@@ -293,23 +301,29 @@ export default function CanvasTabBar() {
                       </span>
                     ) : null}
                   </button>
+                  <EditorTooltip title={t("canvasTabs.close")} className="shrink-0">
                   <button
                     type="button"
                     aria-label={`${t("canvasTabs.close")}: ${label}`}
                     title={t("canvasTabs.close")}
                     onClick={(e) => {
                       e.stopPropagation();
-                      closeDocument(document.id, () =>
-                        autoSave
-                          ? true
-                          : window.confirm(t("editor.exit.confirmBody")),
-                      );
+                      closeDocument(document.id, () => {
+                        if (autoSave) return true;
+                        void confirmAction({
+                          title: t("editor.exit.confirmTitle"),
+                          body: t("editor.exit.confirmBody"),
+                          testId: "confirm-close-tab",
+                        }).then((confirmed) => { if (confirmed) closeDocument(document.id, () => true); });
+                        return false;
+                      });
                       setMobileMenuOpen(false);
                     }}
                     className="mr-1 flex size-8 [@media(pointer:coarse)]:size-10 [@media(pointer:coarse)]:min-w-[40px] [@media(pointer:coarse)]:min-h-[40px] shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-[#a7ffd4]"
                   >
                     <X size={13} aria-hidden="true" />
                   </button>
+                  </EditorTooltip>
                 </div>
               );
             })}

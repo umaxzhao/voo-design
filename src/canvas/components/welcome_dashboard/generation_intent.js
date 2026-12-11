@@ -7,6 +7,7 @@
  * DOM events, component mount order, or which panel is currently open.
  */
 import { fromDesignSystemPreset } from "../../agent/design_system/from-preset.js";
+import { classifyPrimitiveRequest } from "../../agent/design_prejudgment.js";
 import { AI_GEN_TYPES } from "./welcome_constants.js";
 import { DEFAULT_STYLE_ID, DEFAULT_DESIGN_SYSTEM_ID, MAX_REFERENCE_IMAGES, MAX_REFERENCE_BYTES, styleById } from "./generation-options.js";
 import { designSystemById } from "./design-system-options.js";
@@ -36,7 +37,16 @@ export function resolveDesignSystemIntent(id, t = (key) => key, locale = "en", {
  */
 export function buildGenerationPrompt({ preset, prompt, styleId, designSystem, t = (key) => key }) {
   const sections = [String(prompt ?? "").trim()];
-  if (preset?.guidance) {
+  const primitive = classifyPrimitiveRequest(prompt);
+  if (primitive.primitive) {
+    // A single shape must not inherit a whole scene's guidance: the landing
+    // page brief turns "a red rounded rectangle" into a full page.
+    sections.push(
+      "Creation guide — single primitive shape:\n" +
+        "Create exactly one shape with create_shape using the requested size, corner radius, colour and position. " +
+        "Then adjust it with mutate_layer_style / mutate_layer_layout if needed. Do not build a page around it.",
+    );
+  } else if (preset?.guidance) {
     sections.push(`Creation guide — ${t(preset.label)}:\n${t(preset.guidance)}`);
   }
   if (designSystem?.contract) {
@@ -53,6 +63,15 @@ export function buildGenerationPrompt({ preset, prompt, styleId, designSystem, t
     );
   }
   return sections.filter(Boolean).join("\n\n");
+}
+
+/**
+ * The intent a welcome-composer submit hands to the agent. A selected design
+ * type is itself a request: its creation guide is part of the prompt, so an
+ * empty composer must not fall back to opening an empty project.
+ */
+export function composerGenerationIntent({ prompt, ...options } = {}) {
+  return buildGenerationIntent({ ...options, prompt: String(prompt ?? "").trim() });
 }
 
 /**

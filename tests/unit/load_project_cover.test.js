@@ -25,6 +25,14 @@ describe("project cover loading limits", () => {
     expect(state.draft).not.toHaveBeenCalled();
   });
 
+  it("rejects a missing project file and retries instead of caching the failure", async () => {
+    state.read.mockRejectedValue(new Error("File voo_doc_missing not found"));
+    const item = { id: "missing", path: "/work/missing.voo" };
+    await expect(loadProjectCover(item)).rejects.toThrow("not found");
+    await expect(loadProjectCover(item)).rejects.toThrow("not found");
+    expect(state.read).toHaveBeenCalledTimes(2);
+  });
+
   it("does not start queued reads against a different workspace", async () => {
     const pending = loadProjectCover({ id: "old-workspace" });
     state.driver = {};

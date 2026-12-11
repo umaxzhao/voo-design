@@ -8,6 +8,7 @@
 - [engineering-workflow.md](engineering-workflow.md): module ownership, acceptance rows, affected checks and evidence limits
 - [cross-platform-known-boundaries.md](cross-platform-known-boundaries.md): expected macOS/Linux differences (font metrics, rasterization) and how to tell them from defects
 - [linux-release-acceptance.md](linux-release-acceptance.md): Linux build, packaging checks, AppImage patch, install and functional acceptance
+- [r8-acceptance-sealing-checklist.md](r8-acceptance-sealing-checklist.md): gap list for sealing the r8 acceptance package (owner action, nothing sealed here)
 
 ## Agents and MCP
 - [agents.md](agents.md): design agent, canvas tools, local CLI agents (Claude Code, Codex, OpenCode, Antigravity, DeepSeek Harness)
@@ -16,6 +17,9 @@
 ## Editor features
 - [editor-resources.md](editor-resources.md): Assets browser, workspace Resources directory, components and template insertion
 - [design-systems.md](design-systems.md): signature systems, welcome choice and agent contracts
+- [offline-app-shell.md](offline-app-shell.md): opt-in service-worker shell, cache strategy, update prompt and how to disable it
+- [voo-design-skill-reference.md](voo-design-skill-reference.md): house skill context size, section bytes, redundancy and trim attempts
+- [skills-guide.md](skills-guide.md): user guide for the skills list (install, groups, search, import/export, external packs)
 - [properties-panel.md](properties-panel.md), [pages-artboards.md](pages-artboards.md), [export-quality.md](export-quality.md), [web-image-extension.md](web-image-extension.md)
 
 ## Release and deployment
@@ -23,6 +27,11 @@
 Run `node scripts/verify-editor-release.mjs` on the exact clean commit being released. It checks the build, design rules, all unit tests, the registered browser suites and source immutability. The JSON output identifies that commit; copy it to the local delivery artifacts directory rather than adding another dated report to this index. Git/remote and production state must be checked independently, rather than inferred from a past report.
 
 - [release-checklist.md](release-checklist.md), [code-signing.md](code-signing.md), [installer-size.md](installer-size.md), [deploy-la.md](deploy-la.md) (editor deploys to `la2`)
+- [qa/visual-regression.md](qa/visual-regression.md): PR-only pixel gate over the key editor surfaces (20 screenshots in dark/light), its thresholds, diff artifacts and baseline update policy
+- [qa/browser-compat.md](qa/browser-compat.md): Chromium/WebKit/Firefox smoke matrix for the draw → select → move → undo → PNG export flow
+- [qa/indexeddb-blob-audit.md](qa/indexeddb-blob-audit.md): every IndexedDB store and whether it can hand WebKit a Blob/File
+- [qa/feature-detection.md](qa/feature-detection.md): optional browser APIs (File System Access, OPFS, SharedArrayBuffer, OffscreenCanvas, WebGL2, WebCodecs, createImageBitmap) and their fallbacks
+- [qa/offline-behaviour.md](qa/offline-behaviour.md): what a network-disabled reload and local document open do (no service worker, no app-shell cache)
 
 ## Performance
 - [Evidence map](performance/README.md): distinguishes CPU, historical raster FPS, current GPU FPS and WASM results; no mixed-backend aggregate

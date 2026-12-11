@@ -50,6 +50,12 @@ export function WelcomeMenuSurface({ label, onClose, children }) {
           closeRef.current?.();
           return;
         }
+        if (event.key === "Tab") {
+          // Let the cleanup put focus back on the trigger, then continue the
+          // browser's Tab order from there instead of behind the menu.
+          closeRef.current?.();
+          return;
+        }
         // Portalled submenus own their arrow navigation even though React events bubble here.
         if (event.target.closest('[role="menu"]') !== event.currentTarget) return;
         if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;

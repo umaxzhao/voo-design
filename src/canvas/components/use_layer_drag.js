@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { autoScrollDelta } from "./layer_drag_autoscroll.js";
 import {
   allowedSlotRange,
   childSlotToRootIndex,
@@ -244,11 +245,13 @@ export default function useLayerDrag({
         const list = listRef.current;
         if (list) {
           const rect = list.getBoundingClientRect();
-          if (session.pointerY < rect.top + AUTOSCROLL_EDGE_PX) {
-            list.scrollTop -= AUTOSCROLL_STEP_PX;
-          } else if (session.pointerY > rect.bottom - AUTOSCROLL_EDGE_PX) {
-            list.scrollTop += AUTOSCROLL_STEP_PX;
-          }
+          list.scrollTop += autoScrollDelta({
+            pointerY: session.pointerY,
+            top: rect.top,
+            bottom: rect.bottom,
+            edge: AUTOSCROLL_EDGE_PX,
+            step: AUTOSCROLL_STEP_PX,
+          });
           measure();
         }
         session.frame = requestAnimationFrame(tick);

@@ -1,6 +1,6 @@
 import { dataUrlToBlob } from "../../store/db.js";
 import { regionHost } from "../../editor/doc_ops_regions.js";
-import { repaintFailureCode } from "./raster-action-helpers.js";
+import { isMattingFailure, repaintFailureCode } from "./raster-action-helpers.js";
 
 async function matteFor(imageDataUrl, onProgress, isCurrent) {
   try {
@@ -70,6 +70,9 @@ const removeBackground = async (modelReady = false) => {
       if (!isCurrent()) return false;
       console.error("removeBackground error:", err);
       setMaskError(repaintFailureCode(err));
+      // A cached model that cannot run leaves no way forward: offer the
+      // re-download (which clears the cache) instead of only a toast.
+      if (isMattingFailure(err)) context.onMattingRunFailed?.(() => removeBackground(true));
       return false;
     } finally {
       setMaskProgress(null);

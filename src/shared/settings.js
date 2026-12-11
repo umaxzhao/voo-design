@@ -20,6 +20,7 @@ const STORAGE_KEYS = [
   "agent.apiKey",
   "agent.baseUrl",
   "agent.model",
+  "agent.modelByBot",
   "agent.imageProviderId",
   "agent.imageModelId",
   "agent.text.providerId",
@@ -33,6 +34,8 @@ const STORAGE_KEYS = [
   "agent.styleNote",
   "agent.mcpServers",
   "agent.skills",
+  "agent.skillGroupCollapsed",
+  "agent.skillGroupOrder",
   "agent.externalSkillPacks",
   "ciw.currentWorkflowId",
   "ciw.providerModels",
@@ -49,6 +52,7 @@ const STORAGE_KEYS = [
   "voo.agent.activePersonaId",
   "voo.agent.customPersonas",
   "voo.modelRoutes",
+  "voo.vector.qwenSvg.enabled",
   // The performance tier decides which default a new node gets, so both halves
   // are read synchronously while a node is built (contract §1.2): the user's
   // override and the cache the probe writes at startup.
@@ -81,6 +85,9 @@ const STORAGE_KEYS = [
   // Optional background draft saver for saved documents (crash recovery).
   "voo.editor.autoSaveDrafts",
   "voo.editor.versionHistory",
+  "voo.editor.vectorizeMode",
+  "voo.editor.vectorizeThreshold",
+  "voo.editor.vectorizeDetail",
   // User-created design systems; built-in presets are code, not settings.
   "voo.designSystems.custom",
   // Default design system for new generations ("auto" = crafted per brief).
@@ -122,8 +129,11 @@ function writeMirror(key, value) {
     } else {
       globalThis.localStorage?.setItem(key, JSON.stringify(value));
     }
-  } catch {
-    // The mirror is a convenience; storage denial only costs sync reads.
+  } catch (error) {
+    // With no authoritative store (standalone/Tauri) the mirror is the only
+    // persistence, so a denied write must reach the caller instead of being
+    // silently lost. With chrome.storage or a transport it stays a convenience.
+    if (!storageArea() && !transport) throw error;
   }
 }
 

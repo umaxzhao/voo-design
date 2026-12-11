@@ -31,3 +31,15 @@ describe("AiRepairDownloadDialog module", () => {
     expect(html).not.toContain("editor.aiRepair.downloadTitle");
   });
 });
+
+it("offers a retry after a failed matting run", () => {
+  const html = renderToStaticMarkup(
+    <AiRepairDownloadDialog
+      state={{ phase: "runFailed", kind: "matting", progress: 0 }}
+      onCancel={() => {}}
+      onDownload={() => {}}
+    />,
+  );
+  expect(html).toContain('role="dialog"');
+  expect(html).toContain("editor.matting.retry");
+});

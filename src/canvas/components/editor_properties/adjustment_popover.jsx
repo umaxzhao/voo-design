@@ -16,6 +16,7 @@ import AdjustmentControls from "./adjustment_controls.jsx";
 import EffectControls from "./effect_controls.jsx";
 import ScrubField from "../scrub_field.jsx";
 import { IconEye, IconEyeOff } from "../../icons.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 export function LayerEffectControls({ kind, node, edit, commitNow, t }) {
   if (kind === "layerBlur" || kind === "backgroundBlur") {
@@ -169,19 +170,21 @@ export default function AdjustmentPopover({
             {title}
           </span>
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={toggleEnabled}
-              className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
-                isEnabled
-                  ? "text-neutral-300 hover:bg-white/10 hover:text-white"
-                  : "text-neutral-500 hover:bg-white/10 hover:text-neutral-400"
-              }`}
-              title={t(isEnabled ? "editor.hide" : "editor.show")}
-              aria-label={t(isEnabled ? "editor.hide" : "editor.show")}
-            >
-              {isEnabled ? <IconEye size={14} /> : <IconEyeOff size={14} />}
-            </button>
+            <EditorTooltip title={t(isEnabled ? "editor.hide" : "editor.show")}>
+              <button
+                type="button"
+                onClick={toggleEnabled}
+                className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                  isEnabled
+                    ? "text-neutral-300 hover:bg-white/10 hover:text-white"
+                    : "text-neutral-400 hover:bg-white/10 hover:text-neutral-300"
+                }`}
+                title={t(isEnabled ? "editor.hide" : "editor.show")}
+                aria-label={t(isEnabled ? "editor.hide" : "editor.show")}
+              >
+                {isEnabled ? <IconEye size={14} /> : <IconEyeOff size={14} />}
+              </button>
+            </EditorTooltip>
             <button
               type="button"
               onClick={onClose}

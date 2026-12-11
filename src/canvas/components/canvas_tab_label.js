@@ -6,3 +6,8 @@ export function documentLabel(document, active, currentFileName) {
   const name = active ? currentFileName : document.fileName;
   return name?.replace(/\.voo$/i, "") || FALLBACK_NAME;
 }
+
+/** Browser tab title: the open document first, the app name otherwise. */
+export function pageTitle(label) {
+  return label ? `${label} · VOO Create` : "VOO Create";
+}

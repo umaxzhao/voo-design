@@ -1,4 +1,4 @@
-use crate::document::{Clipboard, Document, DropPosition, History, Node, SnapGuide, SpacingGuide, parse_variant_name, text_segments};
+use crate::document::{Clipboard, Document, DropPosition, History, MeasureGuide, Node, SnapGuide, SpacingGuide, parse_variant_name, text_segments};
 use crate::recents::Recents;
 use crate::psd;
 use crate::svg_import;
@@ -119,7 +119,15 @@ pub struct EditorView {
     /// Imported documents may carry unmeasured (zero-sized) text nodes.
     needs_text_measure: bool,
     /// Cached raster of a document that needs compositing, keyed by content.
-    raster_cache: RefCell<Option<(u64, Arc<RenderImage>)>>,
+    raster_tiles: RefCell<Option<TileSet>>,
+    /// Pending debounced high-resolution redraw; replaced on every camera change.
+    raster_settle: RefCell<Option<gpui::Task<()>>>,
+    /// Key the pending redraw is for, so unchanged frames do not restart it.
+    raster_pending: RefCell<Option<RasterKey>>,
+    /// Camera identity of the current tiles; a completed task with an older
+    /// generation must never overwrite the newer camera.
+    raster_key: RefCell<Option<RasterKey>>,
+    raster_generation: std::cell::Cell<u64>,
     /// Instance-expanded document, keyed by document revision.
     expanded_cache: crate::document::RevisionCache<std::rc::Rc<Document>>,
     image_cache: RefCell<HashMap<String, Arc<RenderImage>>>,
@@ -137,6 +145,10 @@ pub struct EditorView {
     stage_origin: Option<Bounds<Pixels>>,
     fitted: bool,
     drag: Option<Drag>,
+    /// Alt distance readouts for the current move drag.
+    alt_measures: Vec<MeasureGuide>,
+    /// Windowed frame benchmark driven from render(), if enabled.
+    window_bench: Option<WindowBench>,
     /// macOS Core Animation overlay used when a document needs blend modes
     /// or masks that GPUI's primitives cannot express.
     #[cfg(target_os = "macos")]
@@ -152,6 +164,101 @@ struct Drag {
     spacings: Vec<SpacingGuide>,
     additive: bool,
     moved: bool,
+}
+
+/// Per-category paint cost accumulated across benchmark frames.
+#[derive(Default)]
+struct PaintProfile {
+    frames: u64,
+    text_ns: u64,
+    path_ns: u64,
+    shape_ns: u64,
+    image_ns: u64,
+    other_ns: u64,
+    /// Whole per-node iteration, including bounds and clip lookup.
+    loop_ns: u64,
+    /// Painted frames, for the per-frame averages.
+    paint_frames: u64,
+}
+
+impl PaintProfile {
+    fn record(&mut self, kind: &str, nanos: u64) {
+        self.frames += 1;
+        match kind {
+            "text" => self.text_ns += nanos,
+            "path" => self.path_ns += nanos,
+            "image" => self.image_ns += nanos,
+            "ellipse" | "rect" => self.shape_ns += nanos,
+            _ => self.other_ns += nanos,
+        }
+    }
+
+    fn to_json(&self) -> serde_json::Value {
+        let ms = |nanos: u64| nanos as f64 / 1_000_000.0;
+        let frames = self.paint_frames.max(1);
+        serde_json::json!({
+            "nodes": self.frames,
+            "paintFrames": self.paint_frames,
+            "textMs": ms(self.text_ns),
+            "textMsPerFrame": ms(self.text_ns) / frames as f64,
+            "pathMs": ms(self.path_ns),
+            "pathMsPerFrame": ms(self.path_ns) / frames as f64,
+            "shapeMs": ms(self.shape_ns),
+            "shapeMsPerFrame": ms(self.shape_ns) / frames as f64,
+            "imageMs": ms(self.image_ns),
+            "imageMsPerFrame": ms(self.image_ns) / frames as f64,
+            "otherMs": ms(self.other_ns),
+            "otherMsPerFrame": ms(self.other_ns) / frames as f64,
+            "loopMs": ms(self.loop_ns),
+            "loopMsPerFrame": ms(self.loop_ns) / frames as f64,
+        })
+    }
+}
+
+/// Real-window frame timing: the first third settles, then the camera pans
+/// and zooms. Intervals are draw-callback gaps, not presented GPU frames.
+struct WindowBench {
+    output: PathBuf,
+    total: usize,
+    last: std::time::Instant,
+    started: std::time::Instant,
+    first_frame_ms: Option<f64>,
+    intervals: Vec<(String, f64)>,
+    profile: PaintProfile,
+    /// Largest ratio between the wanted and the cached raster resolution.
+    max_stretch: std::cell::Cell<f32>,
+    /// Stretch at the most recent raster paint; 1.0 means sharp.
+    last_stretch: std::cell::Cell<f32>,
+    /// Completed background raster redraws: (frame, scale, tiles, milliseconds).
+    raster_renders: std::cell::RefCell<Vec<(usize, f32, usize, f64)>>,
+}
+
+/// Phase of one benchmark frame: settle, pan, zoom, then settle again.
+fn bench_phase(index: usize, total: usize) -> &'static str {
+    match index * 4 / total.max(1) {
+        0 => "settle",
+        1 => "pan",
+        2 => "zoom",
+        _ => "after",
+    }
+}
+
+/// Median and p95 of one phase, in milliseconds.
+fn bench_summary(intervals: &[(String, f64)], phase: &str) -> serde_json::Value {
+    let mut values: Vec<f64> = intervals.iter()
+        .filter(|(name, _)| name == phase).map(|(_, value)| *value).collect();
+    values.sort_by(f64::total_cmp);
+    let percentile = |p: f64| -> f64 {
+        if values.is_empty() { return 0.0; }
+        values[((values.len() - 1) as f64 * p).round() as usize]
+    };
+    serde_json::json!({
+        "frames": values.len(),
+        "medianMs": percentile(0.5),
+        "p95Ms": percentile(0.95),
+        "minMs": values.first().copied().unwrap_or(0.0),
+        "maxMs": values.last().copied().unwrap_or(0.0),
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -272,7 +379,11 @@ impl EditorView {
             draft_header: crate::voo::HeaderBuffer::default(),
             recents: Recents::load(),
             needs_text_measure: false,
-            raster_cache: RefCell::new(None),
+            raster_tiles: RefCell::new(None),
+            raster_settle: RefCell::new(None),
+            raster_pending: RefCell::new(None),
+            raster_key: RefCell::new(None),
+            raster_generation: std::cell::Cell::new(0),
             expanded_cache: crate::document::RevisionCache::default(),
             image_cache: RefCell::new(HashMap::new()),
             shape_cache: ShapeCache::default(),
@@ -289,6 +400,8 @@ impl EditorView {
             stage_origin: None,
             fitted: false,
             drag: None,
+            alt_measures: Vec::new(),
+            window_bench: None,
             #[cfg(target_os = "macos")]
             layer_canvas: crate::canvas_layers::CanvasLayers::new(),
         }
@@ -804,33 +917,147 @@ impl EditorView {
         })
     }
 
-    /// Composite documents that need blend modes, masks or clips into one
-    /// texture through the SVG export, so every platform shows what GPUI alone
-    /// cannot paint. The texture is cached by document content.
-    fn raster_preview(&self, document: &Document, bounds: Bounds<Pixels>, window: &mut Window) -> bool {
-        let scale = window.scale_factor().clamp(1.0, 2.0);
-        // O(1) key: the document revision already tracks every edit (parents,
-        // masks, instances); assets and scale are folded in because they are
-        // outside the document. Selection and caret never change it.
-        let key = raster_key(document, &self.assets, scale);
-        let mut cache = self.raster_cache.borrow_mut();
-        if cache.as_ref().map(|(cached, _)| *cached) != Some(key) {
-            let Ok(bytes) = document_to_png(document, &self.assets, scale) else { return false };
-            let Ok(decoded) = image::load_from_memory(&bytes) else { return false };
-            let mut rgba = decoded.into_rgba8();
-            for pixel in rgba.pixels_mut() {
-                pixel.0.swap(0, 2);
+    /// Visible viewport in document coordinates: (x, y, width, height).
+    fn viewport_document(&self, bounds: Bounds<Pixels>) -> (f32, f32, f32, f32) {
+        (
+            -f32::from(self.pan.x) / self.zoom,
+            -f32::from(self.pan.y) / self.zoom,
+            f32::from(bounds.size.width) / self.zoom,
+            f32::from(bounds.size.height) / self.zoom,
+        )
+    }
+
+    /// Paint cached tiles stretched to the current camera. Returns
+    /// (painted anything, tiles are sharp and cover the viewport).
+    fn paint_tiles(&self, bounds: Bounds<Pixels>, needed: &[(i32, i32)],
+        key: &RasterKey, dpr: f32, window: &mut Window) -> (bool, bool)
+    {
+        let (painted, stretch) = {
+            let tiles = self.raster_tiles.borrow();
+            let Some(set) = tiles.as_ref() else { return (false, false) };
+            for ((column, row), image) in &set.tiles {
+                let half = TILE_SIZE as f32 / set.scale;
+                let rect = Bounds::new(
+                    point(bounds.origin.x + self.pan.x + px(*column as f32 * half * self.zoom),
+                        bounds.origin.y + self.pan.y + px(*row as f32 * half * self.zoom)),
+                    size(px(half * self.zoom), px(half * self.zoom)));
+                let _ = window.paint_image(rect, Default::default(), image.clone(), 0, false);
             }
-            *cache = Some((key, Arc::new(RenderImage::new([Frame::new(rgba)]))));
+            let stretch = dpr * self.zoom / set.scale.max(f32::EPSILON);
+            let sharp = set.key == *key && !set.tiles.is_empty()
+                && needed.iter().all(|index| set.tiles.contains_key(index));
+            (!set.tiles.is_empty(), if sharp { 1.0 } else { stretch })
+        };
+        if let Some(bench) = self.window_bench.as_ref() {
+            bench.max_stretch.set(bench.max_stretch.get().max(stretch));
+            bench.last_stretch.set(stretch);
         }
-        let Some((_, image)) = cache.clone() else { return false };
-        drop(cache);
-        let page = Bounds::new(
-            point(bounds.origin.x + self.pan.x, bounds.origin.y + self.pan.y),
-            size(px(document.width * self.zoom), px(document.height * self.zoom)),
-        );
-        let _ = window.paint_image(page, Default::default(), image, 0, false);
-        true
+        (painted, (stretch - 1.0).abs() < 0.001)
+    }
+
+    /// Preview the page from high-resolution tiles. Gesture frames reuse the
+    /// previous tiles stretched; once the camera settles, missing tiles are
+    /// rendered in the background at the exact device scale and installed.
+    fn raster_preview(&self, document: &Document, bounds: Bounds<Pixels>,
+        window: &mut Window, cx: &mut App) -> bool
+    {
+        let dpr = window.scale_factor().clamp(1.0, 2.0);
+        let key = RasterKey::new(document, &self.assets, dpr, self.zoom);
+        if self.raster_key.borrow().as_ref() != Some(&key) {
+            self.raster_key.replace(Some(key.clone()));
+            self.raster_generation.set(self.raster_generation.get() + 1);
+        }
+        let viewport = self.viewport_document(bounds);
+        let needed = visible_tiles(document.width, document.height, viewport, dpr * self.zoom);
+        let (painted, sharp) = self.paint_tiles(bounds, &needed, &key, dpr, window);
+        if !sharp {
+            self.schedule_tiles(dpr, key, needed, cx);
+        }
+        painted
+    }
+
+    /// Debounced tile render. A call for the same camera key does not restart
+    /// the timer, and a task that finishes for an older generation is dropped.
+    fn schedule_tiles(&self, dpr: f32, key: RasterKey, _needed: Vec<(i32, i32)>, cx: &mut App) {
+        if self.raster_pending.borrow().as_ref() == Some(&key) { return; }
+        self.raster_pending.replace(Some(key.clone()));
+        let generation = self.raster_generation.get();
+        let weak = self.entity.clone();
+        let task = cx.spawn(async move |cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(150)).await;
+            // Snapshot only after the debounce, so gesture frames allocate nothing.
+            let Some((document, assets, scale, needed)) = weak.update(cx, |view, _| {
+                if view.raster_generation.get() != generation { return None; }
+                let bounds = view.stage_origin?;
+                let key = view.raster_key.borrow().clone()?;
+                let dpr = f32::from_bits(key.dpr);
+                let scale = dpr * view.zoom;
+                let document = view.history.document();
+                let viewport = view.viewport_document(bounds);
+                let needed: Vec<(i32, i32)> = visible_tiles(document.width, document.height, viewport, scale)
+                    .into_iter()
+                    .filter(|index| view.raster_tiles.borrow().as_ref()
+                        .map(|set| set.key != key || !set.tiles.contains_key(index))
+                        .unwrap_or(true))
+                    .collect();
+                if needed.is_empty() { return None; }
+                Some((document.clone(), view.assets.clone(), scale, needed))
+            }).ok().flatten() else { return };
+            let started = std::time::Instant::now();
+            let rendered = cx.background_executor().spawn(async move {
+                let measurer = crate::text_measure::TextMeasurer::new();
+                let svg = document_to_svg_with_text(&document, &assets, Some(&measurer), true);
+                let mut options = resvg::usvg::Options::default();
+                *options.fontdb_mut() = measurer.database().clone();
+                let tree = resvg::usvg::Tree::from_str(&svg, &options).map_err(|error| error.to_string())?;
+                let mut tiles = Vec::new();
+                for (column, row) in needed {
+                    let mut pixmap = resvg::tiny_skia::Pixmap::new(TILE_SIZE, TILE_SIZE)
+                        .ok_or_else(|| "invalid tile size".to_string())?;
+                    let transform = resvg::tiny_skia::Transform::from_scale(scale, scale)
+                        .post_translate(-(column as f32 * TILE_SIZE as f32), -(row as f32 * TILE_SIZE as f32));
+                    resvg::render(&tree, transform, &mut pixmap.as_mut());
+                    let mut rgba = image::RgbaImage::from_raw(TILE_SIZE, TILE_SIZE, pixmap.data().to_vec())
+                        .ok_or_else(|| "invalid tile pixels".to_string())?;
+                    for pixel in rgba.pixels_mut() { pixel.0.swap(0, 2); }
+                    tiles.push(((column, row), rgba));
+                }
+                Ok::<_, String>(tiles)
+            }).await;
+            let elapsed = started.elapsed().as_secs_f64() * 1000.0;
+            let Ok(rendered) = rendered else { return; };
+            weak.update(cx, |view, cx| {
+                // A newer camera owns the view now; never overwrite it.
+                if view.raster_generation.get() != generation { return; }
+                let Some(key) = view.raster_key.borrow().clone() else { return };
+                let scale = f32::from_bits(key.dpr) * view.zoom;
+                let mut set = view.raster_tiles.borrow_mut();
+                let entry = set.get_or_insert_with(|| TileSet { key: key.clone(), scale, tiles: HashMap::new() });
+                if entry.key != key {
+                    *entry = TileSet { key: key.clone(), scale, tiles: HashMap::new() };
+                }
+                for (index, rgba) in rendered {
+                    entry.tiles.insert(index, Arc::new(RenderImage::new([Frame::new(rgba)])));
+                }
+                if entry.tiles.len() > MAX_TILES {
+                    let visible = view.stage_origin.map(|bounds| visible_tiles(
+                        view.history.document().width, view.history.document().height,
+                        view.viewport_document(bounds), scale)).unwrap_or_default();
+                    entry.tiles.retain(|index, _| visible.contains(index));
+                }
+                let tile_count = entry.tiles.len();
+                drop(set);
+                if let Some(bench) = view.window_bench.as_ref() {
+                    bench.raster_renders.borrow_mut().push(
+                        (bench.intervals.len(), scale, tile_count, elapsed));
+                }
+                if view.raster_pending.borrow().as_ref() == Some(&key) {
+                    view.raster_pending.replace(None);
+                }
+                cx.notify();
+            }).ok();
+        });
+        self.raster_settle.replace(Some(task));
     }
 
     fn video_duration(&self) -> f32 {
@@ -1188,6 +1415,78 @@ impl EditorView {
         self.auto_scroll = None;
         self.auto_scroll_task = None;
         self.drag_anchor = None;
+        self.alt_measures.clear();
+    }
+
+    /// Start the windowed frame benchmark; render() drives it and writes the
+    /// JSON report to `output` when done. `started` is the app launch instant,
+    /// so the first frame includes window creation.
+    pub fn start_window_bench(&mut self, output: PathBuf, frames: usize, started: std::time::Instant) {
+        let now = std::time::Instant::now();
+        self.window_bench = Some(WindowBench {
+            output, total: frames.max(3), last: now, started,
+            first_frame_ms: None, intervals: Vec::new(), profile: PaintProfile::default(),
+            max_stretch: std::cell::Cell::new(1.0), last_stretch: std::cell::Cell::new(1.0),
+            raster_renders: std::cell::RefCell::new(Vec::new()),
+        });
+    }
+
+    fn advance_window_bench(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = std::time::Instant::now();
+        let finished = {
+            let bench = self.window_bench.as_mut().expect("checked by caller");
+            let interval = now.duration_since(bench.last).as_secs_f64() * 1000.0;
+            bench.last = now;
+            if bench.first_frame_ms.is_none() {
+                bench.first_frame_ms = Some(now.duration_since(bench.started).as_secs_f64() * 1000.0);
+            }
+            let phase = bench_phase(bench.intervals.len(), bench.total);
+            bench.intervals.push((phase.to_owned(), interval));
+            bench.intervals.len() >= bench.total
+        };
+        if finished {
+            let bench = self.window_bench.take().expect("checked above");
+            let report = serde_json::json!({
+                "firstFrameMs": bench.first_frame_ms,
+                "nodes": self.history.document().nodes.len(),
+                "zoom": self.zoom,
+                "pan": [f32::from(self.pan.x), f32::from(self.pan.y)],
+                "settle": bench_summary(&bench.intervals, "settle"),
+                "pan": bench_summary(&bench.intervals, "pan"),
+                "zoom": bench_summary(&bench.intervals, "zoom"),
+                "after": bench_summary(&bench.intervals, "after"),
+                "rasterMaxStretch": bench.max_stretch.get(),
+                "rasterLastStretch": bench.last_stretch.get(),
+                "rasterRenders": bench.raster_renders.borrow().iter()
+                    .map(|(frame, scale, tiles, ms)| serde_json::json!({ "frame": frame, "scale": scale, "tiles": tiles, "ms": ms }))
+                    .collect::<Vec<_>>(),
+                "paint": bench.profile.to_json(),
+                "shapeCache": {
+                    "hits": self.shape_cache.hits.get(),
+                    "misses": self.shape_cache.misses.get(),
+                },
+                "intervals": bench.intervals,
+            });
+            if let Ok(text) = serde_json::to_string_pretty(&report) {
+                let _ = std::fs::write(&bench.output, text);
+            }
+            cx.quit();
+            return;
+        }
+        let index = self.window_bench.as_ref().map(|bench| bench.intervals.len()).unwrap_or(0);
+        let total = self.window_bench.as_ref().map(|bench| bench.total).unwrap_or(0);
+        match bench_phase(index, total) {
+            "pan" => self.pan = point(self.pan.x + px(6.0), self.pan.y + px(2.0)),
+            "zoom" => if let Some(origin) = self.stage_origin {
+                let center = point(origin.origin.x + origin.size.width / 2.0,
+                    origin.origin.y + origin.size.height / 2.0);
+                // A monotonic ramp makes the preview blur visible until the
+                // settle redraw replaces it.
+                self.zoom_at(center, 1.03);
+            },
+            _ => {}
+        }
+        window.request_animation_frame();
     }
 
     fn run_menu_action(&mut self, action: MenuAction, cx: &mut Context<Self>) {
@@ -1549,11 +1848,14 @@ impl EditorView {
         let [selected] = self.selected.as_slice() else { return None };
         let node = self.history.document().nodes.iter().find(|node| &node.id == selected)?;
         let bounds = self.node_bounds(node, origin);
-        let center_x = f32::from(bounds.origin.x) + f32::from(bounds.size.width) / 2.0;
-        let center_y = f32::from(bounds.origin.y) + f32::from(bounds.size.height) / 2.0;
-        let handle = (center_x, f32::from(bounds.origin.y) - 20.0);
-        let (dx, dy) = (f32::from(position.x) - handle.0, f32::from(position.y) - handle.1);
-        if dx * dx + dy * dy > 100.0 { return None; }
+        let (center_x, center_y) = rotation_zone(
+            f32::from(position.x - bounds.origin.x),
+            f32::from(position.y - bounds.origin.y),
+            f32::from(bounds.size.width),
+            f32::from(bounds.size.height),
+        )?;
+        let center_x = f32::from(bounds.origin.x) + center_x;
+        let center_y = f32::from(bounds.origin.y) + center_y;
         Some(RotateState {
             center_x,
             center_y,
@@ -1693,19 +1995,7 @@ impl EditorView {
             }
         }
         self.override_target = None;
-        match hit {
-            Some(id) if additive => {
-                if let Some(index) = self.selected.iter().position(|selected| selected == &id) {
-                    self.selected.remove(index);
-                } else {
-                    self.selected.push(id);
-                }
-            }
-            Some(id) if !self.selected.contains(&id) => self.selected = vec![id],
-            Some(_) => {}
-            None if !additive => self.selected.clear(),
-            None => {}
-        }
+        click_selection(&mut self.selected, hit.as_deref(), additive);
         self.drag = if empty_press {
             // An empty-space press starts a marquee; shift keeps the selection.
             Some(Drag {
@@ -1786,26 +2076,26 @@ impl EditorView {
                     drag.guides = snap.guides;
                     drag.spacings = snap.spacings;
                     drag.moved = true;
+                    // Alt measures the moved selection against the nearest layer.
+                    self.alt_measures = if event.modifiers.alt {
+                        let document = self.history.document();
+                        roots_box(document, &roots).and_then(|selection| {
+                            document.nodes.iter()
+                                .filter(|node| node.visible && !roots.contains(&node.id))
+                                .min_by(|a, b| box_gap(selection, node_box(a))
+                                    .total_cmp(&box_gap(selection, node_box(b))))
+                                .map(|node| crate::document::measure_gaps(selection, node_box(node)))
+                        }).unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    };
                     cx.notify();
                 }
             }
             DragMode::Resize(handle) => {
                 let Some((left, top, width, height)) = selection else { return };
-                let (mut x, mut y, mut w, mut h) = (left, top, width, height);
-                if matches!(handle, Handle::NorthWest | Handle::West | Handle::SouthWest) {
-                    x += dx; w -= dx;
-                }
-                if matches!(handle, Handle::NorthEast | Handle::East | Handle::SouthEast) {
-                    w += dx;
-                }
-                if matches!(handle, Handle::NorthWest | Handle::North | Handle::NorthEast) {
-                    y += dy; h -= dy;
-                }
-                if matches!(handle, Handle::SouthWest | Handle::South | Handle::SouthEast) {
-                    h += dy;
-                }
-                if w < 1.0 { w = 1.0; }
-                if h < 1.0 { h = 1.0; }
+                let (x, y, w, h) = resize_box(handle, left, top, width, height,
+                    dx, dy, event.modifiers.alt, event.modifiers.shift);
                 let ids: HashSet<String> = self.selected.iter().cloned().collect();
                 if self.history.document_mut().resize_selection(&ids, x, y, w, h).is_ok() {
                     drag.moved = true;
@@ -2390,8 +2680,9 @@ impl EditorView {
         if content.is_empty() { return; }
         let font_size = node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0) as f32 * self.zoom;
         if font_size <= 0.0 { return; }
-        let family = node.extra.get("fontFamily").and_then(|value| value.as_str())
-            .map(str::to_owned).unwrap_or_else(|| ".SystemUIFont".to_owned());
+        let family_key = node.extra.get("fontFamily").and_then(|value| value.as_str())
+            .unwrap_or(".SystemUIFont");
+        let family = family_key.to_owned();
         let mut selected_font = font(SharedString::from(family));
         selected_font.weight = FontWeight(font_weight(node));
         if node.extra.get("italic").and_then(|value| value.as_bool()) == Some(true) {
@@ -2728,6 +3019,9 @@ impl EditorView {
     }
 
     fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        if let Some(bench) = self.window_bench.as_mut() {
+            bench.profile.paint_frames += 1;
+        }
         self.maybe_autosave();
         if self.needs_text_measure {
             self.measure_text_nodes(window);
@@ -2830,7 +3124,7 @@ impl EditorView {
             Some(_) => true,
             None => document.nodes.iter().any(|node| node.needs_compositing()),
         };
-        let rastered = use_raster && self.raster_preview(document, bounds, window);
+        let rastered = use_raster && self.raster_preview(document, bounds, window, cx);
         if !rastered {
         for node in &paint_document.nodes {
             if culled.contains(&node.id) { continue; }
@@ -2840,6 +3134,8 @@ impl EditorView {
             let node_bounds = self.node_bounds(node, bounds);
             if node_bounds.size.width <= px(0.0) || node_bounds.size.height <= px(0.0) { continue; }
             let clip = clip_bounds(node, paint_document, bounds, self);
+            let paint_started = self.window_bench.is_some().then(std::time::Instant::now);
+            let loop_started = paint_started;
             match node.kind.as_str() {
                 "text" => {
                     let paint = |window: &mut Window, cx: &mut App| self.paint_text(node, node_bounds, window, cx);
@@ -2898,6 +3194,12 @@ impl EditorView {
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
                     else { paint(window); }
                 }
+            }
+            if let (Some(started), Some(bench)) = (paint_started, self.window_bench.as_mut()) {
+                bench.profile.record(node.kind.as_str(), started.elapsed().as_nanos() as u64);
+            }
+            if let (Some(started), Some(bench)) = (loop_started, self.window_bench.as_mut()) {
+                bench.profile.loop_ns += started.elapsed().as_nanos() as u64;
             }
         }
         }
@@ -3014,6 +3316,37 @@ impl EditorView {
                 let _ = shaped.paint(
                     point(bar.origin.x, bar.origin.y - px(13.0)), px(13.0), window, cx);
             }
+            for measure in &self.alt_measures {
+                let bar = if measure.horizontal {
+                    Bounds::new(
+                        point(bounds.origin.x + self.pan.x + px(measure.from * self.zoom),
+                            bounds.origin.y + self.pan.y + px(measure.cross * self.zoom)),
+                        size(px((measure.to - measure.from) * self.zoom), px(1.0)))
+                } else {
+                    Bounds::new(
+                        point(bounds.origin.x + self.pan.x + px(measure.cross * self.zoom),
+                            bounds.origin.y + self.pan.y + px(measure.from * self.zoom)),
+                        size(px(1.0), px((measure.to - measure.from) * self.zoom)))
+                };
+                window.paint_quad(fill(bar, rgb(0xff5c8a)));
+                let label = format!("{:.0}", measure.gap);
+                let run = TextRun {
+                    len: label.len(),
+                    font: font(SharedString::from(".SystemUIFont")),
+                    color: rgb(0xff8cb0).into(),
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let shaped = window.text_system().shape_line(
+                    SharedString::from(label), px(11.0), std::slice::from_ref(&run), None);
+                let label_at = if measure.horizontal {
+                    point(bar.origin.x + bar.size.width / 2.0, bar.origin.y - px(13.0))
+                } else {
+                    point(bar.origin.x + px(4.0), bar.origin.y + bar.size.height / 2.0)
+                };
+                let _ = shaped.paint(label_at, px(13.0), window, cx);
+            }
         }
     }
 }
@@ -3124,6 +3457,9 @@ impl Render for EditorView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if !self.focus_handle.is_focused(window) {
             self.focus_handle.focus(window);
+        }
+        if self.window_bench.is_some() {
+            self.advance_window_bench(window, cx);
         }
         let selected = self.selected.clone();
         let editing_field = self.editing_field;
@@ -5204,17 +5540,72 @@ struct ShapeCache {
 
 const SHAPE_CACHE_LIMIT: usize = 512;
 
-/// Cache key of the raster preview: document revision plus the asset payloads
-/// and the scale, which the revision cannot see.
-fn raster_key(document: &Document, assets: &[Asset], scale: f32) -> u64 {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    document.revision().hash(&mut hasher);
-    for asset in assets {
-        asset.id.hash(&mut hasher);
-        asset.bytes.len().hash(&mut hasher);
+/// Identity of a cached page raster. Zoom is part of the key, so a stretched
+/// preview can never pass as the settled image.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct RasterKey {
+    revision: u64,
+    assets: u64,
+    dpr: u32,
+    page: Option<String>,
+    zoom: u32,
+}
+
+impl RasterKey {
+    fn new(document: &Document, assets: &[Asset], dpr: f32, zoom: f32) -> Self {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for asset in assets {
+            asset.id.hash(&mut hasher);
+            asset.bytes.len().hash(&mut hasher);
+        }
+        Self {
+            revision: document.revision(),
+            assets: std::hash::Hasher::finish(&hasher),
+            dpr: dpr.to_bits(),
+            page: document.active_page_id(),
+            zoom: zoom.to_bits(),
+        }
     }
-    scale.to_bits().hash(&mut hasher);
-    std::hash::Hasher::finish(&hasher)
+
+    /// Same document, page and display density, only the zoom differs.
+    #[allow(dead_code)] // used by the preview tests
+    fn same_view(&self, other: &Self) -> bool {
+        self.revision == other.revision && self.assets == other.assets
+            && self.dpr == other.dpr && self.page == other.page
+    }
+}
+
+/// Device-pixel size of one preview tile.
+const TILE_SIZE: u32 = 512;
+/// Tiles kept at once; one 512² RGBA tile is 1 MiB.
+const MAX_TILES: usize = 96;
+
+/// High-resolution tiles for one camera identity, in document space.
+struct TileSet {
+    key: RasterKey,
+    /// Bitmap pixels per document unit.
+    scale: f32,
+    tiles: HashMap<(i32, i32), Arc<RenderImage>>,
+}
+
+/// Tile indices covering the visible viewport, clamped to the page.
+fn visible_tiles(width: f32, height: f32, viewport: (f32, f32, f32, f32), scale: f32) -> Vec<(i32, i32)> {
+    let (x, y, w, h) = viewport;
+    let tile = TILE_SIZE as f32;
+    let max_col = ((width * scale) / tile).ceil() as i32;
+    let max_row = ((height * scale) / tile).ceil() as i32;
+    if max_col <= 0 || max_row <= 0 { return Vec::new(); }
+    let col0 = ((x * scale) / tile).floor() as i32;
+    let row0 = ((y * scale) / tile).floor() as i32;
+    let col1 = (((x + w) * scale) / tile).floor() as i32;
+    let row1 = (((y + h) * scale) / tile).floor() as i32;
+    let mut tiles = Vec::new();
+    for row in row0.max(0)..=row1.min(max_row - 1) {
+        for col in col0.max(0)..=col1.min(max_col - 1) {
+            tiles.push((col, row));
+        }
+    }
+    tiles
 }
 
 /// One-entry cache for the flattened layer tree. Keyed by document revision,
@@ -5718,6 +6109,134 @@ fn marquee_bounds(start: Point<Pixels>, end: Point<Pixels>) -> Bounds<Pixels> {
     Bounds::new(point(px(x), px(y)), size(px(width), px(height)))
 }
 
+/// New selection after a canvas click. A plain click on an already selected
+/// layer keeps the whole selection so the following drag moves it; Shift
+/// toggles one layer; an empty press clears unless it is additive.
+fn click_selection(selected: &mut Vec<String>, hit: Option<&str>, additive: bool) {
+    match hit {
+        Some(id) if additive => {
+            if let Some(index) = selected.iter().position(|layer| layer == id) {
+                selected.remove(index);
+            } else {
+                selected.push(id.to_owned());
+            }
+        }
+        Some(id) if !selected.iter().any(|layer| layer == id) => *selected = vec![id.to_owned()],
+        Some(_) => {}
+        None if !additive => selected.clear(),
+        None => {}
+    }
+}
+
+/// New selection box while dragging a resize handle. Alt grows both sides
+/// around the centre and Shift keeps the original aspect ratio.
+fn resize_box(handle: Handle, left: f32, top: f32, width: f32, height: f32,
+    dx: f32, dy: f32, from_center: bool, keep_aspect: bool) -> (f32, f32, f32, f32)
+{
+    let (width, height) = (width.max(1.0), height.max(1.0));
+    let west = matches!(handle, Handle::NorthWest | Handle::West | Handle::SouthWest);
+    let east = matches!(handle, Handle::NorthEast | Handle::East | Handle::SouthEast);
+    let north = matches!(handle, Handle::NorthWest | Handle::North | Handle::NorthEast);
+    let south = matches!(handle, Handle::SouthWest | Handle::South | Handle::SouthEast);
+    let (mut left, mut top) = (left, top);
+    let (mut right, mut bottom) = (left + width, top + height);
+    if west { left += dx; }
+    if east { right += dx; }
+    if north { top += dy; }
+    if south { bottom += dy; }
+    if from_center {
+        if west { right -= dx; }
+        if east { left -= dx; }
+        if north { bottom -= dy; }
+        if south { top -= dy; }
+    }
+    if keep_aspect {
+        let scale_x = (right - left).max(1.0) / width;
+        let scale_y = (bottom - top).max(1.0) / height;
+        // Follow the axis the pointer changed most, like Figma's corner drag.
+        let scale = if (scale_x - 1.0).abs() >= (scale_y - 1.0).abs() { scale_x } else { scale_y };
+        let (scaled_width, scaled_height) = ((width * scale).max(1.0), (height * scale).max(1.0));
+        if from_center {
+            let (center_x, center_y) = ((left + right) / 2.0, (top + bottom) / 2.0);
+            left = center_x - scaled_width / 2.0;
+            right = center_x + scaled_width / 2.0;
+            top = center_y - scaled_height / 2.0;
+            bottom = center_y + scaled_height / 2.0;
+        } else {
+            // Keep the edge opposite the dragged handle in place.
+            if west { left = right - scaled_width; } else if east { right = left + scaled_width; }
+            else {
+                let center_x = (left + right) / 2.0;
+                left = center_x - scaled_width / 2.0;
+                right = center_x + scaled_width / 2.0;
+            }
+            if north { top = bottom - scaled_height; } else if south { bottom = top + scaled_height; }
+            else {
+                let center_y = (top + bottom) / 2.0;
+                top = center_y - scaled_height / 2.0;
+                bottom = center_y + scaled_height / 2.0;
+            }
+        }
+    }
+    // Keep at least one pixel, holding the fixed edge or the centre.
+    if right - left < 1.0 {
+        if from_center {
+            let center = (left + right) / 2.0;
+            left = center - 0.5;
+            right = center + 0.5;
+        } else if west { left = right - 1.0; } else { right = left + 1.0; }
+    }
+    if bottom - top < 1.0 {
+        if from_center {
+            let center = (top + bottom) / 2.0;
+            top = center - 0.5;
+            bottom = center + 0.5;
+        } else if north { top = bottom - 1.0; } else { bottom = top + 1.0; }
+    }
+    (left, top, right - left, bottom - top)
+}
+
+/// Rotation grab zones in screen space around a selection box: the handle
+/// above the top edge and the area just outside each corner. Returns the
+/// centre to rotate around.
+fn rotation_zone(x: f32, y: f32, width: f32, height: f32) -> Option<(f32, f32)> {
+    let center = (width / 2.0, height / 2.0);
+    if (x - center.0).abs() <= 10.0 && (-30.0..=-10.0).contains(&y) {
+        return Some(center);
+    }
+    let reach = 16.0;
+    let outside = x < 0.0 || x > width || y < 0.0 || y > height;
+    if !outside { return None; }
+    for (corner_x, corner_y) in [(0.0, 0.0), (width, 0.0), (width, height), (0.0, height)] {
+        if (x - corner_x).abs() <= reach && (y - corner_y).abs() <= reach {
+            return Some(center);
+        }
+    }
+    None
+}
+
+/// Distance between two boxes, zero when they overlap.
+fn box_gap(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> f32 {
+    let dx = (a.0 - (b.0 + b.2)).max(b.0 - (a.0 + a.2)).max(0.0);
+    let dy = (a.1 - (b.1 + b.3)).max(b.1 - (a.1 + a.3)).max(0.0);
+    (dx * dx + dy * dy).sqrt()
+}
+
+fn node_box(node: &Node) -> (f32, f32, f32, f32) {
+    (node.x, node.y, node.width, node.height)
+}
+
+/// Union box of the selected roots.
+fn roots_box(document: &Document, roots: &HashSet<String>) -> Option<(f32, f32, f32, f32)> {
+    let nodes: Vec<&Node> = document.nodes.iter().filter(|node| roots.contains(&node.id)).collect();
+    if nodes.is_empty() { return None; }
+    let left = nodes.iter().map(|node| node.x).fold(f32::INFINITY, f32::min);
+    let top = nodes.iter().map(|node| node.y).fold(f32::INFINITY, f32::min);
+    let right = nodes.iter().map(|node| node.x + node.width).fold(f32::NEG_INFINITY, f32::max);
+    let bottom = nodes.iter().map(|node| node.y + node.height).fold(f32::NEG_INFINITY, f32::max);
+    Some((left, top, right - left, bottom - top))
+}
+
 fn clipping_ancestors<'a>(node: &'a Node, document: &'a Document) -> Vec<&'a Node> {
     let mut clips = Vec::new();
     let mut parent = node.parent_id.as_deref();
@@ -6199,6 +6718,18 @@ pub(crate) fn document_to_svg_with(
     assets: &[Asset],
     measurer: Option<&crate::text_measure::TextMeasurer>,
 ) -> String {
+    document_to_svg_with_text(document, assets, measurer, false)
+}
+
+/// `outline_text` turns simple text layers into glyph paths, so the rasterizer
+/// does not re-lay out every string through usvg. Complex text (inline runs,
+/// decorations, strokes) keeps the text element.
+pub(crate) fn document_to_svg_with_text(
+    document: &Document,
+    assets: &[Asset],
+    measurer: Option<&crate::text_measure::TextMeasurer>,
+    outline_text: bool,
+) -> String {
     let expanded = document.has_instances().then(|| document.expanded());
     let document = expanded.as_ref().unwrap_or(document);
     let mut out = format!(
@@ -6587,9 +7118,33 @@ pub(crate) fn document_to_svg_with(
                         None => font_size * 0.8,
                     };
                     if runs.is_empty() {
-                        out.push_str(&format!(
-                            "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic}{stroke_attrs}{decoration} text-anchor=\"{anchor}\">{}</text>\n",
-                            svg_escape(fill), svg_escape(&emoji_fallback_family(line, &family)), svg_escape(line)));
+                        let outlined = if outline_text && stroke_attrs.is_empty() && decoration.is_empty() {
+                            measurer.and_then(|measurer| {
+                                let family = emoji_fallback_family(line, &family);
+                                let italic_flag = !italic.is_empty();
+                                // Shape once: the outline returns the advance too.
+                                let (markup, advance) = measurer.outline(line, &family, font_size,
+                                    weight as u16, italic_flag, 0.0, baseline)?;
+                                let shift = match anchor {
+                                    "middle" => x - advance / 2.0,
+                                    "end" => x - advance,
+                                    _ => x,
+                                };
+                                let markup = if shift == 0.0 { markup } else {
+                                    format!("<g transform=\"translate({shift:.2} 0)\">{markup}</g>")
+                                };
+                                Some((markup, advance))
+                            })
+                        } else {
+                            None
+                        };
+                        match outlined {
+                            Some((markup, _)) if !markup.is_empty() => out.push_str(&format!(
+                                "    <g fill=\"{}\">{}</g>\n", svg_escape(fill), markup)),
+                            _ => out.push_str(&format!(
+                                "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic}{stroke_attrs}{decoration} text-anchor=\"{anchor}\">{}</text>\n",
+                                svg_escape(fill), svg_escape(&emoji_fallback_family(line, &family)), svg_escape(line))),
+                        }
                     } else {
                         // Inline runs become one text element each; resvg
                         // ignores style attributes on tspans. Positions are
@@ -6684,6 +7239,16 @@ pub(crate) fn document_to_svg_with(
             out.push_str("  </g>\n");
         }
     }
+    if outline_text {
+        if let Some(measurer) = measurer {
+            let defs = measurer.outline_defs();
+            if !defs.is_empty() {
+                out.push_str("  <defs>\n");
+                out.push_str(&defs);
+                out.push_str("  </defs>\n");
+            }
+        }
+    }
     out.push_str("</svg>\n");
     out
 }
@@ -6693,9 +7258,9 @@ pub(crate) fn document_to_svg_with(
 pub(crate) fn document_to_png(document: &Document, assets: &[Asset], scale: f32) -> Result<Vec<u8>, String> {
     let scale = scale.clamp(0.1, 8.0);
     let measurer = crate::text_measure::TextMeasurer::new();
-    let svg = document_to_svg_with(document, assets, Some(&measurer));
+    let svg = document_to_svg_with_text(document, assets, Some(&measurer), true);
     let mut options = resvg::usvg::Options::default();
-    options.fontdb_mut().load_system_fonts();
+    *options.fontdb_mut() = measurer.database().clone();
     let tree = resvg::usvg::Tree::from_str(&svg, &options).map_err(|error| error.to_string())?;
     let width = (document.width * scale).round().max(1.0) as u32;
     let height = (document.height * scale).round().max(1.0) as u32;
@@ -8220,20 +8785,39 @@ mod tests {
     }
 
     #[test]
-    fn raster_keys_track_revisions_assets_and_scale() {
+    fn raster_keys_track_content_density_page_and_zoom() {
         let document = Document::new(100.0, 50.0);
         let assets = vec![Asset { id: "a".into(), mime: "image/png".into(), bytes: vec![1, 2, 3] }];
-        let base = raster_key(&document, &assets, 2.0);
-        assert_eq!(base, raster_key(&document, &assets, 2.0));
+        let base = RasterKey::new(&document, &assets, 2.0, 1.0);
+        assert_eq!(base, RasterKey::new(&document, &assets, 2.0, 1.0));
         // A document edit (any revision change) invalidates.
         let mut edited = document.clone();
         edited.touch();
-        assert_ne!(base, raster_key(&edited, &assets, 2.0));
+        assert_ne!(base, RasterKey::new(&edited, &assets, 2.0, 1.0));
         // Asset payload changes are outside the document but invalidate.
         let changed = vec![Asset { id: "a".into(), mime: "image/png".into(), bytes: vec![1, 2, 3, 4] }];
-        assert_ne!(base, raster_key(&document, &changed, 2.0));
-        // A different display scale invalidates.
-        assert_ne!(base, raster_key(&document, &assets, 1.0));
+        assert_ne!(base, RasterKey::new(&document, &changed, 2.0, 1.0));
+        // Display density and zoom are part of the identity.
+        assert_ne!(base, RasterKey::new(&document, &assets, 1.0, 1.0));
+        assert_ne!(base, RasterKey::new(&document, &assets, 2.0, 2.0));
+        // A zoom-only change is still the same view, so it can reuse the bitmap.
+        assert!(base.same_view(&RasterKey::new(&document, &assets, 2.0, 2.0)));
+        assert!(!base.same_view(&RasterKey::new(&edited, &assets, 2.0, 1.0)));
+    }
+
+    #[test]
+    fn visible_tiles_cover_the_viewport_and_clamp_to_the_page() {
+        // 1000x800 page, 512px tiles at scale 1: the viewport spans 2x2 tiles.
+        let tiles = visible_tiles(1000.0, 800.0, (100.0, 100.0, 900.0, 600.0), 1.0);
+        assert!(tiles.contains(&(0, 0)));
+        assert!(tiles.contains(&(1, 1)));
+        assert!(!tiles.contains(&(2, 0)));
+        // Deep zoom: more tiles, never outside the page.
+        let deep = visible_tiles(1000.0, 800.0, (0.0, 0.0, 400.0, 400.0), 8.0);
+        assert!(deep.len() > tiles.len());
+        assert!(deep.iter().all(|(col, row)| *col <= 15 && *row <= 12));
+        // A viewport outside the page paints nothing.
+        assert!(visible_tiles(1000.0, 800.0, (2000.0, 2000.0, 100.0, 100.0), 1.0).is_empty());
     }
 
     #[test]
@@ -8383,5 +8967,148 @@ mod tests {
         assert_eq!(f32::from(bounds.origin.y), 20.0);
         assert_eq!(f32::from(bounds.size.width), 80.0);
         assert_eq!(f32::from(bounds.size.height), 50.0);
+    }
+
+    #[test]
+    fn resize_handles_follow_alt_and_shift() {
+        // South-east without modifiers only grows the box.
+        assert_eq!(resize_box(Handle::SouthEast, 10.0, 20.0, 100.0, 50.0, 10.0, 5.0, false, false),
+            (10.0, 20.0, 110.0, 55.0));
+        // North-west moves the origin and shrinks.
+        assert_eq!(resize_box(Handle::NorthWest, 10.0, 20.0, 100.0, 50.0, 10.0, 5.0, false, false),
+            (20.0, 25.0, 90.0, 45.0));
+        // Alt keeps the centre fixed.
+        assert_eq!(resize_box(Handle::SouthEast, 0.0, 0.0, 100.0, 50.0, 10.0, 10.0, true, false),
+            (-10.0, -10.0, 120.0, 70.0));
+        // Shift keeps the 2:1 ratio on a corner drag.
+        let (x, y, width, height) = resize_box(Handle::SouthEast, 0.0, 0.0, 100.0, 50.0, 50.0, 0.0, false, true);
+        assert_eq!((x, y), (0.0, 0.0));
+        assert!((width / height - 2.0).abs() < 0.001, "{width}x{height}");
+        assert_eq!(width, 150.0);
+        // A box never collapses below one pixel.
+        let (_, _, width, height) = resize_box(Handle::SouthEast, 0.0, 0.0, 100.0, 50.0, -500.0, -500.0, false, false);
+        assert_eq!((width, height), (1.0, 1.0));
+    }
+
+    #[test]
+    fn rotation_zones_cover_the_top_handle_and_corners() {
+        assert_eq!(rotation_zone(50.0, -20.0, 100.0, 40.0), Some((50.0, 20.0)));
+        assert_eq!(rotation_zone(-8.0, -8.0, 100.0, 40.0), Some((50.0, 20.0)));
+        assert_eq!(rotation_zone(108.0, 48.0, 100.0, 40.0), Some((50.0, 20.0)));
+        // Inside the box the resize handles win.
+        assert_eq!(rotation_zone(5.0, 5.0, 100.0, 40.0), None);
+        assert_eq!(rotation_zone(50.0, -60.0, 100.0, 40.0), None);
+    }
+
+    #[test]
+    fn outlined_text_rasters_like_text_elements() {
+        let mut document = Document::new(420.0, 160.0);
+        let mut node = Node::text(20.0, 40.0, "Hello VOO 123");
+        node.extra.insert("fontSize".into(), serde_json::json!(28.0));
+        document.add(node);
+        let measurer = crate::text_measure::TextMeasurer::new();
+        let plain = document_to_svg_with(&document, &[], Some(&measurer));
+        let outlined = document_to_svg_with_text(&document, &[], Some(&measurer), true);
+        assert!(outlined.contains("<path"), "{outlined}");
+        assert!(!outlined.contains("<text"), "{outlined}");
+        let render = |svg: &str| -> Vec<u8> {
+            let mut options = resvg::usvg::Options::default();
+            *options.fontdb_mut() = measurer.database().clone();
+            let tree = resvg::usvg::Tree::from_str(svg, &options).unwrap();
+            let mut pixmap = resvg::tiny_skia::Pixmap::new(420, 160).unwrap();
+            resvg::render(&tree, resvg::tiny_skia::Transform::identity(), &mut pixmap.as_mut());
+            pixmap.data().to_vec()
+        };
+        let (a, b) = (render(&plain), render(&outlined));
+        let (mut total, mut differing) = (0usize, 0usize);
+        for (pa, pb) in a.chunks(4).zip(b.chunks(4)) {
+            if pa[3] != 0 || pb[3] != 0 { total += 1; }
+            let delta = pa.iter().zip(pb).map(|(x, y)| (*x as i32 - *y as i32).abs()).max().unwrap_or(0);
+            if delta > 8 { differing += 1; }
+        }
+        assert!(total > 100, "text painted nothing");
+        assert!(differing * 100 < total * 2, "{differing}/{total} pixels differ");
+    }
+
+    #[test]
+    fn outlined_png_matches_text_rendering_on_an_example() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/examples/form-poster.voo");
+        let project = crate::voo::Project::open(path).unwrap();
+        let measurer = crate::text_measure::TextMeasurer::new();
+        let plain_svg = document_to_svg_with(&project.document, &project.assets, Some(&measurer));
+        let outlined_png = document_to_png(&project.document, &project.assets, 1.0).unwrap();
+        let mut options = resvg::usvg::Options::default();
+        *options.fontdb_mut() = measurer.database().clone();
+        let tree = resvg::usvg::Tree::from_str(&plain_svg, &options).unwrap();
+        let width = project.document.width.round().max(1.0) as u32;
+        let height = project.document.height.round().max(1.0) as u32;
+        let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height).unwrap();
+        resvg::render(&tree, resvg::tiny_skia::Transform::identity(), &mut pixmap.as_mut());
+        let outlined = image::load_from_memory(&outlined_png).unwrap().to_rgba8();
+        let (mut total, mut differing) = (0usize, 0usize);
+        let (mut a_bbox, mut b_bbox, mut d_bbox) = ([usize::MAX, usize::MAX, 0, 0], [usize::MAX, usize::MAX, 0, 0], [usize::MAX, usize::MAX, 0, 0]);
+        fn grow(bbox: &mut [usize; 4], x: usize, y: usize) {
+            bbox[0] = bbox[0].min(x); bbox[1] = bbox[1].min(y); bbox[2] = bbox[2].max(x); bbox[3] = bbox[3].max(y);
+        }
+        let width = width as usize;
+        let data_a = pixmap.data();
+        let data_b = outlined.as_raw();
+        for i in 0..data_a.len() / 4 {
+            let (x, y) = (i % width, i / width);
+            let pa = &data_a[i * 4..i * 4 + 4];
+            let pb = &data_b[i * 4..i * 4 + 4];
+            if pa[3] != 0 || pb[3] != 0 { total += 1; }
+            if pa[3] != 0 { grow(&mut a_bbox, x, y); }
+            if pb[3] != 0 { grow(&mut b_bbox, x, y); }
+            let delta = pa.iter().zip(pb).map(|(x, y)| (*x as i32 - *y as i32).abs()).max().unwrap_or(0);
+            if delta > 8 { differing += 1; grow(&mut d_bbox, x, y); }
+        }
+        eprintln!("outlined text: {differing}/{total} pixels differ (diff bbox {d_bbox:?})");
+        assert!(total > 1000, "the example painted nothing");
+        assert!(differing * 100 < total * 2, "{differing}/{total} pixels differ");
+    }
+
+    #[test]
+    fn click_selection_matches_toggle_rules() {
+        let mut selected = vec!["a".to_string()];
+        // A plain click on a selected layer keeps the whole selection.
+        click_selection(&mut selected, Some("a"), false);
+        assert_eq!(selected, vec!["a".to_string()]);
+        click_selection(&mut selected, Some("b"), false);
+        assert_eq!(selected, vec!["b".to_string()]);
+        click_selection(&mut selected, Some("c"), true);
+        assert_eq!(selected, vec!["b".to_string(), "c".to_string()]);
+        click_selection(&mut selected, Some("b"), true);
+        assert_eq!(selected, vec!["c".to_string()]);
+        // Shift on empty space keeps the selection; a plain press clears it.
+        click_selection(&mut selected, None, true);
+        assert_eq!(selected, vec!["c".to_string()]);
+        click_selection(&mut selected, None, false);
+        assert!(selected.is_empty());
+    }
+
+    #[test]
+    fn bench_phases_split_into_quarters() {
+        assert_eq!(bench_phase(0, 120), "settle");
+        assert_eq!(bench_phase(29, 120), "settle");
+        assert_eq!(bench_phase(30, 120), "pan");
+        assert_eq!(bench_phase(59, 120), "pan");
+        assert_eq!(bench_phase(60, 120), "zoom");
+        assert_eq!(bench_phase(89, 120), "zoom");
+        assert_eq!(bench_phase(90, 120), "after");
+        assert_eq!(bench_phase(119, 120), "after");
+    }
+
+    #[test]
+    fn bench_summary_reports_median_and_p95() {
+        let intervals: Vec<(String, f64)> = (0..100).map(|i| ("pan".to_string(), i as f64)).collect();
+        let summary = bench_summary(&intervals, "pan");
+        assert_eq!(summary["frames"], 100);
+        assert_eq!(summary["medianMs"], 50.0);
+        assert_eq!(summary["p95Ms"], 94.0);
+        assert_eq!(summary["minMs"], 0.0);
+        assert_eq!(summary["maxMs"], 99.0);
+        assert_eq!(bench_summary(&intervals, "zoom")["frames"], 0);
     }
 }

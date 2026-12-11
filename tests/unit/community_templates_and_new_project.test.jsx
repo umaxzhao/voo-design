@@ -279,11 +279,18 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(aside[0]).toContain("max-h-[34dvh]");
     expect(aside[0]).toMatch(/(?:sm|lg):max-h-none/);
 
-    // Main: may shrink in the column layout so its own overflow-y-auto scrolls.
-    const main = /<main\b[^>]*>/.exec(html);
+    // Workspace: may shrink in the column layout so its own overflow-y-auto
+    // scrolls. It is a section because the app root owns the main landmark.
+    const main = /<section\b[^>]*welcome-main[^>]*>/.exec(html);
     if (!main) throw new Error("welcome main column is missing");
     expect(main[0]).toContain("min-h-0");
     expect(main[0]).toContain("overflow-y-auto");
+  });
+
+  it("offers the file picker that replaces drag and drop for keyboard users", () => {
+    const html = renderToStaticMarkup(React.createElement(WelcomeDashboard));
+    expect(html).toContain('type="file"');
+    expect(html).toMatch(/accept="[^"]*\.voo/);
   });
 
   it("keeps generation settings behind one advanced entry", () => {
@@ -295,7 +302,7 @@ describe("Community Templates and New Project Workbench Experience", () => {
     for (const label of ["风格", "设计系统", "候选数量", "画布尺寸"]) {
       expect(html).not.toContain(`aria-label="${label}"`);
     }
-    expect(html).toContain('role="radiogroup" aria-label="生成类型"');
+    expect(html).toMatch(/role="radiogroup"[^>]*aria-label="生成类型"/);
     expect(html.match(/role="radio"/g)).toHaveLength(8);
     const advancedHtml = renderToStaticMarkup(React.createElement(WelcomePromptSettings, {
       t, panelRef: { current: null }, activePill: "mobile", onSelectPill: () => {}, designSystemId: "auto",

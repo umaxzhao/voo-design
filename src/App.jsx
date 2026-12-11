@@ -1,3 +1,6 @@
+import { confirmAction } from "./canvas/components/confirm_action_service.js";
+import ConfirmActionHost from "./canvas/components/confirm_action_host.jsx";
+import { MOBILE_LAYOUT_QUERY } from "./shared/viewport_breakpoints.js";
 import React, { useEffect, useRef, useState, Suspense, lazy } from "react";
 import { Pencil } from "lucide-react";
 import ReleaseUI from "./release_ui.jsx";
@@ -27,6 +30,7 @@ import {
   shouldHideInAppAiPage,
 } from "./shared/embed_mode.js";
 import { useI18n } from "./canvas/use_i18n.js";
+import { documentLabel, pageTitle } from "./canvas/components/canvas_tab_label.js";
 import { isAgentEnabled, useAgentEnabled } from "./canvas/use_editor_setting.js";
 import { useDesignStore } from "./store/design_store.js";
 import { closeActiveDocumentTab } from "./canvas/store/document_tab_close.js";
@@ -50,6 +54,14 @@ const hideInAppAi = shouldHideInAppAiPage();
 
 export default function App() {
   const activeDocumentId = useDesignStore(s => s.activeDocumentId);
+  const openDocuments = useDesignStore(s => s.openDocuments);
+  const fileName = useDesignStore(s => s.fileName);
+  const activeLabel = openDocuments?.find((document) => document.id === activeDocumentId)
+    ? documentLabel(openDocuments.find((document) => document.id === activeDocumentId), true, fileName)
+    : "";
+  useEffect(() => {
+    document.title = pageTitle(activeLabel);
+  }, [activeLabel]);
   const welcomeOpen = useDesignStore((s) => s.welcomeOpen);
   const documentLoading = useDesignStore((s) => s.documentLoading);
   // The AI panel state is managed in design_store for hybrid agent coordination
@@ -64,7 +76,7 @@ export default function App() {
   const setMobileToolsOpen = useDesignStore((s) => s.setMobileToolsOpen);
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia("(max-width: 768px)").matches
+      ? window.matchMedia(MOBILE_LAYOUT_QUERY).matches
       : false,
   );
   const [mobileCanvasPct, setMobileCanvasPct] = useState(64);
@@ -72,7 +84,7 @@ export default function App() {
   const splitDragRef = useRef(null);
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
-    const mq = window.matchMedia("(max-width: 768px)");
+    const mq = window.matchMedia(MOBILE_LAYOUT_QUERY);
     const sync = () => setIsMobileViewport(mq.matches);
     sync();
     mq.addEventListener?.("change", sync);
@@ -153,7 +165,10 @@ export default function App() {
               setOnboardingOpen(false);
             } catch (error) {
               console.error("Failed to open VOO document from Finder", error);
-              window.alert(t("editor.openFailed"));
+              // Keep the localized summary, but surface why the file was refused.
+              const reason = error?.message && error.message !== "voo-document-open-failed"
+                ? `\n${error.message}` : "";
+              window.alert(`${t("editor.openFailed")}${reason}`);
             }
           }
         }
@@ -279,9 +294,17 @@ export default function App() {
           case "file:closeTab":
             closeActiveDocumentTab(
               useDesignStore,
-              () =>
-                isEditorAutoSaveEnabled() ||
-                window.confirm(t("editor.exit.confirmBody")),
+              () => {
+                if (isEditorAutoSaveEnabled()) return true;
+                void confirmAction({
+                  title: t("editor.exit.confirmTitle"),
+                  body: t("editor.exit.confirmBody"),
+                  testId: "confirm-close-tab",
+                }).then((confirmed) => {
+                  if (confirmed) closeActiveDocumentTab(useDesignStore, () => true);
+                });
+                return false;
+              },
             );
             break;
           case "edit:undo":
@@ -323,11 +346,21 @@ export default function App() {
   }, [firstRunOpen]);
 
   return (
+    <>
+    <a
+      href="#main-workspace"
+      className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[200] focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-black"
+    >
+      {t("app.skipToContent")}
+    </a>
     <main
+      id="main-workspace"
+      tabIndex={-1}
       data-embed={isEmbed ? "true" : undefined}
       className="app-root-frame relative flex h-full w-full select-none flex-col"
       style={{ background: "#000" }}
     >
+      <h1 className="sr-only">{activeLabel || "VOO Create"}</h1>
       {!isEmbed && <CrashRecoveryPrompt />}
       {!isEmbed && <ImageSizeNotice />}
       {!isEmbed && <AppTitleBar />}
@@ -395,6 +428,25 @@ export default function App() {
             </div>
           </div>
         </div>
+        {/* Zero-height anchor at the canvas edge: the perch sits above the
+            split handle, so its DOM order matches its visual order. */}
+        {mobileBotSplit && (
+          <div className="relative h-0 shrink-0">
+            <button
+              type="button"
+              data-testid="mobile-bot-perch"
+              aria-label={t("agent.bot.switch")}
+              title={activeBot?.bot?.codename || "Voo"}
+              onClick={() => {
+                const trigger = workspaceRef.current?.querySelector('[data-testid="design-bot-trigger"]');
+                trigger?.click();
+              }}
+              className="mobile-bot-perch hidden"
+            >
+              <DesignBotAvatar bot={activeBot} size={52} animated />
+            </button>
+          </div>
+        )}
         {mobileSplit && (
           <button
             type="button"
@@ -425,21 +477,6 @@ export default function App() {
                   : "hidden"
               }
             >
-              {mobileBotSplit && (
-                <button
-                  type="button"
-                  data-testid="mobile-bot-perch"
-                  aria-label={t("agent.bot.switch")}
-                  title={activeBot?.bot?.codename || "Voo"}
-                  onClick={() => {
-                    const trigger = workspaceRef.current?.querySelector('[data-testid="design-bot-trigger"]');
-                    trigger?.click();
-                  }}
-                  className="mobile-bot-perch hidden"
-                >
-                  <DesignBotAvatar bot={activeBot} size={52} animated />
-                </button>
-              )}
               <Suspense fallback={null}>
                 <CanvasAgentPanel
                   onClose={() => {
@@ -502,6 +539,8 @@ export default function App() {
           onClose: () => setOnboardingOpen(false),
         }}
       />
+      <ConfirmActionHost />
     </main>
+    </>
   );
 }

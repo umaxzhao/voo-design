@@ -3,6 +3,9 @@ export default {
   // Keep essential properties-panel section labels available before the
   // deferred full dictionary chunk has finished loading.
   "editor.panels.show": "Show panels",
+  "editor.status.cursor": "Cursor",
+  "editor.status.noSelection": "No selection",
+  "editor.panels.hide": "Hide panels",
   "editor.props.transform": "Transform",
   "editor.props.position": "Position",
   "editor.props.frame": "Frame",
@@ -133,6 +136,8 @@ export default {
   "node.rendererSaveFailed": "Could not save changes. Reload stopped.",
   "common.loading": "Loading…",
   "common.close": "Close",
+  "offline.updateAvailable": "A new version is available.",
+  "offline.reload": "Reload",
   "common.apply": "Apply",
   "common.search": "Search",
   "common.noResults": "No results",

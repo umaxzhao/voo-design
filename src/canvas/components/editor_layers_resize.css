@@ -1,4 +1,4 @@
-@media (min-width: 641px) {
+@media (min-width: 769px) {
   [data-testid="design-editor"]:not(.editor-narrow) .editor-layers-resizable {
     width: var(--editor-layers-width, 16rem);
   }
@@ -27,7 +27,7 @@
 .editor-narrow .editor-layers-resize {
   display: none;
 }
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .editor-layers-resize {
     display: none;
   }

@@ -9,6 +9,7 @@ import ScrubValueInput from "./scrub_value_input.jsx";
 import { opacityPatch } from "../../color_picker/opacity_patch.js";
 import { fillTypeOf } from "./fill-paints.js";
 import { useFillPreview } from "./use_fill_preview.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 export default function FillPaintRow({
   object,
   edit,
@@ -17,7 +18,8 @@ export default function FillPaintRow({
   selectedPaints,
   getBitmap,
   imageTools = null,
-  onRemove
+  onRemove,
+  onEditorOpenChange = null
 }) {
   const {
     t
@@ -35,7 +37,7 @@ export default function FillPaintRow({
     imageScaleMode: object.imageScaleMode ?? "fill"
   } : null;
   return <div className={sectionRowClass} data-fill-paint-row>
-    <Swatch triggerRef={swatchTriggerRef} value={object.fill} onPick={fill => editAndCommit({
+    <Swatch triggerRef={swatchTriggerRef} value={object.fill} onOpenChange={onEditorOpenChange} onPick={fill => editAndCommit({
       fill
     })} onPaintChange={editAndCommit} ariaLabel={t("editor.props.fill")} allowMedia previewImage={preview} isImage={type === "image" || type === "texture"} imageScaleMode={object.imageScaleMode ?? "fill"} imagePaint={imagePaint} imageTools={imageTools} opacity={mixed ? null : fillOpacity} onOpacityChange={mixed ? null : value => edit(opacityPatch("fillOpacity", value))} onOpacityCommit={commitNow} blendMode={object.fillBlendMode ?? "source-over"} onBlendModeChange={fillBlendMode => editAndCommit({
       fillBlendMode
@@ -44,16 +46,18 @@ export default function FillPaintRow({
       fill
     })} ariaLabel={t("editor.props.customColour")} /> : <button type="button" onClick={() => swatchTriggerRef.current?.click()} className="min-w-0 flex-1 cursor-pointer truncate bg-transparent text-left text-[11px] text-neutral-300 transition-colors hover:text-white focus-visible:outline-none">{type === "image" ? t("editor.props.imageLabel") : type === "texture" ? t("editor.fillPicker.texture") : t("editor.props.gradientLabel")}</button>}
     <div className="flex shrink-0 items-center gap-0.5 pl-2">
-      {mixed ? <span className="text-[11px] text-neutral-400" title={t("editor.props.mixedValues")}>—%</span> : <>
-        <ScrubValueInput min={0} max={100} step={1} value={fillOpacity} format={value => `${value}`} onChange={value => edit(opacityPatch("fillOpacity", value))} onCommit={commitNow} ariaLabel={t("editor.props.opacity")} scrubHint={t("editor.props.dragToAdjust")} className="!w-7 !p-0 bg-transparent text-right text-[11px] tabular-nums text-neutral-300 outline-none" />
-        <span className="text-[10px] text-neutral-400">%</span>
-      </>}
-      <button type="button" aria-label={t("editor.fillPicker.visibility")} aria-pressed={object.fillHidden !== true} title={t("editor.panel.fillVisible")} onClick={() => editAndCommit({
-        fillHidden: object.fillHidden !== true
-      })} className={sectionActionClass}>
-        {object.fillHidden ? <IconEyeOff size={12} strokeWidth={1.5} /> : <IconEye size={12} strokeWidth={1.5} />}
-      </button>
-      <button type="button" onClick={onRemove} title={t("editor.props.removeFill")} aria-label={t("editor.props.removeFill")} className={sectionActionClass}><IconMinus size={12} strokeWidth={1.5} /></button>
+      <ScrubValueInput min={0} max={100} step={1} value={fillOpacity} format={value => mixed ? "—" : `${value}`} onChange={value => edit(opacityPatch("fillOpacity", value))} onCommit={commitNow} ariaLabel={t("editor.props.opacity")} scrubHint={t("editor.props.dragToAdjust")} className="!w-7 !p-0 bg-transparent text-right text-[11px] tabular-nums text-neutral-300 outline-none" />
+      <span className="text-[10px] text-neutral-400">%</span>
+      <EditorTooltip title={t("editor.panel.fillVisible")}>
+        <button type="button" aria-label={t("editor.fillPicker.visibility")} aria-pressed={object.fillHidden !== true} title={t("editor.panel.fillVisible")} onClick={() => editAndCommit({
+          fillHidden: object.fillHidden !== true
+        })} className={sectionActionClass}>
+          {object.fillHidden ? <IconEyeOff size={12} strokeWidth={1.5} /> : <IconEye size={12} strokeWidth={1.5} />}
+        </button>
+      </EditorTooltip>
+      <EditorTooltip title={t("editor.props.removeFill")}>
+        <button type="button" onClick={onRemove} title={t("editor.props.removeFill")} aria-label={t("editor.props.removeFill")} className={sectionActionClass}><IconMinus size={12} strokeWidth={1.5} /></button>
+      </EditorTooltip>
     </div>
   </div>;
 }
@@ -65,5 +69,6 @@ FillPaintRow.propTypes = {
   selectedPaints: PropTypes.array.isRequired,
   getBitmap: PropTypes.func,
   imageTools: PropTypes.node,
-  onRemove: PropTypes.func.isRequired
+  onRemove: PropTypes.func.isRequired,
+  onEditorOpenChange: PropTypes.func
 };

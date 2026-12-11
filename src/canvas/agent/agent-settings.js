@@ -3,6 +3,7 @@ export const AGENT_SETTING = Object.freeze({
   API_KEY: "agent.apiKey",
   BASE_URL: "agent.baseUrl",
   MODEL: "agent.model",
+  MODEL_BY_BOT: "agent.modelByBot",
   IMAGE_PROVIDER_ID: "agent.imageProviderId",
   IMAGE_MODEL_ID: "agent.imageModelId",
   VIDEO_PROVIDER_ID: "agent.video.providerId",

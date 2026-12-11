@@ -1,0 +1,29 @@
+# 1080x1350 nodes=28
+[group] VOO COFFEE — 晨间咖啡 海报 (0,0 1080x1350) #F6F2E9
+  [group] Masthead (88,88 904x24) transparent
+    [text] Wordmark (88,89.5 146x21) 'VOO COFFEE' 14px Open Mono #1C1A15
+    [text] City (896,91 96x18) 'SHANGHAI' 12px Open Mono #5E5748
+  [group] HeroArt — 手冲咖啡插画 (88,112 904x779) transparent
+  [group] Title block (88,891 904x172) transparent
+    [text] 主标题 晨间咖啡 (88,931 539x132) '晨间咖啡' 132px Inter #1C1A15
+  [group] Subtitle block (88,1063 904x54) transparent
+    [text] 副标题 (88,1087 259x30) '手冲 / 浅烘 / 每日新鲜' 22px Inter #5E5748
+  [group] Info group (88,1117 904x145) transparent
+    [rect] Rule (88,1173 904x1) #DCD4C4
+    [group] Info row (88,1194 904x68) transparent
+      [group] Hours (88,1194 260x68) transparent
+        [text] Hours label (88,1194 62x18) '营业时间' 12px Open Mono #5E5748
+        [text] Hours value (88,1220 195x42) '08:00–18:00' 32px Inter #1C1A15
+      [group] Address (620,1209 372x53) transparent
+        [text] Address label (961,1209 31x18) '地址' 12px Open Mono #5E5748
+        [text] Address value (769,1235 223x27) '上海市静安区愚园路 88 号' 18px Inter #3B372E
+[path] Steam 1 (502.536,268 6.9282x58) transparent
+[path] Steam 2 (535.959,246 8.0829x72) transparent
+[path] Steam 3 (570.536,268 6.9282x58) transparent
+[path] Carafe handle (676,578 28.5x76) transparent
+[path] Ground line (380,704 320x1e-06) none
+[rect] Carafe (404,548 272x128) #FBF7EE
+[rect] Coffee in carafe (416,604 248x68) #BE8244
+[path] Dripper cone (434,386 212x122) #EFE7D8
+[path] Drip (540,508 1e-06x32) transparent
+[ellipse] Coffee bed (424,372 232x28) #BE8244

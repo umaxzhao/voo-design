@@ -1,0 +1,5439 @@
+{
+  "version": 2,
+  "canvasId": "page-mxhvdfs7-1",
+  "width": 1080,
+  "height": 1350,
+  "backgroundColor": "transparent",
+  "stroke": null,
+  "strokeWidth": 0,
+  "strokeHidden": true,
+  "strokes": [],
+  "isCanvasRoot": true,
+  "nodes": [
+    {
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "lockPosition": false,
+      "lockImagePixels": false,
+      "blendMode": "source-over",
+      "rotation": 0,
+      "shear": 0,
+      "clipTo": null,
+      "adjustments": {
+        "brightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "contrast": {
+          "enabled": true,
+          "value": 0
+        },
+        "hue": {
+          "enabled": true,
+          "value": 0,
+          "colorize": false,
+          "bands": null
+        },
+        "saturation": {
+          "enabled": true,
+          "value": 0
+        },
+        "lightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "exposure": {
+          "enabled": true,
+          "value": 0
+        },
+        "temperature": {
+          "enabled": true,
+          "value": 0
+        },
+        "tint": {
+          "enabled": true,
+          "value": 0
+        },
+        "highlights": {
+          "enabled": true,
+          "value": 0
+        },
+        "shadows": {
+          "enabled": true,
+          "value": 0
+        },
+        "vignette": {
+          "enabled": true,
+          "value": 0
+        },
+        "blur": {
+          "enabled": true,
+          "value": 0
+        },
+        "sharpen": {
+          "enabled": true,
+          "value": 0
+        },
+        "clarity": {
+          "enabled": true,
+          "value": 0
+        },
+        "highPass": {
+          "enabled": true,
+          "value": 0
+        },
+        "motionBlur": {
+          "enabled": true,
+          "value": 0,
+          "angle": 0
+        },
+        "noise": {
+          "enabled": true,
+          "value": 0
+        },
+        "clouds": {
+          "enabled": true,
+          "value": 0
+        },
+        "pixelate": {
+          "enabled": true,
+          "value": 0
+        },
+        "posterize": {
+          "enabled": true,
+          "value": 0
+        },
+        "solarize": {
+          "enabled": true,
+          "value": 0
+        },
+        "halftone": {
+          "enabled": true,
+          "value": 0
+        },
+        "sepia": {
+          "enabled": true,
+          "value": 0
+        },
+        "emboss": {
+          "enabled": true,
+          "value": 0
+        },
+        "median": {
+          "enabled": true,
+          "value": 0
+        },
+        "bloom": {
+          "enabled": true,
+          "value": 0
+        },
+        "zoomBlur": {
+          "enabled": true,
+          "value": 0
+        },
+        "twirl": {
+          "enabled": true,
+          "value": 0
+        },
+        "denoise": {
+          "enabled": true,
+          "value": 0
+        },
+        "defringe": {
+          "enabled": true,
+          "value": 0
+        },
+        "hazeRemoval": {
+          "enabled": true,
+          "value": 0
+        },
+        "diffuseGlow": {
+          "enabled": true,
+          "value": 0
+        },
+        "unsharpMask": {
+          "enabled": true,
+          "value": 0
+        },
+        "levels": {
+          "enabled": true,
+          "black": 0,
+          "white": 100,
+          "gamma": 1,
+          "outBlack": 0,
+          "outWhite": 100
+        },
+        "invert": {
+          "enabled": false
+        },
+        "threshold": {
+          "enabled": false,
+          "value": 128
+        },
+        "colorBalance": {
+          "enabled": true,
+          "preserveLuminosity": true,
+          "shadows": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "midtones": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "highlights": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          }
+        },
+        "blackAndWhite": {
+          "enabled": false,
+          "reds": 40,
+          "yellows": 60,
+          "greens": 40,
+          "cyans": 60,
+          "blues": 20,
+          "magentas": 80,
+          "useTint": false,
+          "tintColor": "#ffffff"
+        },
+        "photoFilter": {
+          "enabled": true,
+          "color": "#f5a623",
+          "density": 0,
+          "preserveLuminosity": true
+        },
+        "vibrance": {
+          "enabled": true,
+          "value": 0
+        },
+        "channelMixer": {
+          "enabled": true,
+          "monochrome": false,
+          "red": {
+            "red": 100,
+            "green": 0,
+            "blue": 0,
+            "constant": 0
+          },
+          "green": {
+            "red": 0,
+            "green": 100,
+            "blue": 0,
+            "constant": 0
+          },
+          "blue": {
+            "red": 0,
+            "green": 0,
+            "blue": 100,
+            "constant": 0
+          },
+          "gray": {
+            "red": 40,
+            "green": 40,
+            "blue": 20,
+            "constant": 0
+          }
+        },
+        "selectiveColor": {
+          "enabled": true,
+          "mode": "relative",
+          "reds": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "yellows": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "greens": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "cyans": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blues": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "magentas": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "whites": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "neutrals": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blacks": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          }
+        },
+        "gradientMap": {
+          "enabled": false,
+          "reverse": false,
+          "stops": [
+            {
+              "color": "#000000",
+              "location": 0
+            },
+            {
+              "color": "#ffffff",
+              "location": 1
+            }
+          ]
+        },
+        "curves": {
+          "enabled": true,
+          "luminance": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "r": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "g": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "b": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        },
+        "liveFilters": []
+      },
+      "effects": null,
+      "prompt": "",
+      "id": "034173d6-5f96-4d9f-8435-690b585e7b18",
+      "kind": "group",
+      "x": 0,
+      "y": 0,
+      "width": 1080,
+      "height": 1350,
+      "parentId": null,
+      "frame": true,
+      "isFrame": true,
+      "name": "晨间咖啡海报 1080×1350",
+      "fill": "#F5F1E8",
+      "fillOpacity": 1,
+      "fillVariableId": null
+    },
+    {
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "lockPosition": false,
+      "lockImagePixels": false,
+      "blendMode": "source-over",
+      "rotation": 0,
+      "shear": 0,
+      "clipTo": null,
+      "adjustments": {
+        "brightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "contrast": {
+          "enabled": true,
+          "value": 0
+        },
+        "hue": {
+          "enabled": true,
+          "value": 0,
+          "colorize": false,
+          "bands": null
+        },
+        "saturation": {
+          "enabled": true,
+          "value": 0
+        },
+        "lightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "exposure": {
+          "enabled": true,
+          "value": 0
+        },
+        "temperature": {
+          "enabled": true,
+          "value": 0
+        },
+        "tint": {
+          "enabled": true,
+          "value": 0
+        },
+        "highlights": {
+          "enabled": true,
+          "value": 0
+        },
+        "shadows": {
+          "enabled": true,
+          "value": 0
+        },
+        "vignette": {
+          "enabled": true,
+          "value": 0
+        },
+        "blur": {
+          "enabled": true,
+          "value": 0
+        },
+        "sharpen": {
+          "enabled": true,
+          "value": 0
+        },
+        "clarity": {
+          "enabled": true,
+          "value": 0
+        },
+        "highPass": {
+          "enabled": true,
+          "value": 0
+        },
+        "motionBlur": {
+          "enabled": true,
+          "value": 0,
+          "angle": 0
+        },
+        "noise": {
+          "enabled": true,
+          "value": 0
+        },
+        "clouds": {
+          "enabled": true,
+          "value": 0
+        },
+        "pixelate": {
+          "enabled": true,
+          "value": 0
+        },
+        "posterize": {
+          "enabled": true,
+          "value": 0
+        },
+        "solarize": {
+          "enabled": true,
+          "value": 0
+        },
+        "halftone": {
+          "enabled": true,
+          "value": 0
+        },
+        "sepia": {
+          "enabled": true,
+          "value": 0
+        },
+        "emboss": {
+          "enabled": true,
+          "value": 0
+        },
+        "median": {
+          "enabled": true,
+          "value": 0
+        },
+        "bloom": {
+          "enabled": true,
+          "value": 0
+        },
+        "zoomBlur": {
+          "enabled": true,
+          "value": 0
+        },
+        "twirl": {
+          "enabled": true,
+          "value": 0
+        },
+        "denoise": {
+          "enabled": true,
+          "value": 0
+        },
+        "defringe": {
+          "enabled": true,
+          "value": 0
+        },
+        "hazeRemoval": {
+          "enabled": true,
+          "value": 0
+        },
+        "diffuseGlow": {
+          "enabled": true,
+          "value": 0
+        },
+        "unsharpMask": {
+          "enabled": true,
+          "value": 0
+        },
+        "levels": {
+          "enabled": true,
+          "black": 0,
+          "white": 100,
+          "gamma": 1,
+          "outBlack": 0,
+          "outWhite": 100
+        },
+        "invert": {
+          "enabled": false
+        },
+        "threshold": {
+          "enabled": false,
+          "value": 128
+        },
+        "colorBalance": {
+          "enabled": true,
+          "preserveLuminosity": true,
+          "shadows": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "midtones": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "highlights": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          }
+        },
+        "blackAndWhite": {
+          "enabled": false,
+          "reds": 40,
+          "yellows": 60,
+          "greens": 40,
+          "cyans": 60,
+          "blues": 20,
+          "magentas": 80,
+          "useTint": false,
+          "tintColor": "#ffffff"
+        },
+        "photoFilter": {
+          "enabled": true,
+          "color": "#f5a623",
+          "density": 0,
+          "preserveLuminosity": true
+        },
+        "vibrance": {
+          "enabled": true,
+          "value": 0
+        },
+        "channelMixer": {
+          "enabled": true,
+          "monochrome": false,
+          "red": {
+            "red": 100,
+            "green": 0,
+            "blue": 0,
+            "constant": 0
+          },
+          "green": {
+            "red": 0,
+            "green": 100,
+            "blue": 0,
+            "constant": 0
+          },
+          "blue": {
+            "red": 0,
+            "green": 0,
+            "blue": 100,
+            "constant": 0
+          },
+          "gray": {
+            "red": 40,
+            "green": 40,
+            "blue": 20,
+            "constant": 0
+          }
+        },
+        "selectiveColor": {
+          "enabled": true,
+          "mode": "relative",
+          "reds": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "yellows": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "greens": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "cyans": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blues": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "magentas": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "whites": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "neutrals": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blacks": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          }
+        },
+        "gradientMap": {
+          "enabled": false,
+          "reverse": false,
+          "stops": [
+            {
+              "color": "#000000",
+              "location": 0
+            },
+            {
+              "color": "#ffffff",
+              "location": 1
+            }
+          ]
+        },
+        "curves": {
+          "enabled": true,
+          "luminance": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "r": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "g": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "b": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        },
+        "liveFilters": []
+      },
+      "effects": null,
+      "prompt": "",
+      "id": "ac6f502c-4318-4fc8-9072-998b7a58803f",
+      "kind": "text",
+      "x": 64,
+      "y": 88,
+      "width": 952,
+      "height": 25,
+      "boxWidth": 952,
+      "text": "VOO COFFEE",
+      "fill": "#8A7F70",
+      "fontSize": 20,
+      "fontFamily": "Intel One Mono",
+      "fontWeight": "500",
+      "italic": false,
+      "underline": false,
+      "align": "center",
+      "letterSpacing": 8,
+      "lineHeight": 1.25,
+      "paragraphSpacing": 0,
+      "baselineShift": 0,
+      "stroke": null,
+      "strokeWidth": 2,
+      "shadow": null,
+      "highlight": null,
+      "direction": "horizontal",
+      "name": "品牌标识 VOO COFFEE",
+      "parentId": "034173d6-5f96-4d9f-8435-690b585e7b18",
+      "fillVariableId": null
+    },
+    {
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "lockPosition": false,
+      "lockImagePixels": false,
+      "blendMode": "source-over",
+      "rotation": 0,
+      "shear": 0,
+      "clipTo": null,
+      "adjustments": {
+        "brightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "contrast": {
+          "enabled": true,
+          "value": 0
+        },
+        "hue": {
+          "enabled": true,
+          "value": 0,
+          "colorize": false,
+          "bands": null
+        },
+        "saturation": {
+          "enabled": true,
+          "value": 0
+        },
+        "lightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "exposure": {
+          "enabled": true,
+          "value": 0
+        },
+        "temperature": {
+          "enabled": true,
+          "value": 0
+        },
+        "tint": {
+          "enabled": true,
+          "value": 0
+        },
+        "highlights": {
+          "enabled": true,
+          "value": 0
+        },
+        "shadows": {
+          "enabled": true,
+          "value": 0
+        },
+        "vignette": {
+          "enabled": true,
+          "value": 0
+        },
+        "blur": {
+          "enabled": true,
+          "value": 0
+        },
+        "sharpen": {
+          "enabled": true,
+          "value": 0
+        },
+        "clarity": {
+          "enabled": true,
+          "value": 0
+        },
+        "highPass": {
+          "enabled": true,
+          "value": 0
+        },
+        "motionBlur": {
+          "enabled": true,
+          "value": 0,
+          "angle": 0
+        },
+        "noise": {
+          "enabled": true,
+          "value": 0
+        },
+        "clouds": {
+          "enabled": true,
+          "value": 0
+        },
+        "pixelate": {
+          "enabled": true,
+          "value": 0
+        },
+        "posterize": {
+          "enabled": true,
+          "value": 0
+        },
+        "solarize": {
+          "enabled": true,
+          "value": 0
+        },
+        "halftone": {
+          "enabled": true,
+          "value": 0
+        },
+        "sepia": {
+          "enabled": true,
+          "value": 0
+        },
+        "emboss": {
+          "enabled": true,
+          "value": 0
+        },
+        "median": {
+          "enabled": true,
+          "value": 0
+        },
+        "bloom": {
+          "enabled": true,
+          "value": 0
+        },
+        "zoomBlur": {
+          "enabled": true,
+          "value": 0
+        },
+        "twirl": {
+          "enabled": true,
+          "value": 0
+        },
+        "denoise": {
+          "enabled": true,
+          "value": 0
+        },
+        "defringe": {
+          "enabled": true,
+          "value": 0
+        },
+        "hazeRemoval": {
+          "enabled": true,
+          "value": 0
+        },
+        "diffuseGlow": {
+          "enabled": true,
+          "value": 0
+        },
+        "unsharpMask": {
+          "enabled": true,
+          "value": 0
+        },
+        "levels": {
+          "enabled": true,
+          "black": 0,
+          "white": 100,
+          "gamma": 1,
+          "outBlack": 0,
+          "outWhite": 100
+        },
+        "invert": {
+          "enabled": false
+        },
+        "threshold": {
+          "enabled": false,
+          "value": 128
+        },
+        "colorBalance": {
+          "enabled": true,
+          "preserveLuminosity": true,
+          "shadows": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "midtones": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "highlights": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          }
+        },
+        "blackAndWhite": {
+          "enabled": false,
+          "reds": 40,
+          "yellows": 60,
+          "greens": 40,
+          "cyans": 60,
+          "blues": 20,
+          "magentas": 80,
+          "useTint": false,
+          "tintColor": "#ffffff"
+        },
+        "photoFilter": {
+          "enabled": true,
+          "color": "#f5a623",
+          "density": 0,
+          "preserveLuminosity": true
+        },
+        "vibrance": {
+          "enabled": true,
+          "value": 0
+        },
+        "channelMixer": {
+          "enabled": true,
+          "monochrome": false,
+          "red": {
+            "red": 100,
+            "green": 0,
+            "blue": 0,
+            "constant": 0
+          },
+          "green": {
+            "red": 0,
+            "green": 100,
+            "blue": 0,
+            "constant": 0
+          },
+          "blue": {
+            "red": 0,
+            "green": 0,
+            "blue": 100,
+            "constant": 0
+          },
+          "gray": {
+            "red": 40,
+            "green": 40,
+            "blue": 20,
+            "constant": 0
+          }
+        },
+        "selectiveColor": {
+          "enabled": true,
+          "mode": "relative",
+          "reds": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "yellows": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "greens": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "cyans": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blues": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "magentas": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "whites": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "neutrals": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blacks": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          }
+        },
+        "gradientMap": {
+          "enabled": false,
+          "reverse": false,
+          "stops": [
+            {
+              "color": "#000000",
+              "location": 0
+            },
+            {
+              "color": "#ffffff",
+              "location": 1
+            }
+          ]
+        },
+        "curves": {
+          "enabled": true,
+          "luminance": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "r": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "g": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "b": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        },
+        "liveFilters": []
+      },
+      "effects": null,
+      "prompt": "",
+      "id": "71d42877-d79e-4063-821d-bab744ab5903",
+      "kind": "text",
+      "x": 64,
+      "y": 168,
+      "width": 952,
+      "height": 132,
+      "boxWidth": 952,
+      "text": "晨间咖啡",
+      "fill": "#2A211A",
+      "fontSize": 120,
+      "fontFamily": "Source Han Sans CN",
+      "fontWeight": "600",
+      "italic": false,
+      "underline": false,
+      "align": "center",
+      "letterSpacing": 6,
+      "lineHeight": 1.1,
+      "paragraphSpacing": 0,
+      "baselineShift": 0,
+      "stroke": null,
+      "strokeWidth": 2,
+      "shadow": null,
+      "highlight": null,
+      "direction": "horizontal",
+      "name": "主标题 晨间咖啡",
+      "parentId": "034173d6-5f96-4d9f-8435-690b585e7b18",
+      "fillVariableId": null
+    },
+    {
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "lockPosition": false,
+      "lockImagePixels": false,
+      "blendMode": "source-over",
+      "rotation": 0,
+      "shear": 0,
+      "clipTo": null,
+      "adjustments": {
+        "brightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "contrast": {
+          "enabled": true,
+          "value": 0
+        },
+        "hue": {
+          "enabled": true,
+          "value": 0,
+          "colorize": false,
+          "bands": null
+        },
+        "saturation": {
+          "enabled": true,
+          "value": 0
+        },
+        "lightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "exposure": {
+          "enabled": true,
+          "value": 0
+        },
+        "temperature": {
+          "enabled": true,
+          "value": 0
+        },
+        "tint": {
+          "enabled": true,
+          "value": 0
+        },
+        "highlights": {
+          "enabled": true,
+          "value": 0
+        },
+        "shadows": {
+          "enabled": true,
+          "value": 0
+        },
+        "vignette": {
+          "enabled": true,
+          "value": 0
+        },
+        "blur": {
+          "enabled": true,
+          "value": 0
+        },
+        "sharpen": {
+          "enabled": true,
+          "value": 0
+        },
+        "clarity": {
+          "enabled": true,
+          "value": 0
+        },
+        "highPass": {
+          "enabled": true,
+          "value": 0
+        },
+        "motionBlur": {
+          "enabled": true,
+          "value": 0,
+          "angle": 0
+        },
+        "noise": {
+          "enabled": true,
+          "value": 0
+        },
+        "clouds": {
+          "enabled": true,
+          "value": 0
+        },
+        "pixelate": {
+          "enabled": true,
+          "value": 0
+        },
+        "posterize": {
+          "enabled": true,
+          "value": 0
+        },
+        "solarize": {
+          "enabled": true,
+          "value": 0
+        },
+        "halftone": {
+          "enabled": true,
+          "value": 0
+        },
+        "sepia": {
+          "enabled": true,
+          "value": 0
+        },
+        "emboss": {
+          "enabled": true,
+          "value": 0
+        },
+        "median": {
+          "enabled": true,
+          "value": 0
+        },
+        "bloom": {
+          "enabled": true,
+          "value": 0
+        },
+        "zoomBlur": {
+          "enabled": true,
+          "value": 0
+        },
+        "twirl": {
+          "enabled": true,
+          "value": 0
+        },
+        "denoise": {
+          "enabled": true,
+          "value": 0
+        },
+        "defringe": {
+          "enabled": true,
+          "value": 0
+        },
+        "hazeRemoval": {
+          "enabled": true,
+          "value": 0
+        },
+        "diffuseGlow": {
+          "enabled": true,
+          "value": 0
+        },
+        "unsharpMask": {
+          "enabled": true,
+          "value": 0
+        },
+        "levels": {
+          "enabled": true,
+          "black": 0,
+          "white": 100,
+          "gamma": 1,
+          "outBlack": 0,
+          "outWhite": 100
+        },
+        "invert": {
+          "enabled": false
+        },
+        "threshold": {
+          "enabled": false,
+          "value": 128
+        },
+        "colorBalance": {
+          "enabled": true,
+          "preserveLuminosity": true,
+          "shadows": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "midtones": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "highlights": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          }
+        },
+        "blackAndWhite": {
+          "enabled": false,
+          "reds": 40,
+          "yellows": 60,
+          "greens": 40,
+          "cyans": 60,
+          "blues": 20,
+          "magentas": 80,
+          "useTint": false,
+          "tintColor": "#ffffff"
+        },
+        "photoFilter": {
+          "enabled": true,
+          "color": "#f5a623",
+          "density": 0,
+          "preserveLuminosity": true
+        },
+        "vibrance": {
+          "enabled": true,
+          "value": 0
+        },
+        "channelMixer": {
+          "enabled": true,
+          "monochrome": false,
+          "red": {
+            "red": 100,
+            "green": 0,
+            "blue": 0,
+            "constant": 0
+          },
+          "green": {
+            "red": 0,
+            "green": 100,
+            "blue": 0,
+            "constant": 0
+          },
+          "blue": {
+            "red": 0,
+            "green": 0,
+            "blue": 100,
+            "constant": 0
+          },
+          "gray": {
+            "red": 40,
+            "green": 40,
+            "blue": 20,
+            "constant": 0
+          }
+        },
+        "selectiveColor": {
+          "enabled": true,
+          "mode": "relative",
+          "reds": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "yellows": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "greens": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "cyans": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blues": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "magentas": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "whites": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "neutrals": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blacks": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          }
+        },
+        "gradientMap": {
+          "enabled": false,
+          "reverse": false,
+          "stops": [
+            {
+              "color": "#000000",
+              "location": 0
+            },
+            {
+              "color": "#ffffff",
+              "location": 1
+            }
+          ]
+        },
+        "curves": {
+          "enabled": true,
+          "luminance": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "r": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "g": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "b": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        },
+        "liveFilters": []
+      },
+      "effects": null,
+      "prompt": "",
+      "id": "bcf787ea-ca45-4f97-9e5f-7ff053930151",
+      "kind": "text",
+      "x": 64,
+      "y": 348,
+      "width": 952,
+      "height": 35,
+      "boxWidth": 952,
+      "text": "手冲 · 浅烘 · 每日新鲜",
+      "fill": "#8A7F70",
+      "fontSize": 28,
+      "fontFamily": "Source Han Sans CN",
+      "fontWeight": "400",
+      "italic": false,
+      "underline": false,
+      "align": "center",
+      "letterSpacing": 4,
+      "lineHeight": 1.25,
+      "paragraphSpacing": 0,
+      "baselineShift": 0,
+      "stroke": null,
+      "strokeWidth": 2,
+      "shadow": null,
+      "highlight": null,
+      "direction": "horizontal",
+      "name": "副标题",
+      "parentId": "034173d6-5f96-4d9f-8435-690b585e7b18",
+      "fillVariableId": null
+    },
+    {
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "lockPosition": false,
+      "lockImagePixels": false,
+      "blendMode": "source-over",
+      "rotation": 0,
+      "shear": 0,
+      "clipTo": null,
+      "adjustments": {
+        "brightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "contrast": {
+          "enabled": true,
+          "value": 0
+        },
+        "hue": {
+          "enabled": true,
+          "value": 0,
+          "colorize": false,
+          "bands": null
+        },
+        "saturation": {
+          "enabled": true,
+          "value": 0
+        },
+        "lightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "exposure": {
+          "enabled": true,
+          "value": 0
+        },
+        "temperature": {
+          "enabled": true,
+          "value": 0
+        },
+        "tint": {
+          "enabled": true,
+          "value": 0
+        },
+        "highlights": {
+          "enabled": true,
+          "value": 0
+        },
+        "shadows": {
+          "enabled": true,
+          "value": 0
+        },
+        "vignette": {
+          "enabled": true,
+          "value": 0
+        },
+        "blur": {
+          "enabled": true,
+          "value": 0
+        },
+        "sharpen": {
+          "enabled": true,
+          "value": 0
+        },
+        "clarity": {
+          "enabled": true,
+          "value": 0
+        },
+        "highPass": {
+          "enabled": true,
+          "value": 0
+        },
+        "motionBlur": {
+          "enabled": true,
+          "value": 0,
+          "angle": 0
+        },
+        "noise": {
+          "enabled": true,
+          "value": 0
+        },
+        "clouds": {
+          "enabled": true,
+          "value": 0
+        },
+        "pixelate": {
+          "enabled": true,
+          "value": 0
+        },
+        "posterize": {
+          "enabled": true,
+          "value": 0
+        },
+        "solarize": {
+          "enabled": true,
+          "value": 0
+        },
+        "halftone": {
+          "enabled": true,
+          "value": 0
+        },
+        "sepia": {
+          "enabled": true,
+          "value": 0
+        },
+        "emboss": {
+          "enabled": true,
+          "value": 0
+        },
+        "median": {
+          "enabled": true,
+          "value": 0
+        },
+        "bloom": {
+          "enabled": true,
+          "value": 0
+        },
+        "zoomBlur": {
+          "enabled": true,
+          "value": 0
+        },
+        "twirl": {
+          "enabled": true,
+          "value": 0
+        },
+        "denoise": {
+          "enabled": true,
+          "value": 0
+        },
+        "defringe": {
+          "enabled": true,
+          "value": 0
+        },
+        "hazeRemoval": {
+          "enabled": true,
+          "value": 0
+        },
+        "diffuseGlow": {
+          "enabled": true,
+          "value": 0
+        },
+        "unsharpMask": {
+          "enabled": true,
+          "value": 0
+        },
+        "levels": {
+          "enabled": true,
+          "black": 0,
+          "white": 100,
+          "gamma": 1,
+          "outBlack": 0,
+          "outWhite": 100
+        },
+        "invert": {
+          "enabled": false
+        },
+        "threshold": {
+          "enabled": false,
+          "value": 128
+        },
+        "colorBalance": {
+          "enabled": true,
+          "preserveLuminosity": true,
+          "shadows": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "midtones": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "highlights": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          }
+        },
+        "blackAndWhite": {
+          "enabled": false,
+          "reds": 40,
+          "yellows": 60,
+          "greens": 40,
+          "cyans": 60,
+          "blues": 20,
+          "magentas": 80,
+          "useTint": false,
+          "tintColor": "#ffffff"
+        },
+        "photoFilter": {
+          "enabled": true,
+          "color": "#f5a623",
+          "density": 0,
+          "preserveLuminosity": true
+        },
+        "vibrance": {
+          "enabled": true,
+          "value": 0
+        },
+        "channelMixer": {
+          "enabled": true,
+          "monochrome": false,
+          "red": {
+            "red": 100,
+            "green": 0,
+            "blue": 0,
+            "constant": 0
+          },
+          "green": {
+            "red": 0,
+            "green": 100,
+            "blue": 0,
+            "constant": 0
+          },
+          "blue": {
+            "red": 0,
+            "green": 0,
+            "blue": 100,
+            "constant": 0
+          },
+          "gray": {
+            "red": 40,
+            "green": 40,
+            "blue": 20,
+            "constant": 0
+          }
+        },
+        "selectiveColor": {
+          "enabled": true,
+          "mode": "relative",
+          "reds": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "yellows": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "greens": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "cyans": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blues": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "magentas": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "whites": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "neutrals": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blacks": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          }
+        },
+        "gradientMap": {
+          "enabled": false,
+          "reverse": false,
+          "stops": [
+            {
+              "color": "#000000",
+              "location": 0
+            },
+            {
+              "color": "#ffffff",
+              "location": 1
+            }
+          ]
+        },
+        "curves": {
+          "enabled": true,
+          "luminance": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "r": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "g": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "b": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        },
+        "liveFilters": []
+      },
+      "effects": null,
+      "prompt": "",
+      "id": "7a2bc6a0-331e-4ac6-afad-7f91c3aa217b",
+      "kind": "ellipse",
+      "x": 270,
+      "y": 480,
+      "width": 540,
+      "height": 540,
+      "fill": "#ECE4D3",
+      "stroke": "#ffffff",
+      "strokeWidth": 0,
+      "name": "插画衬底圆盘",
+      "fillVariableId": null,
+      "parentId": "034173d6-5f96-4d9f-8435-690b585e7b18"
+    },
+    {
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "lockPosition": false,
+      "lockImagePixels": false,
+      "blendMode": "source-over",
+      "rotation": 0,
+      "shear": 0,
+      "clipTo": null,
+      "adjustments": {
+        "brightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "contrast": {
+          "enabled": true,
+          "value": 0
+        },
+        "hue": {
+          "enabled": true,
+          "value": 0,
+          "colorize": false,
+          "bands": null
+        },
+        "saturation": {
+          "enabled": true,
+          "value": 0
+        },
+        "lightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "exposure": {
+          "enabled": true,
+          "value": 0
+        },
+        "temperature": {
+          "enabled": true,
+          "value": 0
+        },
+        "tint": {
+          "enabled": true,
+          "value": 0
+        },
+        "highlights": {
+          "enabled": true,
+          "value": 0
+        },
+        "shadows": {
+          "enabled": true,
+          "value": 0
+        },
+        "vignette": {
+          "enabled": true,
+          "value": 0
+        },
+        "blur": {
+          "enabled": true,
+          "value": 0
+        },
+        "sharpen": {
+          "enabled": true,
+          "value": 0
+        },
+        "clarity": {
+          "enabled": true,
+          "value": 0
+        },
+        "highPass": {
+          "enabled": true,
+          "value": 0
+        },
+        "motionBlur": {
+          "enabled": true,
+          "value": 0,
+          "angle": 0
+        },
+        "noise": {
+          "enabled": true,
+          "value": 0
+        },
+        "clouds": {
+          "enabled": true,
+          "value": 0
+        },
+        "pixelate": {
+          "enabled": true,
+          "value": 0
+        },
+        "posterize": {
+          "enabled": true,
+          "value": 0
+        },
+        "solarize": {
+          "enabled": true,
+          "value": 0
+        },
+        "halftone": {
+          "enabled": true,
+          "value": 0
+        },
+        "sepia": {
+          "enabled": true,
+          "value": 0
+        },
+        "emboss": {
+          "enabled": true,
+          "value": 0
+        },
+        "median": {
+          "enabled": true,
+          "value": 0
+        },
+        "bloom": {
+          "enabled": true,
+          "value": 0
+        },
+        "zoomBlur": {
+          "enabled": true,
+          "value": 0
+        },
+        "twirl": {
+          "enabled": true,
+          "value": 0
+        },
+        "denoise": {
+          "enabled": true,
+          "value": 0
+        },
+        "defringe": {
+          "enabled": true,
+          "value": 0
+        },
+        "hazeRemoval": {
+          "enabled": true,
+          "value": 0
+        },
+        "diffuseGlow": {
+          "enabled": true,
+          "value": 0
+        },
+        "unsharpMask": {
+          "enabled": true,
+          "value": 0
+        },
+        "levels": {
+          "enabled": true,
+          "black": 0,
+          "white": 100,
+          "gamma": 1,
+          "outBlack": 0,
+          "outWhite": 100
+        },
+        "invert": {
+          "enabled": false
+        },
+        "threshold": {
+          "enabled": false,
+          "value": 128
+        },
+        "colorBalance": {
+          "enabled": true,
+          "preserveLuminosity": true,
+          "shadows": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "midtones": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "highlights": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          }
+        },
+        "blackAndWhite": {
+          "enabled": false,
+          "reds": 40,
+          "yellows": 60,
+          "greens": 40,
+          "cyans": 60,
+          "blues": 20,
+          "magentas": 80,
+          "useTint": false,
+          "tintColor": "#ffffff"
+        },
+        "photoFilter": {
+          "enabled": true,
+          "color": "#f5a623",
+          "density": 0,
+          "preserveLuminosity": true
+        },
+        "vibrance": {
+          "enabled": true,
+          "value": 0
+        },
+        "channelMixer": {
+          "enabled": true,
+          "monochrome": false,
+          "red": {
+            "red": 100,
+            "green": 0,
+            "blue": 0,
+            "constant": 0
+          },
+          "green": {
+            "red": 0,
+            "green": 100,
+            "blue": 0,
+            "constant": 0
+          },
+          "blue": {
+            "red": 0,
+            "green": 0,
+            "blue": 100,
+            "constant": 0
+          },
+          "gray": {
+            "red": 40,
+            "green": 40,
+            "blue": 20,
+            "constant": 0
+          }
+        },
+        "selectiveColor": {
+          "enabled": true,
+          "mode": "relative",
+          "reds": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "yellows": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "greens": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "cyans": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blues": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "magentas": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "whites": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "neutrals": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blacks": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          }
+        },
+        "gradientMap": {
+          "enabled": false,
+          "reverse": false,
+          "stops": [
+            {
+              "color": "#000000",
+              "location": 0
+            },
+            {
+              "color": "#ffffff",
+              "location": 1
+            }
+          ]
+        },
+        "curves": {
+          "enabled": true,
+          "luminance": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "r": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "g": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "b": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        },
+        "liveFilters": []
+      },
+      "effects": null,
+      "prompt": "",
+      "id": "7cd45a89-6e1d-40b0-8254-d8d90b0d16ec",
+      "kind": "path",
+      "pen": true,
+      "x": 508,
+      "y": 1112,
+      "width": 64,
+      "height": 0.000001,
+      "baseWidth": 64,
+      "baseHeight": 0.000001,
+      "points": [
+        {
+          "x": 0,
+          "y": 0,
+          "in": null,
+          "out": null,
+          "close": false
+        },
+        {
+          "x": 64,
+          "y": 0,
+          "in": null,
+          "out": null,
+          "close": false
+        }
+      ],
+      "fill": "none",
+      "stroke": "#2A211A",
+      "strokeWidth": 2,
+      "strokeCap": "round",
+      "strokeJoin": "round",
+      "strokeDash": "solid",
+      "strokeAlign": "center",
+      "strokeMiterLimit": 4,
+      "strokeWidthProfile": "uniform",
+      "hardness": 1,
+      "name": "信息分隔细线",
+      "parentId": "034173d6-5f96-4d9f-8435-690b585e7b18",
+      "strokeVariableId": null
+    },
+    {
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "lockPosition": false,
+      "lockImagePixels": false,
+      "blendMode": "source-over",
+      "rotation": 0,
+      "shear": 0,
+      "clipTo": null,
+      "adjustments": {
+        "brightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "contrast": {
+          "enabled": true,
+          "value": 0
+        },
+        "hue": {
+          "enabled": true,
+          "value": 0,
+          "colorize": false,
+          "bands": null
+        },
+        "saturation": {
+          "enabled": true,
+          "value": 0
+        },
+        "lightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "exposure": {
+          "enabled": true,
+          "value": 0
+        },
+        "temperature": {
+          "enabled": true,
+          "value": 0
+        },
+        "tint": {
+          "enabled": true,
+          "value": 0
+        },
+        "highlights": {
+          "enabled": true,
+          "value": 0
+        },
+        "shadows": {
+          "enabled": true,
+          "value": 0
+        },
+        "vignette": {
+          "enabled": true,
+          "value": 0
+        },
+        "blur": {
+          "enabled": true,
+          "value": 0
+        },
+        "sharpen": {
+          "enabled": true,
+          "value": 0
+        },
+        "clarity": {
+          "enabled": true,
+          "value": 0
+        },
+        "highPass": {
+          "enabled": true,
+          "value": 0
+        },
+        "motionBlur": {
+          "enabled": true,
+          "value": 0,
+          "angle": 0
+        },
+        "noise": {
+          "enabled": true,
+          "value": 0
+        },
+        "clouds": {
+          "enabled": true,
+          "value": 0
+        },
+        "pixelate": {
+          "enabled": true,
+          "value": 0
+        },
+        "posterize": {
+          "enabled": true,
+          "value": 0
+        },
+        "solarize": {
+          "enabled": true,
+          "value": 0
+        },
+        "halftone": {
+          "enabled": true,
+          "value": 0
+        },
+        "sepia": {
+          "enabled": true,
+          "value": 0
+        },
+        "emboss": {
+          "enabled": true,
+          "value": 0
+        },
+        "median": {
+          "enabled": true,
+          "value": 0
+        },
+        "bloom": {
+          "enabled": true,
+          "value": 0
+        },
+        "zoomBlur": {
+          "enabled": true,
+          "value": 0
+        },
+        "twirl": {
+          "enabled": true,
+          "value": 0
+        },
+        "denoise": {
+          "enabled": true,
+          "value": 0
+        },
+        "defringe": {
+          "enabled": true,
+          "value": 0
+        },
+        "hazeRemoval": {
+          "enabled": true,
+          "value": 0
+        },
+        "diffuseGlow": {
+          "enabled": true,
+          "value": 0
+        },
+        "unsharpMask": {
+          "enabled": true,
+          "value": 0
+        },
+        "levels": {
+          "enabled": true,
+          "black": 0,
+          "white": 100,
+          "gamma": 1,
+          "outBlack": 0,
+          "outWhite": 100
+        },
+        "invert": {
+          "enabled": false
+        },
+        "threshold": {
+          "enabled": false,
+          "value": 128
+        },
+        "colorBalance": {
+          "enabled": true,
+          "preserveLuminosity": true,
+          "shadows": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "midtones": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "highlights": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          }
+        },
+        "blackAndWhite": {
+          "enabled": false,
+          "reds": 40,
+          "yellows": 60,
+          "greens": 40,
+          "cyans": 60,
+          "blues": 20,
+          "magentas": 80,
+          "useTint": false,
+          "tintColor": "#ffffff"
+        },
+        "photoFilter": {
+          "enabled": true,
+          "color": "#f5a623",
+          "density": 0,
+          "preserveLuminosity": true
+        },
+        "vibrance": {
+          "enabled": true,
+          "value": 0
+        },
+        "channelMixer": {
+          "enabled": true,
+          "monochrome": false,
+          "red": {
+            "red": 100,
+            "green": 0,
+            "blue": 0,
+            "constant": 0
+          },
+          "green": {
+            "red": 0,
+            "green": 100,
+            "blue": 0,
+            "constant": 0
+          },
+          "blue": {
+            "red": 0,
+            "green": 0,
+            "blue": 100,
+            "constant": 0
+          },
+          "gray": {
+            "red": 40,
+            "green": 40,
+            "blue": 20,
+            "constant": 0
+          }
+        },
+        "selectiveColor": {
+          "enabled": true,
+          "mode": "relative",
+          "reds": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "yellows": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "greens": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "cyans": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blues": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "magentas": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "whites": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "neutrals": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blacks": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          }
+        },
+        "gradientMap": {
+          "enabled": false,
+          "reverse": false,
+          "stops": [
+            {
+              "color": "#000000",
+              "location": 0
+            },
+            {
+              "color": "#ffffff",
+              "location": 1
+            }
+          ]
+        },
+        "curves": {
+          "enabled": true,
+          "luminance": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "r": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "g": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "b": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        },
+        "liveFilters": []
+      },
+      "effects": null,
+      "prompt": "",
+      "id": "bf86d303-7bdd-496b-ba11-e2e445b3c823",
+      "kind": "text",
+      "x": 64,
+      "y": 1152,
+      "width": 952,
+      "height": 35,
+      "boxWidth": 952,
+      "text": "营业时间 08:00–18:00",
+      "fill": "#2A211A",
+      "fontSize": 28,
+      "fontFamily": "Source Han Sans CN",
+      "fontWeight": "600",
+      "italic": false,
+      "underline": false,
+      "align": "center",
+      "letterSpacing": 2,
+      "lineHeight": 1.25,
+      "paragraphSpacing": 0,
+      "baselineShift": 0,
+      "stroke": null,
+      "strokeWidth": 2,
+      "shadow": null,
+      "highlight": null,
+      "direction": "horizontal",
+      "name": "营业时间",
+      "parentId": "034173d6-5f96-4d9f-8435-690b585e7b18",
+      "fillVariableId": null
+    },
+    {
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "lockPosition": false,
+      "lockImagePixels": false,
+      "blendMode": "source-over",
+      "rotation": 0,
+      "shear": 0,
+      "clipTo": null,
+      "adjustments": {
+        "brightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "contrast": {
+          "enabled": true,
+          "value": 0
+        },
+        "hue": {
+          "enabled": true,
+          "value": 0,
+          "colorize": false,
+          "bands": null
+        },
+        "saturation": {
+          "enabled": true,
+          "value": 0
+        },
+        "lightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "exposure": {
+          "enabled": true,
+          "value": 0
+        },
+        "temperature": {
+          "enabled": true,
+          "value": 0
+        },
+        "tint": {
+          "enabled": true,
+          "value": 0
+        },
+        "highlights": {
+          "enabled": true,
+          "value": 0
+        },
+        "shadows": {
+          "enabled": true,
+          "value": 0
+        },
+        "vignette": {
+          "enabled": true,
+          "value": 0
+        },
+        "blur": {
+          "enabled": true,
+          "value": 0
+        },
+        "sharpen": {
+          "enabled": true,
+          "value": 0
+        },
+        "clarity": {
+          "enabled": true,
+          "value": 0
+        },
+        "highPass": {
+          "enabled": true,
+          "value": 0
+        },
+        "motionBlur": {
+          "enabled": true,
+          "value": 0,
+          "angle": 0
+        },
+        "noise": {
+          "enabled": true,
+          "value": 0
+        },
+        "clouds": {
+          "enabled": true,
+          "value": 0
+        },
+        "pixelate": {
+          "enabled": true,
+          "value": 0
+        },
+        "posterize": {
+          "enabled": true,
+          "value": 0
+        },
+        "solarize": {
+          "enabled": true,
+          "value": 0
+        },
+        "halftone": {
+          "enabled": true,
+          "value": 0
+        },
+        "sepia": {
+          "enabled": true,
+          "value": 0
+        },
+        "emboss": {
+          "enabled": true,
+          "value": 0
+        },
+        "median": {
+          "enabled": true,
+          "value": 0
+        },
+        "bloom": {
+          "enabled": true,
+          "value": 0
+        },
+        "zoomBlur": {
+          "enabled": true,
+          "value": 0
+        },
+        "twirl": {
+          "enabled": true,
+          "value": 0
+        },
+        "denoise": {
+          "enabled": true,
+          "value": 0
+        },
+        "defringe": {
+          "enabled": true,
+          "value": 0
+        },
+        "hazeRemoval": {
+          "enabled": true,
+          "value": 0
+        },
+        "diffuseGlow": {
+          "enabled": true,
+          "value": 0
+        },
+        "unsharpMask": {
+          "enabled": true,
+          "value": 0
+        },
+        "levels": {
+          "enabled": true,
+          "black": 0,
+          "white": 100,
+          "gamma": 1,
+          "outBlack": 0,
+          "outWhite": 100
+        },
+        "invert": {
+          "enabled": false
+        },
+        "threshold": {
+          "enabled": false,
+          "value": 128
+        },
+        "colorBalance": {
+          "enabled": true,
+          "preserveLuminosity": true,
+          "shadows": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "midtones": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "highlights": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          }
+        },
+        "blackAndWhite": {
+          "enabled": false,
+          "reds": 40,
+          "yellows": 60,
+          "greens": 40,
+          "cyans": 60,
+          "blues": 20,
+          "magentas": 80,
+          "useTint": false,
+          "tintColor": "#ffffff"
+        },
+        "photoFilter": {
+          "enabled": true,
+          "color": "#f5a623",
+          "density": 0,
+          "preserveLuminosity": true
+        },
+        "vibrance": {
+          "enabled": true,
+          "value": 0
+        },
+        "channelMixer": {
+          "enabled": true,
+          "monochrome": false,
+          "red": {
+            "red": 100,
+            "green": 0,
+            "blue": 0,
+            "constant": 0
+          },
+          "green": {
+            "red": 0,
+            "green": 100,
+            "blue": 0,
+            "constant": 0
+          },
+          "blue": {
+            "red": 0,
+            "green": 0,
+            "blue": 100,
+            "constant": 0
+          },
+          "gray": {
+            "red": 40,
+            "green": 40,
+            "blue": 20,
+            "constant": 0
+          }
+        },
+        "selectiveColor": {
+          "enabled": true,
+          "mode": "relative",
+          "reds": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "yellows": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "greens": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "cyans": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blues": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "magentas": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "whites": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "neutrals": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blacks": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          }
+        },
+        "gradientMap": {
+          "enabled": false,
+          "reverse": false,
+          "stops": [
+            {
+              "color": "#000000",
+              "location": 0
+            },
+            {
+              "color": "#ffffff",
+              "location": 1
+            }
+          ]
+        },
+        "curves": {
+          "enabled": true,
+          "luminance": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "r": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "g": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "b": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        },
+        "liveFilters": []
+      },
+      "effects": null,
+      "prompt": "",
+      "id": "02db3a66-258c-4c9d-bf1b-be3bedd55d73",
+      "kind": "text",
+      "x": 64,
+      "y": 1206,
+      "width": 952,
+      "height": 30,
+      "boxWidth": 952,
+      "text": "上海市静安区愚园路 88 号",
+      "fill": "#8A7F70",
+      "fontSize": 24,
+      "fontFamily": "Source Han Sans CN",
+      "fontWeight": "400",
+      "italic": false,
+      "underline": false,
+      "align": "center",
+      "letterSpacing": 2,
+      "lineHeight": 1.25,
+      "paragraphSpacing": 0,
+      "baselineShift": 0,
+      "stroke": null,
+      "strokeWidth": 2,
+      "shadow": null,
+      "highlight": null,
+      "direction": "horizontal",
+      "name": "门店地址",
+      "parentId": "034173d6-5f96-4d9f-8435-690b585e7b18",
+      "fillVariableId": null
+    },
+    {
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "lockPosition": false,
+      "lockImagePixels": false,
+      "blendMode": "source-over",
+      "rotation": 0,
+      "shear": 0,
+      "clipTo": null,
+      "adjustments": {
+        "brightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "contrast": {
+          "enabled": true,
+          "value": 0
+        },
+        "hue": {
+          "enabled": true,
+          "value": 0,
+          "colorize": false,
+          "bands": null
+        },
+        "saturation": {
+          "enabled": true,
+          "value": 0
+        },
+        "lightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "exposure": {
+          "enabled": true,
+          "value": 0
+        },
+        "temperature": {
+          "enabled": true,
+          "value": 0
+        },
+        "tint": {
+          "enabled": true,
+          "value": 0
+        },
+        "highlights": {
+          "enabled": true,
+          "value": 0
+        },
+        "shadows": {
+          "enabled": true,
+          "value": 0
+        },
+        "vignette": {
+          "enabled": true,
+          "value": 0
+        },
+        "blur": {
+          "enabled": true,
+          "value": 0
+        },
+        "sharpen": {
+          "enabled": true,
+          "value": 0
+        },
+        "clarity": {
+          "enabled": true,
+          "value": 0
+        },
+        "highPass": {
+          "enabled": true,
+          "value": 0
+        },
+        "motionBlur": {
+          "enabled": true,
+          "value": 0,
+          "angle": 0
+        },
+        "noise": {
+          "enabled": true,
+          "value": 0
+        },
+        "clouds": {
+          "enabled": true,
+          "value": 0
+        },
+        "pixelate": {
+          "enabled": true,
+          "value": 0
+        },
+        "posterize": {
+          "enabled": true,
+          "value": 0
+        },
+        "solarize": {
+          "enabled": true,
+          "value": 0
+        },
+        "halftone": {
+          "enabled": true,
+          "value": 0
+        },
+        "sepia": {
+          "enabled": true,
+          "value": 0
+        },
+        "emboss": {
+          "enabled": true,
+          "value": 0
+        },
+        "median": {
+          "enabled": true,
+          "value": 0
+        },
+        "bloom": {
+          "enabled": true,
+          "value": 0
+        },
+        "zoomBlur": {
+          "enabled": true,
+          "value": 0
+        },
+        "twirl": {
+          "enabled": true,
+          "value": 0
+        },
+        "denoise": {
+          "enabled": true,
+          "value": 0
+        },
+        "defringe": {
+          "enabled": true,
+          "value": 0
+        },
+        "hazeRemoval": {
+          "enabled": true,
+          "value": 0
+        },
+        "diffuseGlow": {
+          "enabled": true,
+          "value": 0
+        },
+        "unsharpMask": {
+          "enabled": true,
+          "value": 0
+        },
+        "levels": {
+          "enabled": true,
+          "black": 0,
+          "white": 100,
+          "gamma": 1,
+          "outBlack": 0,
+          "outWhite": 100
+        },
+        "invert": {
+          "enabled": false
+        },
+        "threshold": {
+          "enabled": false,
+          "value": 128
+        },
+        "colorBalance": {
+          "enabled": true,
+          "preserveLuminosity": true,
+          "shadows": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "midtones": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "highlights": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          }
+        },
+        "blackAndWhite": {
+          "enabled": false,
+          "reds": 40,
+          "yellows": 60,
+          "greens": 40,
+          "cyans": 60,
+          "blues": 20,
+          "magentas": 80,
+          "useTint": false,
+          "tintColor": "#ffffff"
+        },
+        "photoFilter": {
+          "enabled": true,
+          "color": "#f5a623",
+          "density": 0,
+          "preserveLuminosity": true
+        },
+        "vibrance": {
+          "enabled": true,
+          "value": 0
+        },
+        "channelMixer": {
+          "enabled": true,
+          "monochrome": false,
+          "red": {
+            "red": 100,
+            "green": 0,
+            "blue": 0,
+            "constant": 0
+          },
+          "green": {
+            "red": 0,
+            "green": 100,
+            "blue": 0,
+            "constant": 0
+          },
+          "blue": {
+            "red": 0,
+            "green": 0,
+            "blue": 100,
+            "constant": 0
+          },
+          "gray": {
+            "red": 40,
+            "green": 40,
+            "blue": 20,
+            "constant": 0
+          }
+        },
+        "selectiveColor": {
+          "enabled": true,
+          "mode": "relative",
+          "reds": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "yellows": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "greens": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "cyans": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blues": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "magentas": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "whites": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "neutrals": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blacks": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          }
+        },
+        "gradientMap": {
+          "enabled": false,
+          "reverse": false,
+          "stops": [
+            {
+              "color": "#000000",
+              "location": 0
+            },
+            {
+              "color": "#ffffff",
+              "location": 1
+            }
+          ]
+        },
+        "curves": {
+          "enabled": true,
+          "luminance": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "r": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "g": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "b": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        },
+        "liveFilters": []
+      },
+      "effects": null,
+      "prompt": "",
+      "id": "0d15fcb5-cebb-431b-8b34-8ba6e1c3f4ea",
+      "kind": "path",
+      "pen": true,
+      "x": 0,
+      "y": 0,
+      "width": 220,
+      "height": 190,
+      "baseWidth": 220,
+      "baseHeight": 190,
+      "points": [
+        {
+          "x": 40,
+          "y": 0,
+          "in": null,
+          "out": [
+            0,
+            28
+          ],
+          "close": false
+        },
+        {
+          "x": 0,
+          "y": 96,
+          "in": [
+            0,
+            -48
+          ],
+          "out": null,
+          "close": false
+        },
+        {
+          "x": 0,
+          "y": 156,
+          "in": null,
+          "out": [
+            0,
+            22.666666666666657
+          ],
+          "close": false
+        },
+        {
+          "x": 34,
+          "y": 190,
+          "in": [
+            -22.666666666666664,
+            0
+          ],
+          "out": null,
+          "close": false
+        },
+        {
+          "x": 186,
+          "y": 190,
+          "in": null,
+          "out": [
+            22.666666666666657,
+            0
+          ],
+          "close": false
+        },
+        {
+          "x": 220,
+          "y": 156,
+          "in": [
+            0,
+            22.666666666666657
+          ],
+          "out": null,
+          "close": false
+        },
+        {
+          "x": 220,
+          "y": 96,
+          "in": null,
+          "out": [
+            0,
+            -48
+          ],
+          "close": false
+        },
+        {
+          "x": 180,
+          "y": 0,
+          "in": [
+            0,
+            28
+          ],
+          "out": null,
+          "close": true
+        }
+      ],
+      "fill": "#FBF8F1",
+      "stroke": "#2A211A",
+      "strokeWidth": 6,
+      "strokeCap": "round",
+      "strokeJoin": "round",
+      "strokeDash": "solid",
+      "strokeAlign": "center",
+      "strokeMiterLimit": 4,
+      "strokeWidthProfile": "uniform",
+      "hardness": 1,
+      "name": "插画 · 玻璃分享壶",
+      "parentId": "034173d6-5f96-4d9f-8435-690b585e7b18",
+      "fillVariableId": null,
+      "strokeVariableId": null
+    },
+    {
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "lockPosition": false,
+      "lockImagePixels": false,
+      "blendMode": "source-over",
+      "rotation": 0,
+      "shear": 0,
+      "clipTo": null,
+      "adjustments": {
+        "brightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "contrast": {
+          "enabled": true,
+          "value": 0
+        },
+        "hue": {
+          "enabled": true,
+          "value": 0,
+          "colorize": false,
+          "bands": null
+        },
+        "saturation": {
+          "enabled": true,
+          "value": 0
+        },
+        "lightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "exposure": {
+          "enabled": true,
+          "value": 0
+        },
+        "temperature": {
+          "enabled": true,
+          "value": 0
+        },
+        "tint": {
+          "enabled": true,
+          "value": 0
+        },
+        "highlights": {
+          "enabled": true,
+          "value": 0
+        },
+        "shadows": {
+          "enabled": true,
+          "value": 0
+        },
+        "vignette": {
+          "enabled": true,
+          "value": 0
+        },
+        "blur": {
+          "enabled": true,
+          "value": 0
+        },
+        "sharpen": {
+          "enabled": true,
+          "value": 0
+        },
+        "clarity": {
+          "enabled": true,
+          "value": 0
+        },
+        "highPass": {
+          "enabled": true,
+          "value": 0
+        },
+        "motionBlur": {
+          "enabled": true,
+          "value": 0,
+          "angle": 0
+        },
+        "noise": {
+          "enabled": true,
+          "value": 0
+        },
+        "clouds": {
+          "enabled": true,
+          "value": 0
+        },
+        "pixelate": {
+          "enabled": true,
+          "value": 0
+        },
+        "posterize": {
+          "enabled": true,
+          "value": 0
+        },
+        "solarize": {
+          "enabled": true,
+          "value": 0
+        },
+        "halftone": {
+          "enabled": true,
+          "value": 0
+        },
+        "sepia": {
+          "enabled": true,
+          "value": 0
+        },
+        "emboss": {
+          "enabled": true,
+          "value": 0
+        },
+        "median": {
+          "enabled": true,
+          "value": 0
+        },
+        "bloom": {
+          "enabled": true,
+          "value": 0
+        },
+        "zoomBlur": {
+          "enabled": true,
+          "value": 0
+        },
+        "twirl": {
+          "enabled": true,
+          "value": 0
+        },
+        "denoise": {
+          "enabled": true,
+          "value": 0
+        },
+        "defringe": {
+          "enabled": true,
+          "value": 0
+        },
+        "hazeRemoval": {
+          "enabled": true,
+          "value": 0
+        },
+        "diffuseGlow": {
+          "enabled": true,
+          "value": 0
+        },
+        "unsharpMask": {
+          "enabled": true,
+          "value": 0
+        },
+        "levels": {
+          "enabled": true,
+          "black": 0,
+          "white": 100,
+          "gamma": 1,
+          "outBlack": 0,
+          "outWhite": 100
+        },
+        "invert": {
+          "enabled": false
+        },
+        "threshold": {
+          "enabled": false,
+          "value": 128
+        },
+        "colorBalance": {
+          "enabled": true,
+          "preserveLuminosity": true,
+          "shadows": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "midtones": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "highlights": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          }
+        },
+        "blackAndWhite": {
+          "enabled": false,
+          "reds": 40,
+          "yellows": 60,
+          "greens": 40,
+          "cyans": 60,
+          "blues": 20,
+          "magentas": 80,
+          "useTint": false,
+          "tintColor": "#ffffff"
+        },
+        "photoFilter": {
+          "enabled": true,
+          "color": "#f5a623",
+          "density": 0,
+          "preserveLuminosity": true
+        },
+        "vibrance": {
+          "enabled": true,
+          "value": 0
+        },
+        "channelMixer": {
+          "enabled": true,
+          "monochrome": false,
+          "red": {
+            "red": 100,
+            "green": 0,
+            "blue": 0,
+            "constant": 0
+          },
+          "green": {
+            "red": 0,
+            "green": 100,
+            "blue": 0,
+            "constant": 0
+          },
+          "blue": {
+            "red": 0,
+            "green": 0,
+            "blue": 100,
+            "constant": 0
+          },
+          "gray": {
+            "red": 40,
+            "green": 40,
+            "blue": 20,
+            "constant": 0
+          }
+        },
+        "selectiveColor": {
+          "enabled": true,
+          "mode": "relative",
+          "reds": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "yellows": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "greens": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "cyans": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blues": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "magentas": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "whites": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "neutrals": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blacks": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          }
+        },
+        "gradientMap": {
+          "enabled": false,
+          "reverse": false,
+          "stops": [
+            {
+              "color": "#000000",
+              "location": 0
+            },
+            {
+              "color": "#ffffff",
+              "location": 1
+            }
+          ]
+        },
+        "curves": {
+          "enabled": true,
+          "luminance": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "r": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "g": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "b": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        },
+        "liveFilters": []
+      },
+      "effects": null,
+      "prompt": "",
+      "id": "705a0c5d-fe6e-4a26-9c46-c06971a017e0",
+      "kind": "path",
+      "pen": true,
+      "x": 6,
+      "y": 110,
+      "width": 208,
+      "height": 74,
+      "baseWidth": 208,
+      "baseHeight": 74,
+      "points": [
+        {
+          "x": 0,
+          "y": 0,
+          "in": null,
+          "out": null,
+          "close": false
+        },
+        {
+          "x": 208,
+          "y": 0,
+          "in": null,
+          "out": null,
+          "close": false
+        },
+        {
+          "x": 208,
+          "y": 42,
+          "in": null,
+          "out": [
+            0,
+            21.333333333333343
+          ],
+          "close": false
+        },
+        {
+          "x": 176,
+          "y": 74,
+          "in": [
+            21.333333333333343,
+            0
+          ],
+          "out": null,
+          "close": false
+        },
+        {
+          "x": 32,
+          "y": 74,
+          "in": null,
+          "out": [
+            -21.333333333333332,
+            0
+          ],
+          "close": false
+        },
+        {
+          "x": 0,
+          "y": 42,
+          "in": [
+            0,
+            21.333333333333343
+          ],
+          "out": null,
+          "close": true
+        }
+      ],
+      "fill": "#8A5A3B",
+      "stroke": "none",
+      "strokeWidth": 0,
+      "strokeCap": "round",
+      "strokeJoin": "round",
+      "strokeDash": "solid",
+      "strokeAlign": "center",
+      "strokeMiterLimit": 4,
+      "strokeWidthProfile": "uniform",
+      "hardness": 1,
+      "name": "插画 · 壶中咖啡",
+      "parentId": "034173d6-5f96-4d9f-8435-690b585e7b18",
+      "fillVariableId": null
+    },
+    {
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "lockPosition": false,
+      "lockImagePixels": false,
+      "blendMode": "source-over",
+      "rotation": 0,
+      "shear": 0,
+      "clipTo": null,
+      "adjustments": {
+        "brightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "contrast": {
+          "enabled": true,
+          "value": 0
+        },
+        "hue": {
+          "enabled": true,
+          "value": 0,
+          "colorize": false,
+          "bands": null
+        },
+        "saturation": {
+          "enabled": true,
+          "value": 0
+        },
+        "lightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "exposure": {
+          "enabled": true,
+          "value": 0
+        },
+        "temperature": {
+          "enabled": true,
+          "value": 0
+        },
+        "tint": {
+          "enabled": true,
+          "value": 0
+        },
+        "highlights": {
+          "enabled": true,
+          "value": 0
+        },
+        "shadows": {
+          "enabled": true,
+          "value": 0
+        },
+        "vignette": {
+          "enabled": true,
+          "value": 0
+        },
+        "blur": {
+          "enabled": true,
+          "value": 0
+        },
+        "sharpen": {
+          "enabled": true,
+          "value": 0
+        },
+        "clarity": {
+          "enabled": true,
+          "value": 0
+        },
+        "highPass": {
+          "enabled": true,
+          "value": 0
+        },
+        "motionBlur": {
+          "enabled": true,
+          "value": 0,
+          "angle": 0
+        },
+        "noise": {
+          "enabled": true,
+          "value": 0
+        },
+        "clouds": {
+          "enabled": true,
+          "value": 0
+        },
+        "pixelate": {
+          "enabled": true,
+          "value": 0
+        },
+        "posterize": {
+          "enabled": true,
+          "value": 0
+        },
+        "solarize": {
+          "enabled": true,
+          "value": 0
+        },
+        "halftone": {
+          "enabled": true,
+          "value": 0
+        },
+        "sepia": {
+          "enabled": true,
+          "value": 0
+        },
+        "emboss": {
+          "enabled": true,
+          "value": 0
+        },
+        "median": {
+          "enabled": true,
+          "value": 0
+        },
+        "bloom": {
+          "enabled": true,
+          "value": 0
+        },
+        "zoomBlur": {
+          "enabled": true,
+          "value": 0
+        },
+        "twirl": {
+          "enabled": true,
+          "value": 0
+        },
+        "denoise": {
+          "enabled": true,
+          "value": 0
+        },
+        "defringe": {
+          "enabled": true,
+          "value": 0
+        },
+        "hazeRemoval": {
+          "enabled": true,
+          "value": 0
+        },
+        "diffuseGlow": {
+          "enabled": true,
+          "value": 0
+        },
+        "unsharpMask": {
+          "enabled": true,
+          "value": 0
+        },
+        "levels": {
+          "enabled": true,
+          "black": 0,
+          "white": 100,
+          "gamma": 1,
+          "outBlack": 0,
+          "outWhite": 100
+        },
+        "invert": {
+          "enabled": false
+        },
+        "threshold": {
+          "enabled": false,
+          "value": 128
+        },
+        "colorBalance": {
+          "enabled": true,
+          "preserveLuminosity": true,
+          "shadows": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "midtones": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "highlights": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          }
+        },
+        "blackAndWhite": {
+          "enabled": false,
+          "reds": 40,
+          "yellows": 60,
+          "greens": 40,
+          "cyans": 60,
+          "blues": 20,
+          "magentas": 80,
+          "useTint": false,
+          "tintColor": "#ffffff"
+        },
+        "photoFilter": {
+          "enabled": true,
+          "color": "#f5a623",
+          "density": 0,
+          "preserveLuminosity": true
+        },
+        "vibrance": {
+          "enabled": true,
+          "value": 0
+        },
+        "channelMixer": {
+          "enabled": true,
+          "monochrome": false,
+          "red": {
+            "red": 100,
+            "green": 0,
+            "blue": 0,
+            "constant": 0
+          },
+          "green": {
+            "red": 0,
+            "green": 100,
+            "blue": 0,
+            "constant": 0
+          },
+          "blue": {
+            "red": 0,
+            "green": 0,
+            "blue": 100,
+            "constant": 0
+          },
+          "gray": {
+            "red": 40,
+            "green": 40,
+            "blue": 20,
+            "constant": 0
+          }
+        },
+        "selectiveColor": {
+          "enabled": true,
+          "mode": "relative",
+          "reds": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "yellows": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "greens": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "cyans": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blues": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "magentas": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "whites": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "neutrals": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blacks": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          }
+        },
+        "gradientMap": {
+          "enabled": false,
+          "reverse": false,
+          "stops": [
+            {
+              "color": "#000000",
+              "location": 0
+            },
+            {
+              "color": "#ffffff",
+              "location": 1
+            }
+          ]
+        },
+        "curves": {
+          "enabled": true,
+          "luminance": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "r": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "g": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "b": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        },
+        "liveFilters": []
+      },
+      "effects": null,
+      "prompt": "",
+      "id": "0427b35d-9796-424e-b715-019875a2478e",
+      "kind": "path",
+      "pen": true,
+      "x": 0,
+      "y": 0,
+      "width": 220,
+      "height": 90,
+      "baseWidth": 220,
+      "baseHeight": 90,
+      "points": [
+        {
+          "x": 0,
+          "y": 0,
+          "in": null,
+          "out": null,
+          "close": false
+        },
+        {
+          "x": 220,
+          "y": 0,
+          "in": null,
+          "out": null,
+          "close": false
+        },
+        {
+          "x": 148,
+          "y": 90,
+          "in": null,
+          "out": null,
+          "close": false
+        },
+        {
+          "x": 72,
+          "y": 90,
+          "in": null,
+          "out": null,
+          "close": true
+        }
+      ],
+      "fill": "#C0714F",
+      "stroke": "#2A211A",
+      "strokeWidth": 6,
+      "strokeCap": "round",
+      "strokeJoin": "round",
+      "strokeDash": "solid",
+      "strokeAlign": "center",
+      "strokeMiterLimit": 4,
+      "strokeWidthProfile": "uniform",
+      "hardness": 1,
+      "name": "插画 · 滤杯锥体",
+      "parentId": "034173d6-5f96-4d9f-8435-690b585e7b18",
+      "fillVariableId": null,
+      "strokeVariableId": null
+    },
+    {
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "lockPosition": false,
+      "lockImagePixels": false,
+      "blendMode": "source-over",
+      "rotation": 0,
+      "shear": 0,
+      "clipTo": null,
+      "adjustments": {
+        "brightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "contrast": {
+          "enabled": true,
+          "value": 0
+        },
+        "hue": {
+          "enabled": true,
+          "value": 0,
+          "colorize": false,
+          "bands": null
+        },
+        "saturation": {
+          "enabled": true,
+          "value": 0
+        },
+        "lightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "exposure": {
+          "enabled": true,
+          "value": 0
+        },
+        "temperature": {
+          "enabled": true,
+          "value": 0
+        },
+        "tint": {
+          "enabled": true,
+          "value": 0
+        },
+        "highlights": {
+          "enabled": true,
+          "value": 0
+        },
+        "shadows": {
+          "enabled": true,
+          "value": 0
+        },
+        "vignette": {
+          "enabled": true,
+          "value": 0
+        },
+        "blur": {
+          "enabled": true,
+          "value": 0
+        },
+        "sharpen": {
+          "enabled": true,
+          "value": 0
+        },
+        "clarity": {
+          "enabled": true,
+          "value": 0
+        },
+        "highPass": {
+          "enabled": true,
+          "value": 0
+        },
+        "motionBlur": {
+          "enabled": true,
+          "value": 0,
+          "angle": 0
+        },
+        "noise": {
+          "enabled": true,
+          "value": 0
+        },
+        "clouds": {
+          "enabled": true,
+          "value": 0
+        },
+        "pixelate": {
+          "enabled": true,
+          "value": 0
+        },
+        "posterize": {
+          "enabled": true,
+          "value": 0
+        },
+        "solarize": {
+          "enabled": true,
+          "value": 0
+        },
+        "halftone": {
+          "enabled": true,
+          "value": 0
+        },
+        "sepia": {
+          "enabled": true,
+          "value": 0
+        },
+        "emboss": {
+          "enabled": true,
+          "value": 0
+        },
+        "median": {
+          "enabled": true,
+          "value": 0
+        },
+        "bloom": {
+          "enabled": true,
+          "value": 0
+        },
+        "zoomBlur": {
+          "enabled": true,
+          "value": 0
+        },
+        "twirl": {
+          "enabled": true,
+          "value": 0
+        },
+        "denoise": {
+          "enabled": true,
+          "value": 0
+        },
+        "defringe": {
+          "enabled": true,
+          "value": 0
+        },
+        "hazeRemoval": {
+          "enabled": true,
+          "value": 0
+        },
+        "diffuseGlow": {
+          "enabled": true,
+          "value": 0
+        },
+        "unsharpMask": {
+          "enabled": true,
+          "value": 0
+        },
+        "levels": {
+          "enabled": true,
+          "black": 0,
+          "white": 100,
+          "gamma": 1,
+          "outBlack": 0,
+          "outWhite": 100
+        },
+        "invert": {
+          "enabled": false
+        },
+        "threshold": {
+          "enabled": false,
+          "value": 128
+        },
+        "colorBalance": {
+          "enabled": true,
+          "preserveLuminosity": true,
+          "shadows": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "midtones": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "highlights": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          }
+        },
+        "blackAndWhite": {
+          "enabled": false,
+          "reds": 40,
+          "yellows": 60,
+          "greens": 40,
+          "cyans": 60,
+          "blues": 20,
+          "magentas": 80,
+          "useTint": false,
+          "tintColor": "#ffffff"
+        },
+        "photoFilter": {
+          "enabled": true,
+          "color": "#f5a623",
+          "density": 0,
+          "preserveLuminosity": true
+        },
+        "vibrance": {
+          "enabled": true,
+          "value": 0
+        },
+        "channelMixer": {
+          "enabled": true,
+          "monochrome": false,
+          "red": {
+            "red": 100,
+            "green": 0,
+            "blue": 0,
+            "constant": 0
+          },
+          "green": {
+            "red": 0,
+            "green": 100,
+            "blue": 0,
+            "constant": 0
+          },
+          "blue": {
+            "red": 0,
+            "green": 0,
+            "blue": 100,
+            "constant": 0
+          },
+          "gray": {
+            "red": 40,
+            "green": 40,
+            "blue": 20,
+            "constant": 0
+          }
+        },
+        "selectiveColor": {
+          "enabled": true,
+          "mode": "relative",
+          "reds": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "yellows": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "greens": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "cyans": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blues": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "magentas": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "whites": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "neutrals": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blacks": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          }
+        },
+        "gradientMap": {
+          "enabled": false,
+          "reverse": false,
+          "stops": [
+            {
+              "color": "#000000",
+              "location": 0
+            },
+            {
+              "color": "#ffffff",
+              "location": 1
+            }
+          ]
+        },
+        "curves": {
+          "enabled": true,
+          "luminance": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "r": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "g": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "b": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        },
+        "liveFilters": []
+      },
+      "effects": null,
+      "prompt": "",
+      "id": "524d76dd-1aa7-4d9b-bacb-f9d7dc88d3cd",
+      "kind": "rect",
+      "x": 414,
+      "y": 636,
+      "width": 252,
+      "height": 18,
+      "fill": "#F5F1E8",
+      "stroke": "#2A211A",
+      "strokeWidth": 6,
+      "cornerRadius": 9,
+      "name": "插画 · 滤杯杯沿",
+      "fillVariableId": null,
+      "parentId": "034173d6-5f96-4d9f-8435-690b585e7b18",
+      "strokeVariableId": null
+    },
+    {
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "lockPosition": false,
+      "lockImagePixels": false,
+      "blendMode": "source-over",
+      "rotation": 0,
+      "shear": 0,
+      "clipTo": null,
+      "adjustments": {
+        "brightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "contrast": {
+          "enabled": true,
+          "value": 0
+        },
+        "hue": {
+          "enabled": true,
+          "value": 0,
+          "colorize": false,
+          "bands": null
+        },
+        "saturation": {
+          "enabled": true,
+          "value": 0
+        },
+        "lightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "exposure": {
+          "enabled": true,
+          "value": 0
+        },
+        "temperature": {
+          "enabled": true,
+          "value": 0
+        },
+        "tint": {
+          "enabled": true,
+          "value": 0
+        },
+        "highlights": {
+          "enabled": true,
+          "value": 0
+        },
+        "shadows": {
+          "enabled": true,
+          "value": 0
+        },
+        "vignette": {
+          "enabled": true,
+          "value": 0
+        },
+        "blur": {
+          "enabled": true,
+          "value": 0
+        },
+        "sharpen": {
+          "enabled": true,
+          "value": 0
+        },
+        "clarity": {
+          "enabled": true,
+          "value": 0
+        },
+        "highPass": {
+          "enabled": true,
+          "value": 0
+        },
+        "motionBlur": {
+          "enabled": true,
+          "value": 0,
+          "angle": 0
+        },
+        "noise": {
+          "enabled": true,
+          "value": 0
+        },
+        "clouds": {
+          "enabled": true,
+          "value": 0
+        },
+        "pixelate": {
+          "enabled": true,
+          "value": 0
+        },
+        "posterize": {
+          "enabled": true,
+          "value": 0
+        },
+        "solarize": {
+          "enabled": true,
+          "value": 0
+        },
+        "halftone": {
+          "enabled": true,
+          "value": 0
+        },
+        "sepia": {
+          "enabled": true,
+          "value": 0
+        },
+        "emboss": {
+          "enabled": true,
+          "value": 0
+        },
+        "median": {
+          "enabled": true,
+          "value": 0
+        },
+        "bloom": {
+          "enabled": true,
+          "value": 0
+        },
+        "zoomBlur": {
+          "enabled": true,
+          "value": 0
+        },
+        "twirl": {
+          "enabled": true,
+          "value": 0
+        },
+        "denoise": {
+          "enabled": true,
+          "value": 0
+        },
+        "defringe": {
+          "enabled": true,
+          "value": 0
+        },
+        "hazeRemoval": {
+          "enabled": true,
+          "value": 0
+        },
+        "diffuseGlow": {
+          "enabled": true,
+          "value": 0
+        },
+        "unsharpMask": {
+          "enabled": true,
+          "value": 0
+        },
+        "levels": {
+          "enabled": true,
+          "black": 0,
+          "white": 100,
+          "gamma": 1,
+          "outBlack": 0,
+          "outWhite": 100
+        },
+        "invert": {
+          "enabled": false
+        },
+        "threshold": {
+          "enabled": false,
+          "value": 128
+        },
+        "colorBalance": {
+          "enabled": true,
+          "preserveLuminosity": true,
+          "shadows": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "midtones": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "highlights": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          }
+        },
+        "blackAndWhite": {
+          "enabled": false,
+          "reds": 40,
+          "yellows": 60,
+          "greens": 40,
+          "cyans": 60,
+          "blues": 20,
+          "magentas": 80,
+          "useTint": false,
+          "tintColor": "#ffffff"
+        },
+        "photoFilter": {
+          "enabled": true,
+          "color": "#f5a623",
+          "density": 0,
+          "preserveLuminosity": true
+        },
+        "vibrance": {
+          "enabled": true,
+          "value": 0
+        },
+        "channelMixer": {
+          "enabled": true,
+          "monochrome": false,
+          "red": {
+            "red": 100,
+            "green": 0,
+            "blue": 0,
+            "constant": 0
+          },
+          "green": {
+            "red": 0,
+            "green": 100,
+            "blue": 0,
+            "constant": 0
+          },
+          "blue": {
+            "red": 0,
+            "green": 0,
+            "blue": 100,
+            "constant": 0
+          },
+          "gray": {
+            "red": 40,
+            "green": 40,
+            "blue": 20,
+            "constant": 0
+          }
+        },
+        "selectiveColor": {
+          "enabled": true,
+          "mode": "relative",
+          "reds": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "yellows": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "greens": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "cyans": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blues": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "magentas": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "whites": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "neutrals": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blacks": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          }
+        },
+        "gradientMap": {
+          "enabled": false,
+          "reverse": false,
+          "stops": [
+            {
+              "color": "#000000",
+              "location": 0
+            },
+            {
+              "color": "#ffffff",
+              "location": 1
+            }
+          ]
+        },
+        "curves": {
+          "enabled": true,
+          "luminance": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "r": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "g": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "b": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        },
+        "liveFilters": []
+      },
+      "effects": null,
+      "prompt": "",
+      "id": "d32b82ac-62ab-4b3d-b89d-b60abef66acf",
+      "kind": "path",
+      "pen": true,
+      "x": 7.11324865405187,
+      "y": 0,
+      "width": 5.773502691896259,
+      "height": 50,
+      "baseWidth": 5.773502691896259,
+      "baseHeight": 50,
+      "points": [
+        {
+          "x": 2.88675134594813,
+          "y": 0,
+          "in": null,
+          "out": [
+            -10,
+            15
+          ],
+          "close": false
+        },
+        {
+          "x": 2.88675134594813,
+          "y": 50,
+          "in": [
+            10,
+            -15
+          ],
+          "out": null,
+          "close": false
+        }
+      ],
+      "fill": "transparent",
+      "stroke": "#A89A87",
+      "strokeWidth": 5,
+      "strokeCap": "round",
+      "strokeJoin": "round",
+      "strokeDash": "solid",
+      "strokeAlign": "center",
+      "strokeMiterLimit": 4,
+      "strokeWidthProfile": "uniform",
+      "hardness": 1,
+      "name": "插画 · 蒸汽左",
+      "parentId": "034173d6-5f96-4d9f-8435-690b585e7b18",
+      "fillVariableId": null,
+      "strokeVariableId": null
+    },
+    {
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "lockPosition": false,
+      "lockImagePixels": false,
+      "blendMode": "source-over",
+      "rotation": 0,
+      "shear": 0,
+      "clipTo": null,
+      "adjustments": {
+        "brightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "contrast": {
+          "enabled": true,
+          "value": 0
+        },
+        "hue": {
+          "enabled": true,
+          "value": 0,
+          "colorize": false,
+          "bands": null
+        },
+        "saturation": {
+          "enabled": true,
+          "value": 0
+        },
+        "lightness": {
+          "enabled": true,
+          "value": 0
+        },
+        "exposure": {
+          "enabled": true,
+          "value": 0
+        },
+        "temperature": {
+          "enabled": true,
+          "value": 0
+        },
+        "tint": {
+          "enabled": true,
+          "value": 0
+        },
+        "highlights": {
+          "enabled": true,
+          "value": 0
+        },
+        "shadows": {
+          "enabled": true,
+          "value": 0
+        },
+        "vignette": {
+          "enabled": true,
+          "value": 0
+        },
+        "blur": {
+          "enabled": true,
+          "value": 0
+        },
+        "sharpen": {
+          "enabled": true,
+          "value": 0
+        },
+        "clarity": {
+          "enabled": true,
+          "value": 0
+        },
+        "highPass": {
+          "enabled": true,
+          "value": 0
+        },
+        "motionBlur": {
+          "enabled": true,
+          "value": 0,
+          "angle": 0
+        },
+        "noise": {
+          "enabled": true,
+          "value": 0
+        },
+        "clouds": {
+          "enabled": true,
+          "value": 0
+        },
+        "pixelate": {
+          "enabled": true,
+          "value": 0
+        },
+        "posterize": {
+          "enabled": true,
+          "value": 0
+        },
+        "solarize": {
+          "enabled": true,
+          "value": 0
+        },
+        "halftone": {
+          "enabled": true,
+          "value": 0
+        },
+        "sepia": {
+          "enabled": true,
+          "value": 0
+        },
+        "emboss": {
+          "enabled": true,
+          "value": 0
+        },
+        "median": {
+          "enabled": true,
+          "value": 0
+        },
+        "bloom": {
+          "enabled": true,
+          "value": 0
+        },
+        "zoomBlur": {
+          "enabled": true,
+          "value": 0
+        },
+        "twirl": {
+          "enabled": true,
+          "value": 0
+        },
+        "denoise": {
+          "enabled": true,
+          "value": 0
+        },
+        "defringe": {
+          "enabled": true,
+          "value": 0
+        },
+        "hazeRemoval": {
+          "enabled": true,
+          "value": 0
+        },
+        "diffuseGlow": {
+          "enabled": true,
+          "value": 0
+        },
+        "unsharpMask": {
+          "enabled": true,
+          "value": 0
+        },
+        "levels": {
+          "enabled": true,
+          "black": 0,
+          "white": 100,
+          "gamma": 1,
+          "outBlack": 0,
+          "outWhite": 100
+        },
+        "invert": {
+          "enabled": false
+        },
+        "threshold": {
+          "enabled": false,
+          "value": 128
+        },
+        "colorBalance": {
+          "enabled": true,
+          "preserveLuminosity": true,
+          "shadows": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "midtones": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          },
+          "highlights": {
+            "cyanRed": 0,
+            "magentaGreen": 0,
+            "yellowBlue": 0
+          }
+        },
+        "blackAndWhite": {
+          "enabled": false,
+          "reds": 40,
+          "yellows": 60,
+          "greens": 40,
+          "cyans": 60,
+          "blues": 20,
+          "magentas": 80,
+          "useTint": false,
+          "tintColor": "#ffffff"
+        },
+        "photoFilter": {
+          "enabled": true,
+          "color": "#f5a623",
+          "density": 0,
+          "preserveLuminosity": true
+        },
+        "vibrance": {
+          "enabled": true,
+          "value": 0
+        },
+        "channelMixer": {
+          "enabled": true,
+          "monochrome": false,
+          "red": {
+            "red": 100,
+            "green": 0,
+            "blue": 0,
+            "constant": 0
+          },
+          "green": {
+            "red": 0,
+            "green": 100,
+            "blue": 0,
+            "constant": 0
+          },
+          "blue": {
+            "red": 0,
+            "green": 0,
+            "blue": 100,
+            "constant": 0
+          },
+          "gray": {
+            "red": 40,
+            "green": 40,
+            "blue": 20,
+            "constant": 0
+          }
+        },
+        "selectiveColor": {
+          "enabled": true,
+          "mode": "relative",
+          "reds": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "yellows": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "greens": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "cyans": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blues": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "magentas": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "whites": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "neutrals": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          },
+          "blacks": {
+            "c": 0,
+            "m": 0,
+            "y": 0,
+            "k": 0
+          }
+        },
+        "gradientMap": {
+          "enabled": false,
+          "reverse": false,
+          "stops": [
+            {
+              "color": "#000000",
+              "location": 0
+            },
+            {
+              "color": "#ffffff",
+              "location": 1
+            }
+          ]
+        },
+        "curves": {
+          "enabled": true,
+          "luminance": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "r": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "g": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "b": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        },
+        "liveFilters": []
+      },
+      "effects": null,
+      "prompt": "",
+      "id": "711aee6e-4c23-4f67-9d12-fbc817b7a24a",
+      "kind": "path",
+      "pen": true,
+      "x": 7.11324865405187,
+      "y": 0,
+      "width": 5.773502691896259,
+      "height": 64,
+      "baseWidth": 5.773502691896259,
+      "baseHeight": 64,
+      "points": [
+        {
+          "x": 2.88675134594813,
+          "y": 0,
+          "in": null,
+          "out": [
+            -10,
+            20
+          ],
+          "close": false
+        },
+        {
+          "x": 2.88675134594813,
+          "y": 64,
+          "in": [
+            10,
+            -20
+          ],
+          "out": null,
+          "close": false
+        }
+      ],
+      "fill": "transparent",
+      "stroke": "#A89A87",
+      "strokeWidth": 5,
+      "strokeCap": "round",
+      "strokeJoin": "round",
+      "strokeDash": "solid",
+      "strokeAlign": "center",
+      "strokeMiterLimit": 4,
+      "strokeWidthProfile": "uniform",
+      "hardness": 1,
+      "name": "插画 · 蒸汽右",
+      "parentId": "034173d6-5f96-4d9f-8435-690b585e7b18",
+      "fillVariableId": null,
+      "strokeVariableId": null
+    }
+  ],
+  "guides": []
+}

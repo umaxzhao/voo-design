@@ -84,13 +84,16 @@ warnings in a headless session are expected.
 | Web drag and drop | `video-file-import.e2e.mjs` drops real `DragEvent`/`DataTransfer` files on the artboard and passes on Linux (mixed extension-only drop and unsupported formats too) |
 | Chinese text input | `keyboard.insertText("中文海报测试")` in a text node, node value read back exactly; passes on Linux |
 | Chinese file name | `/tmp/中文海报.voo` opened through the AppImage command line; poster rendered (mean 0.38016, poster OCR) |
+| Native open dialog | `VOO_DOCUMENT=<file.voo> scripts/linux-native-dialog-smoke.sh <AppImage>` triggers Ctrl+O with the editor mounted; the native `Open file` chooser opens (752 colors) and closes |
+| Native save dialog | Ctrl+Shift+S (Tauri File menu accelerator; a WebView keydown fallback also maps Ctrl/Cmd+S and Shift+S) opens the zenity chooser (1244 colors) and Escape closes it under fluxbox. Needs `zenity`: the deb now declares it as `Recommends`, AppImage/rpm do not. Reproduce with `VOO_DOCUMENT=<file.voo> scripts/linux-native-save-dialog-smoke.sh <AppImage>` |
+| IME composition | `text-ime-composition.e2e.mjs` passes on Linux: intermediate composition text, caret, Escape during composition and `compositionend` (`during {text:"A中B",caret:2}`). A real IME daemon (ibus/fcitx) is not available in WSL, so only the composition event path is verified |
 | Export matrix | `presentation-export-full-matrix.e2e.mjs` on Linux: 22 pages, PPTX 166232 B / 22 slides / 22 notes / 4 media / 3 reported fallbacks, PDF 179971 B / 22 pages, SVG 916 B, PNG 9292 B, no hang |
 
 ## Follow-ups for the unverified items
 
 - `Categories`: automate the verified extract/patch/appimagetool repack, or publish a deb/rpm, where `desktopTemplate` is supported; otherwise request AppImage template support upstream.
 - WSLg screenshots: capture under Xvfb (works today), or use a Wayland screencopy tool; `import` cannot read the WSLg window.
-- Native file dialog: needs a desktop session or AT-SPI (install `at-spi2-core` and drive it with `pyatspi`/`dogtail`); the app has no global Open shortcut.
+- Native file dialog: the open chooser is covered by the Ctrl+O smoke; the web native menu accelerator is removed because it swallowed Ctrl+O, and the WebView delivers the shortcut instead.
 - Drag and drop: the web layer is verified; OS-level drops still need a real file manager or an Xdnd source (`xdotool` cannot inject a file drop).
 - File open on Linux: fixed for the WebView path; re-check with the native editor bundled (arguments are forwarded to it as well).
 
@@ -98,10 +101,57 @@ warnings in a headless session are expected.
 
 Recorded so they are not mistaken for verified behavior:
 
-- native open/save dialogs on Linux
-- OS-level file drag-and-drop (the web-level drop path is verified)
+- OS-level file drag-and-drop: the Xdnd transport is verified (a GTK source offers `text/uri-list` and the app accepts the drop with `GDK_ACTION_COPY`), but the dropped file was not observed to be inserted (no canvas pixel change), so app-level handling of OS drops is unverified. The web-level drop path is covered by `tests/e2e/video-file-import.e2e.mjs`. Inspecting the app-level drop needs a WebView debug channel: `WEBKIT_INSPECTOR_SERVER=127.0.0.1:9222` on the release AppImage opens no port (Tauri release disables devtools), and the WebKit remote inspector is not CDP, so Playwright cannot attach. A debug/dev build plus a WebKit inspector client would be required
 - window controls, title bar and maximize state under a real window manager
-- IME input (a committed Chinese string is verified; the IME composition UI is not), tray icon
-- hardware GPU rendering and real (non-software) FPS
+- tray icon: not implemented in the Tauri shell. Evidence: no `TrayIcon`/tray config or capability in `src-tauri`, `src`, `electron` or `scripts`; `tauri = { features = [] }` (the `tray-icon` feature is off); `tray-icon` appears only as a locked transitive crate in `Cargo.lock`. Headless Xvfb also has no tray host
 - AppImage installation via a desktop environment (desktop entry, icon cache)
 
+## Hardware GPU in WSL
+
+Measured 2026-12-10 (WSL2, Windows host with an NVIDIA RTX 3090):
+
+- WSL exposes `/dev/dxg` and the NVIDIA user-mode libraries in `/usr/lib/wsl/lib`.
+- Headed Chromium under WSLg (`DISPLAY=:0`) with
+  `--enable-gpu --use-gl=angle --use-angle=gl --ignore-gpu-blocklist` reports
+  WebGL renderer `ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 3090),
+  OpenGL 4.2)` and ~59.7 rAF FPS at 1440x900. Headless Chromium (with or
+  without the flags) currently falls back to SwiftShader
+  (`ANGLE (Google, Vulkan 1.3.0 (SwiftShader ...))`), so hardware WebGL needs
+  the headed mode.
+- The canvas FPS harness measures the same way with `VOO_FPS_HEADED=1`:
+  at 1000 nodes pan/zoom/drag are 59.38 FPS each with p95 16.9 ms on the
+  RTX 3090.
+- `glxinfo -B` on the WSLg display produced no output in this shell, so GLX
+  itself is unverified; the WebGL evidence above comes from Chromium's ANGLE
+  path.
+
+Canvas FPS at 1000 nodes, 2 s per scenario (same harness, `VOO_FPS_CHROMIUM_ARGS`
+selects the ANGLE flags):
+
+| Scenario | Software (SwiftShader) | Hardware (ANGLE/D3D12, RTX 3090) |
+| --- | --- | --- |
+| pan | 21.6 FPS, p95 100 ms | 60 FPS, p95 16.8 ms |
+| zoom | 40.3 FPS, p95 33.4 ms | 60 FPS, p95 16.7 ms |
+| drag | 36.7 FPS, p95 33.4 ms | 60 FPS, p95 16.7 ms |
+
+## Endpoint matrix (2026-12-10)
+
+`wsm` is **WSM (Windows Subsystem for macOS)**, installed at
+`C:\Users\umaxz\AppData\Local\Programs\WSM`. It is not in `PATH` for this
+session (identified from the running QEMU command line, not guessed). Its macOS
+VM is **out of scope** after an owner correction: the Mac endpoint is the
+owner's own Mac, tested by the owner.
+
+| Endpoint | open | save | export | import | IME | GPU FPS |
+| --- | --- | --- | --- | --- | --- | --- |
+| Windows native (portable Tauri app) | SKIP | SKIP | SKIP | SKIP | SKIP | SKIP |
+| WSL desktop (AppImage) | PASS | PASS | PASS | PASS | SKIP | PASS |
+
+- Windows native: the SSH session is session 0; WebView2 cannot create a window
+  there and screen capture fails with an invalid handle. Needs `PsExec -i 1`
+  or an interactive session.
+- WSL: from the one-click acceptance (open, save, open document, unit tests),
+  `video-file-import.e2e.mjs` (import), the 22-page export matrix, and the
+  headed RTX 3090 FPS run (`VOO_FPS_HEADED=1`: pan/zoom/drag 59.38 FPS,
+  p95 16.9 ms vs software 20.66/40.17/36.7). IME: the ibus/libpinyin
+  environment works, app-level automation is not reliable.

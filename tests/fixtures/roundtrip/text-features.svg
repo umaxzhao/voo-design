@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120">
+  <!-- Inline styled tspans: size and paint come from the tspan, not the text. -->
+  <text x="10" y="20" font-size="10" fill="#000000">
+    <tspan style="font-size:20px; fill:#ff0000">Styled</tspan>
+    <tspan>Plain</tspan>
+  </text>
+  <!-- text-anchor on the tspan itself. -->
+  <text x="120" y="20" font-size="10">
+    <tspan text-anchor="middle">Mid</tspan>
+  </text>
+  <!-- Vertical writing mode as an attribute and as a style. -->
+  <text x="200" y="20" font-size="10" writing-mode="vertical-rl">V1</text>
+  <text x="220" y="20" font-size="10" style="writing-mode:tb">V2</text>
+</svg>

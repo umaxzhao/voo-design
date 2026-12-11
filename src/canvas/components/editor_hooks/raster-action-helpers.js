@@ -15,6 +15,14 @@ export function explicitRouteSelection({
   return { providerId, modelId: modelId ?? null };
 }
 
+/** True for a cutout engine failure, which can be retried after a re-download. */
+export function isMattingFailure(error) {
+  const code = typeof error === "string"
+    ? error
+    : (error?.code ?? error?.message ?? "");
+  return String(code).startsWith("matting:") || code === "mattingNoBackend";
+}
+
 export function repaintFailureCode(error) {
   const code = typeof error?.code === "string" ? error.code : "";
   if (code.startsWith("localBackend.") && code !== "localBackend.cancelled") {

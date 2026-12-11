@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { ProviderLogo } from "../provider_icons.jsx";
 import { useI18n } from "../../use_i18n.js";
 import { getModelDisplayParts } from "./model_catalog.js";
+import { localModelFitText } from "./local_model_fit.js";
 
 const useMenuMeasureEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -125,6 +126,15 @@ export default function AgentModelMenu({
           {group.models.map((model) => {
             const selected = currentModel === model.id;
             const parts = getModelDisplayParts(model.id, groups);
+            const fitText = model.localFit
+              ? localModelFitText(model.localFit, {
+                  modelId: String(model.id).replace(/^local::/, ""),
+                  plannedModelId: model.localPlannedModelId,
+                  plannedModelLabel: model.localPlannedModelId
+                    ? getModelDisplayParts(`local::${model.localPlannedModelId}`, groups).modelName
+                    : "",
+                })
+              : "";
             return (
               <button
                 key={model.id}
@@ -138,9 +148,18 @@ export default function AgentModelMenu({
                 }}
                 className={`flex items-center justify-between rounded-xl pl-6 pr-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#E5B2FF] ${selected ? "bg-[#E5B2FF]/15 font-medium text-[#eed0ff]" : "text-neutral-300"}`}
               >
-                <span className="truncate">
-                  {parts.modelName}
-                  {parts.tier}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">
+                    {parts.modelName}
+                    {parts.tier}
+                  </span>
+                  {fitText ? (
+                    <span
+                      className={`block truncate text-[10px] ${model.localFit.fits ? "text-neutral-500" : "text-amber-400/80"}`}
+                    >
+                      {fitText}
+                    </span>
+                  ) : null}
                 </span>
                 {selected && (
                   <Check

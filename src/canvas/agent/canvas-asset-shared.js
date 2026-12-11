@@ -18,8 +18,8 @@ export function toolError(code, message) {
     code
   });
 }
-export function requireEditor() {
-  const editor = typeof window !== "undefined" ? window.__vooEditor : null;
+export function requireEditor(context = {}) {
+  const editor = context?.editor ?? (typeof window !== "undefined" ? window.__vooEditor : null);
   if (!editor) throw toolError(TOOL_ERROR.NO_EDITOR);
   return editor;
 }

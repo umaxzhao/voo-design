@@ -37,9 +37,12 @@ export function useWelcomePromptSubmit({
     setSubmitting(true);
     setConfigNotice("");
     try {
-      const { buildGenerationIntent, designSystemById } = userPrompt
-        ? await import("./generation_intent.js")
-        : {};
+      if (!userPrompt && !attachments.some((item) => item.kind === "image")) {
+        handleCreateNew?.();
+        return;
+      }
+      const { composerGenerationIntent, designSystemById } =
+        await import("./generation_intent.js");
       let designMdOverride = null;
       if (userPrompt && designSystemById) {
         const picked = designSystemById(designSystemId);
@@ -48,55 +51,41 @@ export function useWelcomePromptSubmit({
           designMdOverride = await loadStringersCardMd(picked);
         }
       }
-      const intent = userPrompt
-        ? buildGenerationIntent({
-            preset: activePreset,
-            prompt: userPrompt,
-            styleId,
-            designSystemId,
-            designMdOverride,
-            modelId,
-            size,
-            attachments,
-            candidates,
-            locale,
-            t,
-          })
-        : null;
-      if (intent) {
-        try {
-          const { resolveAgentProvider } = await import(
-            "../../agent/agent_provider.js"
-          );
-          await resolveAgentProvider(intent.modelId);
-        } catch {
-          setConfigNotice(t("welcome.prompt.configNeeded"));
-          openAgentSettings();
-          return;
-        }
+      const intent = composerGenerationIntent({
+        preset: activePreset,
+        prompt: userPrompt,
+        styleId,
+        designSystemId,
+        designMdOverride,
+        modelId,
+        size,
+        attachments,
+        candidates,
+        locale,
+        t,
+      });
+      try {
+        const { resolveAgentProvider } = await import(
+          "../../agent/agent_provider.js"
+        );
+        await resolveAgentProvider(intent.modelId);
+      } catch {
+        setConfigNotice(t("welcome.prompt.configNeeded"));
+        openAgentSettings();
+        return;
       }
-      if (intent) {
-        intent.label = docLabel;
-        intent.category = activePreset.category;
-        const store = useDesignStore.getState();
-        store.newVooProject({
-          label: docLabel,
-          width: size?.width ?? activePreset.width,
-          height: size?.height ?? activePreset.height,
-          canvasType: activePreset.type,
-        });
-        store.setPendingGeneration(intent);
-        setPromptText("");
-        references.clearAttachments();
-      } else {
-        await handleCreateNew({
-          label: docLabel,
-          width: size?.width ?? activePreset.width,
-          height: size?.height ?? activePreset.height,
-          type: activePreset.type,
-          category: activePreset.category,
-        });
-      }
+      intent.label = docLabel;
+      intent.category = activePreset.category;
+      const store = useDesignStore.getState();
+      store.newVooProject({
+        label: docLabel,
+        width: size?.width ?? activePreset.width,
+        height: size?.height ?? activePreset.height,
+        canvasType: activePreset.type,
+      });
+      store.setPendingGeneration(intent);
+      setPromptText("");
+      references.clearAttachments();
     } finally {
       setSubmitting(false);
     }

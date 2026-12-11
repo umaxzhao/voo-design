@@ -1,6 +1,20 @@
 import { nodesToSvg } from "../editor/editor_svg.js";
 import { expandInstancesForRaster } from "../editor/editor_export_instances.js";
 
+/**
+ * A thumbnail is at most 512 px, so detail beyond this many layers cannot be
+ * seen. The SVG+raster path is linear in layers and used to block the editor
+ * for seconds on a 50k-layer draft save; sample evenly while keeping paint
+ * order instead of dropping whole regions.
+ */
+export const MAX_COVER_NODES = 4000;
+
+function sampleForCover(nodes) {
+  if (!Array.isArray(nodes) || nodes.length <= MAX_COVER_NODES) return nodes;
+  const stride = Math.ceil(nodes.length / MAX_COVER_NODES);
+  return nodes.filter((_, index) => index % stride === 0 || index === nodes.length - 1);
+}
+
 /** Render document content in world coordinates, including Frames outside page bounds. */
 export function projectCover(file, { preferEmbedded = true } = {}) {
   if (preferEmbedded && typeof file?.preview === "string" && file.preview.startsWith("data:image/")) return file.preview;
@@ -16,7 +30,7 @@ export function projectCover(file, { preferEmbedded = true } = {}) {
     return pages.find(page => page.id === id || page.sceneDoc?.canvasId === id)?.sceneDoc;
   };
   const expanded = expandInstancesForRaster(document, resolveCanvas);
-  const svg = nodesToSvg(expanded.nodes, {
+  const svg = nodesToSvg(sampleForCover(expanded.nodes), {
     bitmapOf: id => assets[id] ?? null,
     maskOf: id => assets[id] ?? null,
     resolveCanvas,

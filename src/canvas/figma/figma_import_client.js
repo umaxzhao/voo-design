@@ -1,4 +1,5 @@
 import { figBytesToVooFileStreaming } from "./figma-to-voo.js";
+import { freezeSharedAdjustments } from "../editor/scene_doc_factory.js";
 
 /**
  * Imports `.fig` bytes in a worker with streaming progress and chunks.
@@ -20,6 +21,9 @@ export function importFigFile(bytes, callbacks = {}) {
       onAsset,
       onChunk,
       chunkSize: chunkSize ?? options?.chunkSize,
+    }).then((result) => {
+      freezeSharedAdjustments(result.vooFile?.document);
+      return result;
     });
   }
 
@@ -52,15 +56,17 @@ export function importFigFile(bytes, callbacks = {}) {
         });
       } else if (data.type === "COMPLETE" || data.ok) {
         worker.terminate();
-        resolve(
-          data.result ?? {
-            vooFile: data.vooFile,
-            layerCount: data.layerCount,
-            warnings: data.warnings,
-            fonts: data.fonts,
-            figSource: data.figSource,
-          },
-        );
+        const result = data.result ?? {
+          vooFile: data.vooFile,
+          layerCount: data.layerCount,
+          warnings: data.warnings,
+          fonts: data.fonts,
+          figSource: data.figSource,
+        };
+        // PostMessage always clones a plain document. The neutral adjustment
+        // record arrives shared but unfrozen, so restore its read-only guard.
+        freezeSharedAdjustments(result.vooFile?.document);
+        resolve(result);
       } else if (data.type === "ERROR" || data.ok === false) {
         worker.terminate();
         reject(new Error(data.error || data.message || "figma-import-failed"));

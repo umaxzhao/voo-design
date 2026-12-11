@@ -29,6 +29,52 @@ import {
 import { applyAccountCloudDefaults } from "../components/onboarding/account_defaults.js";
 
 const LIKES_STORAGE_KEY = "voo.user.likes";
+const CREDITS_BALANCE_KEY = "voo.user.creditsBalance";
+
+/** A cached balance older than this is not worth showing. */
+const CREDITS_BALANCE_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Last known balance with its timestamp, so the panel shows it before the
+ * first request. A server response overwrites it; a corrupt or expired entry
+ * is dropped instead of shown.
+ */
+function readCachedCreditsBalance() {
+  try {
+    const raw = globalThis.localStorage?.getItem(CREDITS_BALANCE_KEY);
+    if (raw === null || raw === undefined) return null;
+    const parsed = JSON.parse(raw);
+    const balance = Number(parsed?.balance);
+    const at = Number(parsed?.at);
+    if (!Number.isFinite(balance) || !Number.isFinite(at) || Date.now() - at > CREDITS_BALANCE_TTL_MS) {
+      globalThis.localStorage?.removeItem(CREDITS_BALANCE_KEY);
+      return null;
+    }
+    return balance;
+  } catch {
+    try {
+      globalThis.localStorage?.removeItem(CREDITS_BALANCE_KEY);
+    } catch {
+      // Nothing to recover.
+    }
+    return null;
+  }
+}
+
+function saveCachedCreditsBalance(balance) {
+  try {
+    if (typeof balance === "number" && Number.isFinite(balance)) {
+      globalThis.localStorage?.setItem(
+        CREDITS_BALANCE_KEY,
+        JSON.stringify({ balance, at: Date.now() }),
+      );
+    } else {
+      globalThis.localStorage?.removeItem(CREDITS_BALANCE_KEY);
+    }
+  } catch {
+    // A storage failure only costs the hint, never the session.
+  }
+}
 const BOOKMARKS_STORAGE_KEY = "voo.user.bookmarks";
 
 function loadSavedSet(key) {
@@ -74,7 +120,7 @@ export const useUserStore = create((set, get, api) => {
     oauthProvidersState: "idle",
     oauthBusyProvider: null,
     creditsAvailable: readBrowserCreditsAvailable() === true,
-    creditsBalance: null,
+    creditsBalance: readCachedCreditsBalance(),
     creditsLedger: [],
     creditsBusy: false,
     creditsError: "",
@@ -89,6 +135,7 @@ export const useUserStore = create((set, get, api) => {
         return false;
       }
       set({ creditsBalance: balance });
+      saveCachedCreditsBalance(balance);
       return true;
     },
 
@@ -209,6 +256,7 @@ export const useUserStore = create((set, get, api) => {
       if (!token) {
         saveAuthToken("");
         clearSavedUser();
+        saveCachedCreditsBalance(null);
         set({
           user: guestUser(),
           creditsBalance: null,
@@ -220,6 +268,7 @@ export const useUserStore = create((set, get, api) => {
       }
       if (token !== previousToken) {
         saveAuthToken(token);
+        saveCachedCreditsBalance(null);
         set({
           creditsBalance: null,
           creditsLedger: [],
@@ -384,6 +433,7 @@ export const useUserStore = create((set, get, api) => {
         // Ignore network errors; local logout still happens.
       }
       saveBrowserCreditsAvailable(null);
+      saveCachedCreditsBalance(null);
       const resetUser = guestUser();
       clearSavedUser();
       set({

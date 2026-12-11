@@ -4,6 +4,7 @@ import { memo, useEffect, useState, useRef, useCallback } from "react";
 import { IconClose, IconCode, IconCopy, IconCheck } from "../icons.jsx";
 import { useI18n } from "../use_i18n.js";
 import { isSvgString } from "../editor/editor_svg.js";
+import { useModalFocus } from "./use_modal_focus.js";
 
 export function handleSvgTextareaKeyDown(
   event,
@@ -40,7 +41,10 @@ function SvgEditModal({
   const [svgText, setSvgText] = useState(initialSvg);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const textareaRef = useRef(null);
+  const dialogRef = useRef(null);
+  useModalFocus({ open: isOpen, dialogRef, onClose, initialFocus: "textarea" });
 
   useEffect(() => {
     if (isOpen) {
@@ -85,13 +89,16 @@ function SvgEditModal({
 
   const handleCopy = async () => {
     try {
-      if (navigator?.clipboard?.writeText) {
-        await navigator.clipboard.writeText(svgText);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      }
+      if (!navigator?.clipboard?.writeText) throw new Error("clipboard-unavailable");
+      await navigator.clipboard.writeText(svgText);
+      setCopyFailed(false);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Swallowed
+      // The clipboard can be blocked; tell the reader instead of staying silent.
+      setCopied(false);
+      setCopyFailed(true);
+      setTimeout(() => setCopyFailed(false), 2500);
     }
   };
 
@@ -104,6 +111,7 @@ function SvgEditModal({
 
   const surface = (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={t("editor.svgModal.title")}
@@ -163,7 +171,12 @@ function SvgEditModal({
             onClick={handleCopy}
             className="flex items-center gap-1.5 rounded-lg bg-white/5 px-2.5 py-1.5 text-xs font-medium text-neutral-300 hover:bg-white/10 hover:text-white transition-colors"
           >
-            {copied ? (
+            {copyFailed ? (
+              <>
+                <IconCopy size={13} className="text-rose-400" />
+                <span role="alert" className="text-rose-400">{t("editor.svgModal.copyFailed")}</span>
+              </>
+            ) : copied ? (
               <>
                 <IconCheck size={13} className="text-neutral-300" />
                 <span>{t("editor.svgModal.copied")}</span>

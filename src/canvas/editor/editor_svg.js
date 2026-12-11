@@ -83,8 +83,13 @@ export function documentToSvg(
     if (!rasterSceneOf) throw new Error("SVG_SCENE_RENDERER_REQUIRED");
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${number(page.width)}" height="${number(page.height)}" viewBox="${number(page.x)} ${number(page.y)} ${number(page.width)} ${number(page.height)}">${rasterSceneOf(doc, { transparent })}</svg>`;
   }
-  const svgNodes = doc.nodes ?? [];
-  const { defs, idOf } = gradientDefs([...svgNodes, ...svgStrokeDefinitionNodes(svgNodes)]);
+  // Promote an image paint to the node's fill key before any downstream
+  // cloning, so the pattern reference survives even when fills is stripped.
+  const svgNodes = (doc.nodes ?? []).map((node) => {
+    const imagePaint = (node.fills ?? []).find((paint) => paint?.visible !== false && paint?.imageId);
+    return imagePaint ? { ...node, fill: `image:${imagePaint.imageId}` } : node;
+  });
+  const { defs, idOf } = gradientDefs([...svgNodes, ...svgStrokeDefinitionNodes(svgNodes)], { bitmapOf, bitmapSizeOf });
   const body = [];
   const frameClips = createSvgFrameClips(svgNodes, defs, page);
 
@@ -102,6 +107,10 @@ export function documentToSvg(
     if (node.visible === false) return out;
     switch (node.kind) {
       case NODE_KIND.RECT: {
+        const imagePaint = (node.fills ?? []).find(
+          (paint) => paint?.visible !== false && paint?.imageId,
+        );
+        const painted = imagePaint ? { ...node, fill: `image:${imagePaint.imageId}` } : node;
         const radii = resolveCornerRadii(
           node.cornerRadius,
           node.width,
@@ -115,11 +124,11 @@ export function documentToSvg(
           out.push(
             `<rect x="${number(node.x)}" y="${number(node.y)}" width="${number(node.width)}" height="${number(
               node.height,
-            )}"${radius} ${shapeAttributes(node, idOf)}/>`,
+            )}"${radius} ${shapeAttributes(painted, idOf)}/>`,
           );
         } else {
           out.push(
-            `<path d="${roundedRectPathData(node.x, node.y, node.width, node.height, radii)}" ${shapeAttributes(node, idOf)}/>`,
+            `<path d="${roundedRectPathData(node.x, node.y, node.width, node.height, radii)}" ${shapeAttributes(painted, idOf)}/>`,
           );
         }
         break;
@@ -210,7 +219,36 @@ export function documentToSvg(
     node = containerPaintNode(node, isolated);
     if (isHiddenByGroup(doc, node) || isInsideBooleanGroup(doc, node)) return [];
     const raster = rasterOf?.(node.isFrame ? { ...node, kind: NODE_KIND.RECT } : node);
-    return frameClips.wrap(node, raster ? [raster] : svgStrokeMarkup(node, singleNodeMarkup, defs), ignoredFrames);
+    let content = raster ? [raster] : svgStrokeMarkup(node, singleNodeMarkup, defs);
+    // Outer glow is exact enough to express as a blurred silhouette merged
+    // behind the source graphic.
+    const glow = node.effects?.glow;
+    if (!raster && glow?.enabled) {
+      const id = `glow-${escapeXml(node.id ?? "node")}`;
+      defs.push(
+        `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%">` +
+        `<feGaussianBlur in="SourceAlpha" stdDeviation="${number(Math.max(0, (glow.blur ?? 8) * 0.6))}" result="blur"/>` +
+        `<feFlood flood-color="${escapeXml(glow.color ?? "#000000")}" flood-opacity="${number(Math.max(0, Math.min(1, (glow.opacity ?? 100) / 100)))}" result="colour"/>` +
+        `<feComposite in="colour" in2="blur" operator="in" result="glow"/>` +
+        `<feMerge><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge>` +
+        `</filter>`,
+      );
+      content = [`<g filter="url(#${id})">${content.join("")}</g>`];
+    }
+    // Image nodes carry their mask in imageElement; vector fills need the mask
+    // painted alongside the pattern.
+    if (!raster && node.maskId && node.kind !== NODE_KIND.IMAGE && maskOf) {
+      const href = maskOf(node.maskId);
+      if (href) {
+        const id = `mask-${escapeXml(node.id ?? "node")}`;
+        defs.push(
+          `<mask id="${id}" maskUnits="userSpaceOnUse" mask-type="alpha" style="mask-type:alpha" x="${number(node.x)}" y="${number(node.y)}" width="${number(node.width)}" height="${number(node.height)}">` +
+          `<image href="${escapeXml(href)}" x="${number(node.x)}" y="${number(node.y)}" width="${number(node.width)}" height="${number(node.height)}" preserveAspectRatio="none"/></mask>`,
+        );
+        content = [`<g mask="url(#${id})">${content.join("")}</g>`];
+      }
+    }
+    return frameClips.wrap(node, content, ignoredFrames);
   };
 
   const nodes = doc.nodes ?? [];
@@ -223,6 +261,18 @@ export function documentToSvg(
     if (opacity !== 1 && opacity !== 0 && node.visible !== false && !isHiddenByGroup(doc, node)) svgContainerBlend(node);
   }
   const clipRefOf = createSvgMaskReferences({ doc, byId, defs, nodeMarkup, opacityPlan });
+  // A mask base that is itself clipped can share the outer clip group instead
+  // of repeating the same clipPath inside the mask (which reimports as a
+  // duplicate layer and drops the boolean's clipTo).
+  const maskOverrideOf = new Map();
+  for (const node of nodes) {
+    const base = node.clipTo ? byId.get(node.clipTo) : null;
+    if (base?.maskBase && base.clipTo) {
+      maskOverrideOf.set(node.id, { maskBase: base, outerClipId: base.clipTo });
+    }
+  }
+  const outerClipIdOf = (node) =>
+    maskOverrideOf.get(node?.id)?.outerClipId ?? node?.clipTo;
 
   const renderNodes = (paintNodes, isolated = new Set(), ignoredFrames = []) => {
     const out = [], entries = opacityPlan.entries(paintNodes, isolated);
@@ -258,9 +308,18 @@ export function documentToSvg(
       if (node.maskBase) continue;
       if (node.clipTo) {
         // Chain compositing happens within the same isolated container scope.
-        const baseId = node.clipTo, members = [];
-        while (i < entries.length && entries[i].node?.clipTo === baseId) {
-          if (!entries[i].node.maskBase) members.push(...nodeMarkup(entries[i].node, isolated, ignoredFrames));
+        const baseId = outerClipIdOf(node), members = [];
+        while (i < entries.length && outerClipIdOf(entries[i].node) === baseId) {
+          const member = entries[i].node;
+          if (!member.maskBase) {
+            const markup = nodeMarkup(member, isolated, ignoredFrames);
+            const override = maskOverrideOf.get(member.id);
+            const maskRef = override
+              ? clipRefOf(override.maskBase, isolated, { skipClipId: baseId })
+              : null;
+            if (maskRef) members.push(`<g ${maskRef}>${markup.join("")}</g>`);
+            else members.push(...markup);
+          }
           i += 1;
         }
         i -= 1;
@@ -337,4 +396,4 @@ export function nodesToSvg(
 }
 
 export { tokenizePath, parseSvgPath } from "./editor_svg_parse.js";
-export { parseSvgStringToNodes, isSvgString } from "./editor_svg_import.js";
+export { parseSvgStringToNodes, parseSvgWithUiLanguage, isSvgString } from "./editor_svg_import.js";

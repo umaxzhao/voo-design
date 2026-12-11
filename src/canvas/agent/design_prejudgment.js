@@ -60,14 +60,16 @@ export function prejudgeDesignBrief(userText, doc = null) {
   let width = 1440;
   let height = 960;
 
-  if (CARD_RE.test(text) && !PAGE_RE.test(text) && !BRAND_BOARD_RE.test(text)) {
-    archetype = DESIGN_ARCHETYPE.CARD;
-    width = 360;
-    height = 460;
-  } else if (MOBILE_RE.test(text)) {
+  // Mobile wins over a generic card word: "mobile login with a button" is a
+  // phone screen, not a 360x460 card.
+  if (MOBILE_RE.test(text)) {
     archetype = DESIGN_ARCHETYPE.MOBILE;
     width = 390;
     height = /(?:长页|详情页|feed|scroll|long page|product page)/i.test(text) && !SINGLE_VIEW_RE.test(text) ? 1400 : 844;
+  } else if (CARD_RE.test(text) && !PAGE_RE.test(text) && !BRAND_BOARD_RE.test(text)) {
+    archetype = DESIGN_ARCHETYPE.CARD;
+    width = 360;
+    height = 460;
   } else if (BRAND_BOARD_RE.test(text)) {
     archetype = DESIGN_ARCHETYPE.POSTER;
     width = 1440;
@@ -151,6 +153,81 @@ export function formatDesignPrejudgmentPrompt(prejudgment, { supportsVision = fa
     );
   }
   return `\n\n${lines.join("\n")}`;
+}
+
+/** Shape words, ordered so "rounded rectangle" wins over a bare "circle". */
+const PRIMITIVE_SHAPES = Object.freeze([
+  { shape: "rectangle", re: /\b(?:rectangle|rect|square)\b|(?:矩形|长方形|正方形)/i },
+  { shape: "ellipse", re: /\b(?:ellipse|circle|oval)\b|(?:圆形|椭圆|圆点)/i },
+  { shape: "line", re: /\b(?:line|divider)\b|(?:直线|线条|分割线)/i },
+  { shape: "triangle", re: /\b(?:triangle)\b|(?:三角形)/i },
+  { shape: "star", re: /\b(?:star)\b|(?:星形|五角星)/i },
+  { shape: "polygon", re: /\b(?:polygon|hexagon|pentagon)\b|(?:多边形|六边形|五边形)/i },
+]);
+
+/** Words that mean the brief is a scene, not one shape. */
+const MULTI_ELEMENT_RE =
+  /\b(?:pages?|each page|every page|buttons?|cards?|sections?|hero|footer|navbar|nav|forms?|inputs?|fields?|tabs?|lists?|login|sign\s*in|dashboard|landing|website|web\s*app|mobile\s*app|screens?|flow)\b|(?:每页|每一页|按钮|卡片|区块|页脚|导航|表单|输入框|字段|标签页|列表|登录|注册|仪表盘|看板|落地页|官网|网页|移动端|手机端|界面|页面|流程|App)/i;
+
+/**
+ * Pre-judges whether a brief asks for ONE primitive shape with explicit
+ * parameters. Such briefs must route to create_shape, not to a page build:
+ * a model handed the full landing-page guidance happily draws a whole page
+ * (or an annotated spec sheet) around a single rectangle.
+ *
+ * @param {string} text
+ * @returns {{ primitive: boolean, shape: string|null, width: number|null, height: number|null, radius: number|null, x: number|null, y: number|null }}
+ */
+export function classifyPrimitiveRequest(text) {
+  const value = String(text ?? "");
+  const empty = { primitive: false, shape: null, width: null, height: null, radius: null, x: null, y: null };
+  if (!value.trim() || MULTI_ELEMENT_RE.test(value)) return empty;
+  const matched = PRIMITIVE_SHAPES.find((entry) => entry.re.test(value));
+  if (!matched) return empty;
+
+  const num = (re) => {
+    const m = value.match(re);
+    return m ? Number(m[1]) : null;
+  };
+  let width = null;
+  let height = null;
+  const size = value.match(/(\d{2,4})\s*[x×]\s*(\d{2,4})/i);
+  if (size) {
+    width = Number(size[1]);
+    height = Number(size[2]);
+  } else {
+    const diameter = num(/(?:直径|diameter)\s*[:=]?\s*(\d{2,4})/i);
+    if (diameter) width = height = diameter;
+  }
+
+  return {
+    primitive: true,
+    shape: matched.shape,
+    width,
+    height,
+    radius: num(/(?:圆角|corner\s*radius|radius)\s*[:=]?\s*(\d{1,3})/i),
+    x: num(/\bx\s*[:=]\s*(-?\d+)/i),
+    y: num(/\by\s*[:=]\s*(-?\d+)/i),
+  };
+}
+
+/**
+ * Prompt block that pins the primitive decision: one create_shape call with
+ * the requested parameters, then targeted mutations - never a page or a
+ * dimension-annotation drawing.
+ */
+export function formatPrimitiveRoutingPrompt(classification) {
+  if (!classification?.primitive) return "";
+  const params = [
+    classification.width && classification.height ? `${classification.width}×${classification.height}` : null,
+    classification.radius != null ? `corner radius ${classification.radius}` : null,
+    classification.x != null && classification.y != null ? `position x=${classification.x}, y=${classification.y}` : null,
+  ].filter(Boolean).join(", ");
+  return [
+    "Primitive shape request: the brief asks for ONE " + classification.shape + (params ? ` (${params})` : "") + ".",
+    "Call create_shape once with exactly those parameters, then use mutate_layer_style / mutate_layer_layout for any later colour or position change.",
+    "Do not build a page, do not draw dimension annotations or a spec sheet, and do not replace the shape with a vector illustration.",
+  ].join(" ");
 }
 
 const OPTIONAL_TOOL_GROUPS = Object.freeze([

@@ -13,6 +13,7 @@
     "dev": "vite",
     "prebuild": "npm run copy:ort && npm run copy:canvaskit && npm run notices",
     "build": "vite build",
+    "build:offline": "VOO_OFFLINE_SHELL=1 npm run build",
     "preview": "vite preview",
     "electron:dev": "npm run copy:ort && npm run copy:canvaskit && concurrently -k \"vite\" \"wait-on tcp:5173 && electron .\"",
     "electron:build": "npm run copy:ort && npm run copy:canvaskit && npm run notices && vite build --mode electron && node scripts/build-connector-resource.mjs && node scripts/signing-env.mjs --dir",
@@ -30,6 +31,10 @@
     "mcp": "node scripts/mcp-server.mjs",
     "mcp:http": "node scripts/mcp-http-server.mjs",
     "test:e2e": "node tests/e2e/agent_tools.e2e.mjs",
+    "test:e2e:browsers": "node tests/e2e/browser-compat.e2e.mjs",
+    "test:e2e:offline-shell": "node tests/e2e/offline-shell.e2e.mjs",
+    "test:visual": "node scripts/visual-regression.mjs",
+    "test:visual:update": "node scripts/visual-regression.mjs --update",
     "test:e2e:qa": "node tests/e2e/qa_flows.e2e.mjs",
     "bench:agent": "node scripts/agent-bench/run.mjs --dry-run",
     "accept:storyboard": "node scripts/agent-storyboard-acceptance.mjs",
@@ -51,11 +56,13 @@
     "release:mac-signed": "node scripts/build-signed-mac.mjs",
     "release:smoke": "node scripts/smoke-desktop-release.mjs",
     "local-engine:start": "node scripts/voo-local-engine.mjs",
-    "local-engine:build:mac": "node scripts/build-local-engine-macos.mjs"
+    "local-engine:build:mac": "node scripts/build-local-engine-macos.mjs",
+    "check:indexes": "node scripts/check-design-indexes.mjs"
   },
   "dependencies": {
     "electron-updater": "^6.8.9",
     "mp4-muxer": "^5.2.2",
+    "mp4box": "^2.6.0",
     "qrcode": "^1.5.4",
     "ws": "^8.22.0"
   },
@@ -66,6 +73,7 @@
     "@voo/canvas-core": "file:vendor/voo-canvas-core",
     "ag-psd": "^31.0.2",
     "autoprefixer": "^10.4.20",
+    "axe-core": "^4.14.1",
     "canvaskit-wasm": "^0.41.1",
     "concurrently": "^9.0.1",
     "electron": "^43.4.0",

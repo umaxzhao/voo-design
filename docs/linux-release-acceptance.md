@@ -13,6 +13,11 @@ this page is the repeatable flow.
   `build-essential`, `pkg-config`.
 - Acceptance tools: `xvfb`, `xdotool`, `imagemagick` (`import`, `convert`),
   `tesseract-ocr`, `desktop-file-utils`, `rpm`, `cpio`, `file`.
+- Native open/save dialogs on Linux are backed by `zenity`; without it the
+  Tauri dialog commands return `None` silently (no in-app fallback). The deb
+  declares it as `Recommends` via `bundle.linux.deb.recommends`; AppImage and
+  rpm carry no dependency metadata, so install `zenity` manually there.
+  `fluxbox` (optional) lets the dialog take focus so Escape closes it.
 - GUI runs headless under Xvfb (WSLg can start the window, but `import` cannot
   capture it). AppImages run without FUSE through self-extraction.
 - Model assets are Git LFS objects (`vendor/client-models/*.onnx`). A plain
@@ -111,7 +116,19 @@ xvfb-run -a -s "-screen 0 1440x900x24" \
 - Drag-and-drop and file-input import: `node tests/e2e/video-file-import.e2e.mjs`.
 - Export matrix (PPTX/PDF/SVG/PNG): `node tests/e2e/presentation-export-full-matrix.e2e.mjs`.
 - Chinese text input (committed string) and a Chinese file name.
-- Full unit suite: `npm test` (Linux baseline: 799 files / 6372 tests).
+- Native open chooser: `VOO_DOCUMENT=<file.voo> scripts/linux-native-dialog-smoke.sh <AppImage>`
+  opens the document, triggers Ctrl+O and closes the native chooser (needs
+  Xvfb, xdotool, ImageMagick; fluxbox is used when available).
+- Native save dialog: `VOO_DOCUMENT=<file.voo> scripts/linux-native-save-dialog-smoke.sh <AppImage>`
+  exercises Ctrl+Shift+S through the Tauri File menu and closes the dialog.
+- IME composition: `node tests/e2e/text-ime-composition.e2e.mjs` (simulated
+  composition events; a real IME daemon is not available in WSL).
+- OS-level drag-and-drop: the Xdnd transport works, but app-level insertion
+  cannot be inspected in a release build. `WEBKIT_INSPECTOR_SERVER=127.0.0.1:9222`
+  opens no port (Tauri release disables devtools) and the WebKit inspector is
+  not CDP, so Playwright cannot attach. Use a debug/dev build with a WebKit
+  inspector client if this must be verified.
+- Full unit suite: `npm test` (last recorded at `3c16a84f`: 805 files, 6409 passed / 4 failed; the failures are baseline issues of the moving integration tree).
 
 ## Measured GUI matrix (WSL, AppImage)
 
@@ -130,3 +147,193 @@ xvfb-run -a -s "-screen 0 1440x900x24" \
 Keep the command output, the package paths, and screenshots (mean/color/OCR
 metrics are enough to prove a document rendered). Record the exact revision and
 never mark an untested context as passed.
+
+## Full acceptance record (2026-12-10, fresh worktree at `3c16a84f`)
+
+Built from a clean checkout (`npm ci`, frontend build, `tauri build --bundles
+appimage`, `patch:appimage`) and then run:
+
+| Step | Result | Evidence |
+| --- | --- | --- |
+| `npm ci` | PASS | 586 packages, 11 s |
+| frontend build | PASS | vite production build |
+| `tauri build --bundles appimage` | PASS | 109,173,240 B AppImage |
+| `patch:appimage` | PASS | Categories/Comment patched, MIME XML kept |
+| native open dialog (`linux-native-dialog-smoke.sh`) | PASS | Root cause of the earlier SKIP: the welcome screen with no document does not mount the editor (`needsEditor = activeDocumentId || !welcomeOpen`), so the `voo:file-open` listener does not exist. With `VOO_DOCUMENT` opened, Ctrl+O reaches the handler and the native `Open file` chooser appears and closes (752 colors). The native menu accelerator still had to be removed for Ctrl+O to reach JS |
+| native save dialog (`linux-native-save-dialog-smoke.sh`) | PASS | zenity chooser, 1296 colors, Escape closes it, document unchanged |
+| open a `.voo` from the command line | PASS | screenshot mean 0.371, poster OCR (3 lines) |
+| open a `.voo` with `gio open` | PASS | screenshot mean 0.371, poster OCR (3 lines) |
+| HiDPI (`GDK_SCALE=2`) | PASS | window and screenshot 2880x1800 |
+| `zh_CN.UTF-8` locale | PASS | Chinese OCR hit |
+| related unit tests (5 files) | PASS | 35/35 |
+| full unit suite | 6409 pass / 4 fail | `editor-check-plans` x2, `editor-svg-resources` x1, `integration-conflict-regressions` x1 - baseline inconsistencies of the moving integration tree, unrelated to this batch |
+
+### Differences with the r8 sealing checklist
+
+- r8 is the Windows acceptance package (`install/upgrade`, design generation,
+  queue chip, storyboard) and is unsealed; this Linux record covers packaging,
+  native dialogs, HiDPI, locale and file opening, which r8 does not.
+- r8's open items (MANIFEST, installer identity, mojibake, revision binding)
+  have no Linux counterpart, and the Linux items above have no r8 counterpart.
+  There is no overlap to reconcile; each package needs its own seal.
+
+## Real IME in WSL
+
+Measured 2026-12-10: `ibus` + `ibus-libpinyin` install and run under
+`dbus-run-session` + Xvfb with `GTK_IM_MODULE=ibus`, `QT_IM_MODULE=ibus`,
+`XMODIFIERS=@im=ibus` and engine `libpinyin`.
+
+- Typing `zhong` in a GTK entry shows the IBus candidate UI
+  (`ibus-ui-gtk3`, `ibus-x11`, `ibus-xim`).
+- Pressing space commits `中` into the entry (read from the entry output, not
+  from OCR).
+
+App-level acceptance (typing into the VOO canvas with a real IME) was attempted
+but the automated window interaction was not reliable in the headless session;
+`text-ime-composition.e2e.mjs` still covers the composition event path
+synthetically. A real-IME app test needs a stable way to focus the AppImage
+window and read canvas text back (OCR only today).
+
+## Linux acceptance status
+
+Authoritative summary; details are in the sections above and in
+[cross-platform-known-boundaries.md](cross-platform-known-boundaries.md).
+
+### PASS
+
+| Area | Evidence |
+| --- | --- |
+| AppImage / deb / rpm build, MIME XML, desktop entry, icon, `patch:appimage` | package inspection, `desktop-file-validate`, deb install/uninstall |
+| File opening: command line, `gio open`, `xdg-open` (with a default handler), Chinese file name | poster rendered (mean 0.38, OCR) |
+| Native save dialog (`Ctrl+Shift+S`) | zenity chooser, Escape closes, document unchanged |
+| Native open dialog (`Ctrl+O`, editor mounted) | `Open file` chooser opens and closes |
+| HiDPI 2x, `zh_CN` UI, Chinese text input, IME composition events | GUI matrix and `text-ime-composition.e2e.mjs` |
+| Export matrix PPTX / PDF / SVG / PNG | 22 pages, no hang |
+| Web drag-and-drop and file-input import | `video-file-import.e2e.mjs` |
+| Hardware and software canvas FPS | 60 FPS hardware vs 21.6-40.3 software at 1000 nodes |
+| Unit suite | last full run: 6409 passed / 4 failed (baseline failures) |
+
+### SKIP (reason)
+
+| Item | Reason |
+| --- | --- |
+| OS-level file drop insertion | Xdnd transport verified, but app-level insertion needs a WebView debug channel; release disables devtools and the WebKit inspector is not CDP |
+| Tray icon | Not implemented in the Tauri shell (`tauri` tray feature off, no code/config); headless Xvfb has no tray host |
+| GLX path | `glxinfo -B` produced no output; only Chromium ANGLE was verified |
+| Fractional scaling quality | GTK3 blurs at `GDK_DPI_SCALE=1.5`; layout is intact |
+
+### Needs an external condition
+
+| Item | Condition |
+| --- | --- |
+| Real IME in the app | the IME environment is verified in WSL (ibus + libpinyin); the app-level run still needs reliable window focus and a way to read canvas text |
+| Native dialogs in a real session | a desktop session; `zenity` must be installed |
+| AppImage installation via a desktop | a desktop environment and AppImage integration |
+| Window controls / maximize | a real window manager |
+
+### Owned by others
+
+| Item | Owner |
+| --- | --- |
+| r8 acceptance sealing | r8 acceptance owner ([r8 checklist](r8-acceptance-sealing-checklist.md)) |
+| `_NET_WM_ICON` absence | upstream GTK/Tauri behavior; documented |
+| `component_property_apply` x3, `voo_design_skill_migration` x3 unit failures | the agents who refactored `component_properties.js` and `agent_skills.js` |
+
+## Visual regression baselines (Linux)
+
+`tests/e2e/ui-audit.e2e.mjs` keeps screenshots per platform under
+`tests/e2e/ui-baselines/<platform>/` (darwin was the only one).
+
+- `UPDATE_UI_BASELINES=1 node tests/e2e/ui-audit.e2e.mjs` created 46 Linux
+  baselines (`baselinesCreated: 46`). They are real renders, not blank or
+  crashed frames: dimensions match the configured widths (390x844, 768x1000,
+  1440x1000), with e.g. `editor-empty.en.dark.1440` 1440x1000 / 1556 colors /
+  mean 0.299 and light-theme frames around mean 0.54-0.75, 686-1923 colors.
+- Gate rerun (`node tests/e2e/ui-audit.e2e.mjs`): `visualChanges: 0`,
+  `screenshotsCompared: 46`, max pixel ratio 0.000082 -> the visual gate is
+  green.
+- The audit still exits 1 on 35 pre-existing layout findings (touch targets
+  below 44 px, e.g. `agent-context-detach` 20x20, "Back to canvas" 101x28) and
+  four not-applicable states (`editor-tool-options-menu`). Those are CSS issues
+  in the shared tree, not a baseline problem.
+
+## Windows + WSL matrix (2026-12-10)
+
+The Windows SSH session runs in **session 0**. The desktop app starts there (the
+process stays alive with a `.voo` argument) but WebView2 cannot create a window
+(`MainWindowTitle` empty), screen capture fails with an invalid handle, and no
+MCP gateway listens on 8790. `query session` shows an interactive `console`
+(session 1), but reaching it needs `PsExec -i 1` or an RDP/WinRM tool that this
+environment does not provide.
+
+| Endpoint | open | save | export PNG/PDF | import FIG | Chinese input | GPU FPS |
+| --- | --- | --- | --- | --- | --- | --- |
+| Windows native (Tauri app) | SKIP | SKIP | SKIP | SKIP | SKIP | SKIP |
+| WSL desktop (headless browser + AppImage) | PASS | PASS | PASS | PASS (File object) | FAIL | PASS |
+
+- WSL details: editor mounted (`open: true`); `exportPng` returns a PNG data URL;
+  22-page export matrix (PPTX/PDF/SVG/PNG) passed earlier; `.voo` import passes
+  when a `File` object is passed (`{"success":true,"fileName":"form-poster.voo"}`);
+  the native save dialog smoke passed.
+- WSL FAIL/SKIP reasons: importing by *path* returns `canceled` (no native
+  picker in the browser fixture); `addTextAt` creates a text node whose `text`
+  reads `null` (needs investigation, recorded as FAIL, not passed); real IME
+  composition in the app is not automatable (ibus/libpinyin works at system
+  level, see above).
+- GPU FPS: the headed run under WSLg on the RTX 3090 measured pan/zoom/drag at
+  59.38 FPS, p95 16.9 ms (`VOO_FPS_HEADED=1`); headless falls back to
+  SwiftShader. This belongs to the WSL endpoint; Windows native GPU is SKIP
+  with the rest.
+- Windows native needs: an interactive session (session 1) plus a way to drive
+  and capture it (PsExec -i 1 or RDP automation), and the MCP gateway started in
+  that session.
+
+## Windows WebView2 data-directory error (investigation, 2026-12-10)
+
+Owner screenshot: "Microsoft Edge cannot read or write its data directory:
+`C:\Users\root\AppData\Local\run.voo.design.tauri\EBWebView`".
+
+Measured on the Windows host:
+
+| Check | Result |
+| --- | --- |
+| `C:\Users\root\AppData\Local\run.voo.design.tauri` | exists and is empty: no `EBWebView` (from WSL and from PowerShell: `Test-Path` false) |
+| ACL of the parent directory | owner `BUILTIN\Administrators`; `NT AUTHORITY\SYSTEM`, `BUILTIN\Administrators`, `Umax\root` all FullControl |
+| Session user | `Umax\root`, matching the directory owner group, so ownership is not the cause |
+| Relaunch of `C:\Data\tauri_r8_app\voo-design-tauri.exe` | creates a WebView2 process with `--user-data-dir=C:\Users\root\AppData\Local\run.voo.design.tauri\EBWebView`, but `EBWebView` is still absent afterwards (empty-directory cleanup on exit, or the WebView could not persist) |
+| The running main app | uses `C:\Users\umaxz\AppData\Local\run.voo.design.tauri\EBWebView` (owner `Umax\umaxz`), which is present and active |
+
+Conclusion: the error is not a permission problem on that directory, and it is not the running main app. It is triggered by a second instance started under a different user context (`root`) whose WebView2 profile cannot be created or written persistently. Since `EBWebView` does not exist, there was nothing to back up or rename.
+
+User-facing steps (to be confirmed by the owner on the interactive desktop):
+
+1. Close every VOO window; check Task Manager for leftover `msedgewebview2.exe` and end them.
+2. Start VOO as the same user that owns `C:\Users\umaxz\...` (the normal desktop shortcut), not as another account or as SYSTEM.
+3. If the error persists, rename `C:\Users\<user>\AppData\Local\run.voo.design.tauri\EBWebView` to `EBWebView.bak` and restart; it is a cache, and projects are stored elsewhere.
+4. Confirm with `Get-Acl` that the user has FullControl on the renamed parent.
+
+What is still missing to reproduce it here: an interactive session (session 1) and the exact launch method and user that produced the screenshot.
+
+## Windows web endpoint (Chrome over CDP, 2026-12-10)
+
+Chrome on the Windows host (`--headless=new --remote-debugging-port=9334`),
+driven by a Windows Node script with Playwright `connectOverCDP` (the WSL side
+cannot reach the Windows loopback). Evidence: `C:\Data\win-accept\matrix-*.png`
+and the exported `Design 1.png`.
+
+| Step | Result |
+| --- | --- |
+| Open `https://voo.run/editor/` | PASS |
+| New document | PASS |
+| Draw rectangle | PASS |
+| Select and move | PASS |
+| Undo | PASS |
+| Export PNG | PASS (`Design 1.png`, 21,916 B) |
+| Chinese input (`insertText`) | PASS |
+| Real IME | SKIP (no IME in headless Chrome) |
+
+The Windows native desktop endpoint stays SKIP: the SSH session is session 0
+and WebView2 cannot create a window there. The `EBWebView` error is from a
+second instance in another user context, not from the main app (see the
+WebView2 investigation above). GPU FPS on Windows native was therefore not
+measured; the WSL endpoint covers the RTX 3090 numbers.

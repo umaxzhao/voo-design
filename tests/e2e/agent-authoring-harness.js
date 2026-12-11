@@ -15,6 +15,9 @@ export function startAuthoringHarness(baseUrl) {
       ids: doc.nodes.map(node => node.id),
       cursor: cursor ? { x: cursor.x, y: cursor.y, drag: Boolean(cursor.drag) } : null,
     });
+    // Keep the full cursor from the frame where it existed: by the time the
+    // test asserts, the turn may already have cleared the live one.
+    if (cursor) state.lastCursor = { ...cursor };
     if (state.frames.length > 1500) state.frames.shift();
     if (!state.done) state.raf = requestAnimationFrame(sample);
   };
@@ -43,11 +46,21 @@ export async function authoringPixels() {
 export function cursorPixels() {
   const canvas = document.createElement("canvas"); canvas.width = 700; canvas.height = 500;
   const context = canvas.getContext("2d");
-  drawAgentCursorOverlay(context, getAgentCursor(window.__vooEditor.getDocument()), { zoom: 1, panX: 0, panY: 0 });
+  const cursor = getAgentCursor(window.__vooEditor.getDocument()) ?? window.__authoring?.lastCursor ?? null;
+  drawAgentCursorOverlay(context, cursor, { zoom: 1, panX: 0, panY: 0 });
   const pixels = context.getImageData(0, 0, 700, 500).data;
+  // The cursor paints in the active bot's accent (#9B5CFF for Voo), not the
+  // fallback constant; count pixels near that accent instead of one exact rgb.
+  const accent = String(cursor?.accent || cursor?.bot?.color || "#E5B2FF").replace("#", "");
+  const target = [0, 2, 4].map((offset) => parseInt(accent.slice(offset, offset + 2), 16));
   let purple = 0;
   for (let index = 0; index < pixels.length; index += 4) {
-    if (pixels[index] === 229 && pixels[index + 1] === 178 && pixels[index + 2] === 255 && pixels[index + 3] > 100) purple++;
+    if (pixels[index + 3] <= 100) continue;
+    if (
+      Math.abs(pixels[index] - target[0]) <= 10 &&
+      Math.abs(pixels[index + 1] - target[1]) <= 10 &&
+      Math.abs(pixels[index + 2] - target[2]) <= 10
+    ) purple++;
   }
   return purple;
 }

@@ -38,6 +38,7 @@ import {
 } from "../../../shared/model-routes.js";
 import { getSetting, setSetting } from "../../../shared/settings.js";
 import { AGENT_SETTING } from "../../agent/agent-settings.js";
+import { getActiveBotModel, setActiveBotModel } from "../../agent/agent-model-selection.js";
 import { DEFAULT_AGENT_MODEL } from "../../../shared/agent-defaults.js";
 
 /**
@@ -186,9 +187,9 @@ function shouldReplaceMediaProviderWithCloud(currentProviderId, currentModelId =
  * after signing in. Preserves explicit user overrides unless `force` is true.
  */
 export async function applyAccountCloudDefaults({ force = false } = {}) {
-  const currentAgentModel = getSetting(AGENT_SETTING.MODEL, "");
+  const currentAgentModel = getActiveBotModel();
   if (force || shouldReplaceAgentModelWithCloud(currentAgentModel)) {
-    setSetting(AGENT_SETTING.MODEL, VOO_CLOUD_DEFAULT_AGENT_MODEL);
+    void setActiveBotModel(VOO_CLOUD_DEFAULT_AGENT_MODEL);
     setSetting(AGENT_SETTING.LLM_PROVIDER_ID, PROVIDER_ID.CREDITS);
     setSetting(AGENT_SETTING.LLM_MODEL_ID, VOO_CLOUD_DEFAULT_LLM_MODEL_ID);
     setSetting("voo.agent.llmProvider", "voo-cloud");

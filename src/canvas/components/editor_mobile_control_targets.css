@@ -1,10 +1,26 @@
 /* Actual, separate targets: expanding icons with overlapping pseudo-elements
    makes adjacent actions ambiguous and is unsuitable for compact toolbars. */
-@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
   .app-title-bar {
-    min-height: 42px;
+    min-height: 44px;
   }
 
+  /* The titlebar row keeps every action at the platform minimum, including
+     the compact project switcher, overflow and settings buttons. */
+  [data-testid="editor-top-bar"] button,
+  [data-testid="editor-top-bar"] [role="button"] {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+
+  /* Export format chips were 36-43px wide at 390px. */
+  [data-testid="design-export-dialog"] button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .app-title-brand-row > button,
+  [data-testid="mobile-project-switcher"],
   [data-page-switcher-trigger],
   .voo-ai-fab,
   [data-testid="editor-comments-toggle"],
@@ -17,10 +33,31 @@
     min-height: 48px !important;
   }
 
+  [data-testid="editor-contextual-taskbar"] input:not([type="color"]),
+  [data-testid="editor-contextual-taskbar"] textarea,
+  [data-testid="editor-contextual-taskbar"] select {
+    min-height: 44px !important;
+  }
+
   [data-testid="editor-panel-tabs"],
   [data-testid="editor-layers-tabs"] {
     overflow-x: auto;
     scrollbar-width: none;
+  }
+
+  /* Chat chrome and title-bar actions are touch targets too. The split
+     handle keeps its thin look but grows an invisible 44px grab band. */
+  [data-testid="editor-top-bar-actions"] button,
+  [data-testid="mobile-tools-toggle"],
+  [data-testid="design-bot-trigger"],
+  [data-testid="agent-panel"] button {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+
+  [data-testid="mobile-split-handle"] {
+    min-height: 44px !important;
+    margin-block: -13px;
   }
 
   [data-testid="editor-panel-tabs"] > [aria-hidden="true"],
@@ -92,7 +129,7 @@
   visibility: visible;
 }
 
-@media (max-width: 640px), (hover: none) {
+@media (max-width: 768px), (hover: none) {
   .welcome-file-actions {
     visibility: visible;
     opacity: 1;
@@ -102,5 +139,13 @@
   .welcome-file-actions > div > button {
     min-width: 48px;
     min-height: 48px;
+  }
+}
+
+/* Under 480px the identity chip yields its width to the AI quick actions. */
+@media (max-width: 480px) {
+  [data-testid="editor-contextual-taskbar"]
+    [data-testid="editor-taskbar-identity"] {
+    display: none;
   }
 }

@@ -27,6 +27,7 @@ import {
 } from "../../shared/settings.js";
 import { useI18n } from "../use_i18n.js";
 import ImeInput from "./ime_input.jsx";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const MEDIA_LABEL_KEY = {
   [API_MEDIA_TYPE.IMAGE]: "settings.models.image",
@@ -229,6 +230,7 @@ export default function ProviderModelList({ providerId, configured = false }) {
               </div>
             ) : null}
 
+            <EditorTooltip title={configured ? t("settings.models.fetchAll") : t("platform.apiNotConfigured")} className="shrink-0">
             <button
               type="button"
               onClick={fetchAll}
@@ -238,10 +240,11 @@ export default function ProviderModelList({ providerId, configured = false }) {
             >
               <IconRefresh
                 size={11}
-                className={busy ? "animate-spin" : undefined}
+                aria-hidden="true" className={busy ? "animate-spin" : undefined}
               />
               <span>{t("settings.providers.syncModels")}</span>
             </button>
+            </EditorTooltip>
 
             <button
               type="button"
@@ -278,16 +281,18 @@ export default function ProviderModelList({ providerId, configured = false }) {
                 ariaLabel={t("settings.models.labelField")}
                 className={inputClass}
               />
-              <button
-                type="button"
-                onClick={add}
-                disabled={!draftId.trim()}
-                aria-label={t("settings.models.add")}
-                title={t("settings.models.add")}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white font-medium text-black transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-30"
-              >
-                <IconCheck size={13} />
-              </button>
+              <EditorTooltip title={t("settings.models.add")} className="shrink-0">
+                <button
+                  type="button"
+                  onClick={add}
+                  disabled={!draftId.trim()}
+                  aria-label={t("settings.models.add")}
+                  title={t("settings.models.add")}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white font-medium text-black transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-30"
+                >
+                  <IconCheck size={13} />
+                </button>
+              </EditorTooltip>
             </div>
           ) : null}
 
@@ -371,33 +376,37 @@ export default function ProviderModelList({ providerId, configured = false }) {
                       ) : null}
                     </div>
                     <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                      <button
-                        type="button"
-                        aria-label={t("settings.models.edit")}
-                        title={t("settings.models.edit")}
-                        onClick={() => startEdit(model)}
-                        className="rounded-md p-1 text-neutral-400 transition-colors hover:bg-white/10 hover:text-neutral-100"
-                      >
-                        <IconEdit size={11} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={t("settings.models.remove")}
-                        title={t("settings.models.remove")}
-                        onClick={() =>
-                          persist(
-                            removeProviderModel(
-                              stored,
-                              providerId,
-                              activeMediaType,
-                              model.id,
-                            ),
-                          )
-                        }
-                        className="rounded-md p-1 text-neutral-400 transition-colors hover:bg-rose-500/15 hover:text-rose-400"
-                      >
-                        <IconTrash size={11} />
-                      </button>
+                      <EditorTooltip title={t("settings.models.edit")}>
+                        <button
+                          type="button"
+                          aria-label={t("settings.models.edit")}
+                          title={t("settings.models.edit")}
+                          onClick={() => startEdit(model)}
+                          className="rounded-md p-1 text-neutral-400 transition-colors hover:bg-white/10 hover:text-neutral-100"
+                        >
+                          <IconEdit size={11} />
+                        </button>
+                      </EditorTooltip>
+                      <EditorTooltip title={t("settings.models.remove")}>
+                        <button
+                          type="button"
+                          aria-label={t("settings.models.remove")}
+                          title={t("settings.models.remove")}
+                          onClick={() =>
+                            persist(
+                              removeProviderModel(
+                                stored,
+                                providerId,
+                                activeMediaType,
+                                model.id,
+                              ),
+                            )
+                          }
+                          className="rounded-md p-1 text-neutral-400 transition-colors hover:bg-rose-500/15 hover:text-rose-400"
+                        >
+                          <IconTrash size={11} />
+                        </button>
+                      </EditorTooltip>
                     </div>
                   </div>
                 );

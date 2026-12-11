@@ -170,33 +170,37 @@ export function StrokeSection({
                   </span>
                 </>
               )}
-              <button
-                type="button"
-                aria-label={t("editor.props.strokeVisibility")}
-                aria-pressed={object.strokeHidden !== true}
-                title={t("editor.props.strokeVisibility")}
-                onClick={() =>
-                  editAndCommit({ strokeHidden: object.strokeHidden !== true })
-                }
-                className={sectionActionClass}
-              >
-                {object.strokeHidden === true ? (
-                  <IconEyeOff size={12} />
-                ) : (
-                  <IconEye size={12} />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  editAndCommit({ stroke: "transparent", strokeHidden: false })
-                }
-                title={t("editor.props.removeStroke")}
-                aria-label={t("editor.props.removeStroke")}
-                className={sectionActionClass}
-              >
-                <IconMinus size={12} />
-              </button>
+              <EditorTooltip title={t("editor.props.strokeVisibility")}>
+                <button
+                  type="button"
+                  aria-label={t("editor.props.strokeVisibility")}
+                  aria-pressed={object.strokeHidden !== true}
+                  title={t("editor.props.strokeVisibility")}
+                  onClick={() =>
+                    editAndCommit({ strokeHidden: object.strokeHidden !== true })
+                  }
+                  className={sectionActionClass}
+                >
+                  {object.strokeHidden === true ? (
+                    <IconEyeOff size={12} />
+                  ) : (
+                    <IconEye size={12} />
+                  )}
+                </button>
+              </EditorTooltip>
+              <EditorTooltip title={t("editor.props.removeStroke")}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    editAndCommit({ stroke: "transparent", strokeHidden: false })
+                  }
+                  title={t("editor.props.removeStroke")}
+                  aria-label={t("editor.props.removeStroke")}
+                  className={sectionActionClass}
+                >
+                  <IconMinus size={12} />
+                </button>
+              </EditorTooltip>
             </div>
           </div>
 
@@ -292,15 +296,17 @@ export function StrokeSection({
                     ariaLabel={`${t("editor.props.strokeWidth")} ${index + 2}`}
                     scrubHint={t("editor.props.dragToAdjust")}
                   />
-                  <button
-                    type="button"
-                    onClick={() => removeExtraStroke(index)}
-                    title={t("editor.props.removeStroke")}
-                    aria-label={t("editor.props.removeStroke")}
-                    className={sectionActionClass}
-                  >
-                    <IconMinus size={12} />
-                  </button>
+                  <EditorTooltip title={t("editor.props.removeStroke")}>
+                    <button
+                      type="button"
+                      onClick={() => removeExtraStroke(index)}
+                      title={t("editor.props.removeStroke")}
+                      aria-label={t("editor.props.removeStroke")}
+                      className={sectionActionClass}
+                    >
+                      <IconMinus size={12} />
+                    </button>
+                  </EditorTooltip>
                 </div>
               ))}
             </div>
@@ -316,21 +322,23 @@ export function StrokeSection({
                     ["bottom", "editor.props.strokeSideBottom"],
                     ["left", "editor.props.strokeSideLeft"],
                   ].map(([side, labelKey]) => (
-                    <button
-                      key={side}
-                      type="button"
-                      title={t(labelKey)}
-                      aria-label={t(labelKey)}
-                      aria-pressed={sideEnabled(side)}
-                      onClick={() => toggleSide(side)}
-                      className={`flex h-7 flex-1 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
-                        sideEnabled(side)
-                          ? "bg-white/[0.12] text-white"
-                          : "bg-neutral-800 text-neutral-500 hover:text-neutral-300"
-                      }`}
-                    >
-                      <StrokeSideIcon side={side} size={15} />
-                    </button>
+                    <EditorTooltip title={t(labelKey)} className="flex-1" key={side}>
+                      <button
+                        key={side}
+                        type="button"
+                        title={t(labelKey)}
+                        aria-label={t(labelKey)}
+                        aria-pressed={sideEnabled(side)}
+                        onClick={() => toggleSide(side)}
+                        className={`flex h-7 flex-1 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                          sideEnabled(side)
+                            ? "bg-white/[0.12] text-white"
+                            : "bg-neutral-800 text-neutral-400 hover:text-neutral-300"
+                        }`}
+                      >
+                        <StrokeSideIcon side={side} size={15} />
+                      </button>
+                    </EditorTooltip>
                   ))}
                 </div>
               ) : null}

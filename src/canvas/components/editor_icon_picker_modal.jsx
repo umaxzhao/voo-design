@@ -1,9 +1,10 @@
 import GlobalOverlayPortal from "./global_overlay_portal.jsx";
 import PropTypes from "prop-types";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { ICONS } from "../agent/html_pipeline/lucide.js";
+import { useModalFocus } from "./use_modal_focus.js";
 
 const ICON_NAMES = Object.keys(ICONS);
 
@@ -15,6 +16,8 @@ export default function EditorIconPickerModal({
   const { t } = useI18n();
   const searchInputId = useId();
   const [query, setQuery] = useState("");
+  const dialogRef = useRef(null);
+  useModalFocus({ open, dialogRef, onClose, initialFocus: 'input[type="text"]' });
 
   const filteredIcons = useMemo(() => {
     const q = query.toLowerCase().trim();
@@ -26,15 +29,13 @@ export default function EditorIconPickerModal({
 
   const surface = (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="icon-picker-title"
       className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose?.();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose?.();
       }}
     >
       <div className="relative flex max-h-[80vh] w-[360px] flex-col overflow-hidden rounded-2xl bg-neutral-900 p-4 shadow-panel">

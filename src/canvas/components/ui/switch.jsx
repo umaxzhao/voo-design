@@ -22,7 +22,7 @@ export function Switch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`relative inline-flex h-4 w-7 shrink-0 cursor-pointer rounded-full border-0 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 disabled:cursor-not-allowed disabled:opacity-40 ${
-        checked ? "bg-white/80" : "bg-white/15"
+        checked ? "bg-white/80" : "bg-white/40"
       } ${className}`}
     >
       <span

@@ -1,6 +1,6 @@
 import { createGroupNode, NODE_KIND } from "../editor/scene_model.js";
 import { combinedBounds, nodeAABB, rectsIntersect } from "../editor/scene_geometry_bounds.js";
-import { parseSvgStringToNodes } from "../editor/editor_svg_import.js";
+import { parseSvgWithUiLanguage } from "../editor/editor_svg_import.js";
 import {
   clearAgentCursor,
   clearAgentFocusNode,
@@ -80,7 +80,7 @@ function hasVisibleInk(node, viewport, byId) {
 function prepareModelArtwork({ svg, contentBox }, bounds, name) {
   if (typeof svg !== "string" || !svg.length || svg.length > 2 * 1024 * 1024) invalidModelSvg("Empty or oversized model SVG.");
   const warnings = new Set();
-  const { nodes, viewBox } = parseSvgStringToNodes(svg, {
+  const { nodes, viewBox } = parseSvgWithUiLanguage(svg, {
     validateTree: tree => validateModelSvgTree(tree, warnings), preserveNamedGroups: true,
   });
   const viewport = sourceViewport(viewBox, contentBox, bounds.width / bounds.height);

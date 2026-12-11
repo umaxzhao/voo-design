@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
+import { confirmAction } from "../../components/confirm_action_service.js";
 import { useDesignStore } from "../../../store/design_store.js";
 import { useEditorEngine } from "../../use_editor_engine.js";
 import { useSkiaPage } from "../../use_skia_page.js";
@@ -45,6 +46,9 @@ export function useEditorPageEngine({ props, refs, free, t }) {
     getSource: () => buildEditorSource(nodeId, snapshot),
     active,
     onChange,
+    // A committed canvas edit is unsaved host work even before the frame
+    // notification runs; the tab close guard reads this flag synchronously.
+    onDirty: () => useDesignStore.getState().setIsDirty(true),
     onBeforeDispose: beforeDispose,
     onGeneratedOutput,
     sourceWorkflowNodeId: nodeId,
@@ -145,15 +149,25 @@ export function useEditorPageEngine({ props, refs, free, t }) {
   // snapshot to compare against, so it would call itself modified.
   readyRef.current = ready;
   const dirty = ready && (engine?.isDirty() ?? false);
+  const deleteConfirmedRef = useRef(false);
   useEffect(() => {
     const handleDeleteRequest = (event) => {
       if (event.detail?.nodeId !== nodeId || !onDeleteCanvas) return;
       const canDelete = confirmCanvasDelete({
         isDirty: dirty,
-        confirmFn:
-          typeof window !== "undefined" && typeof window.confirm === "function"
-            ? (message) => window.confirm(message)
-            : null,
+        confirmFn: (message) => {
+          if (deleteConfirmedRef.current) {
+            deleteConfirmedRef.current = false;
+            return true;
+          }
+          void confirmAction({ body: message, testId: "confirm-delete-canvas" }).then((confirmed) => {
+            if (!confirmed) return;
+            deleteConfirmedRef.current = true;
+            // Re-run the original handler so deletion stays on its normal path.
+            window.dispatchEvent(new CustomEvent("editor:request-delete-canvas", { detail: { nodeId } }));
+          });
+          return false;
+        },
         message: t("editor.pages.confirmDeleteDirty"),
       });
       if (canDelete) onDeleteCanvas(nodeId);

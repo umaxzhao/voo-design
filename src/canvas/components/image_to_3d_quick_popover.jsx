@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { HY3D_MODE } from "../../shared/hy3d_swift_contract.js";
 import { IconBox3, IconSettings } from "../icons.jsx";
@@ -8,6 +8,8 @@ import {
   loadHy3dPreferences,
   saveHy3dPreferences,
 } from "./hy3d_preferences.js";
+import { usePopoverFocus } from "./use_popover_focus.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const QUALITY_PRESETS = [
   { id: "fast", labelKey: "hy3d.quick.qualityFast", steps: 20, octree: 192 },
@@ -32,6 +34,8 @@ export default function ImageTo3dQuickPopover({
 }) {
   const { t } = useI18n();
   const [prefs, setPrefs] = useState(() => loadHy3dPreferences());
+  const panelRef = useRef(null);
+  usePopoverFocus({ open: true, surfaceRef: panelRef, onClose });
 
   const previewUrl = useMemo(() => {
     if (!node) return null;
@@ -53,6 +57,7 @@ export default function ImageTo3dQuickPopover({
 
   return (
     <div
+      ref={panelRef}
       role="dialog"
       aria-label={t("hy3d.quick.title")}
       data-testid="image-to-3d-quick-popover"
@@ -80,19 +85,21 @@ export default function ImageTo3dQuickPopover({
           </div>
         </div>
         {onOpenSettings ? (
-          <button
-            type="button"
-            onClick={() => {
-              onClose?.();
-              onOpenSettings();
-            }}
-            title={t("hy3d.quick.modelSettings")}
-            aria-label={t("hy3d.quick.modelSettings")}
-            data-testid="image-to-3d-open-settings"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-neutral-100"
-          >
-            <IconSettings size={13} strokeWidth={1.5} />
-          </button>
+          <EditorTooltip title={t("hy3d.quick.modelSettings")} className="shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                onClose?.();
+                onOpenSettings();
+              }}
+              title={t("hy3d.quick.modelSettings")}
+              aria-label={t("hy3d.quick.modelSettings")}
+              data-testid="image-to-3d-open-settings"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-neutral-100"
+            >
+              <IconSettings size={13} strokeWidth={1.5} />
+            </button>
+          </EditorTooltip>
         ) : null}
       </div>
 

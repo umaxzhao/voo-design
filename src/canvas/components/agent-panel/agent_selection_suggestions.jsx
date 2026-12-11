@@ -1,4 +1,5 @@
 import PropTypes from "prop-types";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 const SUGGESTIONS = {
   image: ["referenceImage", "removeBackground", "restyle"],
@@ -49,17 +50,19 @@ export default function AgentSelectionSuggestions({
       className="mt-3 flex shrink-0 flex-wrap gap-1.5"
     >
       {suggestions.map((id) => (
-        <button
-          key={id}
-          type="button"
-          disabled={busy}
-          data-testid={`agent-suggestion-${id}`}
-          title={t(`agent.panel.guide.${id}.prompt`)}
-          onClick={() => onPick(t(`agent.panel.guide.${id}.prompt`))}
-          className="min-h-8 rounded-lg bg-white/[0.06] px-2.5 py-1.5 text-[11px] text-neutral-300 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-40 max-sm:min-h-12"
-        >
-          {t(`agent.panel.guide.${id}.label`)}
-        </button>
+        <EditorTooltip title={t(`agent.panel.guide.${id}.prompt`)} key={id}>
+          <button
+            key={id}
+            type="button"
+            disabled={busy}
+            data-testid={`agent-suggestion-${id}`}
+            title={t(`agent.panel.guide.${id}.prompt`)}
+            onClick={() => onPick(t(`agent.panel.guide.${id}.prompt`))}
+            className="min-h-8 rounded-lg bg-white/[0.06] px-2.5 py-1.5 text-[11px] text-neutral-300 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-40 max-sm:min-h-12"
+          >
+            {t(`agent.panel.guide.${id}.label`)}
+          </button>
+        </EditorTooltip>
       ))}
     </div>
   );

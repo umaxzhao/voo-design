@@ -118,11 +118,13 @@ describe("Agent Panel Model Selector & CLI Groups", () => {
       );
 
       expect(html).not.toContain('data-testid="agent-model-pill"');
+      expect(html).toContain('role="log"');
+      expect(html).toContain('aria-live="polite"');
       expect(html).toContain("Claude Code Opus 5.5");
       expect(html.match(/voo-ai-fab-icon/g)).toHaveLength(1);
 
       expect(html).toContain('data-testid="agent-composer-model-pill"');
-      expect(html.match(/aria-haspopup="menu"/g)).toHaveLength(1);
+      expect(html).toMatch(/<button(?=[^>]*data-testid="agent-composer-model-pill")(?=[^>]*aria-haspopup="menu")[^>]*>/);
       // Model selection leads the composer row; the attachment action follows it.
       const modelIndex = html.indexOf('data-testid="agent-composer-model-pill"');
       const attachmentIndex = html.indexOf("welcome.prompt.addAttachment");

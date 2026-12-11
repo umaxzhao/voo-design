@@ -1,5 +1,6 @@
-import { IconSearch, IconSwap, IconChevronDown } from "../icons.jsx";
+import { IconSearch, IconSwap, IconChevronDown, IconClose } from "../icons.jsx";
 import { layerPanelModelType } from "./editor_layers_contract.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 export default function EditorLayersHeader({
   model
 }) {
@@ -13,6 +14,7 @@ export default function EditorLayersHeader({
     showSearch,
     search,
     onToggleSide,
+    onClosePanels,
     onMobileToggleExpanded,
     mobileExpanded,
     listRef
@@ -59,33 +61,51 @@ export default function EditorLayersHeader({
     <div
       className="editor-layers-header-actions -my-1 flex shrink-0 items-center gap-1"
     >
+      <EditorTooltip title={t(panelTab === "assets" ? "editor.assets.searchToggle" : "editor.layers.searchToggle")}>
+        <button
+          type="button"
+          onClick={() => {
+            if (showSearch) setSearch("");
+            setShowSearch(!showSearch);
+          }}
+          aria-label={t(panelTab === "assets" ? "editor.assets.searchToggle" : "editor.layers.searchToggle")}
+          title={t(panelTab === "assets" ? "editor.assets.searchToggle" : "editor.layers.searchToggle")}
+          className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${showSearch || search ? "bg-neutral-800 text-white" : "text-neutral-400 hover:bg-neutral-800 hover:text-white"}`}
+        >
+          <IconSearch
+            size={13}
+          />
+        </button>
+      </EditorTooltip>
+      {onToggleSide ? <EditorTooltip title={t("editor.pages.toggleAxis")}>
+  <button
+          type="button"
+          onClick={onToggleSide}
+          aria-label={t("editor.pages.toggleAxis")}
+          title={t("editor.pages.toggleAxis")}
+          className="editor-panel-side-swap flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+        >
+          <IconSwap
+            size={13}
+          />
+        </button>
+      </EditorTooltip> : null}
+      {onClosePanels ? <EditorTooltip title={t("editor.panels.hide")} className="shrink-0">
       <button
         type="button"
-        onClick={() => {
-          if (showSearch) setSearch("");
-          setShowSearch(!showSearch);
-        }}
-        aria-label={t(panelTab === "assets" ? "editor.assets.searchToggle" : "editor.layers.searchToggle")}
-        title={t(panelTab === "assets" ? "editor.assets.searchToggle" : "editor.layers.searchToggle")}
-        className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${showSearch || search ? "bg-neutral-800 text-white" : "text-neutral-400 hover:bg-neutral-800 hover:text-white"}`}
+        data-testid="editor-hide-panels"
+        onClick={onClosePanels}
+        aria-label={t("editor.panels.hide")}
+        title={t("editor.panels.hide")}
+        className="editor-panel-close flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
       >
-        <IconSearch
-          size={13}
-        />
+        <IconClose size={13} />
       </button>
-      {onToggleSide ? <button
-        type="button"
-        onClick={onToggleSide}
-        aria-label={t("editor.pages.toggleAxis")}
-        title={t("editor.pages.toggleAxis")}
-        className="editor-panel-side-swap flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-      >
-        <IconSwap
-          size={13}
-        />
-      </button> : null}
+      </EditorTooltip> : null}
     </div>
-    {onMobileToggleExpanded ? <button
+    {onMobileToggleExpanded ? <EditorTooltip title={t(mobileExpanded ? "editor.mobile.panels.collapseLayers" : "editor.mobile.panels.expandLayers")} className="shrink-0">
+      <EditorTooltip title={t(mobileExpanded ? "editor.mobile.panels.collapseLayers" : "editor.mobile.panels.expandLayers")} className="shrink-0">
+      <button
       type="button"
       className="editor-mobile-panel-toggle hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg text-neutral-300 hover:bg-white/10"
       aria-expanded={mobileExpanded}
@@ -97,7 +117,9 @@ export default function EditorLayersHeader({
         size={16}
         className={mobileExpanded ? "" : "rotate-180"}
       />
-    </button> : null}
+    </button>
+      </EditorTooltip>
+    </EditorTooltip> : null}
   </div>;
   const searchField = showSearch ? <input
     autoFocus

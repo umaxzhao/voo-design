@@ -1,6 +1,9 @@
+import { isSafePreviewUrl, parseSkillPreview } from "./skill_preview.js";
 import { VOO_DESIGN_SKILL_CONTENT } from "./voo_design_skill.js";
 
 export const AGENT_SKILLS_KEY = "agent.skills";
+/** Current SKILL.md file format written by formatSkillMarkdown. */
+export const SKILL_FILE_VERSION = 2;
 export const EXTERNAL_SKILL_PACKS_KEY = "agent.externalSkillPacks";
 
 /** External skill packs shown as "installable" in the unified Skills list. */
@@ -10,6 +13,7 @@ export const EXTERNAL_SKILL_PACKAGES = Object.freeze([
     name: "Appllama Skills",
     author: "Appllama",
     sourceUrl: "https://appllama.io/r/x9k7vb",
+    version: "2.0.0",
     installCommand: "npx skills add appllama/appllama-skills",
     descriptionKey: "agent.skills.external.appllama",
   }),
@@ -20,12 +24,16 @@ const EXTERNAL_PACK_STATUSES = Object.freeze(["installable", "pending"]);
 /** Normalises the persisted external-pack state ({ [id]: { status } }). */
 export function resolveExternalSkillPacks(stored) {
   const out = {};
-  for (const pack of EXTERNAL_SKILL_PACKAGES) out[pack.id] = { status: "installable", requestedAt: null };
+  for (const pack of EXTERNAL_SKILL_PACKAGES) out[pack.id] = { status: "installable", requestedAt: null, version: null };
   if (!stored || typeof stored !== "object" || Array.isArray(stored)) return out;
   for (const pack of EXTERNAL_SKILL_PACKAGES) {
     const entry = stored[pack.id];
     const status = entry && EXTERNAL_PACK_STATUSES.includes(entry.status) ? entry.status : "installable";
-    out[pack.id] = { status, requestedAt: status === "pending" ? Number(entry.requestedAt) || null : null };
+    out[pack.id] = {
+      status,
+      requestedAt: status === "pending" ? Number(entry.requestedAt) || null : null,
+      version: entry && typeof entry.version === "string" && entry.version.trim() ? entry.version.trim() : null,
+    };
   }
   return out;
 }
@@ -35,8 +43,508 @@ export function setExternalSkillPackStatus(stored, id, status) {
   if (!EXTERNAL_PACK_STATUSES.includes(status)) throw new Error("agent.skills.invalid");
   const next = resolveExternalSkillPacks(stored);
   if (!next[id]) throw new Error("agent.skills.invalid");
-  next[id] = { status, requestedAt: status === "pending" ? Date.now() : null };
+  next[id] = { ...next[id], status, requestedAt: status === "pending" ? Date.now() : null };
   return next;
+}
+
+/** Records the pack version the user last confirmed as installed. */
+export function setExternalSkillPackVersion(stored, id, version) {
+  const next = resolveExternalSkillPacks(stored);
+  if (!next[id]) throw new Error("agent.skills.invalid");
+  next[id] = { ...next[id], version: version ? String(version) : null };
+  return next;
+}
+
+/** One message for the result of a manual pack refresh. */
+export function packRefreshNotice(info, ok) {
+  if (!ok) return "agent.skills.packUpdateFailed";
+  return info?.state === "outdated" ? "agent.skills.packUpdated" : "agent.skills.packCurrent";
+}
+
+/** Compares the installed pack version with the catalog version. */
+export function packUpdateInfo(pack, stored) {
+  const entry = resolveExternalSkillPacks(stored)[pack?.id];
+  const latest = String(pack?.version ?? "").trim() || null;
+  const installed = entry?.version ?? null;
+  if (!latest || !installed) return { state: "unknown", installed, latest };
+  return { state: installed === latest ? "current" : "outdated", installed, latest };
+}
+
+/**
+ * Clears a pending install request once the pack's skill is actually present
+ * (for example after a manual install or an app restart).
+ */
+export function reconcileExternalSkillPacks(skills, storedPacks) {
+  const packs = resolveExternalSkillPacks(storedPacks);
+  const list = (Array.isArray(skills) ? skills : []).filter((skill) => skill && typeof skill === "object");
+  let changed = false;
+  for (const pack of EXTERNAL_SKILL_PACKAGES) {
+    const installed = list.some((skill) => matchExternalSkillPack(skill)?.id === pack.id);
+    if (installed && packs[pack.id].status === "pending") {
+      packs[pack.id] = { ...packs[pack.id], status: "installable", requestedAt: null };
+      changed = true;
+    }
+  }
+  return { packs, changed };
+}
+
+/** Clears a pack's pending request when its skill is removed or uninstalled. */
+export function clearExternalPackForSkill(storedPacks, skill) {
+  const pack = matchExternalSkillPack(skill);
+  if (!pack) return resolveExternalSkillPacks(storedPacks);
+  return setExternalSkillPackStatus(storedPacks, pack.id, "installable");
+}
+
+/**
+ * Live-region state. Repeating the same message bumps the revision so the
+ * rendered text changes (a zero-width space) and polite readers say it again.
+ */
+export function nextAnnouncement(previous, message) {
+  const prev = previous ?? { message: "", revision: 0 };
+  if (!message) return { message: "", revision: 0 };
+  return { message, revision: prev.message === message ? prev.revision + 1 : 0 };
+}
+
+/** Rendered live-region text; the alternating zero-width space forces updates. */
+export function announcementText(announcement, translate = (key) => key) {
+  const { message = "", revision = 0 } = announcement ?? {};
+  if (!message) return "";
+  return `${translate(message)}${revision % 2 ? "\u200B" : ""}`;
+}
+
+/** Accessible name for a row action: the action plus the skill it affects. */
+export function namedAction(label, name) {
+  return `${String(label ?? "").trim()} ${String(name ?? "").trim()}`.trim();
+}
+
+/** One spoken line for how many entries the current filter shows. */
+export function resultCountLabel(count, translate = (key) => key) {
+  return `${Number(count) || 0} ${translate("agent.skills.resultCountUnit")}`;
+}
+
+/** IME composition text must not filter the list; the committed value does. */
+export function shouldApplySearchChange(composing) {
+  return !composing;
+}
+
+/** Announce an empty search once per transition, not on every keystroke. */
+export function shouldAnnounceEmptySearch({ empty, query, previouslyEmpty = false } = {}) {
+  return Boolean(empty && String(query ?? "").trim() && !previouslyEmpty);
+}
+
+/** Spoken label for a group header: its title and how many entries it holds. */
+export function groupHeaderLabel(title, count) {
+  return `${String(title ?? "").trim()} (${Number(count) || 0})`;
+}
+
+/** Spoken label for the inline remove confirmation. */
+export function removeConfirmLabel(name, translate = (key) => key) {
+  return `${translate("agent.mcp.remove")} ${String(name ?? "").trim()}`.trim();
+}
+
+/** One spoken label for a row: name, source and enabled state. */
+export function skillRowLabel(entry, translate = (key) => key) {
+  const source = entry?.source ?? "installed";
+  const state = entry?.enabled ? "agent.skills.enabled" : "agent.skills.disabled";
+  return `${String(entry?.name ?? "").trim()} · ${translate(`agent.skills.source.${source}`)} · ${translate(state)}`;
+}
+
+/** Keyboard actions for the paged skill list: Home/End and PageUp/PageDown. */
+export function pagingKeyAction(key, { limit = 100, total = 0, pageSize = 100 } = {}) {
+  if (key === "Home") return { type: "first", limit: Math.min(total, pageSize) || pageSize };
+  if (key === "End") return { type: "last", limit: Math.max(pageSize, total) };
+  if (key === "PageDown") return { type: "more", limit: Math.min(total, limit + pageSize) };
+  if (key === "PageUp") return { type: "less", limit: Math.max(pageSize, limit - pageSize) };
+  return null;
+}
+
+/** Grows the page enough to include a just-added entry at the end of the list. */
+export function nextCustomLimit({ limit = 0, total = 0 } = {}) {
+  return Math.max(Number(limit) || 0, Number(total) || 0);
+}
+
+/** First page of a long list; `hidden` drives the "show more" affordance. */
+export function sliceSkillsForRender(skills, { limit = 100 } = {}) {
+  const list = Array.isArray(skills) ? skills : [];
+  const size = Number.isFinite(limit) ? Math.max(0, limit) : list.length;
+  const rendered = list.slice(0, size);
+  return { rendered, hidden: list.length - rendered.length };
+}
+
+/** Badge counts for the three groups; they follow the filtered list while searching. */
+export function skillGroupCounts({ visiblePresets = [], visibleCustomSkills = [], visiblePacks = [] } = {}) {
+  return { builtin: visiblePresets.length, installed: visibleCustomSkills.length, external: visiblePacks.length };
+}
+
+/** Text colour per source badge; the badge background is the same colour at 10%. */
+export const SKILL_SOURCE_COLORS = Object.freeze({
+  builtin: "#a7ffd4",
+  installed: "#6ee7b7",
+  installable: "#fcd34d",
+  external: "#7dd3fc",
+});
+
+/** Keeps a stored group order, dropping unknown ids and appending missing ones. */
+export function resolveGroupOrder(stored) {
+  const known = Array.isArray(stored) ? stored.filter((id) => SKILL_GROUP_IDS.includes(id)) : [];
+  return [...new Set([...known, ...SKILL_GROUP_IDS])];
+}
+
+/** True when the stored order is the catalog order. */
+export function isDefaultGroupOrder(order) {
+  const list = resolveGroupOrder(order);
+  return list.every((id, index) => id === SKILL_GROUP_IDS[index]);
+}
+
+/** Moves one group up (-1) or down (1); edges keep the order unchanged. */
+export function moveGroup(order, id, direction) {
+  const list = resolveGroupOrder(order);
+  const index = list.indexOf(id);
+  const target = index + direction;
+  if (index < 0 || target < 0 || target >= list.length) return list;
+  const next = [...list];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
+export const SKILL_GROUP_IDS = Object.freeze(["builtin", "installed", "external"]);
+
+/** Keeps only known group ids from a stored value. */
+export function resolveCollapsedGroups(stored) {
+  const list = Array.isArray(stored) ? stored : [];
+  return SKILL_GROUP_IDS.filter((id) => list.includes(id));
+}
+
+/** Home/End move between group headers; other keys stay with the button. */
+export function groupHeaderEdgeKey(key) {
+  if (key === "Home") return "first";
+  if (key === "End") return "last";
+  return null;
+}
+
+/** A search always reveals matching groups; otherwise the stored state decides. */
+export function isSkillGroupExpanded(collapsedGroups, id, query = "") {
+  if (String(query ?? "").trim()) return true;
+  return !(Array.isArray(collapsedGroups) ? collapsedGroups : []).includes(id);
+}
+
+const SKILL_SOURCE_ORDER = Object.freeze(["builtin", "installed", "installable"]);
+
+/** Groups classified skills by source, dropping empty groups. */
+export function groupSkillsBySource(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  return SKILL_SOURCE_ORDER.map((source) => ({
+    source,
+    entries: list.filter((entry) => entry?.source === source),
+  })).filter((group) => group.entries.length > 0);
+}
+
+/** Case-insensitive match of a search query against any display field. */
+export function skillMatchesQuery(query, ...fields) {
+  const tokens = String(query ?? "")
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!tokens.length) return true;
+  const haystack = fields.map((field) => String(field ?? "").toLowerCase());
+  // Every token must appear somewhere: "swiss grid" matches "Swiss International Grid".
+  return tokens.every((token) => haystack.some((field) => field.includes(token)));
+}
+
+/** Splits text into matched/unmatched segments for the search highlight. */
+export function highlightMatches(text, query) {
+  const source = String(text ?? "");
+  const tokens = [...new Set(String(query ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean))];
+  if (!source || !tokens.length) return [{ text: source, match: false }];
+  const lower = source.toLowerCase();
+  const ranges = [];
+  for (const token of tokens) {
+    let from = 0;
+    for (;;) {
+      const index = lower.indexOf(token, from);
+      if (index === -1) break;
+      ranges.push([index, index + token.length]);
+      from = index + token.length;
+    }
+  }
+  if (!ranges.length) return [{ text: source, match: false }];
+  ranges.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const range of ranges) {
+    const last = merged[merged.length - 1];
+    if (last && range[0] <= last[1]) last[1] = Math.max(last[1], range[1]);
+    else merged.push([...range]);
+  }
+  const segments = [];
+  let cursor = 0;
+  for (const [start, end] of merged) {
+    if (start > cursor) segments.push({ text: source.slice(cursor, start), match: false });
+    segments.push({ text: source.slice(start, end), match: true });
+    cursor = end;
+  }
+  if (cursor < source.length) segments.push({ text: source.slice(cursor), match: false });
+  return segments;
+}
+
+/** 3 exact name, 2 prefix / all tokens in the name, 1 name hit, 0 description-only. */
+export function skillRelevance(skill, query) {
+  const tokens = String(query ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return 0;
+  const name = String(skill?.name ?? "").toLowerCase();
+  const joined = tokens.join(" ");
+  if (name === joined) return 3;
+  if (name.startsWith(joined) || (tokens.length > 1 && tokens.every((token) => name.includes(token)))) return 2;
+  if (tokens.some((token) => name.includes(token))) return 1;
+  return 0;
+}
+
+/** Filters the unified skills list and reports whether the empty state should show. */
+export function filterSkillsList({
+  query = "",
+  presets = DESIGN_SKILL_PRESETS,
+  customSkills = [],
+  packs = EXTERNAL_SKILL_PACKAGES,
+  translate = (key) => key,
+} = {}) {
+  const visiblePresets = presets.filter((preset) => skillMatchesQuery(query, preset.name, translate(preset.descriptionKey)));
+  const visibleCustomSkills = customSkills.filter((skill) => skillMatchesQuery(query, skill.name, skill.description));
+  const visiblePacks = packs.filter((pack) => skillMatchesQuery(query, pack.name, translate(pack.descriptionKey)));
+  const rank = (list) =>
+    String(query ?? "").trim() ? [...list].sort((a, b) => skillRelevance(b, query) - skillRelevance(a, query)) : list;
+  const rankedPresets = rank(visiblePresets);
+  const rankedCustomSkills = rank(visibleCustomSkills);
+  const rankedPacks = rank(visiblePacks);
+  return {
+    visiblePresets: rankedPresets,
+    visibleCustomSkills: rankedCustomSkills,
+    visiblePacks: rankedPacks,
+    empty: rankedPresets.length + rankedCustomSkills.length + rankedPacks.length === 0,
+  };
+}
+
+/**
+ * Keyboard action for the two-step remove control. The first step is the
+ * trigger button's native Enter/Space activation; only cancelling needs code.
+ */
+export function removeConfirmKeyAction(key) {
+  return key === "Escape" ? "cancel" : null;
+}
+
+/** Writes one skill setting and reports success, so a failed write can be retried. */
+export async function persistSkillSetting(setSetting, key, value) {
+  try {
+    await setSetting(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Keeps a translated skill error key, otherwise falls back to the generic message. */
+export function skillErrorMessage(error) {
+  const message = String(error?.message ?? "");
+  return message.startsWith("agent.skills.") ? message : "agent.skills.invalid";
+}
+
+/** Adds a skill once: by id it is a no-op, a same-name entry is updated in place. */
+export function installSkill(skills, entry) {
+  const list = Array.isArray(skills) ? skills : [];
+  if (!entry || list.some((skill) => skill?.id === entry.id)) return list;
+  const sameName = list.find(
+    (skill) => String(skill?.name ?? "").toLowerCase() === String(entry.name ?? "").toLowerCase(),
+  );
+  if (!sameName) return [...list, entry];
+  return list.map((skill) =>
+    skill.id === sameName.id
+      ? { ...skill, name: entry.name, description: entry.description ?? skill.description, content: entry.content }
+      : skill,
+  );
+}
+
+/** File name for an exported skill: sanitised, Windows-safe and collision-free. */
+export function exportSkillFileName(skill, skills = []) {
+  const base =
+    String(skill?.name ?? "")
+      .replace(/[^\p{L}\p{N}._-]+/gu, "-")
+      .replace(/^-+|-+$/g, "")
+      .toLowerCase() || "skill";
+  const safe = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(base) ? `skill-${base}` : base;
+  const list = Array.isArray(skills) ? skills : [];
+  const sameName = list.filter((item) => String(item?.name ?? "") === String(skill?.name ?? ""));
+  if (sameName.length > 1) {
+    const index = sameName.findIndex((item) => item?.id === skill?.id);
+    return `${safe}-${index + 1}.md`;
+  }
+  return `${safe}.md`;
+}
+
+/**
+ * Migrates a parsed SKILL.md to the current file format. v1 had no version
+ * field; its name/description/body already read the same, so v1 → v2 only
+ * stamps the version. Unknown newer versions are left for a future reader.
+ */
+export function migrateSkillFile(parsed) {
+  if (!String(parsed?.content ?? "").trim()) throw new Error("agent.skills.migrateFailed");
+  const version = Number(parsed?.version) || 1;
+  if (version >= SKILL_FILE_VERSION) return { ...parsed, version };
+  return { ...parsed, version: SKILL_FILE_VERSION };
+}
+
+/** A readable key for a file version the importer cannot fully vouch for. */
+export function skillFileVersionNotice(version) {
+  const value = Number(version);
+  if (!Number.isFinite(value) || value < 1) return "agent.skills.versionUnknown";
+  if (value > SKILL_FILE_VERSION) return "agent.skills.versionFuture";
+  return null;
+}
+
+/**
+ * Parses, migrates and classifies a SKILL.md without writing anything, so a
+ * failed migration can never leave a partially imported skill behind.
+ */
+export function planSkillFileImport(skills, raw, fallbackName = "Untitled Skill", { migrate = migrateSkillFile } = {}) {
+  try {
+    const rawParsed = parseSkillMarkdown(raw, fallbackName);
+    const parsed = migrate(rawParsed);
+    return {
+      ok: true,
+      parsed,
+      versionNotice: skillFileVersionNotice(rawParsed.version),
+      plan: planSkillImport(skills, parsed),
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      errorKey: error?.message === "agent.skills.migrateFailed" ? error.message : "agent.skills.importInvalid",
+    };
+  }
+}
+
+/** Decides whether an imported skill is new or duplicates an existing name. */
+export function planSkillImport(skills, parsed) {
+  const list = Array.isArray(skills) ? skills : [];
+  const name = String(parsed?.name ?? "").trim().toLowerCase();
+  // Never treat a built-in preset or an external pack as the duplicate target:
+  // importing a same-named file must not overwrite their content.
+  const presetIds = new Set(DESIGN_SKILL_PRESETS.map((preset) => preset.id));
+  const editable = list.filter((skill) => !presetIds.has(skill?.id) && !matchExternalSkillPack(skill));
+  const existing = name ? editable.find((skill) => String(skill?.name ?? "").trim().toLowerCase() === name) : null;
+  return existing
+    ? { action: "duplicate", existingId: existing.id, skill: existing }
+    : { action: "add", existingId: null, skill: null };
+}
+
+/** Serialises a skill as a SKILL.md that parseSkillMarkdown reads back. */
+export function formatSkillMarkdown(skill) {
+  const oneLine = (value) => String(value ?? "").replace(/[\r\n]+/g, " ").trim();
+  const name = oneLine(skill?.name) || "Untitled Skill";
+  const description = oneLine(skill?.description);
+  const content = String(skill?.content ?? "").trim();
+  return [
+    "---",
+    `name: ${name}`,
+    ...(description ? [`description: ${description}`] : []),
+    `version: ${SKILL_FILE_VERSION}`,
+    "---",
+    "",
+    content,
+    "",
+  ].join("\n");
+}
+
+/** Field-level validation shared by the add and edit forms. Returns an i18n key or null. */
+export function validateSkillFields({ name = "", description = "", content = "" } = {}, { skills = [], editingId = null } = {}) {
+  const trimmedName = String(name).trim();
+  if (!trimmedName || !String(content).trim()) return "agent.skills.invalid";
+  if (trimmedName.length > MAX_SKILL_NAME) return "agent.skills.nameTooLong";
+  if (String(description).trim().length > MAX_SKILL_DESC) return "agent.skills.descriptionTooLong";
+  if (
+    editingId &&
+    (Array.isArray(skills) ? skills : []).some(
+      (skill) => skill.id !== editingId && String(skill.name).toLowerCase() === trimmedName.toLowerCase(),
+    )
+  ) {
+    return "agent.skills.duplicateName";
+  }
+  return null;
+}
+
+/** Applies a patch to one skill; the id stays and an unknown id is a no-op. */
+export function updateSkill(skills, id, patch) {
+  const list = Array.isArray(skills) ? skills : [];
+  if (!list.some((skill) => skill?.id === id)) return list;
+  return list.map((skill) => (skill.id === id ? { ...skill, ...patch, id } : skill));
+}
+
+/** Removes a skill by id; removing an absent id keeps the list as it was. */
+export function uninstallSkill(skills, id) {
+  const list = Array.isArray(skills) ? skills : [];
+  return list.some((skill) => skill?.id === id) ? list.filter((skill) => skill?.id !== id) : list;
+}
+
+/**
+ * Fetches an external pack manifest and classifies the failure, so a caller can
+ * show a readable message for a bad URL, a timeout, a 404 or non-JSON content.
+ */
+export async function fetchSkillPackJson(url, { fetch: fetchImpl = globalThis.fetch, timeoutMs = 8000 } = {}) {
+  if (!isSafePreviewUrl(url)) return { ok: false, errorKey: "agent.skills.pack.invalidUrl" };
+  if (typeof fetchImpl !== "function") return { ok: false, errorKey: "agent.skills.pack.unavailable" };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetchImpl(url, { signal: controller.signal });
+    if (response.status === 404) return { ok: false, errorKey: "agent.skills.pack.notFound" };
+    if (!response.ok) return { ok: false, errorKey: "agent.skills.pack.requestFailed" };
+    const contentType = String(response.headers?.get?.("content-type") ?? "");
+    if (!contentType.includes("json")) return { ok: false, errorKey: "agent.skills.pack.notJson" };
+    try {
+      return { ok: true, data: await response.json() };
+    } catch {
+      return { ok: false, errorKey: "agent.skills.pack.notJson" };
+    }
+  } catch (error) {
+    return { ok: false, errorKey: error?.name === "AbortError" ? "agent.skills.pack.timeout" : "agent.skills.pack.requestFailed" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Resolves one optimistic skill write: keep it on success, roll back on failure. */
+export function skillWriteResult(ok, { previous, next } = {}) {
+  return ok ? { value: next, errorKey: null } : { value: previous, errorKey: "agent.skills.storageFailed" };
+}
+
+/** Facts the preview panel can show about one entry. */
+export function skillPreviewMeta(entry) {
+  const pack = matchExternalSkillPack(entry);
+  const source = entry?.source ?? "installed";
+  return {
+    title: String(entry?.title ?? entry?.name ?? "").trim(),
+    source,
+    sources: [...new Set([source, ...(pack ? ["external"] : [])])],
+    description: String(entry?.description ?? "").trim(),
+    version: String(entry?.version ?? "").trim() || null,
+    location: pack ? pack.installCommand : AGENT_SKILLS_KEY,
+    packName: pack?.name ?? null,
+    external: Boolean(pack),
+  };
+}
+
+/** Same cap as an imported SKILL.md, so a stored preview cannot grow unbounded. */
+export const MAX_SKILL_PREVIEW_CHARS = 12000;
+
+/** Normalises a list entry into what the preview modal renders. */
+export function prepareSkillPreview(entry, { maxChars = MAX_SKILL_PREVIEW_CHARS } = {}) {
+  const content = String(entry?.content ?? "");
+  const truncated = content.length > maxChars;
+  return {
+    title: entry?.title ?? entry?.name ?? "",
+    source: entry?.source ?? null,
+    description: entry?.description ?? "",
+    blocks: parseSkillPreview(truncated ? content.slice(0, maxChars) : content),
+    truncated,
+  };
 }
 
 /** The external pack a stored skill belongs to, matched by id or name. */
@@ -678,12 +1186,44 @@ export function ensureUniversalSkills(skills) {
   return list;
 }
 
+/**
+ * Repairs old-format stored skills instead of dropping the whole list:
+ * missing ids/names get a fallback, duplicate ids are de-duplicated and entries
+ * without content are dropped. `upgraded` tells the UI to show a hint.
+ */
+export function normalizeStoredSkills(stored) {
+  if (!Array.isArray(stored)) return { skills: null, upgraded: false, dropped: 0 };
+  const seen = new Set();
+  const skills = [];
+  let upgraded = false;
+  let dropped = 0;
+  stored.forEach((entry, index) => {
+    if (!entry || typeof entry !== "object" || !String(entry.content ?? "").trim()) {
+      upgraded = true;
+      dropped += 1;
+      return;
+    }
+    const id = String(entry.id ?? "").trim() || `legacy-${index}`;
+    const name = String(entry.name ?? "").trim() || "Untitled Skill";
+    if (id !== entry.id || name !== entry.name) upgraded = true;
+    if (seen.has(id)) {
+      upgraded = true;
+      dropped += 1;
+      return;
+    }
+    seen.add(id);
+    skills.push({ ...entry, id, name });
+  });
+  return { skills, upgraded, dropped };
+}
+
 export function resolveAgentSkills(stored) {
   if (stored === undefined || stored === null) {
     return getDefaultInstalledAgentSkills();
   }
+  const { skills } = normalizeStoredSkills(stored);
   try {
-    return ensureUniversalSkills(Array.isArray(stored) ? validateAgentSkills(stored) : getDefaultInstalledAgentSkills());
+    return ensureUniversalSkills(Array.isArray(skills) ? validateAgentSkills(skills) : getDefaultInstalledAgentSkills());
   } catch {
     return getDefaultInstalledAgentSkills();
   }
@@ -695,26 +1235,37 @@ const MAX_SKILL_CONTENT = 12000;
 
 /** Parses optional YAML frontmatter (`name`, `description`) from a SKILL.md file. */
 export function parseSkillMarkdown(raw, fallbackName = "Untitled Skill") {
-  const text = String(raw ?? "").replace(/\r\n/g, "\n").trim();
+  const text = String(raw ?? "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").trim();
   if (!text) throw new Error("agent.skills.invalid");
   let name = String(fallbackName || "Untitled Skill").replace(/\.(md|markdown|skill)$/i, "").trim();
   let description = "";
   let content = text;
 
+  let version = 1;
   const fmMatch = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
   if (fmMatch) {
     const [, frontmatter, body] = fmMatch;
     const nameMatch = frontmatter.match(/^\s*name\s*:\s*(.+?)\s*$/m);
     const descMatch = frontmatter.match(/^\s*description\s*:\s*(.+?)\s*$/m);
+    const versionMatch = frontmatter.match(/^\s*version\s*:\s*(\d+)\s*$/m);
     if (nameMatch?.[1]) name = nameMatch[1].replace(/^["']|["']$/g, "").trim();
     if (descMatch?.[1]) description = descMatch[1].replace(/^["']|["']$/g, "").trim();
+    if (versionMatch?.[1]) version = Number(versionMatch[1]);
     content = body.trim();
+    if (!content) throw new Error("agent.skills.invalid");
   }
 
+  // A skill name is display-only, but never let path separators or control
+  // characters through: the name can come from an untrusted SKILL.md.
+  const safeName = String(name || "Untitled Skill")
+    .replace(/[\u0000-\u001f\\/]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   return {
-    name: (name || "Untitled Skill").slice(0, MAX_SKILL_NAME),
+    name: (safeName || "Untitled Skill").slice(0, MAX_SKILL_NAME),
     description: description.slice(0, MAX_SKILL_DESC),
     content: (content || text).slice(0, MAX_SKILL_CONTENT),
+    version,
   };
 }
 
@@ -726,7 +1277,8 @@ export function validateAgentSkills(skills) {
     const id = String(skill.id ?? "").trim();
     const name = String(skill.name ?? "").trim();
     const content = String(skill.content ?? "").trim();
-    if (!id || ids.has(id) || !name || !content) throw new Error("agent.skills.invalid");
+    if (!id || !name || !content) throw new Error("agent.skills.invalid");
+    if (ids.has(id)) throw new Error("agent.skills.duplicateId");
     ids.add(id);
     return {
       id,
