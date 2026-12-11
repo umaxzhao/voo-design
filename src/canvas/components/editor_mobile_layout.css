@@ -250,6 +250,16 @@
     display: none !important;
   }
 
+  /* A drawer the user expanded is visible even while a mobile split hides the
+     floating overlays: data-mobile-*-expanded="true" must never coexist with
+     display:none. One drawer at a time; the compact layout hides the other. */
+  [data-testid="design-editor"].editor-narrow[data-mobile-layers-expanded="true"]
+    [data-testid="editor-layers-panel"],
+  [data-testid="design-editor"].editor-narrow[data-mobile-properties-expanded="true"]
+    [data-testid="editor-properties-panel"] {
+    display: flex !important;
+  }
+
   .app-title-mobile-more > div[role="menu"] > button {
     display: flex;
     width: 100%;

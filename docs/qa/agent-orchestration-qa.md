@@ -613,3 +613,36 @@ CLI 会话为什么停止产出事件（子进程卡住、上游模型无响应�
 - 合成 SSE 已发出第一段 HTML（`<div data-voo-id="first" … background:#ff0000>`）。
 - 等待 15 s 后：authoring harness 已跑 901 帧、`done=false`、`error=null`，但编辑器文档 **0 个节点**（`window.__vooEditor` 与唯一的 `window.__vooEditors["page-mxim4ota-1"]` 都是 0）。
 - 即 HTML 被消费、没有报错，也没有任何图层被放置。没有证据表明是 harness 拿错了编辑器实例（只有一个编辑器），更像增量落层/写入没有发生，属于流水线问题，按约定不再继续修复。
+
+## 第二十七轮：移动端 "expanded 必须可见"
+
+### 产品决定与原因
+
+`data-mobile-layers-expanded="true"` 时图层面板必须可见。原因是移动 split 模式（`data-mobile-bot-split` / `data-mobile-tools-open`）用 `display: none !important` 隐藏所有浮动面板，而展开标志只改变 React 状态，不改变显示 - 两者会互相矛盾。
+
+### 修复
+
+在 `editor_mobile_layout.css` 的 `@media (max-width: 640px)` 内、隐藏规则之后追加更高优先级的规则：
+
+```css
+[data-testid="design-editor"].editor-narrow[data-mobile-layers-expanded="true"]
+  [data-testid="editor-layers-panel"],
+[data-testid="design-editor"].editor-narrow[data-mobile-properties-expanded="true"]
+  [data-testid="editor-properties-panel"] {
+  display: flex !important;
+}
+```
+
+一次只展开一个抽屉，另一个仍按 compact 布局隐藏，保持原有交互。
+
+### e2e
+
+`agent-paint-text.e2e.mjs` 的移动段改为真实路径：
+
+1. 触摸拖动展开图层面板 → 断言 `data-mobile-layers-expanded=true`、面板宽度 > 0、左侧有留白；
+2. 收起图层面板；
+3. 触摸拖动展开属性面板 → 断言宽度 > 0、右侧有留白、圆角 > 0。
+
+原先"图层与属性面板同时并排"的断言与"一次只展开一个抽屉"的移动设计冲突，已移除。连续两次运行通过（7 项全部 passed）。
+
+`agent-authoring` 的流水线问题保持上一轮的记录，未处理。

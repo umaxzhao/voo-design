@@ -68,17 +68,41 @@ await withEditorBrowser(async ({ page, tool }) => {
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(400);
-  const layout = await page.evaluate(() => {
+  // On mobile the floating panels sit behind the canvas/bot split. Expanding a
+  // drawer is the real path that brings it forward, and only one drawer can be
+  // expanded at a time, so the two are checked one after the other.
+  const dragPanel = async (testId, deltaY) => {
+    const selector = `[data-testid="${testId}"]`;
+    const box = await page.locator(selector).boundingBox();
+    const startY = deltaY < 0 ? 700 : Math.max(0, (box?.y ?? 0) + 20);
+    for (const [type, y] of [["pointerdown", startY], ["pointermove", startY + deltaY], ["pointerup", startY + deltaY]]) {
+      await page.dispatchEvent(selector, type, { pointerId: 11, pointerType: "touch", clientY: y, bubbles: true, cancelable: true });
+      await page.waitForTimeout(60);
+    }
+  };
+  const bounds = () => page.evaluate(() => {
     const root = document.querySelector('[data-testid="design-editor"]');
     const layers = root.querySelector('[data-testid="editor-layers-panel"]');
     const props = root.querySelector('[data-testid="editor-properties-panel"]');
-    const bounds = (node) => { const box = node.getBoundingClientRect(); return { left: box.left, right: box.right, top: box.top, bottom: box.bottom }; };
-    return { root: bounds(root), layers: bounds(layers), props: bounds(props), radius: parseFloat(getComputedStyle(props).borderRadius) };
+    const box = (node) => { const b = node.getBoundingClientRect(); return { left: b.left, right: b.right, width: b.width, display: getComputedStyle(node).display }; };
+    return { root: box(root), layers: box(layers), props: box(props), radius: parseFloat(getComputedStyle(props).borderRadius) };
   });
-  assert.ok(layout.layers.left >= layout.root.left + 3);
-  assert.ok(layout.props.right <= layout.root.right - 3);
-  assert.ok(layout.layers.right + 3 <= layout.props.left);
-  assert.ok(layout.radius > 0);
+  const expanded = (flag) => page.waitForFunction((f) => document.querySelector('[data-testid="design-editor"]')?.getAttribute(f) === "true", flag);
+
+  await dragPanel("editor-layers-panel", -40);
+  await expanded("data-mobile-layers-expanded");
+  const layersLayout = await bounds();
+  assert.ok(layersLayout.layers.width > 0, "an expanded layers drawer is visible");
+  assert.ok(layersLayout.layers.left >= layersLayout.root.left + 3);
+
+  await dragPanel("editor-layers-panel", 40);
+  await page.waitForFunction(() => document.querySelector('[data-testid="design-editor"]')?.getAttribute("data-mobile-layers-expanded") === "false");
+  await dragPanel("editor-properties-panel", -40);
+  await expanded("data-mobile-properties-expanded");
+  const propsLayout = await bounds();
+  assert.ok(propsLayout.props.width > 0, "an expanded properties drawer is visible");
+  assert.ok(propsLayout.props.right <= propsLayout.root.right - 3);
+  assert.ok(propsLayout.radius > 0);
   await page.getByTestId("editor-top-bar-actions").getByRole("button", { name: "More actions", exact: true }).click();
   await page.getByRole("menu").waitFor({ state: "visible" });
   assert.ok(await page.getByRole("menuitem").count() >= 2);
