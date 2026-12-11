@@ -605,3 +605,20 @@ Four 10px muted labels in the picker content were below AA on the #171717 popove
 | Drag off to delete (gradient hint) | 3.78:1 | 7.27:1 |
 
 All now meet WCAG AA (4.5:1). `tests/unit/picker_label_contrast.test.jsx` computes the ratios from the shared `picker_label.js` tokens, asserts AA and that the old value failed, and checks the rendered SwatchGrid no longer uses neutral-500. A scoped axe run on the picker panel reports zero colour-contrast violations after the change; the test ran green twice. Commit `84f29fd3`.
+
+## Dark-theme contrast sweep (local branch)
+
+A computed-style sweep walked every visible text node on the welcome page, editor with properties/layers panels, colour picker, agent panel, settings drawer and export dialog, resolving the effective background by blending ancestors and computing WCAG ratios.
+
+Before: **19 failing nodes, 5 colour pairs**. After the batch fixes: **6 nodes, 1 pair**.
+
+| Colour pair | Before | After | Nodes before |
+|---|---|---|---|
+| neutral-500 on #040404 | 4.32:1 | neutral-400 = 6.9:1 | 5 |
+| neutral-500 on #0e0e0e | 4.07:1 | neutral-400 = 7.0:1 | 2 |
+| neutral-500 on #232323 | 3.31:1 | neutral-400 = 6.3:1 | 4 |
+| neutral-400 on #404040 / #3f3f3f | 4.11 / 4.17:1 | neutral-300 = 7.0:1 | 4 |
+
+Fixed in batches: colour-picker model prefixes and opacity unit, the properties header type label, the settings info-hint "?" trigger, and the scrub-value field plus its unit. `tests/unit/dark_surface_text_contrast.test.jsx` asserts the ratios (neutral-500 fails on every surface where neutral-400 must pass, neutral-300 for the lighter field) and checks the rendered InfoHint; it ran green twice.
+
+The 6 remaining nodes are all the welcome "VOO Create" brand button (`text-black` over a background the script resolves to black - likely a background image/gradient it cannot read). They are not the neutral-500 pattern and are left for a separate look.

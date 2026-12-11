@@ -46,7 +46,7 @@ export default function FillPaintRow({
     <div className="flex shrink-0 items-center gap-0.5 pl-2">
       {mixed ? <span className="text-[11px] text-neutral-400" title={t("editor.props.mixedValues")}>—%</span> : <>
         <ScrubValueInput min={0} max={100} step={1} value={fillOpacity} format={value => `${value}`} onChange={value => edit(opacityPatch("fillOpacity", value))} onCommit={commitNow} ariaLabel={t("editor.props.opacity")} scrubHint={t("editor.props.dragToAdjust")} className="!w-7 !p-0 bg-transparent text-right text-[11px] tabular-nums text-neutral-300 outline-none" />
-        <span className="text-[10px] text-neutral-400">%</span>
+        <span className="text-[10px] text-neutral-300">%</span>
       </>}
       <button type="button" aria-label={t("editor.fillPicker.visibility")} aria-pressed={object.fillHidden !== true} title={t("editor.panel.fillVisible")} onClick={() => editAndCommit({
         fillHidden: object.fillHidden !== true
