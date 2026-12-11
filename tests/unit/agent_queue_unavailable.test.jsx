@@ -295,3 +295,19 @@ describe("first use as a guest", () => {
     expect(html).not.toContain("agent.firstUse.guest");
   });
 });
+
+describe("one trial line at a time", () => {
+  it.each([
+    ["insufficientCredits", { creditsError: true }],
+    ["providerQuota", {}],
+  ])("keeps the first-use greeting off a screen that already explains %s", (errorCode, extra) => {
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      error: "Something failed", errorCode, ...extra,
+    });
+    // The hint says the trial is used up, so "you can try it for free" would
+    // contradict it on the same screen.
+    expect(html).toContain("agent.guestHint.credits");
+    expect(html).not.toContain('data-testid="agent-first-use-hint"');
+  });
+});

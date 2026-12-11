@@ -276,7 +276,10 @@ export default function AgentPanelView({
               <h2 className="max-w-[280px] text-[15px] leading-snug text-neutral-200">
                 {t(resolvedBot.bot.greetingKey)}
               </h2>
-              {!signedIn && creditsBalance == null ? (
+              {!signedIn &&
+              creditsBalance == null &&
+              !creditsError &&
+              guestHintKey(errorCode) !== "agent.guestHint.credits" ? (
                 <p
                   data-testid="agent-first-use-hint"
                   className="max-w-[280px] text-[11px] leading-snug text-neutral-400"
