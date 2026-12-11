@@ -19,6 +19,7 @@ import {
   installSkill,
   isDefaultGroupOrder,
   isSkillGroupExpanded,
+  mentionsSkillName,
   migrateSkillFile,
   namedAction,
   moveGroup,
@@ -1668,6 +1669,27 @@ describe("search history", () => {
     expect(resolveSearchHistory("poster")).toEqual([]);
     expect(resolveSearchHistory([" Poster ", "poster", "", 42, "grid"])).toEqual(["Poster", "grid"]);
     expect(resolveSearchHistory(["1", "2", "3", "4", "5", "6"])).toEqual(["1", "2", "3", "4", "5"]);
+  });
+});
+
+describe("mentionsSkillName", () => {
+  it("requires a word boundary around an ASCII name", () => {
+    expect(mentionsSkillName("build a quick landing page", "UI")).toBe(false);
+    expect(mentionsSkillName("a UI kit", "UI")).toBe(true);
+    expect(mentionsSkillName("UI/UX review", "UI")).toBe(true);
+    expect(mentionsSkillName("Poster grid", "Poster")).toBe(true);
+    expect(mentionsSkillName("C++ notes", "C++")).toBe(true);
+  });
+
+  it("still matches CJK names as substrings", () => {
+    expect(mentionsSkillName("设计一张海报价", "海报")).toBe(true);
+    expect(mentionsSkillName("A海报", "海报")).toBe(true);
+    expect(mentionsSkillName("设计一张封面", "海报")).toBe(false);
+  });
+
+  it("treats an empty name as no mention", () => {
+    expect(mentionsSkillName("anything", "")).toBe(false);
+    expect(mentionsSkillName("anything", "   ")).toBe(false);
   });
 });
 

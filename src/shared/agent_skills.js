@@ -1412,6 +1412,19 @@ const MOTION_INTENT_RE =
 const MOTION_SKILL_META_RE =
   /\b(?:motion|lottie|storyboard|animat\w*|choreograph\w*|video\s+delivery|keyframe)\b|(?:动效|动画|分镜|关键帧|宣传视频)/i;
 
+/** True when a skill name is mentioned in the brief as a word, not inside one. */
+export function mentionsSkillName(text, name) {
+  const haystack = String(text ?? "").toLowerCase();
+  const needle = String(name ?? "").trim().toLowerCase();
+  if (!needle) return false;
+  // Only ASCII word edges need a boundary: CJK names have no spaces and are
+  // expected to match as substrings ("海报" inside "设计一张海报价").
+  const lead = /^[a-z0-9_]/.test(needle) ? "(?:^|[^a-z0-9_])" : "";
+  const trail = /[a-z0-9_]$/.test(needle) ? "(?![a-z0-9_])" : "";
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`${lead}${escaped}${trail}`, "i").test(haystack);
+}
+
 /**
  * Selects only the most relevant enabled skills for the current user brief
  * (0 ms, 0 extra tokens) so installing many skills never bloats prompts or
@@ -1429,14 +1442,13 @@ export function selectRelevantSkills(
   const text = String(userText ?? "").trim();
   if (!text || active.length <= maxSkills) return active;
 
-  const lower = text.toLowerCase();
   const wantsMotion = MOTION_INTENT_RE.test(text);
   const boosted = new Set(ARCHETYPE_BOOSTS[archetype] ?? []);
 
   const scored = active.map((skill, index) => {
     let score = 0;
     const isCustom = !String(skill.id || "").startsWith("preset-");
-    const explicitMention = Boolean(skill.name && lower.includes(skill.name.toLowerCase()));
+    const explicitMention = mentionsSkillName(text, skill.name);
     const isMotionCustom =
       isCustom &&
       MOTION_SKILL_META_RE.test(`${skill.name || ""} ${skill.description || ""}`);
