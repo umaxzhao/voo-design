@@ -49,6 +49,7 @@ jobs:
           VITEST_MIN_FORKS: '1'
           VOO_RELEASE_BROWSER_CONCURRENCY: '2'
           VOO_RELEASE_REPORT: ${{ runner.temp }}/desktop-web-release.json
+          VOO_LEAK_CHECK_PATH: ${{ github.workspace }}
           VOO_BROWSER_EVIDENCE_DIR: ${{ runner.temp }}/desktop-browser-evidence
       - uses: actions/upload-artifact@v4
         if: always()
