@@ -1,4 +1,4 @@
-import { resolveCurrentTreeKey, computeActiveDescendantId, getTreeSelectionSignature, handleTreeNavigationKeyDown } from "./editor_canvas_tree_nav.js";
+import { resolveCurrentTreeKey, computeActiveDescendantId, getTreeSelectionSignature, handleTreeNavigationKeyDown, controlOwnsListKey } from "./editor_canvas_tree_nav.js";
 import { useEffect } from "react";
 import { usePropertyCommit } from "./editor_properties/use_property_commit.js";
 import {
@@ -290,9 +290,9 @@ export default function useEditorLayerInteractions(model) {
         return;
       }
     }
-    // Row controls own Enter/Space; otherwise the listbox consumes the key
-    // and a keyboard user cannot hide or lock a layer.
-    if (event.target.closest?.("button, input, textarea, select, [contenteditable]")) {
+    // Row controls own Enter/Space and text entry owns every key; navigation
+    // keys fall through so the tree keeps moving after a row click.
+    if (controlOwnsListKey(event.target, event.key)) {
       return;
     }
     if (event.target !== listRef.current && !listRef.current?.contains(event.target)) {
@@ -362,6 +362,9 @@ export default function useEditorLayerInteractions(model) {
     });
     if (res.handled) {
       event.preventDefault();
+      // The key may have started on a row control; hand focus back to the
+      // listbox so aria-activedescendant keeps tracking the moved row.
+      if (event.target !== listRef.current) listRef.current?.focus?.({ preventScroll: true });
       if (res.nextFocusedKey) {
         setFocusedTreeKey(res.nextFocusedKey);
       }

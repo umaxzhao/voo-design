@@ -1,6 +1,7 @@
 import { IconSearch, IconSwap, IconChevronDown, IconClose } from "../icons.jsx";
 import { layerPanelModelType } from "./editor_layers_contract.js";
 import EditorTooltip from "./editor_tooltip.jsx";
+import { handleLayersTabKeyDown } from "./editor_layers_tabs.js";
 export default function EditorLayersHeader({
   model
 }) {
@@ -34,6 +35,7 @@ export default function EditorLayersHeader({
       role="tablist"
       aria-label={t("editor.props.panelTabs")}
       data-testid="editor-layers-tabs"
+      onKeyDown={(event) => handleLayersTabKeyDown(event, { activeTab: panelTab, onSelect: setPanelTab })}
       className="relative flex min-w-0 flex-1 items-center rounded-xl bg-white/[0.04] p-0.5"
     >
       <span
@@ -52,6 +54,7 @@ export default function EditorLayersHeader({
         aria-label={tab.label}
         title={tab.label}
         data-testid={`editor-layers-tab-${tab.key}`}
+        tabIndex={panelTab === tab.key ? 0 : -1}
         onClick={() => setPanelTab(tab.key)}
         className={`relative z-10 flex h-7 min-w-0 flex-1 basis-0 items-center justify-center overflow-hidden rounded-lg px-1 text-[10px] font-mono transition-colors ${panelTab === tab.key ? "text-white" : "text-neutral-400 hover:text-neutral-200"}`}
       >

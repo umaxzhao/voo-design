@@ -27,6 +27,18 @@ export function resolveCurrentTreeKey({
   return fallbackTreeKey || null;
 }
 
+/**
+ * Whether a focused row control keeps the key for itself. Row buttons own
+ * their activation keys (Enter/Space) and text entry owns every key;
+ * navigation keys still belong to the tree listbox, so arrows, Home/End and
+ * Delete keep working after clicking a layer row.
+ */
+export function controlOwnsListKey(target, key) {
+  if (!target?.closest) return false;
+  if (target.closest("input, textarea, select, [contenteditable]")) return true;
+  return Boolean(target.closest("button")) && (key === "Enter" || key === " ");
+}
+
 /** Returns the localized error key when an insert would create a canvas cycle. */
 export function getCanvasInsertErrorKey(targetId, sourceId, resolveCanvas) {
   return wouldCreateCanvasCycle(targetId, sourceId, resolveCanvas)
