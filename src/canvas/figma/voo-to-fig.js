@@ -15,7 +15,7 @@ import { importedTextCache } from "../editor/imported-text-cache.js";
 import { canReuseNativePath, figmaTextCurve, nativeTextCurveFields, nativeStraightTextFields } from "./figma-text-path.js";
 import { exportFontFace } from "./figma-text.js";
 import { parseFigmaPathContours } from "./figma-path-nodes.js";
-import { nativeImagePaintTransform } from "./figma-image-paint.js";
+import { nativeImagePaintTransform, IMAGE_FILTER_FIELDS } from "./figma-image-paint.js";
 import { booleanOutlineNode } from "../editor/boolean-outline.js";
 import { normalizeConstraints } from "../editor/constraint-values.js";
 
@@ -175,6 +175,26 @@ function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", i
   return [{ type: kinds[gradient.type] ?? kinds[gradient.kind] ?? "GRADIENT_LINEAR",
     stops, opacity, visible, blendMode: blend,
     transform: { m00: dx, m10: dy, m01: -dy, m11: dx, m02: sx + dy / 2, m12: sy - dx / 2 } }];
+}
+
+/**
+ * Editor adjustments as the native image filter sliders, or null when none is
+ * set. Only sliders the file's schema declares are written; older schemas name
+ * fewer of them and the encoder would drop the rest.
+ */
+function imageFilterOf(adjustments, schema) {
+  if (!adjustments) return null;
+  const native = enumNames(schema, "PaintFilterMessage");
+  const filter = {};
+  for (const [field, scale] of Object.entries(IMAGE_FILTER_FIELDS)) {
+    if (native.size && !native.has(field)) continue;
+    const entry = adjustments[field];
+    if (!entry || entry.enabled === false) continue;
+    const value = Number(entry.value);
+    if (!Number.isFinite(value) || value === 0) continue;
+    filter[field] = Math.max(-1, Math.min(1, value / scale));
+  }
+  return Object.keys(filter).length ? filter : null;
 }
 
 function fillsOf(node, imageAssets) {
@@ -370,6 +390,13 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
   // A stacked stroke list may carry the width when the primary field is absent.
   const strokeWidth = node.strokeWidth > 0 ? node.strokeWidth
     : (Array.isArray(node.strokes) ? node.strokes.find((stroke) => stroke?.strokeWidth > 0)?.strokeWidth : undefined);
+  const fillPaints = fillsOf(node, imageAssets);
+  // Figma keeps image filters on the paint; the first image fill carries them.
+  const filter = imageFilterOf(node.adjustments, schema);
+  if (filter) {
+    const imagePaint = fillPaints.find((paint) => paint.type === "IMAGE");
+    if (imagePaint) imagePaint.paintFilter = filter;
+  }
   const base = {
     guid,
     phase: "CREATED",
@@ -387,7 +414,7 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
     },
     transform: nativeLayerTransform(placed, frame),
     ...(strokeWidth > 0 ? { strokeWeight: strokeWidth } : {}),
-    fillPaints: fillsOf(node, imageAssets),
+    fillPaints,
     strokePaints: strokePaintsOf(node),
     ...(exportSettings.length ? { exportSettings } : {}),
   };

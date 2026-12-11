@@ -2,7 +2,7 @@ import { figmaObject as asObject, figmaArray as asArray, figmaNumber as asNumber
 import { imageBytesToDataUrl } from "./fig-file.js";
 import { formatGradient } from "../color_picker/gradient_fill.js";
 import { blendModeOf } from "./figma-effects.js";
-import { figmaImagePaint } from "./figma-image-paint.js";
+import { figmaImagePaint, IMAGE_FILTER_FIELDS } from "./figma-image-paint.js";
 /** Every channel byte as hex, so a paint costs a lookup instead of a format. */
 const HEX_BYTE = Array.from({ length: 256 }, (_, value) => value.toString(16).padStart(2, "0"));
 import { normalizeAdjustments } from "../editor/scene_model_adjustments.js";
@@ -108,19 +108,6 @@ export function imagePaint(paints) {
   }
   return null;
 }
-
-/** Native image filter slider (-1..1) -> editor adjustment range and value scale. */
-const IMAGE_FILTER_FIELDS = Object.freeze({
-  exposure: 2,
-  contrast: 100,
-  saturation: 100,
-  temperature: 100,
-  tint: 100,
-  highlights: 100,
-  shadows: 100,
-  brightness: 100,
-  vibrance: 100,
-});
 
 /**
  * Editor adjustments for the native image filter sliders on a fill paint.
