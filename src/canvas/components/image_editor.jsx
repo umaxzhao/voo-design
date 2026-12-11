@@ -1,4 +1,5 @@
 import { WORKSPACE_BACKGROUND } from "../editor/render_canvas_base.js";
+import { isCanvasContextMenuTarget } from "../editor/canvas_context_target.js";
 import { isFolderSelectionRow } from "../editor/layer_selection.js";
 import { exportTargetName } from "../editor/export_filename.js";
 import { patchForMultiResize } from "../editor/multi_selection_patch.js";
@@ -1441,9 +1442,10 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       onDropCapture={handleMediaDrop}
       onContextMenu={(event) => {
         // Touch focus on a numeric/text field makes the browser dispatch a
-        // contextmenu event on it; that must not open the canvas menu over the
-        // inspector (it covered the next field at 390px).
-        if (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]")) return;
+        // contextmenu event on it, and right-clicks inside the floating
+        // inspector bubble here too; neither may open the canvas menu over
+        // the inspector (it covered the next field at 390px).
+        if (!isCanvasContextMenuTarget(event.target)) return;
         event.preventDefault();
         const point = engine?.toDocPoint(event.clientX, event.clientY);
         if (point) {
