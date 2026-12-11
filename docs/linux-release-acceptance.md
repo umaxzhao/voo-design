@@ -402,3 +402,22 @@ RTX 3090 24,576 MiB. Windows Chrome (headless, CDP 9334) drove
   verified (see boundaries doc).
 - **Tray icon**: still not implemented (no TrayIcon code/config; tray feature
   off); a tray host is also absent under fluxbox.
+
+## Release candidate retest (release/consolidate-3, 2026-12-11)
+
+Tested SHA `7eb371bfe9cdf68592e422c0b89fd721f53e487b` (the branch moved past
+`79bce5e83` during the run; 1546 commits ahead of main). Fresh worktree,
+`npm ci` 587 packages, `git lfs pull` OK (4,866,428 B).
+
+| Item | Result |
+| --- | --- |
+| One-click GUI acceptance (`scripts/accept-linux.sh`) | PASS (all steps; one earlier run failed at `cargo metadata` because the toolchain was not on PATH - environment tooling, not the product) |
+| Open / save dialogs | PASS / PASS |
+| Page load (open document) | PASS (mean 0.369, poster OCR) |
+| Export matrix (PPTX/PDF/SVG/PNG, 22 pages) | PASS |
+| Full unit suite | 7753 passed / **11 failed**: `concurrent_editing_qa` x6, `kill_during_save_qa` x1, `ime_regression_e2e` x1, `draft_format_recovery_qa` x1, `bidi_visual_qa` x1, `adversarial_isolation_electron_safety` x1 |
+| IME composition e2e | FAIL as a locator timeout (`textarea[aria-label="title"]` never visible); earlier revision passed with the same test, so this is a candidate regression to triage on the release branch, not a Linux tooling artifact |
+| Previously named six tests | **No longer present.** Both files are gone and their expected exports (`applyComponentProperties`, `resolveInstanceComponentProperties`, `getDefaultInstalledAgentSkills`, `ensureUniversalSkills`) exist in the release tree. Nothing to classify as a Linux defect; vitest exits "No test files found" |
+| GPU FPS (headed, RTX 3090) | not rerun this round |
+
+No product code changed for this retest.
