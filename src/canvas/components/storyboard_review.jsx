@@ -454,7 +454,8 @@ export default function StoryboardReview({
                   event.dataTransfer.effectAllowed = "move";
                   event.dataTransfer.setData("text/voo-shot", String(index));
                 }}
-                className="cursor-grab text-neutral-500 hover:text-neutral-300 active:cursor-grabbing"
+                data-testid={`storyboard-drag-${index}`}
+                className="cursor-grab text-neutral-400 hover:text-neutral-300 active:cursor-grabbing"
               >
                 <GripVertical size={11} />
               </span>

@@ -131,6 +131,17 @@ const FIXED = [
     '          : "text-neutral-500 opacity-0 hover:bg-whi',
     '          : "text-neutral-400 opacity-0 hover:bg-whi',
   ],
+  // Batch 5: the question-mark hint and the storyboard drag handle.
+  [
+    "src/canvas/components/info_hint.jsx",
+    "leading-none text-neutral-500 transition-colors",
+    "leading-none text-neutral-400 transition-colors",
+  ],
+  [
+    "src/canvas/components/storyboard_review.jsx",
+    "cursor-grab text-neutral-500 hover:text-neutral-300",
+    "cursor-grab text-neutral-400 hover:text-neutral-300",
+  ],
 ];
 
 const source = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
