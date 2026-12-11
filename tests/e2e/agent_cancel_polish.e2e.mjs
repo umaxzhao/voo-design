@@ -22,7 +22,9 @@ await withEditorBrowser(async ({ page }) => {
   await page.screenshot({path:`${shots}/cancelled.png`});
   await page.getByRole('button', {name:'Resume',exact:true}).click();
   await page.getByText('Inspecting the current canvas…').last().waitFor();
-  assert.match(await page.evaluate(() => window.testPrompts.at(-1)), /Inspect existing changes first/);
+  // A cancelled run keeps its partial reply, so Resume continues that reply
+  // instead of restarting the original request.
+  assert.match(await page.evaluate(() => window.testPrompts.at(-1)), /Continue from where you stopped/);
   await page.screenshot({path:`${shots}/resuming.png`});
   await page.getByTestId('agent-cancel').click();
   await page.getByRole('button', {name:'Retry last prompt',exact:true}).click();

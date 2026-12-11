@@ -549,3 +549,34 @@ CLI 会话为什么停止产出事件（子进程卡住、上游模型无响应�
 | 切换模型后继续 | 续写沿用旧模型（generation intent 里带的旧 modelId） | 续写时把 generation 的 modelId 固定为当前选中的模型（或当前设置） |
 
 测试：`tests/e2e/agent_continue_edge_cases.e2e.mjs` 覆盖三种情况：无 partial 时按钮数为 0；两次 Stop 后继续会合并到**最新**的 partial，且第一条 partial 不被改动；切换模型后继续，最后一次 advance 的 model 与当前选择一致。连续两次运行通过；`agent_continue_partial`、`agent_stop_button` 也再次通过，25 个相关单元用例通过。
+
+## 第二十四轮：Agent e2e 覆盖率总结（本轮方向收尾）
+
+本轮把 Agent 相关的 17 个 e2e 文件完整跑了一遍（本地 Vite 构建，逐个运行）：
+
+| 领域 | 测试 | 结果 |
+|------|------|------|
+| 画布工具契约与参数校验 | `agent_tools.e2e.mjs` | PASS |
+| build_layout 历史 / undo / redo | `build-layout-history.e2e.mjs` | PASS |
+| 长会话 10 轮编辑（按值断言） | `long_session_edits.e2e.mjs` | PASS |
+| 停顿看门狗 / 诊断 / Retry（CLI） | `agent_stall_recovery.e2e.mjs` | PASS |
+| 停顿看门狗 / 诊断 / Retry（Gemini） | `agent_gemini_stall.e2e.mjs` | PASS |
+| 队列不可达时的 Retry / Cancel UI | `agent_queue_recovery.e2e.mjs` | PASS |
+| 运行中切换模型 | `agent_model_switch.e2e.mjs` | PASS |
+| Stop（卡住 / 流式保留部分回复） | `agent_stop_button.e2e.mjs` | PASS |
+| Stop 后继续（含边界） | `agent_continue_partial.e2e.mjs`、`agent_continue_edge_cases.e2e.mjs` | PASS |
+| 移动端 3 屏流程 | `mobile_login_flow.e2e.mjs` | PASS |
+| 选择上下文 / 建议 / 铅笔工具 | `agent-selection-context`、`agent-suggestions`、`agent_pencil_tools` | PASS |
+| 取消 / Resume / Retry | `agent_cancel_polish.e2e.mjs` | PASS（断言已随"继续"行为更新） |
+| 既有失败 | `agent-authoring.e2e.mjs`、`agent-model-catalog.e2e.mjs`、`agent-paint-text.e2e.mjs` | FAIL（在基线 `617f2806` 的独立 worktree 上同样失败，与本方向修复无关） |
+
+合计：14 PASS / 3 FAIL（均为既有问题）。
+
+### 没有覆盖的部分
+
+- **queue-unavailable 的真实复现**：本机没有安装或运行 VOO Local Engine（`127.0.0.1:1234` 连接被拒，也没有引擎日志）。现有覆盖是"/queue 端点不可达"的 UI 状态、假 bridge 的停顿和客户端看门狗，不是真实引擎的崩溃、队列积压或请求未释放。真实引擎上仍需复现。
+- **需要 credits 的云模型**：本地运行走 CLI/试用路径；VOO Cloud 的真实计费模型需要登录态与积分，未覆盖。
+- **本地视觉（local vision）**：没有本地引擎与视觉模型，未覆盖看图、参考图、视觉修正等能力。
+- 线上 voo.run 仍是旧构建（未部署），线上复跑只能得到修复前基线。
+
+本轮 Agent 方向到此收尾。
