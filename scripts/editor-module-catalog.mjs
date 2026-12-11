@@ -432,6 +432,7 @@ export const EDITOR_MODULES = [
       "src/canvas/components/loading_modal.*", "tests/unit/loading_modal.test.jsx", "scripts/release-command-pool.mjs",
       "scripts/verify-editor-release.mjs", "tests/unit/release-command-pool.test.js", ".github/workflows/release.yml",
       "scripts/editor-public-assets.mjs", "tests/unit/editor-public-assets.test.js",
+      "scripts/offline-shell.mjs", "tests/unit/offline-shell.test.js", "tests/e2e/offline-app-shell.e2e.mjs",
       "scripts/desktop-model-bundle.mjs", "scripts/verify-desktop-models.mjs", "scripts/deploy-editor-models.sh",
       "vendor/desktop-models/*",
       "scripts/desktop-release-plan.mjs", "scripts/build-desktop-release.mjs", "scripts/assemble-desktop-release.mjs",
@@ -489,7 +490,7 @@ export const EDITOR_MODULES = [
       "platform.chat-image-clip",
       "platform.lightweight-gemini-design",
       "platform.web-image-batch", "platform.web-prompt-expansion",
-      "platform.dsh-plugin-market",
+      "platform.dsh-plugin-market", "platform.offline-app-shell",
     ],
     suites: [
       "app-error-recovery", "collab-undo", "onboarding-once",
@@ -498,6 +499,7 @@ export const EDITOR_MODULES = [
       "pending-integration", "agent-model-catalog", "editor-loading", "editor-optional-loading", "comments-loading", "comments-lifecycle", "keyboard-a11y", "hand-tool-and-large-canvas",
       "editor-refactor", "editor-context", "editor-page-composition", "local-service", "canvas-live-preview", "agent-authoring",
       "agent_cancel_polish", "agent_tools", "agent_pencil_tools", "agent-selection-context", "agent-suggestions", "mint-frame",
+      "offline-app-shell",
     ],
     remaining: [
       "Paid endpoints, authenticated external clients, signed installers and skipped collaboration cases require separate evidence and cannot inherit an offline pass.",
