@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { serializeFigArchive } from "../../src/canvas/figma/fig-file.js";
 import { loadFigmaSchema } from "../../src/canvas/figma/figma-schema.js";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
@@ -198,5 +199,53 @@ await withEditorBrowser(async ({ page, errors }) => {
 
 await withEditorBrowser(async ({ page, errors }) => {
   console.log(await verifyNativeTextFidelity(page));
+  assert.deepEqual(errors, []);
+}, { openDocument: false, mcpLink: false });
+
+// Image fills, a Frame used as a mask and a scaled radial gradient, from the
+// committed native fixture. The mask must clip the shadow to the frame's
+// rounded image, and the radial ramp must use the native half-size basis.
+await withEditorBrowser(async ({ page, errors }) => {
+  const bytes = await readFile(new URL("../fixtures/figma-images/image-mask-gradient.fig", import.meta.url));
+  await page.evaluate(async ({ bytes, name }) => {
+    const { openVooProject } = await import("/src/canvas/store/open-project.js");
+    const { useDesignStore } = await import("/src/store/design_store.js");
+    const result = await openVooProject({ store: useDesignStore.getState(), fileOrPath: new File([new Uint8Array(bytes)], name) });
+    if (!result?.success) throw new Error(`project import failed: ${JSON.stringify(result)}`);
+  }, { bytes: [...bytes], name: "ImageMask.fig" });
+  await page.waitForFunction(() => window.__vooEditor?.getDocument().nodes.some(node => node.name === "Board"));
+  const sampled = await page.evaluate(async () => {
+    const editor = window.__vooEditor;
+    const canvas = await editor.exportPngCanvasAsync();
+    const context = canvas.getContext("2d");
+    const pixel = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    const doc = editor.getDocument();
+    const mask = doc.nodes.find(node => node.name === "BallMask");
+    const shade = doc.nodes.find(node => node.name === "Shade");
+    return {
+      maskBase: mask?.maskBase === true,
+      shadeClipped: Boolean(mask && shade?.clipTo === mask.id),
+      photo: pixel(85, 35),
+      badge: pixel(322, 150),
+      maskInside: pixel(40, 150),
+      maskOutsideShade: pixel(5, 150),
+      maskCorner: pixel(12, 122),
+      radialCenter: pixel(200, 170),
+      radial30: pixel(230, 170),
+      radial12: pixel(212, 170),
+    };
+  });
+  assert.equal(sampled.maskBase, true);
+  assert.equal(sampled.shadeClipped, true);
+  assert.deepEqual(sampled.photo, [0, 0, 255, 255]);
+  assert.deepEqual(sampled.badge, [0, 0, 255, 255]);
+  assert.deepEqual(sampled.maskInside, [0, 0, 0, 255]);
+  assert.deepEqual(sampled.maskOutsideShade, [0, 0, 0, 0]);
+  assert.deepEqual(sampled.maskCorner, [0, 0, 0, 0]);
+  assert.ok(sampled.radialCenter[3] > 240, `radial centre ${sampled.radialCenter}`);
+  // Native radius 25 px: 30 px out is fully transparent, 12 px keeps about half.
+  assert.deepEqual(sampled.radial30, [0, 0, 0, 0]);
+  assert.ok(Math.abs(sampled.radial12[3] - 127) <= 12, `radial half ${sampled.radial12}`);
+  console.log("Native image/frame-mask/radial-gradient fixture: image fills, frame mask clipping and scaled radial ramp pixels passed.");
   assert.deepEqual(errors, []);
 }, { openDocument: false, mcpLink: false });
