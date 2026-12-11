@@ -196,6 +196,27 @@ describe("parseSkillPreview escaped link destinations", () => {
       { type: "link", label: "a", href: "https://example.com/a(b" },
     ]);
   });
+
+  it("unescapes any backslash-escaped punctuation in a link destination", () => {
+    const [block] = parseSkillPreview("[a](https://example.com/\\*\\_b)");
+    expect(block.segments).toEqual([
+      { type: "link", label: "a", href: "https://example.com/*_b" },
+    ]);
+  });
+
+  it("unescapes a doubled backslash in a link destination", () => {
+    const [block] = parseSkillPreview("[a](https://example.com/a\\\\b)");
+    expect(block.segments).toEqual([
+      { type: "link", label: "a", href: "https://example.com/a\\b" },
+    ]);
+  });
+
+  it("keeps a backslash before a non-punctuation character in a destination", () => {
+    const [block] = parseSkillPreview("[a](https://example.com/a\\qb)");
+    expect(block.segments).toEqual([
+      { type: "link", label: "a", href: "https://example.com/a\\qb" },
+    ]);
+  });
 });
 
 describe("parseSkillPreview angle-bracket link destinations", () => {
@@ -256,6 +277,20 @@ describe("parseSkillPreview escaped link labels", () => {
     const [block] = parseSkillPreview("[a \\\\](https://example.com/x)");
     expect(block.segments).toEqual([
       { type: "link", label: "a \\", href: "https://example.com/x" },
+    ]);
+  });
+
+  it("unescapes any backslash-escaped punctuation in a label", () => {
+    const [block] = parseSkillPreview("[a \\* b](https://example.com/x)");
+    expect(block.segments).toEqual([
+      { type: "link", label: "a * b", href: "https://example.com/x" },
+    ]);
+  });
+
+  it("keeps a backslash before a non-punctuation character in a label", () => {
+    const [block] = parseSkillPreview("[a \\q b](https://example.com/x)");
+    expect(block.segments).toEqual([
+      { type: "link", label: "a \\q b", href: "https://example.com/x" },
     ]);
   });
 
@@ -478,6 +513,14 @@ describe("parseSkillPreview reference links", () => {
     expect(blocks).toHaveLength(1);
     expect(blocks[0].segments).toEqual([
       { type: "link", label: "a", href: "https://example.com/g" },
+      { type: "text", text: "\n" },
+    ]);
+  });
+
+  it("unescapes a backslash-escaped punctuation in a definition destination", () => {
+    const blocks = parseSkillPreview("[a][x]\n\n[x]: https://example.com/\\*");
+    expect(blocks[0].segments).toEqual([
+      { type: "link", label: "a", href: "https://example.com/*" },
       { type: "text", text: "\n" },
     ]);
   });

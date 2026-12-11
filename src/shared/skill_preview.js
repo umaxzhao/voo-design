@@ -38,16 +38,20 @@ const DEST_PATTERN = new RegExp(
 // turns into an anchor, so any other <scheme:...> stays literal text.
 const AUTOLINK_PATTERN = /<(https?:\/\/[^<>\s]+)>/g;
 
+// CommonMark: a backslash escapes the next character only when it is ASCII
+// punctuation; before anything else (a space, a letter) it stays literal.
+const ESCAPED_PUNCTUATION = /\\([!-/:-@[-`{-~])/g;
+
 /** Resolves CommonMark backslash escapes in a link destination. */
 function unescapeDestination(destination) {
   const angled = destination.startsWith("<") && destination.endsWith(">");
   const inner = angled ? destination.slice(1, -1) : destination;
-  return inner.replace(/\\([()])/g, "$1");
+  return inner.replace(ESCAPED_PUNCTUATION, "$1");
 }
 
 /** Resolves CommonMark backslash escapes in a link label. */
 function unescapeLabel(label) {
-  return label.replace(/\\([\\[\]])/g, "$1");
+  return label.replace(ESCAPED_PUNCTUATION, "$1");
 }
 
 // A reference label is matched case-insensitively, and runs of whitespace
