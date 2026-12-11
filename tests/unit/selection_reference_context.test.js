@@ -316,3 +316,184 @@ describe("buildSelectionContext", () => {
     expect(SELECTION_CONTEXT_LIMITS.maxDepth).toBeGreaterThan(0);
   });
 });
+
+describe("buildSelectionContext sampling priority", () => {
+  it("keeps text layers ahead of earlier non-text siblings when sampling", () => {
+    const nodes = [
+      {
+        id: "frame",
+        name: "Frame",
+        kind: "frame",
+        isFrame: true,
+        width: 800,
+        height: 600,
+      },
+    ];
+    for (let index = 0; index < 500; index += 1) {
+      nodes.push({
+        id: `rect-${index}`,
+        name: `Rect ${index}`,
+        kind: "rect",
+        parentId: "frame",
+        x: index,
+        y: 0,
+        width: 10,
+        height: 10,
+        fill: "#eeeeee",
+      });
+    }
+    nodes.push({
+      id: "deep-text",
+      name: "Headline",
+      kind: "text",
+      parentId: "frame",
+      x: 0,
+      y: 10,
+      width: 300,
+      height: 40,
+      text: "Important copy",
+      fill: "#000000",
+    });
+
+    const result = buildSelectionContext(
+      { nodes: [nodes[0]], documentNodes: nodes },
+      "code",
+      { maxNodes: 20 },
+    );
+    const flat = [];
+    const walk = (list) =>
+      (list ?? []).forEach((entry) => {
+        flat.push(entry.id);
+        walk(entry.children);
+      });
+    walk(JSON.parse(result.structure).selection);
+    // BFS would have filled the budget with 19 earlier rects and dropped this.
+    expect(flat).toContain("deep-text");
+    expect(flat).not.toContain("rect-19");
+    expect(flat[0]).toBe("frame");
+  });
+
+  it("lands on the exact maximal JSON at the character boundary", () => {
+    const first = buildSelectionContext(selection(), "code", { maxChars: 700 });
+    const size = first.structure.length;
+    expect(size).toBeLessThanOrEqual(700);
+    expect(first.truncated).toBe(true);
+
+    const at = buildSelectionContext(selection(), "code", { maxChars: size });
+    expect(at.structure.length).toBe(size);
+    const below = buildSelectionContext(selection(), "code", {
+      maxChars: size - 1,
+    });
+    expect(below.structure.length).toBeLessThan(size);
+    expect(JSON.parse(below.structure).meta.nodeCount).toBeLessThan(
+      JSON.parse(at.structure).meta.nodeCount,
+    );
+  });
+
+  it("holds the 60KB budget on 200 frames and thousands of nodes", () => {
+    const nodes = [];
+    for (let frameIndex = 0; frameIndex < 200; frameIndex += 1) {
+      const frame = {
+        id: `frame-${frameIndex}`,
+        name: `Frame ${frameIndex}`,
+        kind: "frame",
+        isFrame: true,
+        x: frameIndex * 1600,
+        y: 0,
+        width: 1440,
+        height: 900,
+        fill: "#ffffff",
+      };
+      nodes.push(frame);
+      const group = {
+        id: `group-${frameIndex}`,
+        name: `Group ${frameIndex}`,
+        kind: "group",
+        parentId: frame.id,
+        x: 0,
+        y: 0,
+        width: 1440,
+        height: 900,
+      };
+      nodes.push(group);
+      for (let rectIndex = 0; rectIndex < 12; rectIndex += 1) {
+        nodes.push({
+          id: `rect-${frameIndex}-${rectIndex}`,
+          name: `Rect ${frameIndex}-${rectIndex}`,
+          kind: "rect",
+          parentId: group.id,
+          x: rectIndex * 20,
+          y: rectIndex * 10,
+          width: 100,
+          height: 40,
+          fill: "#e5e7eb",
+        });
+      }
+      nodes.push({
+        id: `text-${frameIndex}`,
+        name: `Text ${frameIndex}`,
+        kind: "text",
+        parentId: group.id,
+        x: 20,
+        y: 20,
+        width: 400,
+        height: 40,
+        text: `Caption ${frameIndex}`,
+        fill: "#111111",
+        fontSize: 18,
+      });
+    }
+    const large = {
+      nodes: nodes.filter((entry) => entry.isFrame),
+      documentNodes: nodes,
+    };
+
+    const capped = buildSelectionContext(large, "code");
+    const cappedStructure = JSON.parse(capped.structure);
+    expect(nodes.length).toBeGreaterThan(2000);
+    expect(capped.structure.length).toBeLessThanOrEqual(60_000);
+    expect(capped.truncated).toBe(true);
+    expect(cappedStructure.meta.notice).toMatch(/^已截断 \d+ 个节点$/);
+    expect(cappedStructure.meta.nodeCount).toBeLessThanOrEqual(
+      SELECTION_CONTEXT_LIMITS.maxNodes,
+    );
+
+    // Raise the node cap so the 60KB character budget is the binding limit.
+    const result = buildSelectionContext(large, "code", { maxNodes: 5000 });
+    const structure = JSON.parse(result.structure);
+    expect(result.structure.length).toBeLessThanOrEqual(60_000);
+    expect(result.structure.length).toBeGreaterThan(59_000);
+    expect(result.truncated).toBe(true);
+    expect(structure.meta.nodeCount).toBeGreaterThan(
+      cappedStructure.meta.nodeCount,
+    );
+
+    const flat = [];
+    const walk = (list) =>
+      (list ?? []).forEach((entry) => {
+        flat.push(entry.id);
+        walk(entry.children);
+      });
+    walk(structure.selection);
+    // BFS keeps the 200 frames and their groups, so no text; priority keeps it.
+    expect(flat).toContain("text-99");
+    expect(flat).not.toContain("rect-0-0");
+
+    // The exact boundary: the same document at the produced size keeps the
+    // same payload, one character less drops at least one node.
+    const size = result.structure.length;
+    const at = buildSelectionContext(large, "code", {
+      maxNodes: 5000,
+      maxChars: size,
+    });
+    expect(at.structure.length).toBe(size);
+    const below = buildSelectionContext(large, "code", {
+      maxNodes: 5000,
+      maxChars: size - 1,
+    });
+    expect(below.structure.length).toBeLessThan(size);
+    expect(JSON.parse(below.structure).meta.nodeCount).toBeLessThan(
+      structure.meta.nodeCount,
+    );
+  });
+});

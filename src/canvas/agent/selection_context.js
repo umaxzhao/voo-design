@@ -22,9 +22,10 @@
  * produces the same output and the function is unit-testable in Node.
  *
  * `structure` is a JSON string. `maxChars` (default 60 KB) bounds it for both
- * targets; when the tree is larger it is sampled breadth-first and the payload
- * says how many nodes were omitted. Raster images are bounded separately by
- * `maxImages` / `maxImageChars` because encoded pixels are not text context.
+ * targets; when the tree is larger it is sampled (every selected Frame first,
+ * then text layers, then breadth-first order) and the payload says how many
+ * nodes were omitted. Raster images are bounded separately by `maxImages` /
+ * `maxImageChars` because encoded pixels are not text context.
  */
 
 export const SELECTION_CONTEXT_LIMITS = Object.freeze({
@@ -289,26 +290,59 @@ function collectEntries(roots, childrenOf, maxDepth) {
   return { entries, depthOmitted };
 }
 
-/** Attaches each kept entry to its parent; a prefix is always parent-closed. */
-function treeFromPrefix(entries, keptCount, maxTextChars) {
-  const kept = entries.slice(0, keptCount);
-  const items = kept.map((entry) => summarizeNode(entry.node, maxTextChars));
+/**
+ * Deterministic sampling order. Every selected Frame is placed first so each
+ * one is represented, then text layers (with the ancestor chain a tree needs),
+ * then the remaining breadth-first entries. Any prefix is parent-closed, so a
+ * sampled tree never contains a child whose parent was dropped.
+ */
+function samplingOrder(entries) {
+  const order = [];
+  const placed = new Set();
+  const place = (index) => {
+    if (index === null || index === undefined || placed.has(index)) return;
+    const entry = entries[index];
+    if (!entry) return;
+    if (entry.parentIndex !== null) place(entry.parentIndex);
+    placed.add(index);
+    order.push(index);
+  };
+  entries.forEach((entry, index) => {
+    if (entry.parentIndex === null) place(index);
+  });
+  entries.forEach((entry, index) => {
+    if (hasTextLayer(entry.node)) place(index);
+  });
+  entries.forEach((_entry, index) => place(index));
+  return order;
+}
+
+/** Builds the tree from a selected set while keeping document order siblings. */
+function treeFromSelected(entries, selected, maxTextChars) {
+  const items = new Map();
   const roots = [];
-  kept.forEach((entry, index) => {
-    const item = items[index];
+  for (let index = 0; index < entries.length; index += 1) {
+    if (!selected.has(index)) continue;
+    const entry = entries[index];
+    const item = summarizeNode(entry.node, maxTextChars);
+    items.set(index, item);
     if (entry.parentIndex === null) {
       roots.push(item);
-      return;
+      continue;
     }
-    const parent = items[entry.parentIndex];
+    const parent = items.get(entry.parentIndex);
     if (!parent) {
       roots.push(item);
-      return;
+      continue;
     }
     if (!parent.children) parent.children = [];
     parent.children.push(item);
-  });
+  }
   return roots;
+}
+
+function hasTextLayer(node) {
+  return nodeText(node).length > 0 || nodeKind(node) === "text";
 }
 
 function omittedNotice(omitted) {
@@ -347,11 +381,13 @@ function fitPrefix(buildAt, maxCount, maxChars) {
 }
 
 function buildCodeContext(entries, depthOmitted, limits) {
-  const cap = Math.min(entries.length, limits.maxNodes);
-  const serializeAt = (kept) =>
-    JSON.stringify({
+  const order = samplingOrder(entries);
+  const cap = Math.min(order.length, limits.maxNodes);
+  const serializeAt = (kept) => {
+    const selected = new Set(order.slice(0, kept));
+    return JSON.stringify({
       target: "code",
-      selection: treeFromPrefix(entries, kept, limits.maxTextChars),
+      selection: treeFromSelected(entries, selected, limits.maxTextChars),
       meta: metaFor({
         kept,
         total: entries.length,
@@ -360,6 +396,7 @@ function buildCodeContext(entries, depthOmitted, limits) {
         sampled: kept < entries.length,
       }),
     });
+  };
   const kept = fitPrefix(serializeAt, cap, limits.maxChars);
   let structure = serializeAt(Math.max(1, kept));
   if (structure.length > limits.maxChars) {
