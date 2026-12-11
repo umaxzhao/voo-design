@@ -886,6 +886,14 @@ it("reports a baseline shift as a save loss", async () => {
   expect(figSaveLosses({ nodes: [{ ...nodes[0], baselineShift: 0 }] })).not.toContainEqual(expect.objectContaining({ key: "fig.save.lossBaselineShift" }));
 });
 
+it("keeps stacked strokes on text", async () => {
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 100, height: 20, text: "Hi", fontSize: 16, fill: "#000000",
+    strokes: [{ stroke: "#000000", strokeWidth: 2 }, { stroke: "#0000ff", strokeWidth: 2, strokeOpacity: 0.5 }] }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ stroke: "#000000", strokeWidth: 2 });
+  expect(back.document.nodes[0].strokes).toMatchObject([{ stroke: "#000000" }, { stroke: "#0000ff", strokeOpacity: 0.5 }]);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },

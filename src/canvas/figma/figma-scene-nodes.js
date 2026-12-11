@@ -147,8 +147,14 @@ function buildLeaf(node, box, ctx) {
       ...(path || textPath ? { width: box.width, height: box.height } : {}),
       ...(textPath ? { textPath } : {}),
       // A text stroke is painted by the text renderer for straight and curved text.
-      ...((gradientPaintFill(strokes) ?? solidPaintHex(strokes)) && asNumber(node.raw.strokeWeight) > 0
-        ? { stroke: gradientPaintFill(strokes) ?? solidPaintHex(strokes), strokeWidth: asNumber(node.raw.strokeWeight) } : {}),
+      ...(() => {
+        const textStrokes = strokePaintsOf(node.raw);
+        const primary = textStrokes[0];
+        return {
+          ...(primary ? { stroke: primary.stroke, strokeWidth: primary.strokeWidth, strokeOpacity: primary.strokeOpacity ?? 1 } : {}),
+          ...(textStrokes.length > 1 ? { strokes: textStrokes } : {}),
+        };
+      })(),
       figmaFont,
       fontMissing: !isFigmaFontAvailable(figmaFont.family),
       name: node.name,
