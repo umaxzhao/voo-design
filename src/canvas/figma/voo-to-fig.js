@@ -100,7 +100,9 @@ function strokePaintsOf(node) {
   if (Array.isArray(node.strokes) && node.strokes.length) {
     return node.strokes.flatMap((stroke) => paintOf(stroke.stroke, stroke.strokeOpacity ?? 1, stroke.visible !== false, stroke.blendMode));
   }
-  return node.strokeWidth > 0 ? solidPaints(node.stroke) : [];
+  if (!(node.strokeWidth > 0)) return [];
+  // A gradient stroke has no hex colour; keep it as a native paint.
+  return solidPaints(node.stroke).length ? solidPaints(node.stroke) : paintOf(node.stroke);
 }
 
 function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", imageAsset = null, imageStyle = null) {

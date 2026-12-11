@@ -743,6 +743,16 @@ it("keeps stacked stroke paints", async () => {
   expect(back.document.nodes[0].strokes).toMatchObject([{ stroke: "#000000" }, { stroke: "#0000ff", strokeOpacity: 0.5, blendMode: "multiply" }]);
 });
 
+it("keeps a gradient primary stroke", async () => {
+  const gradient = "linear-gradient(90deg, #ff0000 0%, #0000ff 100%)";
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ff0000", stroke: gradient, strokeWidth: 3 }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  expect(container.message.nodeChanges.at(-1).strokePaints[0].type).toBe("GRADIENT_LINEAR");
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes[0].stroke.startsWith("linear-gradient")).toBe(true);
+  expect(back.document.nodes[0].strokeWidth).toBe(3);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
