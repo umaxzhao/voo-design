@@ -572,6 +572,18 @@ export async function cancelVooEngineModelInstall(
   );
 }
 
+/** Pauses a running download; the partial file is kept for a later resume. */
+export async function pauseVooEngineModelInstall(
+  modelId,
+  { endpoint = VOO_ENGINE_DEFAULT_ENDPOINT, token, fetch: fetchImpl } = {},
+) {
+  const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
+  return localRequest(
+    endpointUrl(endpoint, `/models/${encodeURIComponent(modelId)}/pause`),
+    { method: "POST", headers, timeoutMs: 5000, fetch: fetchImpl },
+  );
+}
+
 export async function removeVooEngineModel(
   modelId,
   { endpoint = VOO_ENGINE_DEFAULT_ENDPOINT, token, fetch: fetchImpl } = {},

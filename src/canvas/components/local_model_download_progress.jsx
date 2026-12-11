@@ -9,11 +9,47 @@ export function announcementPercent(percent) {
   return Math.floor(value / 10) * 10;
 }
 
-/** Accessible download progress: visible bar + percent, polite announcements. */
-export default function LocalModelDownloadProgress({ percent, t }) {
+/** Human-readable transfer size (GiB-family, matching the model library). */
+export function formatDownloadSize(bytes) {
+  const value = Number(bytes) || 0;
+  if (value <= 0) return "0 B";
+  if (value >= 1024 ** 3) return `${(value / 1024 ** 3).toFixed(2)} GB`;
+  if (value >= 1024 ** 2) return `${(value / 1024 ** 2).toFixed(1)} MB`;
+  if (value >= 1024) return `${Math.round(value / 1024)} KB`;
+  return `${Math.round(value)} B`;
+}
+
+/** Bytes per second between two progress samples; 0 when nothing advanced. */
+export function downloadSpeedBytesPerSecond(previous, next) {
+  if (!previous || !next) return 0;
+  const elapsedMs = (Number(next?.at) || 0) - (Number(previous?.at) || 0);
+  const deltaBytes =
+    (Number(next?.downloadedBytes) || 0) - (Number(previous?.downloadedBytes) || 0);
+  if (!(elapsedMs > 0) || !(deltaBytes > 0)) return 0;
+  return (deltaBytes * 1000) / elapsedMs;
+}
+
+/** Accessible download progress: visible bar + percent + bytes and speed. */
+export default function LocalModelDownloadProgress({
+  percent,
+  downloadedBytes = 0,
+  totalBytes = 0,
+  speedBytesPerSecond = 0,
+  paused = false,
+  t,
+}) {
   const value = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
   const announced = announcementPercent(value);
-  const label = t("localEngine.panel.downloading", { percent: value });
+  const label = paused
+    ? t("localEngine.panel.paused")
+    : t("localEngine.panel.downloading", { percent: value });
+  const transfer = downloadedBytes
+    ? `${formatDownloadSize(downloadedBytes)} / ${formatDownloadSize(totalBytes)}${
+        !paused && speedBytesPerSecond > 0
+          ? ` · ${formatDownloadSize(speedBytesPerSecond)}/s`
+          : ""
+      }`
+    : "";
   return (
     <div className="flex flex-col gap-1">
       <div
@@ -30,10 +66,13 @@ export default function LocalModelDownloadProgress({ percent, t }) {
           style={{ width: `${Math.max(4, value)}%` }}
         />
       </div>
-      <div className="flex items-center justify-between text-[10px] text-neutral-500">
-        <span>{label}</span>
+      <div className="flex items-center justify-between gap-3 text-[10px] text-neutral-500">
+        <span className="min-w-0 truncate">
+          {label}
+          {transfer ? ` · ${transfer}` : ""}
+        </span>
         <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-          {t("localEngine.panel.downloading", { percent: announced })}
+          {paused ? label : t("localEngine.panel.downloading", { percent: announced })}
         </span>
       </div>
     </div>
@@ -42,5 +81,9 @@ export default function LocalModelDownloadProgress({ percent, t }) {
 
 LocalModelDownloadProgress.propTypes = {
   percent: PropTypes.number,
+  downloadedBytes: PropTypes.number,
+  totalBytes: PropTypes.number,
+  speedBytesPerSecond: PropTypes.number,
+  paused: PropTypes.bool,
   t: PropTypes.func.isRequired,
 };

@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import LocalModelDownloadProgress, {
   announcementPercent,
+  downloadSpeedBytesPerSecond,
+  formatDownloadSize,
 } from "../../src/canvas/components/local_model_download_progress.jsx";
 
 const t = (key, vars) =>
@@ -41,5 +43,59 @@ describe("download progress announcements", () => {
       React.createElement(LocalModelDownloadProgress, { percent: -3, t }),
     );
     expect(low).toContain('aria-valuenow="0"');
+  });
+});
+
+describe("download transfer text", () => {
+  it("formats byte counts across units", () => {
+    expect(formatDownloadSize(0)).toBe("0 B");
+    expect(formatDownloadSize(1536)).toBe("2 KB");
+    expect(formatDownloadSize(5 * 1024 ** 2)).toBe("5.0 MB");
+    expect(formatDownloadSize(2.5 * 1024 ** 3)).toBe("2.50 GB");
+  });
+
+  it("derives speed from consecutive samples", () => {
+    expect(
+      downloadSpeedBytesPerSecond(
+        { at: 1000, downloadedBytes: 1_000 },
+        { at: 2000, downloadedBytes: 3_000 },
+      ),
+    ).toBe(2_000);
+    expect(
+      downloadSpeedBytesPerSecond(
+        { at: 2000, downloadedBytes: 3_000 },
+        { at: 2000, downloadedBytes: 4_000 },
+      ),
+    ).toBe(0);
+    expect(downloadSpeedBytesPerSecond(null, { at: 1, downloadedBytes: 1 })).toBe(0);
+  });
+
+  it("renders downloaded / total and speed beside the bar", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(LocalModelDownloadProgress, {
+        percent: 42,
+        downloadedBytes: 10 * 1024 ** 2,
+        totalBytes: 2.5 * 1024 ** 3,
+        speedBytesPerSecond: 1.5 * 1024 ** 2,
+        t,
+      }),
+    );
+    expect(html).toContain("10.0 MB / 2.50 GB · 1.5 MB/s");
+  });
+
+  it("shows a paused state without a speed", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(LocalModelDownloadProgress, {
+        percent: 42,
+        downloadedBytes: 10 * 1024 ** 2,
+        totalBytes: 2.5 * 1024 ** 3,
+        speedBytesPerSecond: 1.5 * 1024 ** 2,
+        paused: true,
+        t,
+      }),
+    );
+    expect(html).toContain("localEngine.panel.paused");
+    expect(html).toContain('aria-label="localEngine.panel.paused"');
+    expect(html).not.toContain("MB/s");
   });
 });

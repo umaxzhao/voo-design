@@ -1454,6 +1454,9 @@ export function createLocalEngineServer({
       updatedAt: Date.now(),
       completedAt: null,
       controller,
+      partPaths: plan.map((step) => `${step.destPath}.part`),
+      pauseRequested: false,
+      discardPart: false,
     };
     downloads.set(modelId, state);
     notifyDownloadListeners(modelId, state);
@@ -1512,8 +1515,13 @@ export function createLocalEngineServer({
         notifyDownloadListeners(modelId, state);
       } catch (error) {
         if (controller.signal.aborted || error?.message === "cancelled") {
-          state.status = "cancelled";
-          state.error = "cancelled";
+          state.status = state.pauseRequested ? "paused" : "cancelled";
+          state.error = state.pauseRequested ? null : "cancelled";
+          if (state.discardPart) {
+            for (const partPath of state.partPaths || []) {
+              fs.rmSync(partPath, { force: true });
+            }
+          }
         } else {
           state.status = "failed";
           state.error =
@@ -1535,9 +1543,22 @@ export function createLocalEngineServer({
     if (!state || state.status !== "downloading") {
       return { ok: false, error: "no_active_download" };
     }
+    state.discardPart = true;
     state.controller.abort();
     state.status = "cancelled";
     state.error = "cancelled";
+    state.updatedAt = Date.now();
+    notifyDownloadListeners(modelId, state);
+    return { ok: true, download: publicDownloadState(state) };
+  }
+
+  function pauseModelInstall(modelId) {
+    const state = downloads.get(modelId);
+    if (!state || state.status !== "downloading") {
+      return { ok: false, error: "no_active_download" };
+    }
+    state.pauseRequested = true;
+    state.controller.abort();
     state.updatedAt = Date.now();
     notifyDownloadListeners(modelId, state);
     return { ok: true, download: publicDownloadState(state) };
@@ -3405,6 +3426,17 @@ export function createLocalEngineServer({
         const body = await readJsonBody(req);
         const result = startModelInstall(modelId, body);
         sendJson(res, result.ok ? 202 : result.statusCode || 400, result);
+        return;
+      }
+
+      const pauseInstallMatch = /^\/models\/([^/]+)\/pause$/.exec(pathname);
+      if (method === "POST" && pauseInstallMatch) {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const result = pauseModelInstall(decodeURIComponent(pauseInstallMatch[1]));
+        sendJson(res, result.ok ? 200 : 404, result);
         return;
       }
 

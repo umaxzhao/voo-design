@@ -26,6 +26,7 @@ import {
 } from "../../shared/local_engine_contract.js";
 import {
   cancelVooEngineModelInstall,
+  pauseVooEngineModelInstall,
   discoverVooLocalEngine,
   getVooEngineModelProgress,
   installVooEngineModel,
@@ -37,7 +38,9 @@ import {
   resolveHfEndpoint,
 } from "../../shared/hf_endpoint_preference.js";
 import { useI18n } from "../use_i18n.js";
-import LocalModelDownloadProgress from "./local_model_download_progress.jsx";
+import LocalModelDownloadProgress, {
+  downloadSpeedBytesPerSecond,
+} from "./local_model_download_progress.jsx";
 import {
   IconAlertTriangle,
   IconCheck,
@@ -226,7 +229,12 @@ export default function SettingsLocalEngine() {
           const res = await getVooEngineModelProgress(modelId, { endpoint });
           const progress = res?.progress;
           if (!progress) return;
-          setProgressByModel((prev) => ({ ...prev, [modelId]: progress }));
+          setProgressByModel((prev) => {
+            const at = Date.now();
+            const next = { ...progress, at };
+            next.speedBytesPerSecond = downloadSpeedBytesPerSecond(prev[modelId], next);
+            return { ...prev, [modelId]: next };
+          });
           if (progress.status !== "downloading") {
             clearInterval(timer);
             timers.delete(modelId);
@@ -383,6 +391,24 @@ export default function SettingsLocalEngine() {
       setNotice(
         t("localEngine.panel.installFailedReason", {
           reason: error?.code || error?.message || "cancel_failed",
+        }),
+      );
+    }
+  }
+
+  async function handlePauseInstall(modelId) {
+    setNotice("");
+    try {
+      await pauseVooEngineModelInstall(modelId, { endpoint });
+      setNotice(t("localEngine.panel.downloadPaused"));
+      const res = await getVooEngineModelProgress(modelId, { endpoint });
+      if (res?.progress) {
+        setProgressByModel((prev) => ({ ...prev, [modelId]: res.progress }));
+      }
+    } catch (error) {
+      setNotice(
+        t("localEngine.panel.installFailedReason", {
+          reason: error?.code || error?.message || "pause_failed",
         }),
       );
     }
@@ -684,6 +710,7 @@ export default function SettingsLocalEngine() {
                 {group.models.map((model) => {
                   const live = progressByModel[model.id] || model.download;
                   const isDownloading = live?.status === "downloading";
+                  const isPaused = live?.status === "paused";
                   const pct = live?.percent ?? 0;
                   const isBundled = model.tier === "bundled";
                   return (
@@ -752,13 +779,28 @@ export default function SettingsLocalEngine() {
                               </a>
                             );
                           })()}
-                          {isDownloading ? (
-                            <Button
-                              type="button"
-                              onClick={() => void handleCancelInstall(model.id)}
-                            >
-                              {t("localEngine.panel.cancel")}
-                            </Button>
+                          {isDownloading || isPaused ? (
+                            <>
+                              <Button
+                                type="button"
+                                data-testid={isPaused ? `local-engine-resume-${model.id}` : `local-engine-pause-${model.id}`}
+                                onClick={() =>
+                                  isPaused
+                                    ? void handleInstall(model.id)
+                                    : void handlePauseInstall(model.id)
+                                }
+                              >
+                                {isPaused
+                                  ? t("localEngine.panel.resume")
+                                  : t("localEngine.panel.pause")}
+                              </Button>
+                              <Button
+                                type="button"
+                                onClick={() => void handleCancelInstall(model.id)}
+                              >
+                                {t("localEngine.panel.cancel")}
+                              </Button>
+                            </>
                           ) : model.installed ? (
                             isBundled ? (
                               <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-400">
@@ -820,8 +862,15 @@ export default function SettingsLocalEngine() {
                         </div>
                       </div>
 
-                      {isDownloading ? (
-                        <LocalModelDownloadProgress percent={pct} t={t} />
+                      {isDownloading || isPaused ? (
+                        <LocalModelDownloadProgress
+                          percent={pct}
+                          downloadedBytes={live?.downloadedBytes ?? 0}
+                          totalBytes={live?.totalBytes ?? 0}
+                          speedBytesPerSecond={isDownloading ? live?.speedBytesPerSecond ?? 0 : 0}
+                          paused={isPaused}
+                          t={t}
+                        />
                       ) : null}
                       {live?.status === "failed" ? (
                         <p role="alert" className="text-[11px] leading-4 text-rose-300">

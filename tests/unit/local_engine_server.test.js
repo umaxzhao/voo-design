@@ -611,7 +611,7 @@ describe("VOO Local Engine unified daemon", () => {
     expect(fs.readFileSync(path.join(assetsDir, "rustorizer.wasm")).equals(payload)).toBe(true);
   });
 
-  it("keeps the .part on cancel and resumes from it on the next download", async () => {
+  it("keeps the .part on pause and resumes from it on the next download", async () => {
     const stateDir = makeTempDir();
     const modelsRoot = path.join(stateDir, "models");
     const payload = Buffer.from("CANCEL-RESUME-PAYLOAD-".repeat(200));
@@ -643,15 +643,15 @@ describe("VOO Local Engine unified daemon", () => {
     }
     expect(fs.statSync(partPath).size).toBeGreaterThan(0);
 
-    const cancelRes = await fetch(`${started.endpoint}/models/rustorizer/cancel`, {
+    const pauseRes = await fetch(`${started.endpoint}/models/rustorizer/pause`, {
       method: "POST",
       headers: auth,
     });
-    expect(cancelRes.status).toBe(200);
+    expect(pauseRes.status).toBe(200);
     for (let i = 0; i < 100 && (await progress()).status === "downloading"; i += 1) {
       await new Promise((r) => setTimeout(r, 25));
     }
-    expect((await progress()).status).toBe("cancelled");
+    expect((await progress()).status).toBe("paused");
     const keptBytes = fs.statSync(partPath).size;
     expect(keptBytes).toBeGreaterThan(0);
 
@@ -667,6 +667,38 @@ describe("VOO Local Engine unified daemon", () => {
     expect(finalProgress.status).toBe("completed");
     expect(complete.requests[0].range).toBe(`bytes=${keptBytes}-`);
     expect(fs.readFileSync(path.join(modelsRoot, "assets", "rustorizer.wasm")).equals(payload)).toBe(true);
+  });
+
+  it("discards the .part on cancel", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const payload = Buffer.from("CANCEL-DISCARD-PAYLOAD-".repeat(200));
+    const slow = await startSlowRangeFileServer(payload);
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    const auth = { "Content-Type": "application/json", Authorization: `Bearer ${started.token}` };
+    const partPath = path.join(modelsRoot, "assets", "rustorizer.wasm.part");
+    await fetch(`${started.endpoint}/models/rustorizer/install`, {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ sourceUrl: slow.url }),
+    });
+    for (let i = 0; i < 200 && !(fs.existsSync(partPath) && fs.statSync(partPath).size > 0); i += 1) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(fs.statSync(partPath).size).toBeGreaterThan(0);
+    await fetch(`${started.endpoint}/models/rustorizer/cancel`, { method: "POST", headers: auth });
+    for (let i = 0; i < 100 && fs.existsSync(partPath); i += 1) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(fs.existsSync(partPath)).toBe(false);
+    expect(fs.existsSync(path.join(modelsRoot, "assets", "rustorizer.wasm"))).toBe(false);
   });
 
   it("serializes jobs in a single FIFO queue, supports cancellation, and unloads idle models", async () => {
