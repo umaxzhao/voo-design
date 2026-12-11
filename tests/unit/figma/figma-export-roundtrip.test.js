@@ -53,6 +53,25 @@ it("keeps a frame's background paint on the frame through the save path", async 
   expect(back.document.nodes.filter((n) => !n.parentId)).toHaveLength(1);
 });
 
+it("keeps a frame's image background through the save path", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 6, 6, 6]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const hashHex = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
+  const image = { hash, hashHex, bytes, name: "cover" };
+  const assets = new Map([["cover", image]]);
+  const doc = { nodes: [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 200, height: 120 },
+    { id: "bg", parentId: "f", name: "Frame Background", kind: "image", isFrameBackground: true, x: 0, y: 0, width: 200, height: 120,
+      imageId: "cover", fill: "data:image/png;base64,iVBORw0KGgo=", imageScaleMode: "tile", imageTileScale: 2 },
+  ] };
+  const container = buildFigContainer(doc, await createFigmaExportTemplate(), { imageAssets: assets });
+  const frame = container.message.nodeChanges.find((n) => n.name === "Frame");
+  // The background image is the frame's own paint, with its asset and sampling style.
+  expect(frame.fillPaints?.[0]).toMatchObject({ type: "IMAGE", image: { hash }, scale: 2, imageScaleMode: "TILE" });
+  const back = (await figBytesToVooFileStreaming(await serializeFigArchive(container, { name: "Frame", images: assets }))).vooFile;
+  expect(back.document.nodes.find((n) => n.isFrameBackground)).toMatchObject({ kind: "image", imageId: `img-${hashHex}`, imageScaleMode: "tile", imageTileScale: 2 });
+});
+
 it("keeps an ellipse's arc through the save path", async () => {
   const nodes = [{ id: "e", name: "E", kind: "ellipse", x: 0, y: 0, width: 100, height: 60, fill: "#ff0000",
     arcStart: 30, arcSweep: 120, arcInnerRadius: 0.5 }];

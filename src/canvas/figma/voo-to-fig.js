@@ -693,6 +693,12 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
   const withFramePaint = (node, background) => background ? { ...node,
     ...(background.fill !== undefined ? { fill: background.fill } : {}),
     ...(background.fills !== undefined ? { fills: background.fills } : {}),
+    // An image background keeps its asset and sampling style, not just the data URL.
+    ...(background.imageId ? { imageId: background.imageId,
+      ...(background.imageScaleMode ? { imageScaleMode: background.imageScaleMode } : {}),
+      ...(background.imageTransform ? { imageTransform: background.imageTransform } : {}),
+      ...(background.imageTileScale ? { imageTileScale: background.imageTileScale } : {}),
+      ...(background.imageRotation ? { imageRotation: background.imageRotation } : {}) } : {}),
     ...(background.stroke !== undefined ? { stroke: background.stroke } : {}),
     ...(background.strokes !== undefined ? { strokes: background.strokes } : {}),
     ...(background.strokeWidth > 0 ? { strokeWidth: background.strokeWidth } : {}) } : node;
