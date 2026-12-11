@@ -21,6 +21,7 @@ cd native/gpui-editor && cargo test
 | Alt 测量 | `editor/alt_distance_guides.js` | `document.rs::measure_gaps`、`view.rs::alt_measures` | 已加拖拽时 Alt 测量；悬停测量缺 |
 | 深层选择 / 进组 | `move-gesture-start.js`（meta/ctrl）、`editor_pointer_events.js`（双击进组）、`frame-selection-unit.js` | `document.rs::hit_test`、`view.rs::on_mouse_down`（双击仅进文本） | **不一致，未修** |
 | Auto Layout | `editor/scene_auto_layout.js`、`auto-layout-reflow.js` | `document.rs::reflow` + `--frame` | 核心流式/包裹/填充有单测；交互式改尺寸未验 |
+| 锁定 / 位置锁定 | `content_constraints.js`、`doc_ops_move.js`、`doc_ops_nodes.js` | `document.rs::is_locked`、`refuse_locked`、`set_locked`，`view.rs` 图层锁按钮 | 已覆盖：命中、框选、移动、缩放、旋转、对齐、删除、复制、排序受锁保护 |
 | 撤销重做 | Web 历史栈 | `document.rs::History`（上限 200） | 已覆盖 |
 | 保存重开 | — | `voo.rs::Project::open/save`、CLI `--history` | 已覆盖 |
 
@@ -91,7 +92,19 @@ cd native/gpui-editor && cargo test
   `history_drops_the_oldest_entries_past_its_limit`、`a_text_edit_session_is_one_undo_step`、
   CLI `history_undo_and_redo_reopen_consistently`（重开后 undo 等于原图层，redo 等于编辑结果）。
 
-### 8. 保存重开
+### 8. 锁定
+
+- 原生 `Node::locked` / `lock_position` 读取 `locked` / `lockPosition`；
+  `Document::is_locked` 让组锁覆盖子节点（对应 Web `isLockedByGroup`）。
+- `hit_test` 跳过锁定节点，`nodes_in_rect` 框选不选锁定节点；移动（含子树）、
+  缩放、旋转、对齐、删除、复制、层排序在 `refuse_locked` 处拒绝；`lockPosition`
+  只冻结几何，删除、复制、排序仍可用（与 Web `content_constraints.js` 一致）。
+- 图层面板锁按钮走 `set_locked`，该 setter 不受锁限制，锁定层总能解锁。
+- 测试：`hit_testing_skips_locked_layers_and_locked_groups`、
+  `a_locked_layer_refuses_edits_until_unlocked`、
+  `a_position_lock_freezes_geometry_but_allows_structure_edits`。
+
+### 9. 保存重开
 
 - `Project::save` 先写临时文件再重命名；`open` 重新校验结构与父级顺序。
 - 测试：`instance_variants_and_overrides_survive_a_voo_round_trip`、
