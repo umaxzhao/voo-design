@@ -60,7 +60,9 @@ export function StatusDot({
   const dotColor = DOT_STATUS_CLASSES[status] ?? DOT_STATUS_CLASSES.active;
   return (
     <span
-      role={ariaLabel ? "status" : undefined}
+      // A static indicator, not a live region: role=status would re-announce
+      // on every label change. The app's saved/unsaved dots use role=img too.
+      role={ariaLabel ? "img" : undefined}
       aria-label={ariaLabel}
       aria-hidden={!ariaLabel}
       className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor} ${className}`}
