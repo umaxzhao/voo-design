@@ -6,6 +6,7 @@ import {
   sniffImageMime,
 } from "../../src/canvas/store/voo_binary.js";
 import { base64ToBytes, bytesToBase64 } from "../../src/shared/base64.js";
+import { NEUTRAL_ADJUSTMENTS } from "../../src/canvas/editor/scene_doc_factory.js";
 
 const PNG_HEADER = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -47,6 +48,37 @@ describe("binary .voo container", () => {
     expect(decoded.assets.a).toBe(pngDataUrl(original));
     expect(decoded.assets.b).toBe(pngDataUrl(original));
     expect(decoded.preview).toBe(pngDataUrl(pngBytes(64)));
+  });
+
+  it("drops neutral adjustments from the header and restores them on decode", () => {
+    const edited = {
+      ...NEUTRAL_ADJUSTMENTS,
+      brightness: { ...NEUTRAL_ADJUSTMENTS.brightness, value: 20 },
+    };
+    const document = {
+      version: 1,
+      width: 10,
+      height: 10,
+      backgroundColor: "transparent",
+      nodes: [
+        { id: "a", kind: "rect", x: 1, y: 2, width: 3, height: 4, clipTo: null, adjustments: NEUTRAL_ADJUSTMENTS, fill: "#111111" },
+        { id: "b", kind: "rect", x: 5, y: 6, width: 7, height: 8, adjustments: edited, fill: "#222222" },
+      ],
+    };
+    const vooFile = { format: "voo-editor", version: 1, document, images: {} };
+    const bytes = encodeVooBinary(vooFile);
+    const headerLength = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(8, true);
+    const header = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + headerLength)));
+
+    expect(header.adjustmentsOmitted).toBe(true);
+    expect(header.document.nodes[0].adjustments).toBeUndefined();
+    expect(header.document.nodes[1].adjustments).toEqual(edited);
+
+    const decoded = decodeVooBinary(bytes);
+    expect(decoded.adjustmentsOmitted).toBeUndefined();
+    // Same content and same key order as before the save.
+    expect(JSON.stringify(decoded.document)).toBe(JSON.stringify(document));
+    expect(decoded.document.nodes[0].adjustments).toBe(NEUTRAL_ADJUSTMENTS);
   });
 
   it("keeps the v1 images key for v1 envelopes", () => {

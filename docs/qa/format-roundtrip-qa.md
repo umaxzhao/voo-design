@@ -268,6 +268,36 @@ GC 后的值），依次测量 SVG 导出、FIG 导出、100 次编辑和保存�
 回归：45 个 SVG/布尔/渐变/adjustments 测试文件共 522 个用例，连续两次全部通过
 （3.03s / 2.92s）。
 
+## 50k 保存瘦身（中性 adjustments）
+
+上一节的保存峰值来自每个节点都完整序列化的中性 adjustments。原型：`encodeVooBinary`
+在节点 adjustments 等于默认值时省略该字段（`NEUTRAL_ADJUSTMENTS` 身份或
+`isDefaultAdjustments` 结构比较），并在头部写 `adjustmentsOmitted: true`；
+`decodeVooBinary` 在 `clipTo` 之后把中性树插回（与节点工厂的 key 顺序一致），因此解码后的
+原始 JSON 与保存前完全相同。
+
+同一 50k 夹具（49,500 节点）的前后对比：
+
+| | 文件大小 | 编码 | 解码 | 编码后 heap / external | 进程峰值 RSS |
+| --- | --- | --- | --- | --- | --- |
+| 前 | 164,164,680 B | ~291ms | ~656ms | 218MB / 476MB | ~1.8GB |
+| 后 | 21,357,206 B | ~55ms | ~88ms | 127MB / 67MB | ~1.1GB |
+| 变化 | -87% | -81% | -87% | - | - |
+
+- 解码文档的原始 JSON hash 前后一致：
+  `e491fc8935ff7c49fc8326ade6d47a7f2a46614e86cf6fde5287f3b12ba763f4`；
+  编码字节 hash 变为 `24af3bce13eeff52f06e764bc70de678de729cdd231ed78afcb270e7024e6b19`
+  （预期，文件内容确实变了）。
+- 兼容性：旧解码器已经会补缺失字段——`deserialiseDocument` 对每个节点调用
+  `normalizeAdjustments(node.adjustments)`，`undefined` 返回全新的中性基线
+  （`editor_engine_init` 的打开路径就是这个）；`isValidVooFile` 信任 document，
+  `adjustmentsOmitted` 是附加字段，旧解码器会忽略。新解码器读旧文件时没有 marker，
+  不会覆盖已有的 adjustments。所以不需要提升格式版本。
+- 剩余 21.4MB 主要是节点的非 adjustments 字段；保存后保留堆仍回落到 ~45MB。
+
+回归：55 个 SVG/布尔/渐变/adjustments/保存格式测试文件共 606 个用例，连续两次全部通过
+（5.33s / 4.82s）。
+
 ## 改动文件
 
 - `src/canvas/editor/svg-boolean.js`（包含树前序 + 完整操作序列，所有布尔可标记）
@@ -276,5 +306,7 @@ GC 后的值），依次测量 SVG 导出、FIG 导出、100 次编辑和保存�
 - `src/canvas/editor/editor_svg_shapes.js`（texture key 只在确有 texture 时序列化）
 - `src/canvas/editor/scene_doc_factory.js`（共享深度冻结的中性 adjustments）
 - `src/canvas/store/psd_to_voo.js`（adjustment 修改改为写时复制）
+- `src/canvas/store/voo_binary.js`（中性 adjustments 不写入，解码时插回）
+- `tests/unit/voo_binary.test.js`（省略/恢复与原始 JSON 一致性）
 - `tests/unit/shared_neutral_adjustments.test.js`（共享/冻结/工厂仍返回可变副本）
 - `docs/qa/format-roundtrip-qa.md`（本报告）

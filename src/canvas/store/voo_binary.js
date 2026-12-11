@@ -16,6 +16,8 @@
  */
 
 import { base64ToBytes, bytesToBase64 } from "../../shared/base64.js";
+import { NEUTRAL_ADJUSTMENTS } from "../editor/scene_doc_factory.js";
+import { isDefaultAdjustments } from "../editor/scene_model_core.js";
 
 export const VOO_BINARY_MAGIC = "VOOBIN01";
 const MAGIC_BYTES = new TextEncoder().encode(VOO_BINARY_MAGIC);
@@ -58,6 +60,56 @@ function assetMapOf(vooFile) {
   return vooFile.version === 1 ? vooFile.images ?? {} : vooFile.assets ?? {};
 }
 
+const isNeutralAdjustments = (value) =>
+  value === NEUTRAL_ADJUSTMENTS || isDefaultAdjustments(value);
+
+/**
+ * Drops neutral adjustment trees from the nodes before writing. They are the
+ * bulk of a large document's JSON and carry no signal; `deserialiseDocument`
+ * (and decodeVooBinary below) restores the default for a missing field.
+ */
+function withoutNeutralAdjustments(document) {
+  const nodes = document?.nodes;
+  if (!Array.isArray(nodes)) return document;
+  let stripped = false;
+  const next = nodes.map((node) => {
+    if (!node || node.adjustments === undefined || !isNeutralAdjustments(node.adjustments)) {
+      return node;
+    }
+    const { adjustments, ...rest } = node;
+    stripped = true;
+    return rest;
+  });
+  return stripped ? { ...document, nodes: next } : document;
+}
+
+/**
+ * Puts the neutral adjustment tree back on nodes that were written without it.
+ * The key is inserted where the node factories put it (after `clipTo`) so the
+ * decoded document serialises to the same bytes as the original.
+ */
+function withNeutralAdjustments(document) {
+  const nodes = document?.nodes;
+  if (!Array.isArray(nodes)) return document;
+  let restored = false;
+  const next = nodes.map((node) => {
+    if (!node || node.adjustments !== undefined) return node;
+    restored = true;
+    const out = {};
+    let inserted = false;
+    for (const key of Object.keys(node)) {
+      out[key] = node[key];
+      if (key === "clipTo") {
+        out.adjustments = NEUTRAL_ADJUSTMENTS;
+        inserted = true;
+      }
+    }
+    if (!inserted) out.adjustments = NEUTRAL_ADJUSTMENTS;
+    return out;
+  });
+  return restored ? { ...document, nodes: next } : document;
+}
+
 /**
  * Serialises a `.voo` envelope (v1 or v2) to the binary container.
  *
@@ -83,8 +135,15 @@ export function encodeVooBinary(vooFile) {
     payloadBytes += bytes.length;
   }
 
+  const document = withoutNeutralAdjustments(envelope.document);
   const header = new TextEncoder().encode(
-    JSON.stringify({ ...envelope, assetIndex: index }),
+    JSON.stringify({
+      ...envelope,
+      document,
+      assetIndex: index,
+      // Tells the decoder that missing adjustments in this file mean neutral.
+      ...(document !== envelope.document ? { adjustmentsOmitted: true } : {}),
+    }),
   );
   const out = new Uint8Array(PAYLOAD_PREFIX_BYTES + header.length + payloadBytes);
   out.set(MAGIC_BYTES, 0);
@@ -110,7 +169,7 @@ export function decodeVooBinary(bytes) {
   );
   const payloadStart = PAYLOAD_PREFIX_BYTES + headerLength;
   const header = JSON.parse(new TextDecoder().decode(bytes.subarray(PAYLOAD_PREFIX_BYTES, payloadStart)));
-  const { assetIndex, ...envelope } = header;
+  const { assetIndex, adjustmentsOmitted, ...envelope } = header;
 
   const assets = {};
   let preview = null;
@@ -124,5 +183,12 @@ export function decodeVooBinary(bytes) {
   }
 
   const assetKey = envelope.version === 1 ? "images" : "assets";
-  return { ...envelope, [assetKey]: assets, ...(preview ? { preview } : {}) };
+  return {
+    ...envelope,
+    document: adjustmentsOmitted
+      ? withNeutralAdjustments(envelope.document)
+      : envelope.document,
+    [assetKey]: assets,
+    ...(preview ? { preview } : {}),
+  };
 }
