@@ -29,6 +29,7 @@ import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
 import { useMobileQuickbarPortal } from "./editor_hooks/use_mobile_quickbar_portal.js";
 import { VectorizeAdvancedControls, VectorizeModeToggle } from "./editor_ai_taskbar_buttons.jsx";
 import { useVectorizeDetail, useVectorizeMode, useVectorizeThreshold } from "../use_editor_setting.js";
+import { classifyVectorizeSource, vectorizeModeHintKey } from "../editor/vectorize_source_classify.js";
 import { assetUrl } from "../asset_url.js";
 import ChromeExtensionGuideModal from "./chrome_extension_guide_modal.jsx";
 import ImageTo3dQuickPopover from "./image_to_3d_quick_popover.jsx";
@@ -162,7 +163,7 @@ function MoreMenuItem({
 }
 
 /** Vectorize row: the action, its persisted Fill/Line choice and line knobs. */
-function VectorizeMenuItemRow({
+export function VectorizeMenuItemRow({
   item,
   onSelect,
   mode,
@@ -171,6 +172,7 @@ function VectorizeMenuItemRow({
   detail,
   onThresholdChange,
   onDetailChange,
+  hint = null,
   disabled,
 }) {
   return (
@@ -190,8 +192,58 @@ function VectorizeMenuItemRow({
           disabled={disabled}
         />
       ) : null}
+      {hint ? (
+        <p
+          data-testid="editor-taskbar-vectorize-hint"
+          className="px-2.5 text-[10px] leading-snug text-neutral-400"
+        >
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
+}
+
+const VECTORIZE_SAMPLE_SIZE = 64;
+
+/** Classifies one bitmap from a small canvas sample; null when it cannot be read. */
+function classifyVectorizeBitmap(bitmap) {
+  if (!bitmap || typeof document === "undefined") return null;
+  const width = bitmap.naturalWidth ?? bitmap.width ?? 0;
+  const height = bitmap.naturalHeight ?? bitmap.height ?? 0;
+  if (!(width > 0) || !(height > 0)) return null;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = VECTORIZE_SAMPLE_SIZE;
+    canvas.height = VECTORIZE_SAMPLE_SIZE;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return null;
+    context.drawImage(bitmap, 0, 0, VECTORIZE_SAMPLE_SIZE, VECTORIZE_SAMPLE_SIZE);
+    const { data } = context.getImageData(0, 0, VECTORIZE_SAMPLE_SIZE, VECTORIZE_SAMPLE_SIZE);
+    return classifyVectorizeSource({
+      data,
+      width: VECTORIZE_SAMPLE_SIZE,
+      height: VECTORIZE_SAMPLE_SIZE,
+    });
+  } catch {
+    // A bitmap that is not decoded yet, or a tainted canvas, simply means no hint.
+    return null;
+  }
+}
+
+/**
+ * The source family of the first selected image, cached by selection and bitmap
+ * identity so a still-decoding image is classified once it arrives.
+ */
+function useVectorizeSourceKind(engine, getBitmap, ids) {
+  const key = ids.join(",");
+  const first = key ? engine?.getNode?.(ids[0]) ?? null : null;
+  const bitmap = first ? getBitmap?.(first) ?? null : null;
+  const cache = useRef({ key: null, bitmap: null, value: null });
+  if (cache.current.key !== key || cache.current.bitmap !== bitmap) {
+    cache.current = { key, bitmap, value: classifyVectorizeBitmap(bitmap) };
+  }
+  return cache.current.value;
 }
 
 // Coordinates are in the editor overlay's viewport coordinate system.
@@ -374,6 +426,10 @@ function EditorContextualTaskBar({
   const [vectorizeMode, setVectorizeMode] = useVectorizeMode();
   const [vectorizeThreshold, setVectorizeThreshold] = useVectorizeThreshold();
   const [vectorizeDetail, setVectorizeDetail] = useVectorizeDetail();
+  const vectorizeSourceKind =
+    useVectorizeSourceKind(engine, getBitmap, type === "image" || type === "multi" ? ids : [])?.kind ?? null;
+  const vectorizeHintKey = vectorizeModeHintKey(vectorizeMode, vectorizeSourceKind);
+  const vectorizeHint = vectorizeHintKey ? t(vectorizeHintKey) : null;
   useEffect(() => {
     setModel3dOrbitActive(false);
     if (node?.kind !== "model3d") return undefined;
@@ -1123,6 +1179,7 @@ function EditorContextualTaskBar({
                     detail={vectorizeDetail}
                     onThresholdChange={setVectorizeThreshold}
                     onDetailChange={setVectorizeDetail}
+                    hint={vectorizeHint}
                     disabled={vectorizeBusy || type !== "image"}
                   />
                 ) : (
@@ -1875,6 +1932,7 @@ function EditorContextualTaskBar({
             detail={vectorizeDetail}
             onThresholdChange={setVectorizeThreshold}
             onDetailChange={setVectorizeDetail}
+            hint={vectorizeHint}
             disabled={false}
           />
           <div className="my-1 h-px bg-white/10" />
@@ -1895,6 +1953,7 @@ function EditorContextualTaskBar({
                 detail={vectorizeDetail}
                 onThresholdChange={setVectorizeThreshold}
                 onDetailChange={setVectorizeDetail}
+                hint={vectorizeHint}
                 disabled={vectorizeBusy}
               />
             ) : (
