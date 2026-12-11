@@ -130,7 +130,7 @@ export default function EditorLayerRow({
           if (event.target.closest?.("button, input, textarea, select, [data-no-drag]")) return;
           pickRow?.(object, index, event);
         }}
-        className={`group/layer relative flex min-h-8 select-none items-center gap-1.5 rounded-lg py-1 transition-colors ${dragId === object.id ? "opacity-40 " : ""}${
+        className={`group/layer relative flex h-8 select-none items-center gap-1.5 overflow-visible rounded-lg py-1 transition-colors ${dragId === object.id ? "opacity-40 " : ""}${
         overId === object.id ? "bg-[#a7ffd4]/15 text-neutral-100" : rowSelected ? "bg-neutral-800 text-neutral-100 shadow-[inset_2px_0_0_#a7ffd4]" : "bg-transparent text-neutral-300 hover:bg-white/[0.06]"} ${draggable ? (dragId ? "touch-none " : "touch-pan-y ") + "cursor-default" : ""}`}
         style={{
           paddingLeft: layerIndentPx(depth),
@@ -180,7 +180,7 @@ export default function EditorLayerRow({
             onClick={() => onToggle(index)}
             aria-label={t(object.visible ? "editor.hide" : "editor.show")}
             title={t(object.visible ? "editor.hide" : "editor.show")}
-            className={`-mx-1 h-7 w-6 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100 disabled:cursor-default disabled:opacity-35 ${object.visible && !rowSelected ? "hidden group-hover/layer:flex" : "flex"}`}
+            className={`-mx-1 flex h-7 w-6 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100 disabled:cursor-default disabled:opacity-35 ${object.visible && !rowSelected ? "invisible group-hover/layer:visible" : "visible"}`}
           >
             {object.visible ? (
               <IconEye
