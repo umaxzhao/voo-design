@@ -174,12 +174,14 @@ describe("top toolbar Select menu", () => {
     const items = findAll(tree, (node) => node.props?.role === "menuitem");
     expect(items.map((item) => item.props["data-testid"])).toEqual([
       "editor-select-menu-select",
+      "editor-select-menu-crop",
       "editor-select-menu-distort",
       "editor-select-menu-perspective",
       "editor-select-menu-puppet",
     ]);
     expect(items.map((item) => textOf(item.props.children))).toEqual([
       "editor.tool.select",
+      "editor.tool.crop",
       "editor.tool.distort",
       "editor.tool.perspective",
       "editor.tool.puppetWarp",
