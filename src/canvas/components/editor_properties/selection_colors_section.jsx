@@ -5,6 +5,7 @@ import { MousePointer2 } from "lucide-react";
 import { isCssGradient } from "../../color_picker/gradient_fill.js";
 import { useI18n } from "../../use_i18n.js";
 import { StaticSection } from "./property_section.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
@@ -130,15 +131,17 @@ export default function SelectionColorsSection({ selectedNodes = [], engine }) {
               <span className="shrink-0 text-[10px] font-mono tabular-nums text-neutral-400">
                 ×{entry.nodes.length}
               </span>
-              <button
-                type="button"
-                onClick={() => engine?.selectMany?.(entry.nodes)}
-                title={t("editor.props.selectLayersUsingColour")}
-                aria-label={`${t("editor.props.selectLayersUsingColour")} ${entry.colour}`}
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg text-neutral-400 opacity-60 transition-opacity hover:opacity-100 hover:text-neutral-100 focus-visible:opacity-100"
-              >
-                <MousePointer2 size={12} aria-hidden="true" />
-              </button>
+              <EditorTooltip title={t("editor.props.selectLayersUsingColour")} className="shrink-0">
+                <button
+                  type="button"
+                  onClick={() => engine?.selectMany?.(entry.nodes)}
+                  title={t("editor.props.selectLayersUsingColour")}
+                  aria-label={`${t("editor.props.selectLayersUsingColour")} ${entry.colour}`}
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg text-neutral-400 opacity-60 transition-opacity hover:opacity-100 hover:text-neutral-100 focus-visible:opacity-100"
+                >
+                  <MousePointer2 size={12} aria-hidden="true" />
+                </button>
+              </EditorTooltip>
             </div>
           );
         })}

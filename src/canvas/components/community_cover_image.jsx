@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import { RefreshCw } from "lucide-react";
 import { BRAND_REFERENCE_SETS } from "../brand_reference_sets.js";
 import { useI18n } from "../use_i18n.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const MAX_AUTO_RETRIES = 2;
 
@@ -54,14 +55,25 @@ export function retrySource(source, attempt) {
  * two automatic attempts; the button is always available, and coming back
  * online retries once more.
  */
-export function RetryableImage({ src, srcSet, sizes, className = "", alt = "", ...props }) {
+export function RetryableImage({
+  src,
+  srcSet,
+  sizes,
+  className = "",
+  alt = "",
+  onError,
+  onLoad,
+  ...props
+}) {
   const { t } = useI18n();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const key = src ?? "";
   useEffect(() => {
     setAttempt(0);
     setFailed(false);
+    setLoaded(false);
   }, [key]);
   useEffect(() => {
     if (!failed || attempt >= MAX_AUTO_RETRIES) return undefined;
@@ -78,25 +90,45 @@ export function RetryableImage({ src, srcSet, sizes, className = "", alt = "", .
   const source = retrySource({ src, srcSet, sizes }, attempt);
   return (
     <>
+      {!loaded && !failed ? (
+        <span
+          aria-hidden="true"
+          data-testid="community-cover-placeholder"
+          className="pointer-events-none absolute inset-0 bg-white/[0.04]"
+        />
+      ) : null}
       <img
         {...props}
         {...source}
         alt={alt}
         className={`${className} ${failed ? "opacity-0" : ""}`}
-        onError={() => setFailed(true)}
-        onLoad={() => setFailed(false)}
+        onError={(event) => {
+          setFailed(true);
+          setLoaded(false);
+          onError?.(event);
+        }}
+        onLoad={(event) => {
+          setFailed(false);
+          setLoaded(true);
+          onLoad?.(event);
+        }}
       />
       {failed ? (
-        <span className="absolute inset-0 z-10 flex items-center justify-center bg-neutral-900/85">
-          <button
-            type="button"
-            onClick={() => setAttempt((value) => value + 1)}
-            aria-label={t("error.retry")}
-            title={t("error.retry")}
-            className="rounded-lg bg-white/10 p-2 text-neutral-200 outline-none transition-colors hover:bg-white/20 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-          >
-            <RefreshCw size={14} aria-hidden="true" />
-          </button>
+        <span
+          data-testid="community-cover-fallback"
+          className="absolute inset-0 z-10 flex items-center justify-center bg-neutral-900/85"
+        >
+          <EditorTooltip title={t("error.retry")}>
+            <button
+              type="button"
+              onClick={() => setAttempt((value) => value + 1)}
+              aria-label={t("error.retry")}
+              title={t("error.retry")}
+              className="rounded-lg bg-white/10 p-2 text-neutral-200 outline-none transition-colors hover:bg-white/20 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+            </button>
+          </EditorTooltip>
         </span>
       ) : null}
     </>

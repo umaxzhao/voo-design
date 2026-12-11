@@ -26,6 +26,7 @@ import ScrubField from "./scrub_field.jsx";
 import { useDialogA11y } from "./editor_hooks/use_dialog_a11y.js";
 import { useI18n } from "../use_i18n.js";
 import { useDesignStore } from "../../store/design_store.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const MOBILE_TOOLS = [
   { id: TOOL.SELECT, labelKey: "editor.tool.select", icon: MousePointer2 },

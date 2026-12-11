@@ -82,17 +82,17 @@ describe("zoom percent label: placement", () => {
 describe("zoom percent label: value", () => {
   it("shows 100% at 100% zoom", () => {
     const html = render({ zoom: 1 });
-    expect(percentButton(html)).toMatch(/>100%<\/button>$/);
+    expect(percentButton(html)).toMatch(/>100%<\/span><\/button>$/);
   });
 
   it("shows 58% at 0.58 zoom", () => {
     const html = render({ zoom: 0.58 });
-    expect(percentButton(html)).toMatch(/>58%<\/button>$/);
+    expect(percentButton(html)).toMatch(/>58%<\/span><\/button>$/);
   });
 
   it("rounds to a whole percentage", () => {
-    expect(percentButton(render({ zoom: 0.335 }))).toMatch(/>34%<\/button>$/);
-    expect(percentButton(render({ zoom: 2.5 }))).toMatch(/>250%<\/button>$/);
+    expect(percentButton(render({ zoom: 0.335 }))).toMatch(/>34%<\/span><\/button>$/);
+    expect(percentButton(render({ zoom: 2.5 }))).toMatch(/>250%<\/span><\/button>$/);
   });
 
   it("uses tabular numerals and a fixed minimum width so the bar does not jump", () => {

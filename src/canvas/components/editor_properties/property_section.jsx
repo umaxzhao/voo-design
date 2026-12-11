@@ -168,7 +168,7 @@ export function CollapsibleSection({
           >
             <IconChevronDown
               size={12}
-              className={`shrink-0 transition-transform duration-200 ${open ? "" : "-rotate-90 text-neutral-500"}`}
+              className={`shrink-0 transition-transform duration-200 ${open ? "" : "-rotate-90 text-neutral-400"}`}
             />
             <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{title}</span>
           </button>

@@ -152,6 +152,7 @@ import {
   FREE_PADDING,
   workspaceRenderDocument,
 } from "./image_editor_helpers.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const EditorCanvasInstanceProperties = lazy(
   () => import("./editor_canvas_instance_properties.jsx"),

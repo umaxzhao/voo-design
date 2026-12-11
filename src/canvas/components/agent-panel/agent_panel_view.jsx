@@ -14,6 +14,7 @@ import AssistantMessageCopy from "./assistant_message_copy.jsx";
 import AgentSessionHistory from "./agent_session_history.jsx";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
 import DesignBotMenu from "./design_bot_menu.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 import StaleDocumentNotice from "./stale_document_notice.jsx";
 import MessageBotBadge from "./message_bot_badge.jsx";
 import ComposerBotIdentity from "./composer_bot_identity.jsx";
@@ -558,7 +559,9 @@ export default function AgentPanelView({
               <AgentModelLabel modelId={currentModel} size={12} />
             </button>
           )}
-          {references && <button type="button" onClick={() => fileInputRef.current?.click()} aria-label={t("welcome.prompt.addAttachment")} title={t("welcome.prompt.addAttachment")} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-white/[0.08] hover:text-neutral-200"><Plus size={15} /></button>}
+          {references && <EditorTooltip title={t("welcome.prompt.addAttachment")} className="shrink-0">
+  <button type="button" onClick={() => fileInputRef.current?.click()} aria-label={t("welcome.prompt.addAttachment")} title={t("welcome.prompt.addAttachment")} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-200"><Plus size={15} /></button>
+          </EditorTooltip>}
           <span className="min-w-0 flex-1" aria-hidden="true" />
           <ReasoningEffortControl
             efforts={reasoningEfforts}
@@ -584,15 +587,17 @@ export default function AgentPanelView({
               {t("agent.plan.review.cancel")}
             </button>
           )}
-          <button
-            type="submit"
-            disabled={busy || references?.isReading || (!input.trim() && !references?.attachments.length)}
-            aria-label={t("agent.panel.send")}
-            title={t("agent.panel.send")}
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#E5B2FF] text-black transition-colors hover:bg-[#eed0ff] disabled:opacity-40"
-          >
-            <ArrowUp size={16} strokeWidth={2} aria-hidden="true" />
-          </button>
+          <EditorTooltip title={t("agent.panel.send")} className="shrink-0">
+            <button
+              type="submit"
+              disabled={busy || references?.isReading || (!input.trim() && !references?.attachments.length)}
+              aria-label={t("agent.panel.send")}
+              title={t("agent.panel.send")}
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#E5B2FF] text-black transition-colors hover:bg-[#eed0ff] disabled:opacity-40"
+            >
+              <ArrowUp size={16} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </EditorTooltip>
         </div>
       </form>
     </section>

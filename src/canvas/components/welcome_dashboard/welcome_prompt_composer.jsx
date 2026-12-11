@@ -7,6 +7,7 @@ import WelcomePromptTypes from "./welcome_prompt_types.jsx";
 import { AI_GEN_TYPES } from "./welcome_constants.js";
 import { DEFAULT_DESIGN_SYSTEM_ID } from "./generation-options.js";
 import WelcomeModelSelect from "./welcome_model_select.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Filled two-slider icon used for the generation settings trigger. */
 function TuneIcon({
@@ -147,7 +148,7 @@ export function WelcomePromptComposer({
               {attachments.map(attachment => <li key={attachment.id ?? `${attachment.kind}:${attachment.name}`} className="flex max-w-48 items-center gap-1 rounded-lg bg-white/[0.06] px-2 py-1 text-[11px] text-neutral-300">
                 {attachment.kind === "image" && attachment.dataUrl ? <img src={attachment.dataUrl} alt="" className="size-10 rounded-lg object-cover" /> : <span className="size-4 rounded-lg bg-white/10" aria-hidden="true" />}
                 <span className="truncate">{attachment.name}</span>
-                <button type="button" onClick={() => onRemoveAttachment?.(attachment)} aria-label={t("welcome.prompt.removeAttachment")} className="text-neutral-500 transition-colors hover:text-white">
+                <button type="button" onClick={() => onRemoveAttachment?.(attachment)} aria-label={t("welcome.prompt.removeAttachment")} className="text-neutral-400 transition-colors hover:text-white">
                   <X size={11} />
                 </button>
               </li>)}
@@ -157,9 +158,11 @@ export function WelcomePromptComposer({
       )}
 
       <div className="welcome-prompt-controls-row mt-3 flex items-center gap-2">
-        <button type="button" onClick={() => onAddAttachments?.()} className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.08] text-neutral-400 transition-colors hover:bg-white/[0.14] hover:text-white" title={t("welcome.prompt.addAttachment")} aria-label={t("welcome.prompt.addAttachment")}>
-          <Plus size={14} />
-        </button>
+        <EditorTooltip title={t("welcome.prompt.addAttachment")} className="shrink-0">
+          <button type="button" onClick={() => onAddAttachments?.()} className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.08] text-neutral-400 transition-colors hover:bg-white/[0.14] hover:text-white" title={t("welcome.prompt.addAttachment")} aria-label={t("welcome.prompt.addAttachment")}>
+            <Plus size={14} />
+          </button>
+        </EditorTooltip>
 
         <div className="welcome-prompt-control-actions flex min-w-0 flex-1 items-center gap-2">
           {configNeeded ? <button type="button" onClick={() => onOpenSettings?.()} aria-label={t("welcome.prompt.modelLabel")} className="min-w-0 flex-1 truncate text-left text-xs text-amber-300">
@@ -196,7 +199,8 @@ export function WelcomePromptComposer({
         onSelectCandidates,
         currentSize,
         sizeOptions,
-        onSelectSize
+        onSelectSize,
+        onClose: () => setAdvancedOpen(false)
       }} /> : null}
     </form>
   </div>;

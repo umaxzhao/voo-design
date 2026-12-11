@@ -23,6 +23,7 @@ import {
   useActiveDesignBot,
   useDesignBotRoster,
 } from "./agent-panel/use_active_design_bot.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const MIN_STEPS = 4;
 const MAX_STEPS = 128;
@@ -144,39 +145,43 @@ export default function AgentAssistantSettings() {
                   </button>
                   {bot.isCustom && (
                     <div className="flex shrink-0 items-center gap-0.5 pr-1.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                      <button
-                        type="button"
-                        aria-label={t("settings.bot.edit")}
-                        title={t("settings.bot.edit")}
-                        data-testid={`settings-edit-bot-${bot.id}`}
-                        onClick={() =>
-                          setBotDraft({
-                            id: bot.id,
-                            codename: bot.bot.codename,
-                            role: bot.bot.role || "",
-                            instructions: bot.instructions || "",
-                            shape: bot.bot.shape || "squircle",
-                            color: bot.bot.color || BOT_COLORS[0],
-                            eyeStyle: bot.bot.eyeStyle || "round",
-                          })
-                        }
-                        className="flex size-6 items-center justify-center rounded-md text-neutral-400 hover:bg-white/[0.1] hover:text-neutral-100"
-                      >
-                        <Pencil size={11} strokeWidth={1.6} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={t("settings.bot.delete")}
-                        title={t("settings.bot.delete")}
-                        data-testid={`settings-delete-bot-${bot.id}`}
-                        onClick={() => {
-                          deleteCustomDesignBot(bot.id);
-                          if (botDraft?.id === bot.id) setBotDraft(null);
-                        }}
-                        className="flex size-6 items-center justify-center rounded-md text-neutral-400 hover:bg-white/[0.1] hover:text-rose-400"
-                      >
-                        <Trash2 size={11} strokeWidth={1.6} aria-hidden="true" />
-                      </button>
+                      <EditorTooltip title={t("settings.bot.edit")}>
+                        <button
+                          type="button"
+                          aria-label={t("settings.bot.edit")}
+                          title={t("settings.bot.edit")}
+                          data-testid={`settings-edit-bot-${bot.id}`}
+                          onClick={() =>
+                            setBotDraft({
+                              id: bot.id,
+                              codename: bot.bot.codename,
+                              role: bot.bot.role || "",
+                              instructions: bot.instructions || "",
+                              shape: bot.bot.shape || "squircle",
+                              color: bot.bot.color || BOT_COLORS[0],
+                              eyeStyle: bot.bot.eyeStyle || "round",
+                            })
+                          }
+                          className="flex size-6 items-center justify-center rounded-md text-neutral-400 hover:bg-white/[0.1] hover:text-neutral-100"
+                        >
+                          <Pencil size={11} strokeWidth={1.6} aria-hidden="true" />
+                        </button>
+                      </EditorTooltip>
+                      <EditorTooltip title={t("settings.bot.delete")}>
+                        <button
+                          type="button"
+                          aria-label={t("settings.bot.delete")}
+                          title={t("settings.bot.delete")}
+                          data-testid={`settings-delete-bot-${bot.id}`}
+                          onClick={() => {
+                            deleteCustomDesignBot(bot.id);
+                            if (botDraft?.id === bot.id) setBotDraft(null);
+                          }}
+                          className="flex size-6 items-center justify-center rounded-md text-neutral-400 hover:bg-white/[0.1] hover:text-rose-400"
+                        >
+                          <Trash2 size={11} strokeWidth={1.6} aria-hidden="true" />
+                        </button>
+                      </EditorTooltip>
                     </div>
                   )}
                 </div>

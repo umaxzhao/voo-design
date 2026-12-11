@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import { useEffect, useRef, useState } from "react";
 import { ICON_STROKE_WIDTH, IconLock, IconUnlock } from "../icons.jsx";
 import { useScrubDrag } from "./use_scrub_drag.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const INPUT_CLASS =
   "h-7 w-full min-w-0 rounded-xl bg-neutral-800 transition-colors hover:bg-neutral-800/80 pl-5 pr-1 text-[11px] font-mono tabular-nums text-neutral-100 outline-none [appearance:textfield] focus-visible:ring-1 focus-visible:ring-[#a7ffd4] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
@@ -178,23 +179,25 @@ export default function VectorRow({
       <span className="flex w-16 shrink-0 items-center gap-1 text-[11px] text-neutral-400">
         <span className="truncate">{label}</span>
         {lock ? (
-          <button
-            type="button"
-            data-testid={`${testId ?? "vector"}-lock`}
-            aria-label={lock.label}
-            title={lock.label}
-            aria-pressed={lock.locked}
-            onClick={lock.onToggle}
-            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
-              lock.locked ? "text-neutral-200" : "text-neutral-500"
-            }`}
-          >
-            {lock.locked ? (
-              <IconLock size={11} strokeWidth={ICON_STROKE_WIDTH} />
-            ) : (
-              <IconUnlock size={11} strokeWidth={ICON_STROKE_WIDTH} />
-            )}
-          </button>
+          <EditorTooltip title={lock.label} className="shrink-0">
+            <button
+              type="button"
+              data-testid={`${testId ?? "vector"}-lock`}
+              aria-label={lock.label}
+              title={lock.label}
+              aria-pressed={lock.locked}
+              onClick={lock.onToggle}
+              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                lock.locked ? "text-neutral-200" : "text-neutral-400"
+              }`}
+            >
+              {lock.locked ? (
+                <IconLock size={11} strokeWidth={ICON_STROKE_WIDTH} />
+              ) : (
+                <IconUnlock size={11} strokeWidth={ICON_STROKE_WIDTH} />
+              )}
+            </button>
+          </EditorTooltip>
         ) : null}
       </span>
       <div

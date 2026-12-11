@@ -6,6 +6,7 @@ import { useI18n } from "../../use_i18n.js";
 import { StaticSection } from "./property_section.jsx";
 import ColorWheel from "../../color_picker/ColorWheel.jsx";
 import { IconSwap, IconPipette, IconCheck } from "../../icons.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 export default function ToolColorProperties({
   color = "#ffffff",
@@ -104,15 +105,17 @@ export default function ToolColorProperties({
             </div>
 
             {/* Swap button (X) */}
-            <button
-              type="button"
-              onClick={handleSwapColors}
-              title={t("editor.toolOptions.switchColors")}
-              aria-label={t("editor.toolOptions.switchColors")}
-              className="rounded-full p-1.5 text-neutral-400 hover:bg-[#262626] hover:text-white transition-colors"
-            >
-              <IconSwap size={12} />
-            </button>
+            <EditorTooltip title={t("editor.toolOptions.switchColors")}>
+              <button
+                type="button"
+                onClick={handleSwapColors}
+                title={t("editor.toolOptions.switchColors")}
+                aria-label={t("editor.toolOptions.switchColors")}
+                className="rounded-full p-1.5 text-neutral-400 hover:bg-[#262626] hover:text-white transition-colors"
+              >
+                <IconSwap size={12} />
+              </button>
+            </EditorTooltip>
           </div>
 
           {/* Active Hex Code + Pipette */}
@@ -122,15 +125,17 @@ export default function ToolColorProperties({
               <span>{activeColor.replace("#", "")}</span>
             </div>
             {onPickColor && (
-              <button
-                type="button"
-                onClick={onPickColor}
-                title={`${t("editor.tool.dropper")} (I)`}
-                aria-label={t("editor.tool.dropper")}
-                className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#222222] text-neutral-400 hover:bg-[#2a2a2a] hover:text-white transition-colors"
-              >
-                <IconPipette size={14} />
-              </button>
+              <EditorTooltip title={`${t("editor.tool.dropper")} (I)`}>
+                <button
+                  type="button"
+                  onClick={onPickColor}
+                  title={`${t("editor.tool.dropper")} (I)`}
+                  aria-label={t("editor.tool.dropper")}
+                  className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#222222] text-neutral-400 hover:bg-[#2a2a2a] hover:text-white transition-colors"
+                >
+                  <IconPipette size={14} />
+                </button>
+              </EditorTooltip>
             )}
           </div>
         </div>

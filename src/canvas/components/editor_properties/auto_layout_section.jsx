@@ -17,6 +17,7 @@ import {
 } from "./property_section.jsx";
 import CustomSelect from "../custom_select.jsx";
 import { DEFAULT_AUTO_LAYOUT, DISTRIBUTIONS, alignmentPatch } from "./auto_layout_controls.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 export { DEFAULT_AUTO_LAYOUT, alignmentPatch } from "./auto_layout_controls.js";
 
 const FIELD_CLASS =
@@ -210,7 +211,7 @@ export function AutoLayoutFields({
                       />
                     </svg>
                   ) : (
-                    <span className="size-1 rounded-full bg-neutral-500" />
+                    <span className="size-1 rounded-full bg-neutral-400" />
                   )}
                 </button>
               );
@@ -242,17 +243,19 @@ export function AutoLayoutFields({
             />
           </label>
           <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              data-testid="editor-auto-layout-wrap"
-              title={t("editor.autoLayout.wrap")}
-              aria-label={t("editor.autoLayout.wrap")}
-              aria-pressed={layout.wrap}
-              onClick={() => change({ wrap: !layout.wrap })}
-              className={`flex size-7 items-center justify-center rounded-lg hover:bg-white/[0.06] ${layout.wrap ? "text-[#a7ffd4]" : "text-neutral-400"}`}
-            >
-              <CornerDownLeft size={14} />
-            </button>
+            <EditorTooltip title={t("editor.autoLayout.wrap")}>
+              <button
+                type="button"
+                data-testid="editor-auto-layout-wrap"
+                title={t("editor.autoLayout.wrap")}
+                aria-label={t("editor.autoLayout.wrap")}
+                aria-pressed={layout.wrap}
+                onClick={() => change({ wrap: !layout.wrap })}
+                className={`flex size-7 items-center justify-center rounded-lg hover:bg-white/[0.06] ${layout.wrap ? "text-[#a7ffd4]" : "text-neutral-400"}`}
+              >
+                <CornerDownLeft size={14} />
+              </button>
+            </EditorTooltip>
             <AutoLayoutAdvancedSettings>
                 {selectRow(
                   "justifyContent",

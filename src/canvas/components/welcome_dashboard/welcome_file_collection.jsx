@@ -14,6 +14,7 @@ import {
 import { formatRelativeTime, buildSortLabelMap } from "./welcome_helpers.js";
 import { WelcomeFileContextMenu } from "./welcome_file_context_menu.jsx";
 import { WelcomeMenuSurface } from "./welcome_menu_surface.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** File toolbar, empty states, grid view, and tabular list view for the welcome dashboard. */
 export function WelcomeFileCollection({
@@ -105,26 +106,30 @@ export function WelcomeFileCollection({
 
           {/* View Switcher: Grid vs List */}
           <div className="flex items-center rounded-xl bg-neutral-900/80 p-0.5 text-neutral-400">
-            <button
-              type="button"
-              onClick={() => setViewMode("grid")}
-              className={`p-1 rounded-lg cursor-pointer transition-colors ${
-                viewMode === "grid" ? "text-white bg-neutral-800" : "hover:text-neutral-200"
-              }`}
-              title={t("welcome.view.grid")}
-            >
-              <LayoutGrid size={13} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("list")}
-              className={`p-1 rounded-lg cursor-pointer transition-colors ${
-                viewMode === "list" ? "text-white bg-neutral-800" : "hover:text-neutral-200"
-              }`}
-              title={t("welcome.view.list")}
-            >
-              <List size={13} />
-            </button>
+            <EditorTooltip title={t("welcome.view.grid")}>
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                className={`p-1 rounded-lg cursor-pointer transition-colors ${
+                  viewMode === "grid" ? "text-white bg-neutral-800" : "hover:text-neutral-200"
+                }`}
+                title={t("welcome.view.grid")}
+              >
+                <LayoutGrid size={13} />
+              </button>
+            </EditorTooltip>
+            <EditorTooltip title={t("welcome.view.list")}>
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                className={`p-1 rounded-lg cursor-pointer transition-colors ${
+                  viewMode === "list" ? "text-white bg-neutral-800" : "hover:text-neutral-200"
+                }`}
+                title={t("welcome.view.list")}
+              >
+                <List size={13} />
+              </button>
+            </EditorTooltip>
           </div>
         </div>
       </div>
@@ -233,34 +238,38 @@ export function WelcomeFileCollection({
                   <div className="welcome-file-actions pointer-events-auto absolute bottom-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity z-10">
                     {/* Star button */}
                     {!isTrash && (
-                      <button
-                        type="button"
-                        onClick={(e) => handleToggleStar(e, item.id)}
-                        className={`flex size-12 sm:size-6 items-center justify-center rounded-xl backdrop-blur-md transition-colors ${
-                          item.starred
-                            ? "bg-black/80 text-neutral-100 !opacity-100"
-                            : "bg-black/60 text-neutral-400 hover:text-neutral-100"
-                        }`}
-                        title={item.starred ? t("welcome.actions.unstar") : t("welcome.actions.star")}
-                      >
-                        <Star size={12} className={item.starred ? "fill-neutral-100" : ""} />
-                      </button>
+                      <EditorTooltip title={item.starred ? t("welcome.actions.unstar") : t("welcome.actions.star")}>
+                        <button
+                          type="button"
+                          onClick={(e) => handleToggleStar(e, item.id)}
+                          className={`flex size-12 sm:size-6 items-center justify-center rounded-xl backdrop-blur-md transition-colors ${
+                            item.starred
+                              ? "bg-black/80 text-neutral-100 !opacity-100"
+                              : "bg-black/60 text-neutral-400 hover:text-neutral-100"
+                          }`}
+                          title={item.starred ? t("welcome.actions.unstar") : t("welcome.actions.star")}
+                        >
+                          <Star size={12} className={item.starred ? "fill-neutral-100" : ""} />
+                        </button>
+                      </EditorTooltip>
                     )}
 
                     {/* Right-aligned more menu button */}
                     <div className="ml-auto relative">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSortMenuOpen(false);
-                          setActiveMenuId(isMenuOpen ? null : item.id);
-                        }}
-                        className="flex size-12 sm:size-6 items-center justify-center rounded-xl bg-black/60 text-neutral-300 hover:text-white backdrop-blur-md transition-colors"
-                        title={t("welcome.actions.more")}
-                      >
-                        <MoreHorizontal size={13} />
-                      </button>
+                      <EditorTooltip title={t("welcome.actions.more")}>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSortMenuOpen(false);
+                            setActiveMenuId(isMenuOpen ? null : item.id);
+                          }}
+                          className="flex size-12 sm:size-6 items-center justify-center rounded-xl bg-black/60 text-neutral-300 hover:text-white backdrop-blur-md transition-colors"
+                          title={t("welcome.actions.more")}
+                        >
+                          <MoreHorizontal size={13} />
+                        </button>
+                      </EditorTooltip>
 
                       {/* Dropdown Menu */}
                       {isMenuOpen && (
@@ -360,16 +369,18 @@ export function WelcomeFileCollection({
                 {/* Column 1: Star, Icon & Name */}
                 <div className="col-span-6 flex items-center gap-2.5 min-w-0">
                   {!isTrash ? (
-                    <button
-                      type="button"
-                      title={item.starred ? t("welcome.actions.unstar") : t("welcome.actions.star")}
-                      onClick={(e) => handleToggleStar(e, item.id)}
-                      className={`p-1 rounded-xl transition-colors ${
-                        item.starred ? "text-neutral-100" : "text-neutral-500 hover:text-neutral-400"
-                      }`}
-                    >
-                      <Star size={13} className={item.starred ? "fill-neutral-100" : ""} />
-                    </button>
+                    <EditorTooltip title={item.starred ? t("welcome.actions.unstar") : t("welcome.actions.star")}>
+                      <button
+                        type="button"
+                        title={item.starred ? t("welcome.actions.unstar") : t("welcome.actions.star")}
+                        onClick={(e) => handleToggleStar(e, item.id)}
+                        className={`p-1 rounded-xl transition-colors ${
+                          item.starred ? "text-neutral-100" : "text-neutral-400 hover:text-neutral-200"
+                        }`}
+                      >
+                        <Star size={13} className={item.starred ? "fill-neutral-100" : ""} />
+                      </button>
+                    </EditorTooltip>
                   ) : (
                     <Trash2 size={13} className="text-neutral-500" />
                   )}
@@ -399,18 +410,20 @@ export function WelcomeFileCollection({
 
                 {/* Column 4: Quick Actions */}
                 <div className="col-span-1 flex items-center justify-end relative">
-                  <button
-                    type="button"
-                    title={t("welcome.actions.more")}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSortMenuOpen(false);
-                      setActiveMenuId(isMenuOpen ? null : item.id);
-                    }}
-                    className="p-1 rounded-xl text-neutral-500 hover:text-white hover:bg-neutral-800 transition-colors"
-                  >
-                    <MoreHorizontal size={14} />
-                  </button>
+                  <EditorTooltip title={t("welcome.actions.more")}>
+                    <button
+                      type="button"
+                      title={t("welcome.actions.more")}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSortMenuOpen(false);
+                        setActiveMenuId(isMenuOpen ? null : item.id);
+                      }}
+                      className="p-1 rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors"
+                    >
+                      <MoreHorizontal size={14} />
+                    </button>
+                  </EditorTooltip>
 
                   {/* Dropdown Menu */}
                   {isMenuOpen && (

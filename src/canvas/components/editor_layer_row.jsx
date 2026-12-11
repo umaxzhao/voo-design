@@ -7,6 +7,7 @@ import EditorLayerSublists from "./editor_layer_sublists.jsx";
 import { layerIndentPx } from "./editor_layer_indent.js";
 import { layerPanelModelType } from "./editor_layers_contract.js";
 import { layerRowType } from "./editor_layers_contract.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 export default function EditorLayerRow({
   model,
   row
@@ -172,26 +173,28 @@ export default function EditorLayerRow({
           model={model}
           row={row}
         />
-        <button
-          type="button"
-          data-no-drag
-          onClick={() => onToggle(index)}
-          aria-label={t(object.visible ? "editor.hide" : "editor.show")}
-          title={t(object.visible ? "editor.hide" : "editor.show")}
-          className={`-mx-1 h-7 w-6 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100 disabled:cursor-default disabled:opacity-35 ${object.visible && !rowSelected ? "hidden group-hover/layer:flex" : "flex"}`}
-        >
-          {object.visible ? (
-            <IconEye
-              size={13}
-              className={`transition-opacity ${rowSelected ? "opacity-100" : "opacity-0 group-hover/layer:opacity-100"}`}
-            />
-          ) : (
-            <IconEyeOff
-              size={13}
-              className="text-neutral-400 opacity-85 group-hover/layer:opacity-100"
-            />
-          )}
-        </button>
+        <EditorTooltip title={t(object.visible ? "editor.hide" : "editor.show")} className="shrink-0">
+          <button
+            type="button"
+            data-no-drag
+            onClick={() => onToggle(index)}
+            aria-label={t(object.visible ? "editor.hide" : "editor.show")}
+            title={t(object.visible ? "editor.hide" : "editor.show")}
+            className={`-mx-1 h-7 w-6 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100 disabled:cursor-default disabled:opacity-35 ${object.visible && !rowSelected ? "hidden group-hover/layer:flex" : "flex"}`}
+          >
+            {object.visible ? (
+              <IconEye
+                size={13}
+                className={`transition-opacity ${rowSelected ? "opacity-100" : "opacity-0 group-hover/layer:opacity-100"}`}
+              />
+            ) : (
+              <IconEyeOff
+                size={13}
+                className="text-neutral-400 opacity-85 group-hover/layer:opacity-100"
+              />
+            )}
+          </button>
+        </EditorTooltip>
         {/* Lock buttons cluster: For group nodes, only show the master lock;
          For ordinary layers, master lock is visible on layer hover, and the 3 granular locks
          (transparency, pixels, position) fly out in an absolute floating toolbar without shifting the row layout. */}

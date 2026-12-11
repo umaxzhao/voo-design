@@ -4,6 +4,7 @@ import { Check, Pin } from "lucide-react";
 import { getDesignBotRole, getDesignBots } from "../../../shared/agent_persona.js";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
 import { useDockDesignBots } from "./use_active_design_bot.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Compact popover for switching the active Design Bot from the panel header. */
 export default function DesignBotMenu({

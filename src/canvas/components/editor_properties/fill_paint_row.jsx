@@ -9,6 +9,7 @@ import ScrubValueInput from "./scrub_value_input.jsx";
 import { opacityPatch } from "../../color_picker/opacity_patch.js";
 import { fillTypeOf } from "./fill-paints.js";
 import { useFillPreview } from "./use_fill_preview.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 export default function FillPaintRow({
   object,
   edit,
@@ -48,12 +49,16 @@ export default function FillPaintRow({
         <ScrubValueInput min={0} max={100} step={1} value={fillOpacity} format={value => `${value}`} onChange={value => edit(opacityPatch("fillOpacity", value))} onCommit={commitNow} ariaLabel={t("editor.props.opacity")} scrubHint={t("editor.props.dragToAdjust")} className="!w-7 !p-0 bg-transparent text-right text-[11px] tabular-nums text-neutral-300 outline-none" />
         <span className="text-[10px] text-neutral-300">%</span>
       </>}
-      <button type="button" aria-label={t("editor.fillPicker.visibility")} aria-pressed={object.fillHidden !== true} title={t("editor.panel.fillVisible")} onClick={() => editAndCommit({
-        fillHidden: object.fillHidden !== true
-      })} className={sectionActionClass}>
-        {object.fillHidden ? <IconEyeOff size={12} strokeWidth={1.5} /> : <IconEye size={12} strokeWidth={1.5} />}
-      </button>
-      <button type="button" onClick={onRemove} title={t("editor.props.removeFill")} aria-label={t("editor.props.removeFill")} className={sectionActionClass}><IconMinus size={12} strokeWidth={1.5} /></button>
+      <EditorTooltip title={t("editor.panel.fillVisible")}>
+        <button type="button" aria-label={t("editor.fillPicker.visibility")} aria-pressed={object.fillHidden !== true} title={t("editor.panel.fillVisible")} onClick={() => editAndCommit({
+          fillHidden: object.fillHidden !== true
+        })} className={sectionActionClass}>
+          {object.fillHidden ? <IconEyeOff size={12} strokeWidth={1.5} /> : <IconEye size={12} strokeWidth={1.5} />}
+        </button>
+      </EditorTooltip>
+      <EditorTooltip title={t("editor.props.removeFill")}>
+        <button type="button" onClick={onRemove} title={t("editor.props.removeFill")} aria-label={t("editor.props.removeFill")} className={sectionActionClass}><IconMinus size={12} strokeWidth={1.5} /></button>
+      </EditorTooltip>
     </div>
   </div>;
 }

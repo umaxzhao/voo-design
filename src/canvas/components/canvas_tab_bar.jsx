@@ -24,6 +24,7 @@ import {
   WELCOME_FOLDERS_EVENT,
   WELCOME_MENU_ACTION_EVENT,
 } from "./welcome_dashboard/welcome_events.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /** Shows open projects as tabs on desktop and a single project menu on mobile. */
 export default function CanvasTabBar() {

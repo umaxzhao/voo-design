@@ -200,19 +200,6 @@ export function freezeSharedAdjustments(document) {
   }
 }
 
-/** Freeze a value and everything below it, so sharing it is safe. */
-function deepFreeze(value) {
-  if (!value || typeof value !== "object" || Object.isFrozen(value)) return value;
-  for (const key of Object.keys(value)) deepFreeze(value[key]);
-  return Object.freeze(value);
-}
-
-/**
- * Every node starts neutral, so one frozen instance is shared instead of
- * building the adjustment tree per node. A change copies the branch it edits.
- */
-export const NEUTRAL_ADJUSTMENTS = deepFreeze(createDefaultAdjustments());
-
 export function getBaseDefaults() {
   return {
     opacity: 1,

@@ -2,6 +2,7 @@ import PropTypes from "prop-types";
 import { useRef, useState } from "react";
 import { useScrubDrag } from "../use_scrub_drag.js";
 import { parseValueInput } from "../../editor/scrub_math.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /**
  * The value readout on a slider row, Figma-style: an editable number instead

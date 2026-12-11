@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { designSystemName } from "../editor/design_system_registry.js";
 import SettingsTabStrip from "./settings_tab_strip.jsx";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /** Cards visible before "Show more": two full rows at lg (5 columns). */
 export const COLLAPSED_COUNT = 10;
@@ -33,22 +34,24 @@ export function DesignSystemExpandButton({ expanded, hiddenCount, onToggle }) {
     ? t("designSystems.showLess")
     : t("designSystems.showMore", { count: hiddenCount });
   return (
-    <button
-      type="button"
-      data-testid="design-system-more"
-      aria-expanded={expanded}
-      aria-label={label}
-      title={label}
-      onClick={onToggle}
-      className={EXPAND_BTN_CLASS}
-    >
-      <ChevronDown
-        size={14}
-        strokeWidth={1.6}
-        aria-hidden="true"
-        className={`transition-transform ${expanded ? "rotate-180" : ""}`}
-      />
-    </button>
+    <EditorTooltip title={label}>
+      <button
+        type="button"
+        data-testid="design-system-more"
+        aria-expanded={expanded}
+        aria-label={label}
+        title={label}
+        onClick={onToggle}
+        className={EXPAND_BTN_CLASS}
+      >
+        <ChevronDown
+          size={14}
+          strokeWidth={1.6}
+          aria-hidden="true"
+          className={`transition-transform ${expanded ? "rotate-180" : ""}`}
+        />
+      </button>
+    </EditorTooltip>
   );
 }
 

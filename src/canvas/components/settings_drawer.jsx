@@ -10,6 +10,7 @@ import { SETTINGS_LAZY_TABS } from "./settings_lazy_tabs.js";
 import { SETTINGS_TABS as TABS } from "./settings_tabs.js";
 import { useLocalService } from "./agent-panel/use_local_service.js";
 import { useModalFocus } from "./use_modal_focus.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 function SettingsTabSkeleton() {
   const { t } = useI18n();
@@ -102,15 +103,17 @@ export default function SettingsDrawer({
         data-testid="settings-drawer"
         className="relative flex h-[min(760px,90dvh)] max-h-full w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#161616] text-neutral-200 shadow-panel"
       >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t("common.close")}
-          title={t("settings.closeHint")}
-          className="absolute right-4 top-4 z-10 flex size-8 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 outline-none transition-colors hover:bg-white/[0.08] hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-        >
-          <IconClose size={15} />
-        </button>
+        <EditorTooltip title={t("settings.closeHint")}>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("common.close")}
+            title={t("settings.closeHint")}
+            className="absolute right-4 top-4 z-10 flex size-8 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 outline-none transition-colors hover:bg-white/[0.08] hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+          >
+            <IconClose size={15} />
+          </button>
+        </EditorTooltip>
 
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <nav

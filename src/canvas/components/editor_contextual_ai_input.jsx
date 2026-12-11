@@ -85,6 +85,7 @@ export function extractNodeContext(node) {
 
 export { dispatchToAgent } from "./dispatch_to_agent.js";
 import { dispatchToAgent } from "./dispatch_to_agent.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 function TargetChipIcon({ layerType, selectedCount }) {
   if (selectedCount > 1) return <IconLayers size={13} strokeWidth={1.75} className="shrink-0" />;
@@ -273,21 +274,23 @@ function EditorContextualAiInput({
         </div>
 
         {expandable && (
-          <button type="button" aria-expanded={expanded} disabled={busy}
-            aria-label={t(expanded ? "editor.taskbar.webImage.collapsePrompt" : "editor.taskbar.webImage.expandPrompt")}
-            title={t(expanded ? "editor.taskbar.webImage.collapsePrompt" : "editor.taskbar.webImage.expandPrompt")}
-            data-testid="editor-taskbar-prompt-size"
-            className={`flex h-7 w-7 shrink-0 items-center justify-center justify-self-start rounded-lg disabled:opacity-50 ${
-              embedded
-                ? "text-neutral-400 hover:bg-white/10 hover:text-neutral-100"
-                : "rounded-full text-black hover:bg-black/10"
-            }`}
-            onClick={() => setExpanded((current) => !current)}>
-            <span aria-hidden="true" className="relative block h-4 w-4">
-              <IconChevronUp size={11} strokeWidth={2} className={`absolute -right-px -top-px ${expanded ? "-rotate-[135deg]" : "rotate-45"}`} />
-              <IconChevronUp size={11} strokeWidth={2} className={`absolute -bottom-px -left-px ${expanded ? "rotate-45" : "-rotate-[135deg]"}`} />
-            </span>
-          </button>
+          <EditorTooltip title={t(expanded ? "editor.taskbar.webImage.collapsePrompt" : "editor.taskbar.webImage.expandPrompt")} className="shrink-0 justify-self-start">
+            <button type="button" aria-expanded={expanded} disabled={busy}
+              aria-label={t(expanded ? "editor.taskbar.webImage.collapsePrompt" : "editor.taskbar.webImage.expandPrompt")}
+              title={t(expanded ? "editor.taskbar.webImage.collapsePrompt" : "editor.taskbar.webImage.expandPrompt")}
+              data-testid="editor-taskbar-prompt-size"
+              className={`flex h-7 w-7 shrink-0 items-center justify-center justify-self-start rounded-lg disabled:opacity-50 ${
+                embedded
+                  ? "text-neutral-400 hover:bg-white/10 hover:text-neutral-100"
+                  : "rounded-full text-black hover:bg-black/10"
+              }`}
+              onClick={() => setExpanded((current) => !current)}>
+              <span aria-hidden="true" className="relative block h-4 w-4">
+                <IconChevronUp size={11} strokeWidth={2} className={`absolute -right-px -top-px ${expanded ? "-rotate-[135deg]" : "rotate-45"}`} />
+                <IconChevronUp size={11} strokeWidth={2} className={`absolute -bottom-px -left-px ${expanded ? "rotate-45" : "-rotate-[135deg]"}`} />
+              </span>
+            </button>
+          </EditorTooltip>
         )}
         <button
           type="submit"

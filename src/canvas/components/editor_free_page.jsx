@@ -5,6 +5,7 @@ import EditorPageTitle, { FRAME_TITLE_HIT_AREA } from "./editor_page_title.jsx";
 import { EDITOR_PAGE_HEADER_INSET, EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { IconAdd, IconFrame } from "../icons.jsx";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /** Shared-camera artboard DOM; artwork remains owned by the workspace renderer. */
 export default function EditorFreePage({ page }) {
@@ -166,18 +167,20 @@ export default function EditorFreePage({ page }) {
         ) : null}
         {/* Add Canvas Button in Free Mode - only on the right of the last canvas */}
         {onAddCanvas && isLast && !doc?.isCanvasRoot ? (
-          <button
-            type="button"
-            data-testid="editor-add-canvas-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAddCanvas(nodeId);
-            }}
-            title={t("editor.addCanvas")}
-            className="group/add-canvas absolute -right-12 top-1/2 z-40 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-[#2a2a2a]/80 text-white/80 backdrop-blur-md transition-colors hover:bg-white hover:text-black"
-          >
-            <IconAdd size={18} />
-          </button>
+          <EditorTooltip title={t("editor.addCanvas")}>
+            <button
+              type="button"
+              data-testid="editor-add-canvas-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAddCanvas(nodeId);
+              }}
+              title={t("editor.addCanvas")}
+              className="group/add-canvas absolute -right-12 top-1/2 z-40 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-[#2a2a2a]/80 text-white/80 backdrop-blur-md transition-colors hover:bg-white hover:text-black"
+            >
+              <IconAdd size={18} />
+            </button>
+          </EditorTooltip>
         ) : null}
       </div>
     );}
