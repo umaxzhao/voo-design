@@ -13,6 +13,8 @@ const CODE_TO_KEY = {
   upscaleRunFailed: "editor.upscale.runFailed",
   networkInterrupted: "agent.error.networkInterrupted",
   streamInterrupted: "agent.error.streamInterrupted",
+  agentStreamStalled: "agent.error.agentStreamStalled",
+  agentNetworkError: "agent.error.agentNetworkError",
   noPlatform: "error.noPlatform",
   // A Batch node whose input has no runnable node wired into it.
   batchNoMembers: "node.batch.error.noMembers",

@@ -5,6 +5,7 @@ import { generateHtml, detectDesignFormat } from './generate_html.js';
 import { CanvasStreamer } from './incremental.js';
 import { critiqueHtml, repairHtml } from './critique.js';
 import { setActiveDesignSystem } from '../design_system/store.js';
+import { classifyPrimitiveRequest } from '../design_prejudgment.js';
 import { fromStyleKit } from '../design_system/from_style_kit.js';
 import { STYLE_KITS, pickStyleKit } from '../design_quality/style_kits.js';
 import { supportsVision } from '../../../shared/providers.js';
@@ -385,9 +386,16 @@ export function shouldUseHtmlPipeline({ editor, userText, enabled = true }) {
   const doc = editor.getDocument?.() ?? editor.getDoc?.();
   if (!doc || !Array.isArray(doc.nodes)) return false;
   const userOnly = stripInjectedSelectionContext(userText);
-  if (DIRECT_CANVAS_TOOL.test(userOnly)) return false;
-  if (!CREATION_VERB.test(userOnly) || !CREATION_NOUN.test(userOnly) || EDIT_INTENT.test(userOnly)) return false;
+  // The welcome composer appends its scene guidance to the user's words. That
+  // guidance ("poster/social/one-pager") must not decide the transport: it
+  // turned a single rectangle request into an HTML page generation.
+  const userBrief = userOnly.replace(/\n\s*Creation guide\s*[\u2014\u2013-][\s\S]*$/i, "").trim() || userOnly;
+  // A single primitive shape belongs in the canvas tool loop (create_shape),
+  // never in an HTML page generation with no canvas tools.
+  if (classifyPrimitiveRequest(userBrief).primitive) return false;
+  if (DIRECT_CANVAS_TOOL.test(userBrief)) return false;
+  if (!CREATION_VERB.test(userBrief) || !CREATION_NOUN.test(userBrief) || EDIT_INTENT.test(userBrief)) return false;
   if (doc.nodes.length === 0) return true;
-  if (CONTEXTUAL_REF.test(userOnly)) return false;
+  if (CONTEXTUAL_REF.test(userBrief)) return false;
   return true;
 }

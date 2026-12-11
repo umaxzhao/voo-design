@@ -46,6 +46,12 @@ describe("welcome generation intent", () => {
     expect(prompt).toContain(STYLE_KITS.linear.palette.accent);
   });
 
+  it("drops the broad scene guidance for a single primitive shape brief", () => {
+    const prompt = buildGenerationPrompt({ preset: landing, prompt: "画一个 200×120 的红色圆角矩形", styleId: DEFAULT_STYLE_ID, t });
+    expect(prompt).toContain("Creation guide — single primitive shape");
+    expect(prompt).not.toContain("welcome.guide.landing");
+  });
+
   it("omits the style block when the user keeps automatic styling", () => {
     const prompt = buildGenerationPrompt({ preset: landing, prompt: "dashboard", styleId: DEFAULT_STYLE_ID, t });
     expect(prompt).not.toContain("Style —");

@@ -5,7 +5,9 @@ import { AGENT_DEFAULTS } from "./canvas_tools.js";
 import { runHtmlPipeline, shouldUseHtmlPipeline, stripInjectedSelectionContext } from './html_pipeline/pipeline.js';
 import {
   DESIGN_ARCHETYPE,
+  classifyPrimitiveRequest,
   formatDesignPrejudgmentPrompt,
+  formatPrimitiveRoutingPrompt,
   normalizeAgentFrameNesting,
   prejudgeDesignBrief,
   selectToolsForTurn,
@@ -21,7 +23,9 @@ import { isCliAgentModel } from "./cli_agent_step.js";
 import { supportsVision } from "../../shared/providers.js";
 import { getSetting } from "../../shared/settings.js";
 import { t } from "../../shared/i18n.js";
+import { logAgentTool } from "./llm_turn_diagnostics.js";
 import { AGENT_SKILLS_KEY, formatEnabledSkillsPrompt, resolveAgentSkills } from "../../shared/agent_skills.js";
+import { detectOutOfScopeRequest, formatOutOfScopeRefusal } from "./request_guard.js";
 
 export const AGENT_ERROR = Object.freeze({
   STEP_LIMIT: "agentStepLimit",
@@ -175,6 +179,29 @@ function documentFingerprint(editor) {
   }
 }
 
+/**
+ * Tools whose receipt must be backed by a real document change. State-only
+ * tools (set_active_mode, bind_variable, …) are excluded: they can succeed
+ * without touching the serialised document.
+ */
+const WRITE_RECEIPT_RE =
+  /^(?:build_layout|create_|mutate_|batch_mutate|group_layers|ungroup_layers|reorder_layer|delete_|duplicate_|place_|generate_|align_layers|distribute_layers|boolean_combine)/;
+
+/**
+ * A write is only trusted when it either changed the document or returned a
+ * receipt. An empty result with an unchanged document is the silent no-op
+ * that made multi-step sessions look successful while writing nothing.
+ */
+export function classifyToolOutcome({ isWrite, before, after, result } = {}) {
+  if (!isWrite) return "ok";
+  if (before != null && after != null && before !== after) return "ok";
+  const empty =
+    result == null ||
+    result === "" ||
+    (typeof result === "object" && !Array.isArray(result) && Object.keys(result).length === 0);
+  return empty ? "noEffect" : "ok";
+}
+
 /** Temporarily silences per-call commit entry points (older test/engine hosts). */
 function suppressPerCallCommits(editor) {
   const restores = [];
@@ -207,7 +234,14 @@ export async function runAgentTurn({
   designSystem = null, streamStep = streamChatTurn, htmlPipeline = true, onProgress,
   chooseDirection, onVariant, variantCount = 1, frame, visualReferences = [],
 }) {
+  // Requests for real account data or irreversible external actions are
+  // answered with a refusal before any model call: a plausible-looking
+  // fabricated answer is worse than an honest boundary.
+  const outOfScope = detectOutOfScopeRequest(userText);
+  if (outOfScope) return formatOutOfScopeRefusal(outOfScope, t);
   const promptParts = [SYSTEM_PROMPT];
+  const primitiveRouting = formatPrimitiveRoutingPrompt(classifyPrimitiveRequest(userText));
+  if (primitiveRouting) promptParts.push(primitiveRouting);
   if (personaPrompt && personaPrompt.trim()) promptParts.push(personaPrompt.trim());
   if (styleNote && styleNote.trim()) promptParts.push(`Style notes from the user: ${styleNote.trim()}`);
   const base = promptParts.join("\n\n");
@@ -547,10 +581,19 @@ export async function runAgentTurn({
           args = { raw: call.arguments };
         }
         onToolEvent?.({ id: call.id, name: call.name, arguments: args, status: "in_progress" });
+        const verifiesWrite = WRITE_RECEIPT_RE.test(call.name);
+        const beforeDoc = verifiesWrite ? documentFingerprint(editor) : null;
+        const toolStartedAt = Date.now();
         try {
           const result = await abortable(() => executeTool(call.name, args, toolContext), turnSignal);
           turnSignal.throwIfAborted();
           if (result?.isError || result?.error) throw new Error(JSON.stringify(result));
+          const afterDoc = verifiesWrite ? documentFingerprint(editor) : null;
+          const outcome = classifyToolOutcome({ isWrite: verifiesWrite, before: beforeDoc, after: afterDoc, result });
+          let resultChars = 0;
+          try { resultChars = JSON.stringify(result ?? null)?.length ?? 0; } catch {}
+          logAgentTool({ tool: call.name, outcome, durationMs: Date.now() - toolStartedAt, resultChars, changed: beforeDoc != null && afterDoc != null ? beforeDoc !== afterDoc : null });
+          if (outcome === "noEffect") throw Object.assign(new Error("toolNoEffect"), { code: "toolNoEffect" });
           if (!READ_ONLY_TOOLS.has(call.name) && activeDesignSystem && editor) {
             const doc = editor.getDocument?.() ?? editor.getDoc?.();
             if (doc && !getActiveDesignSystem(doc)) setActiveDesignSystem(editor, activeDesignSystem);

@@ -467,6 +467,7 @@ export default {
   "agent.queue.waiting": "等待中",
   "agent.queue.queued": "排队",
   "agent.queue.unknown": "队列状态未知",
+  "agent.queue.unavailableError": "本地模型队列不可达，本次运行无法继续。启动引擎后重试，或取消本次运行。",
   "agent.queue.vramLow": "显存偏低",
   "agent.queue.vramCritical": "显存不足",
   "agent.plan.review.cancelled": "已取消计划审阅",

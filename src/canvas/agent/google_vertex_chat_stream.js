@@ -1,4 +1,5 @@
-import { readSseJson, CHAT_ERROR, normalizeToolMessageOrder } from "./chat_stream.js";
+import { readSseJson, CHAT_ERROR, DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_STREAM_IDLE_TIMEOUT_MS, normalizeToolMessageOrder } from "./chat_stream.js";
+import { buildStallDiagnostic, reportStall } from "./stall_diagnostics.js";
 import { googleEndpoint, normalizeGoogleModel } from "../../shared/providers/provider_google_adapter.js";
 import { creditsBalanceFromResponse } from "../../shared/providers/provider_credentials.js";
 
@@ -163,6 +164,14 @@ export async function streamGoogleVertexChatTurn({ config, messages, tools, sign
   const body = JSON.stringify(buildVertexChatBody(messages, tools));
 
   let response;
+  const startedAt = Date.now();
+  const connectTimeoutMs = Number(config.connectTimeoutMs) > 0 ? Number(config.connectTimeoutMs) : DEFAULT_CONNECT_TIMEOUT_MS;
+  const connectController = new AbortController();
+  const connectTimer = setTimeout(() => connectController.abort(), connectTimeoutMs);
+  const requestSignal =
+    typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function"
+      ? AbortSignal.any([signal, connectController.signal].filter(Boolean))
+      : (signal ?? connectController.signal);
   try {
     response = await fetch(url, {
       method: "POST",
@@ -171,15 +180,33 @@ export async function streamGoogleVertexChatTurn({ config, messages, tools, sign
         Authorization: `Bearer ${config.apiKey}`,
       },
       body,
-      signal,
+      signal: requestSignal,
     });
   } catch (error) {
+    if (connectController.signal.aborted && !signal?.aborted) {
+      reportStall(
+        buildStallDiagnostic({
+          transport: "google-vertex",
+          model: config.model,
+          timeoutMs: connectTimeoutMs,
+          startedAt,
+          lastEvent: null,
+          extra: { phase: "connect" },
+        }),
+      );
+      throw Object.assign(new Error("agentStreamStalled"), {
+        code: "agentStreamStalled",
+        details: { connectTimeoutMs },
+      });
+    }
     if (signal?.aborted) throw error;
     const detail = error?.message || String(error);
     throw Object.assign(
       new Error(`Network error calling ${config.model} at ${config.baseUrl}: ${detail}`),
       { code: "agentNetworkError", cause: error, originalMessage: detail },
     );
+  } finally {
+    clearTimeout(connectTimer);
   }
 
   const nextBalance = creditsBalanceFromResponse(response);
@@ -225,26 +252,62 @@ export async function streamGoogleVertexChatTurn({ config, messages, tools, sign
   let text = "";
   const toolCalls = [];
   let callCounter = 0;
-
-  for await (const event of readSseJson(response.body, signal)) {
-    signal?.throwIfAborted();
-    const parts = event?.candidates?.[0]?.content?.parts;
-    if (!Array.isArray(parts)) continue;
-    for (const part of parts) {
-      if (part?.thought) continue;
-      if (typeof part?.text === "string" && part.text) {
-        text += part.text;
-        onText?.(text);
+  const idleTimeoutMs = Number(config.idleTimeoutMs) > 0 ? Number(config.idleTimeoutMs) : DEFAULT_STREAM_IDLE_TIMEOUT_MS;
+  const idleController = new AbortController();
+  let idleTimer = null;
+  let lastEvent = null;
+  const armIdle = () => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => idleController.abort(), idleTimeoutMs);
+  };
+  const combinedSignal =
+    typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function"
+      ? AbortSignal.any([signal, idleController.signal].filter(Boolean))
+      : signal;
+  armIdle();
+  try {
+    for await (const event of readSseJson(response.body, combinedSignal, armIdle)) {
+      signal?.throwIfAborted();
+      const parts = event?.candidates?.[0]?.content?.parts;
+      if (!Array.isArray(parts)) continue;
+      for (const part of parts) {
+        if (part?.thought) continue;
+        if (typeof part?.text === "string" && part.text) {
+          text += part.text;
+          onText?.(text);
+        }
+        if (part?.functionCall?.name) {
+          callCounter += 1;
+          toolCalls.push({
+            id: `vertex_call_${callCounter}`,
+            name: part.functionCall.name,
+            arguments: JSON.stringify(part.functionCall.args ?? {}),
+          });
+        }
       }
-      if (part?.functionCall?.name) {
-        callCounter += 1;
-        toolCalls.push({
-          id: `vertex_call_${callCounter}`,
-          name: part.functionCall.name,
-          arguments: JSON.stringify(part.functionCall.args ?? {}),
-        });
-      }
+      lastEvent = { type: text.length > 0 ? "text" : "event", at: Date.now() };
     }
+  } catch (error) {
+    const stalled = idleController.signal.aborted && !signal?.aborted;
+    if (stalled) {
+      reportStall(
+        buildStallDiagnostic({
+          transport: "google-vertex",
+          model: config.model,
+          timeoutMs: idleTimeoutMs,
+          startedAt,
+          lastEvent: lastEvent ?? { type: text.length > 0 ? "text" : "none", at: Date.now() },
+          extra: { phase: "stream", textChars: text.length, toolCallCount: toolCalls.length },
+        }),
+      );
+      throw Object.assign(new Error("agentStreamStalled"), {
+        code: "agentStreamStalled",
+        details: { idleTimeoutMs },
+      });
+    }
+    throw error;
+  } finally {
+    if (idleTimer) clearTimeout(idleTimer);
   }
   signal?.throwIfAborted();
   return { text, toolCalls };

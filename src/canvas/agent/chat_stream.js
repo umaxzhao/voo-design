@@ -7,6 +7,7 @@ import {
   logLlmTurn,
   redactHost,
 } from "./llm_turn_diagnostics.js";
+import { buildStallDiagnostic, reportStall } from "./stall_diagnostics.js";
 
 /**
  * Streams one OpenAI-compatible chat completion and folds it into the reply
@@ -17,7 +18,18 @@ import {
 const DATA_PREFIX = "data:";
 
 /** Default quiet time before a local model stream is treated as stalled. */
-export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 180000;
+const envStreamIdleTimeout = Number(import.meta.env?.VITE_STREAM_IDLE_TIMEOUT_MS);
+export const DEFAULT_STREAM_IDLE_TIMEOUT_MS =
+  Number.isFinite(envStreamIdleTimeout) && envStreamIdleTimeout > 0
+    ? envStreamIdleTimeout
+    : 180000;
+
+/**
+ * Default time to wait for response headers. The idle timeout only covers a
+ * stream that has already started; a model service that accepts the socket
+ * and never answers would otherwise leave the run spinning forever.
+ */
+export const DEFAULT_CONNECT_TIMEOUT_MS = 120000;
 
 /**
  * Anthropic refuses browser-origin requests unless the caller opts in with this
@@ -197,12 +209,22 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
     ...fields,
   });
   let response;
+  const connectTimeoutMs =
+    Number(config.connectTimeoutMs) > 0
+      ? Number(config.connectTimeoutMs)
+      : DEFAULT_CONNECT_TIMEOUT_MS;
+  const connectController = new AbortController();
+  const connectTimer = setTimeout(() => connectController.abort(), connectTimeoutMs);
+  const requestSignal =
+    typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function"
+      ? AbortSignal.any([signal, connectController.signal].filter(Boolean))
+      : (signal ?? connectController.signal);
   try {
     response = await fetch(`${endpointBase}/chat/completions`, {
       method: "POST",
       headers: buildChatHeaders(config),
       body: payload,
-      signal,
+      signal: requestSignal,
     });
     // If the local VOO engine restarted and invalidated its in-memory session token,
     // transparently re-handshake once and retry instead of surfacing a 401 failure.
@@ -221,17 +243,35 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
           method: "POST",
           headers: buildChatHeaders(refreshedConfig),
           body: payload,
-          signal,
+          signal: requestSignal,
         });
       }
     }
   } catch (error) {
+    if (connectController.signal.aborted && !signal?.aborted) {
+      reportStall(
+        buildStallDiagnostic({
+          transport: isLoopbackBaseUrl(endpointBase) ? "local-engine" : "openai-chat",
+          model: config.model,
+          timeoutMs: connectTimeoutMs,
+          startedAt,
+          lastEvent: null,
+          extra: { phase: "connect", host, endpoint: endpointBase },
+        }),
+      );
+      throw Object.assign(new Error("agentStreamStalled"), {
+        code: "agentStreamStalled",
+        details: { connectTimeoutMs },
+      });
+    }
     if (signal?.aborted) throw error;
     const detail = error?.message || String(error);
     throw Object.assign(
       new Error(`Network error calling ${config.model} at ${config.baseUrl}: ${detail}`),
       { code: "agentNetworkError", cause: error, originalMessage: detail },
     );
+  } finally {
+    clearTimeout(connectTimer);
   }
   const nextBalance = creditsBalanceFromResponse(response);
   if (nextBalance !== null && typeof window !== "undefined") {
@@ -297,6 +337,7 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
     typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function"
       ? AbortSignal.any([signal, idleController.signal].filter(Boolean))
       : signal;
+  let lastEvent = null;
   armIdle();
   try {
     for await (const event of readSseJson(response.body, combinedSignal, armIdle)) {
@@ -318,6 +359,7 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
         onText?.(text);
       }
       if (Array.isArray(delta.tool_calls)) mergeToolCalls(toolCalls, delta.tool_calls);
+      lastEvent = { type: text.length > 0 ? "text" : "event", at: Date.now() };
     }
   } catch (error) {
     const stalled = idleController.signal.aborted && !signal?.aborted;
@@ -331,6 +373,16 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
       aborted: Boolean(signal?.aborted),
     });
     if (stalled) {
+      reportStall(
+        buildStallDiagnostic({
+          transport: isLoopbackBaseUrl(endpointBase) ? "local-engine" : "openai-chat",
+          model: config.model,
+          timeoutMs: idleTimeoutMs,
+          startedAt,
+          lastEvent: lastEvent ?? { type: text.length > 0 ? "text" : "none", at: Date.now() },
+          extra: { phase: "stream", host, endpoint: endpointBase, finishReason, textChars: text.length, toolCallCount: toolCalls.filter(Boolean).length },
+        }),
+      );
       throw Object.assign(new Error("agentStreamStalled"), {
         code: "agentStreamStalled",
         details: { idleTimeoutMs, finishReason },
