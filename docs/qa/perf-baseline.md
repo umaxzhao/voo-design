@@ -747,6 +747,28 @@ welcome 标题在 88 ms 可见，first paint 24 ms。
 - 建议后续不要把 guard 解除当作启动指标，改用 editor 首帧（点击后 79 ms）或
   engine ready（84 ms）。
 
+### 5.26 后续：open guard 改为手势后释放
+
+`OPEN_GUARD_MS = 800` 保护的是：编辑器挂载后（以及首个 engine ready 时重新武装），
+浮动面板会 `pointer-events: none`（`.editor-open-guard > :not([data-testid="editor-pages"])`），
+让打开编辑器后的第一次指针手势落到画布，而不是被同时挂载的面板吃掉；800 ms 同时覆盖
+双击窗口，并给“用户一直不操作”的情况一个上限。
+
+- 改动：保留 800 ms 兜底；第一次 `pointerup` 之后改为再等 **300 ms**（双击窗口）
+  释放，后续每次 `pointerup` 重新计时。没有手势时行为完全不变。
+- 测量（生产构建，点击 New 后立即手势）：
+
+| 场景 | BEFORE | AFTER |
+| --- | ---: | ---: |
+| 立即单击 | editorInteractive 1,088 ms（editorDom 291，+797） | **602 ms**（264，+338） |
+| 立即双击 | 与单击相同（固定计时器忽略事件，约 +800） | **497 ms**（178，+319），两次 pointerup 都受保护 |
+| 不操作 | 974–997 ms | 997 ms（800 ms 兜底不变） |
+
+- 无杂散选中回归：dev 模式（可读 `__vooEditor`）下分别单击/双击后，
+  `selectedIds` 为空、节点数 0、工具仍是 `select`、未进入文本编辑；`editor-session` e2e 通过。
+- 风险：保护窗口（第一次手势 + 300 ms 双击窗口）与原意一致；只缩短了有手势后的等待。
+  若未来面板在双击窗口之后才挂载，仍需依赖 800 ms 兜底或重新武装。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
