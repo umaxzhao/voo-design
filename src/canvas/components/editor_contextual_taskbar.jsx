@@ -21,7 +21,7 @@ import { releaseMovieUrls, releaseShotAssetUrls } from "../storyboard/storyboard
 import { DEFAULT_VIDEO_OUTPUT, fitVideoRect, videoOutputDimensions } from "../storyboard/video_output_presets.js";
 import { drawCaption } from "../storyboard/storyboard_caption.js";
 import { buildStoryboardSrt } from "../storyboard/storyboard_srt.js";
-import { applyStoryboardOperation, validateStoryboardOperation } from "../storyboard/storyboard_operations.js";
+import { applyStoryboardOperation, canRunStoryboardOperation, validateStoryboardOperation } from "../storyboard/storyboard_operations.js";
 import { audioMixKey, renderStoryboardAudio } from "../storyboard/storyboard_audio.js";
 import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
@@ -536,7 +536,7 @@ function EditorContextualTaskBar({
           };
           })();
         }
-        if (!storyboardRef.current?.length) {
+        if (!canRunStoryboardOperation(storyboardRef.current, operation)) {
           throw Object.assign(new Error("STORYBOARD_EMPTY"), { code: "STORYBOARD_EMPTY" });
         }
         commitStoryboard((shots) => applyStoryboardOperation(shots, operation));
@@ -1307,7 +1307,16 @@ function EditorContextualTaskBar({
         video.preload = "auto";
         video.src = shot.videoAsset.url;
         await new Promise((resolve, reject) => {
-          video.onloadeddata = resolve;
+          video.onloadeddata = () => {
+            if (video.videoWidth > 0 && video.videoHeight > 0) resolve();
+            else {
+              reject(
+                Object.assign(new Error("SHOT_VIDEO_UNSUPPORTED"), {
+                  code: "SHOT_VIDEO_UNSUPPORTED",
+                }),
+              );
+            }
+          };
           video.onerror = () => reject(new Error("shot video failed"));
         });
         videos.set(shot.id, video);
@@ -1426,7 +1435,15 @@ function EditorContextualTaskBar({
       await persistStoryboardMovie(storyboardProjectId, result.blob, metadata);
       if (result.failedShot) setStoryboardError(t("storyboard.error.render"));
     } catch (error) {
-      if (!controller.signal.aborted) setStoryboardError(t("storyboard.error.render"));
+      if (!controller.signal.aborted) {
+        const key =
+          error?.code === "STORYBOARD_NO_VISUAL"
+            ? "storyboard.error.noVisual"
+            : error?.code === "SHOT_VIDEO_UNSUPPORTED"
+              ? "storyboard.error.unsupportedVideo"
+              : "storyboard.error.render";
+        setStoryboardError(t(key));
+      }
     } finally {
       for (const video of videos.values()) {
         video.pause();
