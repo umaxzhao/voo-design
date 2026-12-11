@@ -160,6 +160,9 @@ export default function AgentPanelView({
   // the sign-in hints need theirs. `configError` only covers a few of its
   // codes (a missing key is not one of them), so the hint decides here.
   const guestSetupHint = guestHint === "agent.guestHint.setup";
+  // The model hint's next step is another model, which Settings → AI Bot
+  // offers; the banner must carry that action too or the line is a dead end.
+  const guestModelHint = guestHint === "agent.guestHint.model";
   // The balance belongs to the free trial, not to the current model: a guest
   // keeps it in view whichever model they picked, because switching away must
   // not take away the only line that says how much trial is left. A signed-in
@@ -592,6 +595,20 @@ export default function AgentPanelView({
               className="shrink-0 rounded-lg bg-rose-500/15 px-2.5 py-1 text-rose-200 transition-colors hover:bg-rose-500/25"
             >
               {t("agent.panel.configureAgent")}
+            </button>
+          )}
+          {guestModelHint && (
+            <button
+              type="button"
+              data-testid="agent-model-settings-btn"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent("voo:open-settings", { detail: { tab: "assistant" } }),
+                )
+              }
+              className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] text-neutral-200 transition-colors hover:bg-white/20"
+            >
+              {t("settings.title")}
             </button>
           )}
         </div>

@@ -599,3 +599,23 @@ describe("a guest whose model setup is the missing piece", () => {
     expect(count(html, 'data-testid="agent-configure-btn"')).toBe(1);
   });
 });
+
+describe("a guest whose model is unavailable", () => {
+  it("offers the Settings action the model hint names", () => {
+    // "This model is not available. Pick another one in Settings." named a
+    // next step the banner did not offer: a vanished model sets neither
+    // configError nor a sign-in code, so there was no button at all.
+    const html = render({
+      error: "Model not found", errorCode: "providerModelNotFound", signedIn: false,
+    });
+    expect(html).toContain("agent.guestHint.model");
+    expect(html).toContain('data-testid="agent-model-settings-btn"');
+  });
+
+  it("keeps that action off a hint that is not about the model", () => {
+    const html = render({
+      error: "Offline", errorCode: "networkInterrupted", signedIn: false,
+    });
+    expect(html).not.toContain('data-testid="agent-model-settings-btn"');
+  });
+});
