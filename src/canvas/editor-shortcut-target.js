@@ -124,19 +124,35 @@ const LAYERS_TREE_NAV_KEYS = new Set([
   "Home", "End", "PageUp", "PageDown",
 ]);
 
+/** Action Keys the layers tree consumes while it has focus. */
+const LAYERS_TREE_ACTION_KEYS = new Set([
+  "Delete", "Backspace", "Enter", "F2",
+]);
+
 /**
- * True when an unmodified navigation key belongs to the Layers tree.
+ * True when a key belongs to the Layers tree while it has focus.
  *
  * The editor's shortcut listener is a capture listener on window, so it runs
  * before the tree's React handler: without this guard a plain arrow in the
  * panel would nudge the canvas selection (and Shift+Arrow, ten px) before the
- * tree moved its own row focus. ⌘/Ctrl+↑↓ stay with the editor stage, which
- * reorders the stack, matching the tree's own modifier split.
+ * tree moved its own row focus, plain Delete would delete here and again in
+ * the tree, Enter would enter a group instead of renaming the row, and
+ * Escape would unwind the editor selection before the tree could collapse a
+ * multi-selection back to the focused row. Modified chords keep their editor
+ * meaning (⌘/Ctrl+↑↓ reorders the stack, ⌘/Ctrl+⌫ fills with the background
+ * colour, ⌘Enter ends a canvas edit), matching the tree's own modifier split.
  */
-function layersTreeOwnsKey(event) {
-  if (event.metaKey || event.ctrlKey) return false;
-  if (!LAYERS_TREE_NAV_KEYS.has(event.key)) return false;
-  return Boolean(event.target?.closest?.("[data-layers-list]"));
+function layersTreeOwnsKey(event, engine) {
+  if (!event.target?.closest?.("[data-layers-list]")) return false;
+  if (LAYERS_TREE_NAV_KEYS.has(event.key)) {
+    return !event.metaKey && !event.ctrlKey;
+  }
+  if (event.metaKey || event.ctrlKey || event.altKey) return false;
+  if (LAYERS_TREE_ACTION_KEYS.has(event.key)) return true;
+  if (event.key === "Escape") {
+    return (engine?.getSelectedIds?.()?.length ?? 0) > 1;
+  }
+  return false;
 }
 
 /** Resolve keyboard ownership before running gesture or canvas commands. */
@@ -162,9 +178,10 @@ export function shortcutTargetContext(event, context) {
   // moved activeElement: the keydown target is still a panel div, not an input,
   // so the text-editing guard above misses it and tool shortcuts fire instead.
   if (isSidebarSingleKeyEvent(event)) return null;
-  // Navigation keys in the Layers tree move its focus/selection; the canvas
-  // nudge must not also run for the same keydown.
-  if (layersTreeOwnsKey(event)) return null;
+  // Keys the layers tree owns (navigation, Delete/Enter/F2 rename, and
+  // Escape with a multi-selection) run in the tree only; the canvas stages
+  // would otherwise act on the same keydown first.
+  if (layersTreeOwnsKey(event, engine)) return null;
 
   const is3DTarget = Boolean(
     event.target.closest?.(

@@ -322,6 +322,7 @@ export default function useEditorLayerInteractions(model) {
       shiftKey: event.shiftKey,
       metaKey: event.metaKey,
       ctrlKey: event.ctrlKey,
+      altKey: event.altKey,
       items: visibleTreeItems,
       currentFocusedKey: currentTreeKey,
       anchorLayerId: anchorIdRef.current || (selectedIds.length > 0 ? selectedIds[0] : null) || (activeIndex >= 0 ? objects[activeIndex]?.id : null),

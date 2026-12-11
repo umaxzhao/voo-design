@@ -165,6 +165,7 @@ export function handleTreeNavigationKeyDown({
   shiftKey = false,
   metaKey = false,
   ctrlKey = false,
+  altKey = false,
   items = [],
   pageSize = 10,
   currentFocusedKey = null,
@@ -428,6 +429,11 @@ export function handleTreeNavigationKeyDown({
   }
 
   if (key === "Enter") {
+    // ⌘/Ctrl/Alt+Enter belongs to the editor stage (ending a canvas edit);
+    // the tree must not also rename the focused row for the same keydown.
+    if (metaKey || ctrlKey || altKey) {
+      return { handled: false, nextFocusedKey: currentFocusedKey };
+    }
     if (!currentItem)
       return { handled: false, nextFocusedKey: currentFocusedKey };
     if (currentItem.type === "layer") {
@@ -476,6 +482,11 @@ export function handleTreeNavigationKeyDown({
   }
 
   if (key === "Delete" || key === "Backspace") {
+    // ⌘/Ctrl/Alt+Delete is the editor stage's fill chord; the tree deletes
+    // only on the plain key so one keydown never fills *and* deletes.
+    if (metaKey || ctrlKey || altKey) {
+      return { handled: false, nextFocusedKey: currentFocusedKey };
+    }
     if (currentItem?.type === "layer" && callbacks.onDeleteSelected) {
       callbacks.onDeleteSelected();
       return { handled: true, nextFocusedKey: currentFocusedKey };
