@@ -49,6 +49,23 @@ describe("contrast on translucent surfaces", () => {
     expect(contrastViolations("text-neutral-400 bg-white/10")).toEqual([]);
   });
 
+  it("measures text on a semantic surface class against that surface", () => {
+    // Design.md §2 prefers `bg-surface-raised` / `bg-surface-hover` over raw
+    // neutral steps, but backgroundFor only understood hex, neutral-N and the
+    // white/black washes: a semantic surface fell back to the panel. That is
+    // the darker ground, so `text-neutral-500` passed at 3.78:1 while it is
+    // 2.22:1 on `bg-surface-hover` (#404040).
+    const [violation] = contrastViolations("text-neutral-500 bg-surface-hover");
+    expect(violation).toBeDefined();
+    expect(violation.messageId).toBe("contrastTextTone");
+    expect(violation.data.background).toBe(tokens.SURFACE.hover);
+    expect(Number.parseFloat(violation.data.ratio)).toBeLessThan(3);
+  });
+
+  it("keeps a compliant tone on a semantic surface clean", () => {
+    expect(contrastViolations("text-neutral-400 bg-surface-raised")).toEqual([]);
+  });
+
   it("lets a state background replace the resting one instead of stacking on it", () => {
     // `disabled:bg-white/[0.08]` overrides `bg-white` on the same element; it
     // does not paint a wash on top of it. Compositing over the resting colour

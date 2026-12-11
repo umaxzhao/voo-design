@@ -8,8 +8,11 @@ const COLOR_UTILITY =
 // and hover grounds are alpha washes (`bg-white/[0.08]`, `bg-white/10`). A wash
 // is lighter than the panel, so ignoring it measured text against a darker
 // ground than it actually sits on and let sub-3:1 pairs pass.
+// Tailwind's surface.canvas is the stage colour; every other role shares its
+// name with tokens.SURFACE.
+const SURFACE_ROLE = { canvas: "stage" };
 const BACKGROUND_UTILITY =
-  /^(.*?)bg-(?:\[(#[0-9a-f]{3,8})\]|neutral-(\d{2,3})|(white|black))(?:\/(\d{1,3}|\[0?\.\d+\]))?$/i;
+  /^(.*?)bg-(?:\[(#[0-9a-f]{3,8})\]|neutral-(\d{2,3})|(white|black)|surface-(canvas|card|panel|raised|hover))(?:\/(\d{1,3}|\[0?\.\d+\]))?$/i;
 // Named neutral text tones are measured too: the step floor (neutral-500 for
 // text, neutral-400 for placeholders) is derived from the panel, so the same
 // tone can fall under the floor on a lighter wash. Steps the static rules
@@ -47,7 +50,7 @@ function backgroundFor(tokens, variant) {
   for (const token of tokens) {
     const match = BACKGROUND_UTILITY.exec(token);
     if (!match) continue;
-    const [, prefix, hex, step, plain, opacity] = match;
+    const [, prefix, hex, step, plain, surface, opacity] = match;
     const color =
       hex ||
       (step
@@ -56,7 +59,9 @@ function backgroundFor(tokens, variant) {
           ? "#ffffff"
           : plain === "black"
             ? "#000000"
-            : null);
+            : surface
+              ? T.SURFACE[SURFACE_ROLE[surface] ?? surface]
+              : null);
     if (!color) continue;
     // `bg-white/[0.08]` spells the same opacity as `bg-white/8` in Tailwind's
     // bracket syntax; composite() wants a percentage.
