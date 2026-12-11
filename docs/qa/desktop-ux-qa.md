@@ -509,3 +509,5 @@ Keyboard: the textarea has the accessible name "Describe what to create on the c
 **Keyboard findings:** zoom-in activates with Enter and the Pages popover opens with Enter and closes with Escape (PASS). The layer-row context menu does **not** open with Shift+F10 or the ContextMenu key - the row only handles pointer right-click - so keyboard users must use the individual shortcuts (Cmd+R rename, Cmd+D duplicate, Delete). This is a real keyboard gap that is reported but not fixed here.
 
 **Responsive note:** at 390px the page switcher and layers panel are not rendered, so those surfaces are N/A; the zoom bar is present and clean in both themes at both widths.
+
+**Follow-up (fixed):** the layer-row context menu is now reachable from the keyboard. `handleListKeyDown` recognises Shift+F10 and the ContextMenu key (even when a row's name button holds focus) and opens the same menu anchored to the row. `tests/unit/layer_context_menu_keyboard.test.js` covers both keys plus the plain-F10 negative case, and a real-browser check confirmed both keys open the menu with the "Bring to front" item. Commit `9e575f9a`.
