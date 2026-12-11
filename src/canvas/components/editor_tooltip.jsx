@@ -12,14 +12,30 @@ import { createPortal } from "react-dom";
  * non-focusable wrapper is never read when its child takes focus. Existing
  * descriptions are kept.
  */
-export function withTooltipDescription(children, tooltipId) {
-  if (!tooltipId) return children;
+export function withTooltipDescription(children, tooltipId, label, enabled = true) {
   const describe = (child) => {
     if (!isValidElement(child)) return child;
     const existing = child.props["aria-describedby"];
-    return cloneElement(child, {
-      "aria-describedby": [existing, tooltipId].filter(Boolean).join(" "),
-    });
+    const describedBy = [existing, tooltipId].filter(Boolean).join(" ");
+    // A natively disabled button cannot take focus, so its explanation is
+    // unreachable. Keep a focusable group around it for the whole tooltip
+    // lifetime (not only while visible), and describe that group instead.
+    if (enabled && child.props.disabled) {
+      return (
+        <span
+          key={child.key ?? undefined}
+          tabIndex={0}
+          role="group"
+          aria-label={child.props["aria-label"] || child.props.title || label || undefined}
+          aria-describedby={tooltipId ? describedBy : undefined}
+          className="inline-flex"
+        >
+          {child}
+        </span>
+      );
+    }
+    if (!tooltipId) return child;
+    return cloneElement(child, { "aria-describedby": describedBy });
   };
   // Clone the single child in place. Children.toArray/map would attach a new
   // key, remount the trigger and drop focus the moment the tooltip opens.
@@ -138,7 +154,12 @@ export default function EditorTooltip({
       onBlur={handleBlur}
       className={`inline-flex items-center justify-center ${className}`}
     >
-      {withTooltipDescription(children, visible ? tooltipId : null)}
+      {withTooltipDescription(
+        children,
+        visible ? tooltipId : null,
+        title,
+        Boolean(title) && !disabled,
+      )}
       {visible && pos && typeof document !== "undefined"
         ? createPortal(
             <div

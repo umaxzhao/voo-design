@@ -31,11 +31,22 @@ await withEditorBrowser(
     await enabled.blur();
     await tooltip.waitFor({ state: "detached" });
 
-    // A disabled child still gets a tooltip through its wrapper.
-    const disabledWrapper = page.getByTestId("tip-disabled").locator("xpath=..");
-    await disabledWrapper.hover();
+    // A disabled child is reachable by keyboard through its focusable group.
+    await enabled.focus();
+    await page.keyboard.press("Tab");
+    await page.waitForFunction(
+      () =>
+        document.activeElement?.tagName === "SPAN" &&
+        document.activeElement?.getAttribute("aria-label") === "Disabled tip",
+    );
     await tooltip.waitFor();
     assert.match(await tooltip.innerText(), /Disabled tip/);
+    assert.equal(
+      await page.evaluate(() => document.activeElement?.getAttribute("aria-describedby")),
+      await tooltip.getAttribute("id"),
+    );
+    await page.keyboard.press("Escape");
+    await tooltip.waitFor({ state: "detached" });
 
     // An explicitly suppressed tooltip never appears.
     await page.getByTestId("tip-suppressed").hover();
