@@ -917,6 +917,16 @@ it("keeps a stroke on an image layer", async () => {
   expect(back.document.nodes[0].strokeOpacity).toBeCloseTo(0.5, 5);
 });
 
+it("keeps a hidden stroke hidden through the save path", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ffffff",
+    stroke: "#ff0000", strokeWidth: 2, strokeHidden: true }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  // The paint is written with its colour but not shown; Figma has no separate hidden flag.
+  expect(container.message.nodeChanges.at(-1).strokePaints[0]).toMatchObject({ type: "SOLID", visible: false });
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ stroke: "#ff0000", strokeWidth: 2, strokeHidden: true });
+});
+
 it("keeps an image stroke through the save path", async () => {
   const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 7, 7, 7]);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));

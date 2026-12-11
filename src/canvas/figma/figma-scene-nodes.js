@@ -126,15 +126,24 @@ function note(ctx, message) {
 function strokePaintsOf(raw) {
   const width = asNumber(raw.strokeWeight);
   if (!(width > 0)) return [];
-  return asArray(raw.strokePaints).filter((paint) => paint && paint.visible !== false).map((paint) => {
-    // Opacity is kept on the paint entry, as the fill importer does.
-    const stroke = solidPaintHex([{ ...paint, opacity: 1 }]) ?? gradientPaintFill([paint]);
+  return asArray(raw.strokePaints).filter(Boolean).map((paint) => {
+    // Opacity is kept on the paint entry, as the fill importer does. A hidden
+    // paint keeps its colour so the editor can restore its hidden stroke.
+    const stroke = solidPaintHex([{ ...paint, visible: true, opacity: 1 }]) ?? gradientPaintFill([{ ...paint, visible: true }]);
     if (!stroke) return null;
     return {
-      stroke, strokeWidth: width, strokeOpacity: asNumber(paint.opacity, 1), visible: true,
+      stroke, strokeWidth: width, strokeOpacity: asNumber(paint.opacity, 1), visible: paint.visible !== false,
       ...(paint.blendMode && paint.blendMode !== "NORMAL" ? { blendMode: blendModeOf(paint) } : {}),
     };
   }).filter(Boolean);
+}
+
+/** The primary stroke's editor fields; a hidden native paint restores the hidden flag. */
+function primaryStrokeFields(paint) {
+  if (!paint) return {};
+  return { stroke: paint.stroke, strokeWidth: paint.strokeWidth,
+    ...(paint.strokeOpacity !== undefined ? { strokeOpacity: paint.strokeOpacity } : {}),
+    ...(paint.visible === false ? { strokeHidden: true } : {}) };
 }
 
 function buildLeaf(node, box, ctx) {
@@ -203,9 +212,8 @@ function buildLeaf(node, box, ctx) {
       // A text stroke is painted by the text renderer for straight and curved text.
       ...(() => {
         const textStrokes = strokePaintsOf(node.raw);
-        const primary = textStrokes[0];
         return {
-          ...(primary ? { stroke: primary.stroke, strokeWidth: primary.strokeWidth, strokeOpacity: primary.strokeOpacity ?? 1 } : {}),
+          ...primaryStrokeFields(textStrokes[0]),
           ...(textStrokes.length > 1 ? { strokes: textStrokes } : {}),
         };
       })(),
@@ -240,10 +248,9 @@ function buildLeaf(node, box, ctx) {
       }
       // An image layer keeps its stroke (and stacked strokes) like any leaf.
       const imageStrokes = strokePaintsOf(node.raw);
-      const imageStroke = imageStrokes[0]?.stroke;
       return applyCommon(node, ctx, {
         ...createImageNode({ ...box, imageId, name: node.name }),
-        ...(imageStroke ? { stroke: imageStroke, strokeWidth: imageStrokes[0].strokeWidth, strokeOpacity: imageStrokes[0].strokeOpacity ?? 1 } : {}),
+        ...primaryStrokeFields(imageStrokes[0]),
         ...(imageStrokes.length > 1 ? { strokes: imageStrokes } : {}),
       });
     }
@@ -260,8 +267,7 @@ function buildLeaf(node, box, ctx) {
       const primary = pathStrokes[0];
       return applyCommon(node, ctx, {
         ...pen, name: node.name,
-        ...(primary && (!pen.stroke || pen.stroke === "transparent")
-          ? { stroke: primary.stroke, strokeWidth: primary.strokeWidth, strokeOpacity: primary.strokeOpacity ?? 1 } : {}),
+        ...(primary && (!pen.stroke || pen.stroke === "transparent") ? primaryStrokeFields(primary) : {}),
         ...(pathStrokes.length > 1 ? { strokes: pathStrokes } : {}),
       });
     }
@@ -277,10 +283,11 @@ function buildLeaf(node, box, ctx) {
   const strokeWidth = strokeColor && asNumber(node.raw.strokeWeight) > 0 ? asNumber(node.raw.strokeWeight) : 0;
   // The first paint's opacity is the primary stroke's, as with the fill list.
   const strokeOpacity = strokePaints[0]?.strokeOpacity;
+  const strokeHidden = strokePaints[0]?.visible === false ? { strokeHidden: true } : {};
   const layered = strokePaints.length > 1 ? { strokes: strokePaints } : {};
 
   if (ELLIPSE_TYPES.has(node.type)) {
-    return applyCommon(node, ctx, { ...createEllipseNode({ ...box, fill, stroke, strokeWidth }), ...(strokeOpacity !== undefined ? { strokeOpacity } : {}), ...layered, name: node.name });
+    return applyCommon(node, ctx, { ...createEllipseNode({ ...box, fill, stroke, strokeWidth }), ...(strokeOpacity !== undefined ? { strokeOpacity } : {}), ...strokeHidden, ...layered, name: node.name });
   }
 
   if (!RECT_TYPES.has(node.type) && !CONTAINER_TYPES.has(node.type) && !VECTOR_TYPES.has(node.type)) {
@@ -289,7 +296,7 @@ function buildLeaf(node, box, ctx) {
   const rect = createRectNode({ ...box, fill, stroke, strokeWidth });
   const radius = asNumber(node.raw.cornerRadius);
   if (radius > 0) rect.cornerRadius = radius;
-  return applyCommon(node, ctx, { ...rect, ...(strokeOpacity !== undefined ? { strokeOpacity } : {}), ...layered, name: node.name });
+  return applyCommon(node, ctx, { ...rect, ...(strokeOpacity !== undefined ? { strokeOpacity } : {}), ...strokeHidden, ...layered, name: node.name });
 }
 
 /**

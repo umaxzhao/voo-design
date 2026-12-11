@@ -112,10 +112,13 @@ function strokePaintsOf(node, imageAssets) {
     });
   }
   // A gradient stroke has no hex colour; keep it as a native paint. Its own
-  // sub-opacity multiplies the paint opacity, like a fill's.
+  // sub-opacity multiplies the paint opacity, like a fill's. A hidden stroke
+  // keeps its paint but is written invisible, as Figma toggles stroke visibility.
   const paints = solidPaints(node.stroke);
   const opacity = Number.isFinite(node.strokeOpacity) ? Math.max(0, Math.min(1, node.strokeOpacity)) : 1;
-  return paints.length ? paints.map((paint) => ({ ...paint, opacity: paint.opacity * opacity })) : paintOf(node.stroke, opacity);
+  const visible = node.strokeHidden !== true;
+  return paints.length ? paints.map((paint) => ({ ...paint, opacity: paint.opacity * opacity, visible }))
+    : paintOf(node.stroke, opacity, visible);
 }
 
 function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", imageAsset = null, imageStyle = null) {
