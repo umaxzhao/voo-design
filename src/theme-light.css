@@ -145,7 +145,7 @@ html[data-theme="light"] [class*="text-white/50"] {
 
 /* Brand mint is unreadable on white: darker green keeps the hue with >= 4.5:1 contrast. */
 html[data-theme="light"] [class*="text-[#a7ffd4]"],
-html[data-theme="light"] [class*="text-[#b2ffd6]"] {
+html[data-theme="light"] [class*="text-[#a7ffd4]"] {
   color: #0d7647 !important;
 }
 
