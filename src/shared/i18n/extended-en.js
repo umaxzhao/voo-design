@@ -1333,6 +1333,8 @@ export default {
   "editor.menu.selectSame.kind": "Select layers of same type",
   "editor.history.entry.pasteStyle": "Paste properties",
   "editor.menu.copySvg": "Copy as SVG",
+  "editor.menu.copyPng": "Copy as PNG",
+  "editor.menu.copyPngFailed": "Could not copy the selection as PNG",
   "editor.menu.editSvg": "Edit SVG…",
   "editor.menu.insertIcon": "Insert Vector Icon…",
   "editor.svgModal.title": "Edit SVG",

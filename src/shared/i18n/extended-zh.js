@@ -1310,6 +1310,8 @@ export default {
   "editor.menu.selectSame.kind": "选择相同类型的图层",
   "editor.history.entry.pasteStyle": "粘贴属性",
   "editor.menu.copySvg": "复制为SVG",
+  "editor.menu.copyPng": "复制为PNG",
+  "editor.menu.copyPngFailed": "无法将所选内容复制为PNG",
   "editor.menu.editSvg": "编辑SVG…",
   "editor.menu.insertIcon": "插入矢量图标…",
   "editor.svgModal.title": "编辑SVG源码",
