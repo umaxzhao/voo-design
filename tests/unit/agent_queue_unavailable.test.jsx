@@ -157,3 +157,34 @@ describe("guest hints for the wider error set", () => {
     expect(html).not.toContain('data-testid="agent-guest-hint"');
   });
 });
+
+describe("guest hints vs the known error codes", () => {
+  it("never returns an unknown hint for a known code", async () => {
+    const { knownErrorCodes } = await import("../../src/canvas/error_text.js");
+    const { guestHintKey } = await import("../../src/canvas/components/agent-panel/agent_panel_view.jsx");
+    const codes = knownErrorCodes();
+    expect(codes.length).toBeGreaterThan(20);
+    for (const code of codes) {
+      const hint = guestHintKey(code);
+      expect(hint === null || hint.startsWith("agent.guestHint."), code).toBe(true);
+    }
+  });
+
+  it("covers every agent-facing code", async () => {
+    const { guestHintKey } = await import("../../src/canvas/components/agent-panel/agent_panel_view.jsx");
+    for (const code of ["networkInterrupted", "streamInterrupted", "tooManyRequests",
+      "providerQuota", "providerServerBusy", "providerUpstreamTimeout",
+      "agentContextOverflow", "agentStepLimit", "providerModelNotFound",
+      "providerUnauthorized", "localBackend.unreachable"]) {
+      expect(guestHintKey(code), code).toBeTruthy();
+    }
+  });
+
+  it("falls back to the raw text for an unmapped code", async () => {
+    const { guestHintKey } = await import("../../src/canvas/components/agent-panel/agent_panel_view.jsx");
+    expect(guestHintKey("unknownCode")).toBeNull();
+    const html = render({ error: "Raw upstream detail", errorCode: "unknownCode", signedIn: false });
+    expect(html).toContain("Raw upstream detail");
+    expect(html).not.toContain('data-testid="agent-guest-hint"');
+  });
+});
