@@ -32,6 +32,20 @@ function withSegments(block) {
   return { ...block, segments };
 }
 
+/**
+ * A fence opener: three or more backticks or tildes, then an optional info
+ * string. SKILL.md is ordinary markdown, so it uses the same fences it does:
+ * a tilde fence, an info string with attributes ("bash copy") and a longer
+ * fence wrapping a shorter one all occur in real files.
+ */
+const FENCE_PATTERN = /^(`{3,}|~{3,})\s*([^`]*)$/;
+
+function readFence(line) {
+  const match = String(line).match(FENCE_PATTERN);
+  if (!match) return null;
+  return { marker: match[1], length: match[1].length, char: match[1][0], info: match[2].trim() };
+}
+
 export function parseSkillPreview(raw) {
   const text = String(raw ?? "").replace(/\r\n/g, "\n");
   const blocks = [];
@@ -45,9 +59,13 @@ export function parseSkillPreview(raw) {
     buffer = [];
   };
   for (const line of text.split("\n")) {
-    const fence = line.match(/^```(\w*)\s*$/);
+    const fence = readFence(line);
     if (code) {
-      if (fence) {
+      // A closing fence uses the opener's character and is at least as long,
+      // so a ``` sample inside a ```` block stays sample text.
+      const closes =
+        fence && fence.char === code.char && fence.length >= code.fenceLength && !fence.info;
+      if (closes) {
         blocks.push({ type: "code", language: code.language, text: code.lines.join("\n") });
         code = null;
       } else {
@@ -57,7 +75,9 @@ export function parseSkillPreview(raw) {
     }
     if (fence) {
       flushText();
-      code = { language: fence[1] || "", lines: [] };
+      // Only the first word of the info string is the language; the rest are
+      // attributes ("bash copy", "js title=app.js").
+      code = { language: fence.info.split(/\s+/)[0] || "", lines: [], char: fence.char, fenceLength: fence.length };
       continue;
     }
     buffer.push(line);

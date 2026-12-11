@@ -52,6 +52,30 @@ describe("parseSkillPreview", () => {
     expect(blocks[0]).toMatchObject({ type: "code", language: "js", text: "x" });
   });
 
+  it("accepts an info string with more than one word", () => {
+    const blocks = parseSkillPreview("Run this:\n```bash copy\nnpm ci\n```");
+    expect(blocks.map((b) => b.type)).toEqual(["text", "code"]);
+    expect(blocks[1]).toMatchObject({ type: "code", language: "bash", text: "npm ci" });
+  });
+
+  it("accepts a tilde fence", () => {
+    const blocks = parseSkillPreview("~~~js\nconst a = 1;\n~~~");
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toMatchObject({ type: "code", language: "js", text: "const a = 1;" });
+  });
+
+  it("closes only on a fence at least as long as the opener", () => {
+    const blocks = parseSkillPreview("```js\nx\n````");
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toMatchObject({ type: "code", text: "x" });
+  });
+
+  it("keeps a shorter fence inside a longer one", () => {
+    const blocks = parseSkillPreview("````md\n```js\nx\n```\n````");
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toMatchObject({ type: "code", language: "md", text: "```js\nx\n```" });
+  });
+
   it("keeps long content whole instead of truncating it", () => {
     const paragraph = `${"长内容段落 ".repeat(120)}\n`;
     const raw = paragraph.repeat(20) + "```md\n" + "code line\n".repeat(200) + "```";
