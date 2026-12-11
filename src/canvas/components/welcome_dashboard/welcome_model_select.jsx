@@ -93,6 +93,11 @@ export default function WelcomeModelSelect({
     : trialSpent
       ? "agent.guestHint.credits"
       : null;
+  // The agent panel already shows how much trial is left; this screen only
+  // reacted once it was gone. A guest picking a model here should know the
+  // remaining free credits before the first submit.
+  const trialCreditsKnown =
+    !signedIn && typeof creditsBalance === "number";
   return (
     <>
       <FlatSelect
@@ -106,6 +111,15 @@ export default function WelcomeModelSelect({
         panelClassName="!z-[400]"
         portal
       />
+      {trialCreditsKnown ? (
+        <span
+          data-testid="welcome-model-credits"
+          data-credits={creditsBalance}
+          className="hidden shrink-0 whitespace-nowrap text-[11px] text-neutral-400 sm:inline"
+        >
+          {t("welcome.prompt.trialCredits", { count: creditsBalance })}
+        </span>
+      ) : null}
       {signInHint ? (
         <button
           type="button"

@@ -77,3 +77,25 @@ describe("the welcome model picker for a signed-out visitor", () => {
     expect(html).not.toContain('data-testid="welcome-model-signin"');
   });
 });
+
+// The agent panel shows the remaining trial credits, but the welcome screen
+// only reacted once they were gone: a guest choosing a model here had no idea
+// how much free trial was left before the first submit.
+describe("the free trial credits on the welcome picker", () => {
+  beforeEach(() =>
+    useUserStore.setState({ user: { isLoggedIn: false }, creditsBalance: null }),
+  );
+
+  it("shows how much trial is left for a signed-out visitor", () => {
+    useUserStore.setState({ creditsBalance: 5 });
+    const html = render({ selectedModel: "credits::voo-trial" });
+    expect(html).toContain('data-testid="welcome-model-credits"');
+    expect(html).toContain(t("welcome.prompt.trialCredits", { count: 5 }));
+  });
+
+  it("keeps the account balance off the welcome picker for a signed-in user", () => {
+    useUserStore.setState({ user: { isLoggedIn: true }, creditsBalance: 5 });
+    const html = render({ selectedModel: "credits::voo-trial" });
+    expect(html).not.toContain('data-testid="welcome-model-credits"');
+  });
+});
