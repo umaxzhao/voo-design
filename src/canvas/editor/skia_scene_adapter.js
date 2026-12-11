@@ -7,7 +7,7 @@ import { isPlainRectList } from "./render_plain_rects.js";
  * Facade module re-exporting documentToScene and documentsToScene.
  */
 
-import { resolveCornerRadii } from "./scene_model_core.js";
+import { NODE_KIND, resolveCornerRadii } from "./scene_model_core.js";
 import { isGroupNode, isHiddenByGroup } from "./scene_model.js";
 import { isFrameSelectionBoundary } from "./frame-selection-unit.js";
 import { cachedElementFor as elementFor, isCacheableVector } from "./skia-rect-scene-cache.js";
@@ -78,6 +78,22 @@ function requiresNodeFallback(node) {
   fallbackNodes.set(node, fallback);
   return fallback;
 }
+/**
+ * A layer smaller than one device pixel on both axes while the camera moves
+ * paints a dot indistinguishable from its neighbours, and a pan or zoom
+ * redraws every one of them. The viewport repaints exactly once the camera
+ * settles (see camera_motion.js), so this only ever shortens a gesture.
+ *
+ * Containers stay: their children carry their own scene entries and refer to
+ * them as parents, and mask/clip bases are referenced by other elements.
+ */
+export function belowPixelDuringMotion(node, zoom, cameraMoving) {
+  if (!cameraMoving || !(zoom > 0)) return false;
+  if (node.isFrame || isGroupNode(node) || node.kind === NODE_KIND.BOOLEAN) return false;
+  if (node.kind === NODE_KIND.ADJUSTMENT || node.maskId || node.maskBase || node.clipTo) return false;
+  return Math.abs(node.width ?? 0) * zoom < 1 && Math.abs(node.height ?? 0) * zoom < 1;
+}
+
 export function requiresCanvas2dMediaFallback(doc) {
   if (!doc || typeof doc !== "object") return false;
   const cached = fallbackDocuments.get(doc);
@@ -103,7 +119,9 @@ export function documentToScene(doc, {
   resolveImageUrl,
   visibleRect,
   vectorSlots = null,
-  hiddenNodeId = null
+  hiddenNodeId = null,
+  cameraMoving = false,
+  zoom = 1
 }) {
   if (requiresCanvas2dMediaFallback(doc)) {
     throw new Error("Media and motion documents require the Canvas2D renderer");
@@ -158,6 +176,7 @@ export function documentToScene(doc, {
       const x = (node.x ?? 0) + offsetX;
       const y = (node.y ?? 0) + offsetY;
       if (visibleRect && (x + node.width < visibleRect.minX || y + node.height < visibleRect.minY || x > visibleRect.maxX || y > visibleRect.maxY)) continue;
+      if (belowPixelDuringMotion(node, zoom, cameraMoving)) continue;
       elements.push(elementFor(node, index, offsetX, offsetY, resolveImageUrl, doc, parentId));
     }
     return elements;
@@ -174,6 +193,7 @@ export function documentToScene(doc, {
         x: (node.x ?? 0) + offsetX, y: (node.y ?? 0) + offsetY,
         width: node.width ?? 0, height: node.height ?? 0
       }, visibleRect)) continue;
+      if (belowPixelDuringMotion(node, zoom, cameraMoving)) continue;
       const element = elementFor(node, index, offsetX, offsetY, resolveImageUrl, doc, parentId);
       if (Array.isArray(element)) {
         for (const part of element) elements.push(part);
@@ -188,7 +208,7 @@ export function documentToScene(doc, {
   // through the folder rather than through their own `visible` flag. Both
   // rules are the ones drawNode applies, so the two renderers agree about
   // what is on screen.
-  ).filter(node => (!hiddenNodeId || node.id !== hiddenNodeId) && (!isGroupNode(node) || isFrameSelectionBoundary(node)) && !isHiddenByGroup(doc, node)).filter(node => {
+  ).filter(node => (!hiddenNodeId || node.id !== hiddenNodeId) && (!isGroupNode(node) || isFrameSelectionBoundary(node)) && !isHiddenByGroup(doc, node) && !belowPixelDuringMotion(node, zoom, cameraMoving)).filter(node => {
     if (!visibleRect) return true;
     const nodeBox = {
       x: (node.x ?? 0) + offsetX,
@@ -225,7 +245,9 @@ export function documentsToScene(docs, {
   layouts,
   spatialIndex,
   visibleRect,
-  hiddenNodeId = null
+  hiddenNodeId = null,
+  cameraMoving = false,
+  zoom = 1
 } = {}) {
   // Native paint-order array avoids a full document filter on camera frames.
   const only = docs.length === 1 ? docs[0] : null;
@@ -240,7 +262,9 @@ export function documentsToScene(docs, {
     }, {
       resolveImageUrl,
       visibleRect,
-      hiddenNodeId
+      hiddenNodeId,
+      cameraMoving,
+      zoom
     });
   }
   const nativeIndex = spatialIndex?.drawList && spatialIndex.nodes === only?.nodes;
@@ -254,7 +278,7 @@ export function documentsToScene(docs, {
       // original array already gives us the correct paint order.
       const vectorSlots = hits.length === only.nodes.length ? null : hits.map(({ id }) => order.get(String(id)));
       if (vectorSlots && !nativeIndex) vectorSlots.sort((a, b) => a - b);
-      return documentToScene(only, { resolveImageUrl, visibleRect, vectorSlots, hiddenNodeId });
+      return documentToScene(only, { resolveImageUrl, visibleRect, vectorSlots, hiddenNodeId, cameraMoving, zoom });
     }
   }
   const elements = [];
@@ -295,7 +319,9 @@ export function documentsToScene(docs, {
       offsetY: docOffsetY,
       resolveImageUrl,
       visibleRect,
-      hiddenNodeId
+      hiddenNodeId,
+      cameraMoving,
+      zoom
     })) elements.push(element);
     if (axis === "horizontal") offsetX += doc.width + PAGE_GAP;else offsetY += doc.height + PAGE_GAP;
   }
