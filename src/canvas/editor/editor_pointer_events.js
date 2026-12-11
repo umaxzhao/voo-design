@@ -174,7 +174,7 @@ export function createPointerDownDispatcher({
   return { dispatchDown };
 }
 
-export function handleEditorDoubleClick(event, { api, nodeHandleUnder } = {}) {
+export function handleEditorDoubleClick(event, { api, nodeHandleUnder, selectionBeforeSequence } = {}) {
   if (api.getTool() === TOOL.CROP && api.getCropRect?.()) {
     const point = api.toDocPoint(event.clientX, event.clientY);
     const rect = api.getCropRect();
@@ -232,9 +232,16 @@ export function handleEditorDoubleClick(event, { api, nodeHandleUnder } = {}) {
       (hit.kind === NODE_KIND.TEXT ||
         (hit.kind === NODE_KIND.PATH && hit.pen === true)),
   );
+  // The first click of a double-click promotes a leaf to its group unit, so a
+  // container can own the selection without the user having chosen it. Only
+  // drill when something was already selected before this click sequence;
+  // otherwise the leaf under the pointer is what was aimed at.
+  const selectionPreexisted =
+    selectionBeforeSequence == null || selectionBeforeSequence.length > 0;
   const selectedIsContainer = Boolean(
-    selectedGroup ||
-      (selected && (isFrameSelectionBoundary(selected) || selected.kind === NODE_KIND.GROUP)),
+    selectionPreexisted &&
+      (selectedGroup ||
+        (selected && (isFrameSelectionBoundary(selected) || selected.kind === NODE_KIND.GROUP))),
   );
   if (hit && selectedIsContainer && !directEditHit && currentTool === TOOL.SELECT && drillOneLevel(api, hit)) return;
   // With nothing selected, a directly editable leaf wins: text edits in place
