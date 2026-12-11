@@ -305,3 +305,9 @@ e2e 新增场景：同一窗口里 Voo 输入 `draft for Voo`，切到 Hex 时�
 - 面板没有水平滚动（`scrollWidth === clientWidth`）。首次运行时发现面板横向溢出 237px，原因是 Agent 面板头部的 Bot 切换按钮 `shrink-0` 且 codename 没有截断（按钮宽 417px）；已改为 `min-w-0` + `truncate` 并让 chevron `shrink-0`。
 
 相关单测连续两次 40 文件 / 387 用例通过；e2e 连续两次 PASS（`PASS attribution at 390px: badge and composer truncate "超长名称测试机器人用于验…", aria keeps 31 chars`）。
+
+### 9.14 320px 与欢迎页模型选择器
+
+- Agent 面板在 320×844 下重复 9.13 的全部断言：消息徽标和输入框指示器的 codename 以 ellipsis 截断、头像可见、`aria-label` 保留完整名称、指示器不超出视口、面板无水平滚动。全部通过，无需新的修复。
+- 欢迎页模型选择器（`WelcomeModelSelect` → `FlatSelect`）在 320px 下用同一个超长名称作为 mock 模型 label：触发器文本以 ellipsis 截断、保留 `aria-label="Model"` 和 `aria-haspopup="listbox"`；下拉面板（200px 宽，x=85..285）完整落在视口内；选项文本在 DOM 中保留完整名称、视觉上截断；页面无水平滚动（`scrollWidth === innerWidth`）。
+- e2e 连续两次 PASS：`PASS welcome model picker at 320px: trigger and option truncate, full name kept, no overflow`。

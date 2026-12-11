@@ -578,8 +578,8 @@ async function runSharedHistory(browser) {
 const LONG_BOT_ID = "custom-bot-qa-long";
 const LONG_BOT_NAME = "超长名称测试机器人用于验证归属标签在窄屏下能否干净截断而不溢出";
 
-async function runAttributionNarrow(browser) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+async function runAttributionNarrow(browser, width = 390) {
+  const context = await browser.newContext({ viewport: { width, height: 844 } });
   try {
     await context.addInitScript(({ botId, botName }) => {
       localStorage.setItem("voo.agent.customPersonas", JSON.stringify([{
@@ -665,7 +665,83 @@ async function runAttributionNarrow(browser) {
     assert.equal(measured.composerNameTruncated, true, "the composer name should truncate");
     if (measured.panelOverflow > 1) console.log("OVERFLOW DIAG", JSON.stringify(measured.overflowing, null, 1));
     assert.ok(measured.panelOverflow <= 1, `the panel should not scroll horizontally: ${measured.panelOverflow}`);
-    console.log(`PASS attribution at 390px: badge and composer truncate "${measured.badgeText.slice(0, 12)}…", aria keeps ${expectedName.length} chars`);
+    console.log(`PASS attribution at ${width}px: badge and composer truncate "${measured.badgeText.slice(0, 12)}…", aria keeps ${expectedName.length} chars`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** The welcome-page model picker with a long model name at a narrow width. */
+async function runWelcomePickerNarrow(browser, width = 320) {
+  const context = await browser.newContext({ viewport: { width, height: 700 } });
+  try {
+    await context.addInitScript(({ botId, botName, user }) => {
+      localStorage.setItem("voo.user.account", JSON.stringify(user));
+      localStorage.setItem("voo.agent.customPersonas", JSON.stringify([{
+        id: botId, name: botName, desc: "QA", instructions: "",
+        bot: { codename: botName, role: "QA", shape: "hexagon", color: "#FF6B00", eyeStyle: "square" },
+      }]));
+      localStorage.setItem("voo.agent.activePersonaId", botId);
+      localStorage.setItem("voo.agent.dockBotIds", JSON.stringify([botId]));
+      localStorage.setItem("agent.modelByBot", JSON.stringify({ [botId]: "credits::gemini-3.1-flash-lite" }));
+    }, { botId: LONG_BOT_ID, botName: LONG_BOT_NAME, user: MOCK_USER });
+    await context.route("https://voo.run/**", (route) =>
+      route.request().url().includes("/v1/ai/models")
+        ? route.fulfill({ json: { items: [
+            { id: "voo-trial", label: "Test Model", kind: "text", upstream: "opencode" },
+            { id: "gemini-3.1-flash-lite", label: LONG_BOT_NAME, kind: "text", upstream: "opencode", releaseDate: "2026-12-01" },
+          ], updatedAt: "2026-12-11T00:00:00Z" } })
+        : route.fulfill({ status: 404, body: "" }),
+    );
+    const page = await context.newPage();
+    page.on("pageerror", (error) => pageErrors.push(error.stack ?? String(error)));
+    await page.goto(`${origin}/?voo-test=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await page.waitForTimeout(4000);
+    const trigger = page.locator('button[aria-label="Model"]').first();
+    await trigger.waitFor({ timeout: 30000 });
+    await trigger.click();
+    await page.waitForTimeout(800);
+
+    const measured = await page.evaluate((expected) => {
+      const triggerElement = document.querySelector('button[aria-label="Model"]');
+      const triggerLabel = triggerElement?.querySelector("span.truncate");
+      const panel = document.querySelector('[role="listbox"]');
+      const option = [...(panel?.querySelectorAll('[role="option"]') ?? [])]
+        .find((entry) => entry.textContent?.includes(expected.slice(0, 8)));
+      const optionLabel = option?.querySelector("span.truncate");
+      const box = (element) => {
+        if (!element) return null;
+        const rect = element.getBoundingClientRect();
+        return { x: rect.x, right: rect.right, width: rect.width };
+      };
+      return {
+        triggerAria: triggerElement?.getAttribute("aria-label") ?? "",
+        triggerHaspopup: triggerElement?.getAttribute("aria-haspopup") ?? "",
+        triggerBox: box(triggerElement),
+        triggerText: triggerLabel?.textContent ?? "",
+        triggerTruncated: triggerLabel ? triggerLabel.scrollWidth > triggerLabel.clientWidth : false,
+        triggerTextOverflow: triggerLabel ? getComputedStyle(triggerLabel).textOverflow : "",
+        panelAria: panel?.getAttribute("aria-label") ?? "",
+        panelBox: box(panel),
+        optionText: optionLabel?.textContent ?? "",
+        optionTruncated: optionLabel ? optionLabel.scrollWidth > optionLabel.clientWidth : false,
+        optionTextOverflow: optionLabel ? getComputedStyle(optionLabel).textOverflow : "",
+        viewport: window.innerWidth,
+        pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    }, LONG_BOT_NAME);
+
+    assert.equal(measured.triggerAria, "Model");
+    assert.equal(measured.triggerHaspopup, "listbox");
+    assert.equal(measured.triggerTextOverflow, "ellipsis");
+    assert.equal(measured.triggerTruncated, true, "the selected long name should truncate in the trigger");
+    assert.ok(measured.triggerBox.right <= measured.viewport + 0.5 && measured.triggerBox.x >= 0);
+    assert.equal(measured.panelAria, "Model");
+    assert.ok(measured.panelBox.x >= 0 && measured.panelBox.right <= measured.viewport + 0.5, `panel should fit: ${JSON.stringify(measured.panelBox)}`);
+    assert.equal(measured.optionText, LONG_BOT_NAME.slice(0, 40), "the option keeps the full name in the DOM");
+    assert.equal(measured.optionTextOverflow, "ellipsis");
+    assert.ok(measured.pageOverflow <= 1, `the welcome page should not scroll horizontally: ${measured.pageOverflow}`);
+    console.log(`PASS welcome model picker at ${width}px: trigger and option truncate, full name kept, no overflow`);
   } finally {
     await context.close();
   }
@@ -735,8 +811,12 @@ try {
   // 10. Conversation history is panel-level and shared across bots.
   await runSharedHistory(browser);
 
-  // 11. Attribution at 390px with a maximum-length bot name.
-  await runAttributionNarrow(browser);
+  // 11. Attribution at narrow widths with a maximum-length bot name.
+  await runAttributionNarrow(browser, 390);
+  await runAttributionNarrow(browser, 320);
+
+  // 12. The welcome model picker with the same long name.
+  await runWelcomePickerNarrow(browser, 320);
 
   assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join("\n")}`);
   console.log("agent_multi_bot_models: PASS");
