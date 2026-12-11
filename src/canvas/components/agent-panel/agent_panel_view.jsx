@@ -110,8 +110,28 @@ const GUEST_HINT = {
   jobTimeout: "agent.guestHint.busy",
   videoDurationInvalid: "agent.guestHint.video",
   videoDurationUnsupported: "agent.guestHint.video",
+  // Not retryable as-is: the input, format or setup must change.
+  emptyPrompt: "agent.guestHint.adjust",
+  noText: "agent.guestHint.adjust",
+  textUnsupported: "agent.guestHint.adjust",
+  layoutParse: "agent.guestHint.adjust",
+  layoutNoHtml: "agent.guestHint.adjust",
+  layoutModuleLoad: "agent.guestHint.adjust",
+  layoutReferenceMissing: "agent.guestHint.adjust",
+  layoutReferenceUnreadable: "agent.guestHint.adjust",
+  layoutReferenceVisionRequired: "agent.guestHint.model",
+  providerUnsupportedMedia: "agent.guestHint.format",
+  providerTransparentFormatRequired: "agent.guestHint.format",
+  providerModelRequired: "agent.guestHint.model",
+  providerInvalidBaseUrl: "agent.guestHint.setup",
+  providerHostDenied: "agent.guestHint.setup",
+  providerUnsupported: "agent.guestHint.setup",
+  providerStorageUnavailable: "agent.guestHint.setup",
   // Retryable provider failures
   providerRequestFailed: "agent.guestHint.retry",
+  replyIncomplete: "agent.guestHint.retry",
+  staleReply: "agent.guestHint.retry",
+  layerMaskNotReady: "agent.guestHint.retry",
   providerInvalidResponse: "agent.guestHint.retry",
   providerJobFailed: "agent.guestHint.retry",
   providerNoResult: "agent.guestHint.retry",
@@ -127,7 +147,20 @@ const GUEST_HINT = {
   "cli.failed": "agent.guestHint.unavailable",
 };
 
+/**
+ * Codes that only mean "your credits are gone" whichever surface raised them:
+ * a chat turn, an image render or a priced-model check. They share one line so
+ * the visitor reads the same next step everywhere; other media failures keep
+ * their retry/busy hint, where "quota used up" would simply be untrue.
+ */
+const CREDITS_HINT_CODES = new Set([
+  "insufficientCredits",
+  "providerQuota",
+  "modelNotPriced",
+]);
+
 export function guestHintKey(errorCode) {
+  if (CREDITS_HINT_CODES.has(errorCode)) return "agent.guestHint.credits";
   return GUEST_HINT[errorCode] ?? null;
 }
 
