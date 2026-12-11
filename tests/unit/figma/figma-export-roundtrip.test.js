@@ -930,6 +930,13 @@ it("records an image's original dimensions from its bytes", async () => {
   expect(paint.originalImageHeight).toBe(480);
 });
 
+it("keeps a conic gradient's start angle", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50,
+    fill: "conic-gradient(from 45deg at 50% 50%, #ff0000 0%, #0000ff 100%)" }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(String(back.document.nodes[0].fill)).toContain("from 45deg");
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },

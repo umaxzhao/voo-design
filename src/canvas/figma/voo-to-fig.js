@@ -149,9 +149,13 @@ function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", i
   const g = gradient.geometry ?? gradient;
   if (gradient.type !== "linear") {
     const width = (g.width ?? 100) / 100, height = (g.height ?? 100) / 100;
+    // A conic gradient's start angle is the rotation of its basis.
+    const angle = gradient.type === "angular" ? (parseFloat(gradient.angle) || 0) * Math.PI / 180 : 0;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const m00 = width * cos, m10 = width * sin, m01 = -height * sin, m11 = height * cos;
+    const cx = (g.centerX ?? 50) / 100, cy = (g.centerY ?? 50) / 100;
     return [{ type: kinds[gradient.type], stops, opacity, visible, blendMode: blend,
-      transform: { m00: width, m10: 0, m01: 0, m11: height,
-        m02: (g.centerX ?? 50) / 100 - width / 2, m12: (g.centerY ?? 50) / 100 - height / 2 } }];
+      transform: { m00, m10, m01, m11, m02: cx - (m00 + m01) / 2, m12: cy - (m10 + m11) / 2 } }];
   }
   if (g.startX === undefined) {
     // A line with no endpoints is centred on the gradient's centre, not 50%.
