@@ -83,3 +83,53 @@ describe("Cmd+1..7 tool sub-modes", () => {
     expect(context.onZoomToHundred).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("digit opacity", () => {
+  function opacityContext(nodes) {
+    return {
+      engine: {
+        getSelected: () => nodes[0] ?? null,
+        getSelectedNodes: () => nodes,
+        updateNode: vi.fn(),
+        updateNodes: vi.fn(),
+        setBrushOpacity: vi.fn(),
+      },
+      toolRef: { current: TOOL.SELECT },
+      opacityDigitTimerRef: { current: { time: 0, firstDigit: null } },
+      pressedFamilyCodeRef: { current: null },
+      mousePosRef: { current: { x: 0, y: 0 } },
+      lastToolRef: { current: null },
+      onTool: vi.fn(),
+      currentCanvasType: "design",
+      isTimelineTarget: false,
+      isThreeD: false,
+    };
+  }
+
+  it("applies one opacity to every selected layer, not just the primary", () => {
+    const context = opacityContext([
+      { id: "a", locked: false },
+      { id: "b", locked: false },
+    ]);
+    const event = keyEvent("Digit5", { metaKey: false, ctrlKey: false });
+
+    expect(handleToolShortcut(event, context)).toBe(true);
+    expect(context.engine.updateNodes).toHaveBeenCalledWith([
+      { id: "a", opacity: 0.5 },
+      { id: "b", opacity: 0.5 },
+    ]);
+    expect(context.engine.updateNode).not.toHaveBeenCalled();
+  });
+
+  it("skips a locked layer but still edits the unlocked ones", () => {
+    const context = opacityContext([
+      { id: "locked", locked: true },
+      { id: "free", locked: false },
+    ]);
+    const event = keyEvent("Digit7", { metaKey: false, ctrlKey: false });
+
+    expect(handleToolShortcut(event, context)).toBe(true);
+    expect(context.engine.updateNode).toHaveBeenCalledWith("free", { opacity: 0.7 });
+    expect(context.engine.updateNode).not.toHaveBeenCalledWith("locked", expect.anything());
+  });
+});
