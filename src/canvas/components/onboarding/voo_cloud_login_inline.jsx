@@ -6,6 +6,16 @@ import { useUserStore } from "../../store/user_store.js";
 import { useI18n } from "../../use_i18n.js";
 import { TheSvgIcon } from "../thesvg_icon.jsx";
 
+/**
+ * The dictionary entry for an account failure code.
+ *
+ * Account errors live under `user.error.*`; a `user.*` lookup misses and t()
+ * falls back to the raw key, which is not a sentence a visitor can act on.
+ */
+export function authErrorMessageKey(code) {
+  return `user.error.${code || "requestFailed"}`;
+}
+
 export default function VooCloudLoginInline({ onSignedIn = null, embedded = false }) {
   const { t } = useI18n();
   const user = useUserStore((state) => state.user);
@@ -145,7 +155,7 @@ export default function VooCloudLoginInline({ onSignedIn = null, embedded = fals
         required
         className="h-8 w-full rounded-xl bg-neutral-800 px-2.5 text-[11px] text-neutral-100 outline-none placeholder:text-neutral-400 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
       />
-      {error ? <p className="text-[10px] text-rose-400">{t(`user.${error}`)}</p> : null}
+      {error ? <p className="text-[10px] text-rose-400">{t(authErrorMessageKey(error))}</p> : null}
       <div className="flex items-center gap-2">
         <button
           type="submit"
