@@ -73,7 +73,12 @@ export default function MixedField({
     commitNow?.();
   };
 
-  const placeholderText = suffix ? `Mixed ${suffix}` : "Mixed";
+  // The dictionary may not have loaded yet in a bare render; keep the
+  // familiar English label rather than showing a raw key.
+  const translatedMixed = t("editor.props.mixed");
+  const mixedLabel =
+    translatedMixed === "editor.props.mixed" ? "Mixed" : translatedMixed;
+  const placeholderText = suffix ? `${mixedLabel} ${suffix}` : mixedLabel;
 
   return (
     <div
@@ -101,7 +106,7 @@ export default function MixedField({
           inputMode="decimal"
           value={draft}
           placeholder={placeholderText}
-          aria-label={ariaLabel || (typeof label === "string" ? label : "Mixed")}
+          aria-label={ariaLabel || (typeof label === "string" ? label : mixedLabel)}
           title={t("editor.props.mixedValuesEditable")}
           onFocus={(event) => {
             focusedRef.current = true;

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { VOO_CLOUD_DEFAULT_AGENT_MODEL, VOO_TRIAL_MODEL_ID } from "../onboarding/account_defaults.js";
+import { PROVIDER_ID } from "../../../shared/providers.js";
 import PropTypes from "prop-types";
 import { ArrowUp, ChevronDown, History, PanelLeft, Pencil, Plus } from "lucide-react";
 import { getDesignBotById, getDesignBotRole } from "../../../shared/agent_persona.js";
 import ToolCallCard from "../tool_call_card.jsx";
 import AgentModelLabel from "./agent_model_label.jsx";
 import AgentModelMenu from "./agent_model_menu.jsx";
+import { MODEL_SETTINGS_TAB, openAgentModelSettings } from "./model-settings.js";
 import AgentContextChip from "./agent_context_chip.jsx";
 import PromptImageAttachments from "../prompt_image_attachments.jsx";
 import AgentAttachControl from "./agent_attach_control.jsx";
@@ -61,9 +63,21 @@ HeaderButton.propTypes = {
 };
 
 /** Presentation for the Design Bot conversation and its single model-picker entry. */
-import { guestHintKey } from "./guest_hints.js";
+import { ACCOUNT_REQUIRED_HINTS, guestHintKey } from "./guest_hints.js";
+import { openSignIn } from "./sign_in.js";
 
 export { guestHintKey };
+
+/**
+ * Codes that mean "this account is the missing piece", not "configure a model".
+ * The onboarding wizard cannot sign anyone in, so it is the wrong action here.
+ */
+const SIGN_IN_ERROR_CODES = new Set([
+  "notSignedIn",
+  "loginRequired",
+  "providerUnauthorized",
+]);
+
 
 export default function AgentPanelView({
   t, activeTitle, activeBot, botMenuOpen, setBotMenuOpen, handleSelectBot,
@@ -127,6 +141,42 @@ export default function AgentPanelView({
   const [editingIndex, setEditingIndex] = useState(-1);
   const [editDraft, setEditDraft] = useState("");
   const suggestionKeys = resolvedBot.bot?.suggestionKeys ?? SUGGESTION_KEYS;
+  const isTrialModel =
+    shownModelId === VOO_CLOUD_DEFAULT_AGENT_MODEL ||
+    String(shownModelId).endsWith(`::${VOO_TRIAL_MODEL_ID}`) ||
+    shownModelId === VOO_TRIAL_MODEL_ID;
+  // A VOO Cloud model other than the trial one refuses a signed-out run, so the
+  // first-use greeting must not promise a free trial next to it.
+  const needsAccountModel =
+    String(shownModelId ?? "").startsWith(`${PROVIDER_ID.CREDITS}::`) && !isTrialModel;
+  const needsSignIn = !signedIn && SIGN_IN_ERROR_CODES.has(errorCode);
+  // The one next-step line under the error, for a signed-out visitor. The
+  // sign-in button below is gated on the same hint, so the copy never asks for
+  // a sign-in the screen does not offer.
+  const guestHint = signedIn ? null : guestHintKey(creditsError ? "insufficientCredits" : errorCode);
+  // Both account hints end in the same next step, so both carry the sign-in
+  // button; a hint that only says "sign in" with no button would be a dead end.
+  const guestAccountHint = guestHint != null && ACCOUNT_REQUIRED_HINTS.has(guestHint);
+  // The setup hint's next step is Settings, so it needs that action as much as
+  // the sign-in hints need theirs. `configError` only covers a few of its
+  // codes (a missing key is not one of them), so the hint decides here.
+  const guestSetupHint = guestHint === "agent.guestHint.setup";
+  // The model hint's next step is another model, which Settings → AI Bot
+  // offers; the banner must carry that action too or the line is a dead end.
+  const guestModelHint = guestHint === "agent.guestHint.model";
+  // The balance belongs to the free trial, not to the current model: a guest
+  // keeps it in view whichever model they picked, because switching away must
+  // not take away the only line that says how much trial is left. A signed-in
+  // user's trial balance only means something on the trial model itself.
+  const trialBalanceKnown = typeof creditsBalance === "number";
+  const showTrialBalance = trialBalanceKnown && (isTrialModel || !signedIn);
+  // A known zero balance is the same news as the credits error, just before a
+  // send: nothing is left and the only next step is signing in.
+  const trialExhausted = !signedIn && trialBalanceKnown && creditsBalance <= 0;
+  // The error banner already carries the account hint and its button for a
+  // credits or sign-in failure. Any other error still leaves the spent balance
+  // as the only place that says the trial is over and an account continues it.
+  const balanceNeedsAccount = trialExhausted && !guestAccountHint;
   const handleComposerChange = (event) => {
     historyIndexRef.current = -1;
     historyDraftRef.current = "";
@@ -276,7 +326,11 @@ export default function AgentPanelView({
               <h2 className="max-w-[280px] text-[15px] leading-snug text-neutral-200">
                 {t(resolvedBot.bot.greetingKey)}
               </h2>
-              {!signedIn && creditsBalance == null ? (
+              {!signedIn &&
+              !showTrialBalance &&
+              !creditsError &&
+              !needsAccountModel &&
+              !ACCOUNT_REQUIRED_HINTS.has(guestHintKey(errorCode)) ? (
                 <p
                   data-testid="agent-first-use-hint"
                   className="max-w-[280px] text-[11px] leading-snug text-neutral-400"
@@ -459,15 +513,27 @@ export default function AgentPanelView({
         </div>
       )}
       <StaleDocumentNotice notice={staleNotice} onDismiss={onDismissStaleNotice} t={t} />
-      {(shownModelId === VOO_CLOUD_DEFAULT_AGENT_MODEL ||
-        String(shownModelId).endsWith(`::${VOO_TRIAL_MODEL_ID}`) ||
-        shownModelId === VOO_TRIAL_MODEL_ID) &&
-      typeof creditsBalance === "number" ? (
+      {showTrialBalance ? (
         <div
           data-testid="agent-credits-balance"
-          className="mx-4 mb-2 text-[11px] text-neutral-400"
+          className="mx-4 mb-2 flex flex-wrap items-center gap-2 text-[11px] text-neutral-400"
         >
-          {t("agent.creditsRemaining", { count: creditsBalance })}
+          <span>{t("agent.creditsRemaining", { count: creditsBalance })}</span>
+          {balanceNeedsAccount ? (
+            <>
+              <span data-testid="agent-guest-hint" className="opacity-80">
+                {t("agent.guestHint.credits")}
+              </span>
+              <button
+                type="button"
+                data-testid="agent-credits-signin-btn"
+                onClick={() => openSignIn()}
+                className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
+              >
+                {t("credits.signInToContinue")}
+              </button>
+            </>
+          ) : null}
         </div>
       ) : null}
       {error && (
@@ -482,9 +548,9 @@ export default function AgentPanelView({
         >
           <span className="min-w-0 flex-1">
             {error}
-            {!signedIn && guestHintKey(creditsError ? "insufficientCredits" : errorCode) ? (
+            {guestHint ? (
               <span data-testid="agent-guest-hint" className="mt-0.5 block text-[11px] opacity-80">
-                {t(guestHintKey(creditsError ? "insufficientCredits" : errorCode))}
+                {t(guestHint)}
               </span>
             ) : null}
           </span>
@@ -502,27 +568,45 @@ export default function AgentPanelView({
               {t("credits.goToRecharge") || t("credits.rechargeButton")}
             </button>
           )}
-          {creditsError && !signedIn && (
+          {(creditsError || guestAccountHint) && !signedIn && !(configError && needsSignIn) && (
             <button
               type="button"
               data-testid="agent-credits-signin-btn"
-              onClick={() =>
-                window.dispatchEvent(
-                  new CustomEvent("voo:open-settings", { detail: { tab: "account" } }),
-                )
-              }
+              onClick={() => openSignIn()}
               className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
             >
               {t("credits.signInToContinue")}
             </button>
           )}
-          {configError && (
+          {configError && needsSignIn && (
             <button
               type="button"
+              data-testid="agent-config-signin-btn"
+              onClick={() => openSignIn()}
+              className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
+            >
+              {t("user.signIn")}
+            </button>
+          )}
+          {(configError || guestSetupHint) && !needsSignIn && (
+            <button
+              type="button"
+              data-testid="agent-configure-btn"
               onClick={() => window.dispatchEvent(new CustomEvent("voo:open-onboarding"))}
               className="shrink-0 rounded-lg bg-rose-500/15 px-2.5 py-1 text-rose-200 transition-colors hover:bg-rose-500/25"
             >
               {t("agent.panel.configureAgent")}
+            </button>
+          )}
+          {guestModelHint && (
+            <button
+              type="button"
+              data-testid="agent-model-settings-btn"
+              data-settings-tab={MODEL_SETTINGS_TAB}
+              onClick={() => openAgentModelSettings()}
+              className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] text-neutral-200 transition-colors hover:bg-white/20"
+            >
+              {t("settings.title")}
             </button>
           )}
         </div>
@@ -547,10 +631,31 @@ export default function AgentPanelView({
       <form ref={composerRef} onSubmit={onSubmit} onPaste={references?.onPaste} className="prompt-composer agent-composer relative mx-3 shrink-0 mb-3 rounded-2xl p-3">
         {references && <PromptImageAttachments references={references} t={t} />}
         <AgentContextChip context={activeContext} onDetach={() => setActiveContext(null)} t={t} />
+        {/* One next step per screen: a spent balance line or an error banner
+            that already offers sign-in makes this row a second, identical
+            button for the same action. */}
+        {!signedIn && needsAccountModel && !guestAccountHint && !balanceNeedsAccount ? (
+          <div
+            data-testid="agent-model-account-hint-row"
+            className="mb-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200"
+          >
+            <span data-testid="agent-model-account-hint" className="min-w-0 flex-1">
+              {t("agent.guestHint.signIn")}
+            </span>
+            <button
+              type="button"
+              data-testid="agent-model-signin-btn"
+              onClick={() => openSignIn()}
+              className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
+            >
+              {t("credits.signInToContinue")}
+            </button>
+          </div>
+        ) : null}
         {modelMenuOpen && (
           <AgentModelMenu currentModel={currentModel} groups={modelGroups}
             onSelect={handleSelectModel} onClose={closeModelMenu}
-            triggerRef={modelTriggerRef} composerRef={composerRef} />
+            triggerRef={modelTriggerRef} composerRef={composerRef} signedIn={signedIn} />
         )}
         <div className="relative">
           <ComposerBotIdentity bot={resolvedBot} t={t} />

@@ -104,3 +104,38 @@ export function guestHintKey(errorCode) {
   return GUEST_HINT[errorCode] ?? null;
 }
 
+/**
+ * Hints whose next step is a VOO account: the trial is over, or the route
+ * needs a sign-in. Every surface that shows them must offer that action too,
+ * or the line is a dead end.
+ */
+export const ACCOUNT_REQUIRED_HINTS = new Set([
+  "agent.guestHint.credits",
+  "agent.guestHint.signIn",
+  // Its copy names sign-in ("Retry shortly, or sign in for another route"),
+  // so every surface showing it must offer that action too.
+  "agent.guestHint.unavailable",
+]);
+
+/** Whether the hint for `errorCode` ends in "sign in". */
+export function guestHintNeedsAccount(errorCode) {
+  const key = guestHintKey(errorCode);
+  return key != null && ACCOUNT_REQUIRED_HINTS.has(key);
+}
+
+/**
+ * Hints whose next step is Settings: the model is gone, or the route has no
+ * key. The model list lives under Settings → Providers, so every surface
+ * showing one of these must offer that action too, or the line is a dead end.
+ */
+export const MODEL_SETTINGS_HINTS = new Set([
+  "agent.guestHint.model",
+  "agent.guestHint.setup",
+]);
+
+/** Whether the hint for `errorCode` ends in "open Settings". */
+export function guestHintNeedsModelSettings(errorCode) {
+  const key = guestHintKey(errorCode);
+  return key != null && MODEL_SETTINGS_HINTS.has(key);
+}
+

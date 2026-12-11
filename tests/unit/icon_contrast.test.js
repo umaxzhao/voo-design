@@ -35,8 +35,8 @@ const FIXED = [
   ],
   [
     "src/canvas/components/welcome_dashboard/welcome_file_collection.jsx",
-    'sName="p-1 rounded-xl text-neutral-500 hover:text-white hover',
-    'sName="p-1 rounded-xl text-neutral-400 hover:text-white hover',
+    'sName="p-1.5 rounded-xl text-neutral-500 hover:text-white hover',
+    'sName="p-1.5 rounded-xl text-neutral-400 hover:text-white hover',
   ],
   [
     "src/canvas/components/welcome_dashboard/welcome_prompt_composer.jsx",

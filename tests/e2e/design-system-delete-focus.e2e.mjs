@@ -1,6 +1,10 @@
 // Design system delete confirmation: focus enters the confirm row and Escape
 // cancels only the confirmation, returning focus to Delete.
+import fs from "node:fs";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
+
+// axe-core 4.14.1 is vendored so it stays out of node_modules.
+const axeSource = fs.readFileSync(new URL("./vendor/axe.min.js", import.meta.url), "utf8");
 
 await withEditorBrowser(async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).first().click();
@@ -19,6 +23,19 @@ await withEditorBrowser(async ({ page }) => {
     active: document.activeElement?.innerText?.trim() ?? document.activeElement?.tagName,
     inConfirmRow: Boolean(document.activeElement?.closest('[data-testid="design-system-actions"]')),
   }));
+
+  // The confirm row paints the selected system's primary colour: its text must
+  // still meet WCAG AA (4.5:1 for this 11px label), not just look branded.
+  await page.addScriptTag({ content: axeSource });
+  const contrast = await page.evaluate(async () => {
+    const row = document.querySelector('[data-testid="design-system-actions"]');
+    const report = await window.axe.run(row, { runOnly: { type: "rule", values: ["color-contrast"] } });
+    return report.violations.flatMap((violation) =>
+      violation.nodes.map((node) => ({ target: node.target.join(" "), summary: node.failureSummary.split("\n")[1]?.trim() })),
+    );
+  });
+  console.log(JSON.stringify({ contrast }));
+  if (contrast.length) throw new Error(`Insufficient contrast in the actions row: ${JSON.stringify(contrast)}`);
 
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);

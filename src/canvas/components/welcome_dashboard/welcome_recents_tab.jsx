@@ -90,20 +90,20 @@ export function WelcomeRecentsTab({
         onRemoveAttachment={(target) => references.removeAttachment(target)}
         submitting={submitting || references.isReading}
         configNeeded={Boolean(configNotice)}
-        onOpenSettings={openAgentSettings}
+        onOpenSettings={configNotice?.onOpen ?? openAgentSettings}
         onSubmit={handlePromptSubmit}
       />
 
       {(configNotice || attachmentError) && (
         <div className="mx-auto -mt-4 flex max-w-3xl flex-wrap items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-[11px] text-amber-300">
-          <span className="min-w-0 flex-1">{configNotice || attachmentError}</span>
+          <span className="min-w-0 flex-1">{configNotice?.text || attachmentError}</span>
           {configNotice && (
             <button
               type="button"
-              onClick={openAgentSettings}
+              onClick={configNotice.onOpen}
               className="shrink-0 rounded-lg bg-amber-500/15 px-2.5 py-1 text-amber-200 transition-colors hover:bg-amber-500/25"
             >
-              {t("welcome.prompt.openSettings")}
+              {t(configNotice.labelKey)}
             </button>
           )}
         </div>
@@ -176,7 +176,11 @@ WelcomeRecentsTab.propTypes = {
   screenshotInputRef: PropTypes.object.isRequired,
   references: PropTypes.object.isRequired,
   submitting: PropTypes.bool.isRequired,
-  configNotice: PropTypes.string,
+  configNotice: PropTypes.shape({
+    text: PropTypes.string,
+    labelKey: PropTypes.string,
+    onOpen: PropTypes.func,
+  }),
   openAgentSettings: PropTypes.func.isRequired,
   handlePromptSubmit: PropTypes.func.isRequired,
   mobileSearchOpen: PropTypes.bool.isRequired,

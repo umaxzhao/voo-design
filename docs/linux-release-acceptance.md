@@ -860,3 +860,53 @@ Fix in this round:
 Still not verified: Linux packaging, native dialogs, Linux GUI
 rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
 host with a display and a built app.
+
+## Acceptance XVI - real Linux host, full unit suite (2026-12-12, branch `work/linux-xvi-0621`)
+
+Ran on the same remote Ubuntu x86_64 host (`pt`, Node 20.20.2, ffprobe 4.4.2,
+headless, no GPU). The checkout was synced over SSH without `.git`, and no
+Linux packaging, GUI window, native dialog, IME or GPU step was run, so those
+stay unverified as before.
+
+Branch state: `origin/release/consolidate-3` (`1a95bdf74`) is already an
+ancestor of HEAD, so nothing was merged this round.
+
+Full suite on Linux (`npx vitest run`): 5 failed files / 12 failed tests of
+7839 (1001 passed files). The remaining failures are environment limits, not
+product defects: no Playwright Chromium (`bidi_visual_qa`, the three IME
+files) and no `.git` in the synced tree (`module-import-integrity` shells out
+to `git ls-files`).
+
+Gap found and fixed: `figma-export-roundtrip` "reads a large document back
+whole" builds and re-reads a 20,002-layer document (10 frames x 2000 rects).
+In isolation the case takes ~2.2s (`toVooFileStreaming` for 20k nodes is
+~1.2s of scene mapping, and a CPU profile shows ~32% GC plus ~22% in the
+per-node rect builder), but under the full suite's parallel load it measured
+7087ms and hit the 5s default timeout. That is the suite's own heavy-test
+category, not a product regression, so it gets the repo's existing 30s
+convention (as in `ime_regression_e2e`, `image_trace`, `concurrent_editing_qa`)
+rather than a raised default for every file.
+
+Fix in this round:
+
+- `tests/unit/figma/figma-export-roundtrip.test.js`: the case uses
+  `{ timeout: 30_000 }`. Assertions are unchanged; before the change it failed
+  on Linux with `Test timed out in 5000ms` (7087ms) in the full run.
+
+| Check | Result | Command (on `pt`) |
+| --- | --- | --- |
+| Full suite before the fix | 7 failed files / 14 failed tests of 7839, incl. `figma-export-roundtrip` (7087ms, 5s timeout) | `npx vitest run` |
+| The large-document case alone, before | PASS, ~2.2s each of 5 runs (only the parallel load pushes it over 5s) | `npx vitest run tests/unit/figma/figma-export-roundtrip.test.js -t "reads a large document back whole"` |
+| Figma roundtrip suite, after, twice in a row | PASS, 73/73 each run (`reads a large document back whole` 2348ms / 2163ms) | `npx vitest run tests/unit/figma/figma-export-roundtrip.test.js` |
+| Full suite after | 5 failed files / 12 failed tests of 7839; `figma-export-roundtrip` no longer fails | `npx vitest run` |
+| Design gate on the whole tree | PASS: `design: clean - 1721 file(s)` | `node scripts/check-design.mjs` |
+
+Environment notes for a repeat run: the synced tree needs
+`vendor/voo-canvas-core/dist` (it is not covered by the rsync exclude list but
+was missing on the first sync, which makes `npm run pretest` fail in
+`ensure-dist` with `Failed to resolve entry for package "@voo/canvas-core"`),
+and `npm run pretest` builds `dist/` once before the suite.
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host with a display and a built app.

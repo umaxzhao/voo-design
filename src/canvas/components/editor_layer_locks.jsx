@@ -21,7 +21,7 @@ export default function EditorLayerLocks({
   const grouped = isGroupNode(object) || isBooleanNode(object);
   const locked = Boolean(object.locked || object.lockTransparency || object.lockImagePixels || object.lockPosition);
   return <div
-    className={`group/locks relative items-center shrink-0 px-0.5 rounded-lg transition-colors hover:bg-neutral-800/80 ${locked || rowSelected ? "flex" : "hidden group-hover/layer:flex"}`}
+    className={`group/locks relative flex items-center shrink-0 px-0.5 rounded-lg transition-colors hover:bg-neutral-800/80 ${locked || rowSelected ? "visible" : "invisible group-hover/layer:visible"}`}
     data-no-drag
     onPointerDown={e => e.stopPropagation()}
   >

@@ -143,7 +143,7 @@ export default function ColorVariablesSection({
           onClick={() => onReveal?.()}
           aria-label={t("editor.variables.panel.manage")}
           title={t("editor.variables.panel.manage")}
-          className="flex h-5 w-5 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white"
+          className="flex h-6 w-6 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
         >
           ＋
         </button>
@@ -163,7 +163,7 @@ export default function ColorVariablesSection({
               type="button"
               onClick={onCreate}
               title={t("editor.variables.create")}
-              className="flex h-5 w-5 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white transition-colors text-xs font-mono"
+              className="flex h-6 w-6 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white transition-colors text-xs font-mono focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
             >
               ＋
             </button>
@@ -176,7 +176,7 @@ export default function ColorVariablesSection({
               title={t("editor.variables.panel.manage")}
               aria-label={t("editor.variables.panel.manage")}
               aria-haspopup="dialog"
-              className="flex h-5 w-5 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white transition-colors"
+              className="flex h-6 w-6 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
             >
               <IconSliders size={12} strokeWidth={1.5} />
             </button>

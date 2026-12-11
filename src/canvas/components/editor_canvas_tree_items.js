@@ -2,6 +2,13 @@ import { isGroupNode, isBooleanNode } from "../editor/scene_model.js";
 import { buildInactiveCanvasRows } from "./editor_canvas_tree_model.js";
 
 /**
+ * The canvas background pseudo-row. It is one row for the whole panel, so its
+ * tree key is fixed rather than derived from the active canvas; every place
+ * that focuses or matches the row must use this key.
+ */
+export const BACKGROUND_TREE_KEY = "canvas-background";
+
+/**
  * Builds a flat list of visible tree items in display order (top-to-bottom),
  * encompassing canvas parents, active layers, background rows, and inactive layers.
  */
@@ -100,7 +107,7 @@ export function buildVisibleTreeItems({
 
   if (showBackgroundRow) {
     items.push({
-      key: "canvas-background",
+      key: BACKGROUND_TREE_KEY,
       domId: "layer-row-canvas-background",
       type: "background",
       canvasId: null,

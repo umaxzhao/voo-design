@@ -19,6 +19,7 @@ export default function PropertiesPanelShell({
   mobileExpanded = false,
   onMobileToggleExpanded = null,
   testId = undefined,
+  railStatic = false,
   onPointerEnter = undefined,
   onPointerLeave = undefined,
   children = null,
@@ -44,6 +45,7 @@ export default function PropertiesPanelShell({
   return (
     <aside
       data-testid={testId}
+      data-rail-static={railStatic ? "true" : undefined}
       tabIndex={0}
       {...rail.railProps}
       data-rail-label={ariaLabel ?? t("editor.properties")}
@@ -77,6 +79,7 @@ PropertiesPanelShell.propTypes = {
   mobileExpanded: PropTypes.bool,
   onMobileToggleExpanded: PropTypes.func,
   testId: PropTypes.string,
+  railStatic: PropTypes.bool,
   onPointerEnter: PropTypes.func,
   onPointerLeave: PropTypes.func,
   children: PropTypes.node,

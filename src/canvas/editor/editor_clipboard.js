@@ -165,7 +165,7 @@ export function createClipboard({
     return hasLayerClipboard() && !layerClipboard.systemWriteSucceeded;
   }
 
-  function paste(clipboardData = null) {
+  function paste(clipboardData = null, { inPlace = false } = {}) {
     if (!layerClipboard || !layerClipboard.nodes?.length) {
       return false;
     }
@@ -186,7 +186,7 @@ export function createClipboard({
         }
       }
     }
-    const pasted = pasteLayerNodes(getDoc(), layerClipboard, selection.getIds(), getViewportCenter?.());
+    const pasted = pasteLayerNodes(getDoc(), layerClipboard, selection.getIds(), getViewportCenter?.(), { inPlace });
     commitEditorDocument("editor.clipboard.change", setDoc, pasted.doc);
     if (layerClipboard.isPixelSelection) clearPixelSelection?.();
     selectMany(pasted.selectedIds);
@@ -227,6 +227,7 @@ export function createClipboard({
     hasLayerClipboard,
     canPasteFromInternalClipboard,
     paste,
+    pasteInPlace: (clipboardData = null) => paste(clipboardData, { inPlace: true }),
     deleteSelected,
     cutSelected,
   };

@@ -39,4 +39,10 @@ Notes:
 - The inline rename row in the Design systems tab returns focus to Rename on cancel and on submit (`design-system-delete-focus`).
 - The "In use" badge contrast (`design_system_cards.jsx` `BADGE_CLASS`, 4.24:1)
   was raised from `neutral-400` to `neutral-300` in the same pass.
-- Remaining: the two confirm-button contrast nodes.
+- The two confirm-button contrast nodes were fixed in
+  `design_system_actions.jsx`: the action buttons keep the system's own text
+  colour only when it clears AA, otherwise they fall back to black or white
+  (`readableActionText`, covered by
+  `tests/unit/design_system_actions_contrast.test.jsx`). The axe re-run in
+  `tests/e2e/design-system-delete-focus.e2e.mjs` now reports 0 `color-contrast`
+  violations in the actions row.

@@ -117,6 +117,8 @@ export default {
   "agent.skills.resetGroupOrder": "Reset order",
   "agent.skills.groupOrderChanged": "Group order changed.",
   "agent.skills.groupOrderReset": "Group order reset.",
+  "agent.skills.recentSearches": "Recent searches",
+  "agent.skills.clearHistory": "Clear history",
   "agent.skills.group.builtin": "Built-in",
   "agent.skills.group.installed": "Installed",
   "agent.skills.group.external": "External packs",

@@ -44,6 +44,7 @@ describe("mobile editor layout", () => {
       "src/canvas/components/welcome_dashboard/use_welcome_sidebar_state.js",
       "src/canvas/components/editor_properties/colour_swatch.jsx",
       "src/canvas/components/editor_layers_resize.jsx",
+      "src/canvas/components/editor_contextual_taskbar.jsx",
     ]) {
       const source = readFileSync(path, "utf8");
       expect(source).toContain("MOBILE_LAYOUT");

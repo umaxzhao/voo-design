@@ -125,7 +125,12 @@ export function useEditorCanvasGestures({
   // Free-stage pointer gestures: Space / middle-button / Hand tool pans;
   // left-button drag in Select tool draws a Figma-style marquee selection box.
   const onFreePointerDown = useCallback((event) => {
-    const isPanTrigger = event.button === 1 || spaceRef.current || tool === TOOL.HAND;
+    const targetId = focusedId || (nodeIds.length > 0 ? nodeIds[0] : null);
+    const targetEngine = targetId ? enginesRef.current?.get(targetId)?.engine : null;
+    // The tool prop trails the store by a render. A press right after arming
+    // Hand (H, toolbar, touch) must pan, not start a marquee or a drawing.
+    const liveTool = targetEngine?.getTool?.() ?? tool;
+    const isPanTrigger = event.button === 1 || spaceRef.current || liveTool === TOOL.HAND;
     const isLeftClick = event.button === 0;
 
     if (!isPanTrigger && !isLeftClick) return;
@@ -148,8 +153,6 @@ export function useEditorCanvasGestures({
       document.activeElement.blur();
     }
 
-    const targetId = focusedId || (nodeIds.length > 0 ? nodeIds[0] : null);
-    const targetEngine = targetId ? enginesRef.current?.get(targetId)?.engine : null;
     if (!isPanTrigger && targetEngine?.hasHandleUnder?.({ clientX: event.clientX, clientY: event.clientY })) {
       return;
     }

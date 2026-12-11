@@ -37,8 +37,12 @@ describe("cn DESIGN.md and index agree", () => {
       expect(style.colors.ink, style.slug).toBe(colour(fm, "ink"));
       expect(style.colors.line, style.slug).toBe(colour(fm, "hairline"));
       const roleNames = new Set(["canvas", "surface", "raised", "ink", "ink-2", "hairline"]);
-      const accent = [...fm.matchAll(/^\s+([\w-]+):\s*"(#[0-9A-Fa-f]{6})"/gm)].find((m) => !roleNames.has(m[1]))?.[2]?.toUpperCase();
-      expect(style.colors.brand, style.slug).toBe(accent);
+      const firstAccent = [...fm.matchAll(/^\s+([\w-]+):\s*"(#[0-9A-Fa-f]{6})"/gm)].find((m) => !roleNames.has(m[1]))?.[2]?.toUpperCase();
+      // The token table names the primary action, so it wins over frontmatter order.
+      const table = spec(style.slug).split("## 配色 token")[1]?.split(/^## /m)[0] ?? "";
+      const declared = [...table.matchAll(/^\|\s*([^|]+?)\s*\|\s*`(#[0-9A-Fa-f]{6})`\s*\|/gm)]
+        .find((row) => /行动|按钮|CTA|主色/.test(row[1]))?.[2]?.toUpperCase();
+      expect(style.colors.brand, style.slug).toBe(declared ?? firstAccent);
       expect(style.mode, style.slug).toBe(luminance(style.colors.paper) > 0.5 ? "light" : "dark");
     }
   });
@@ -96,6 +100,16 @@ describe("cn DESIGN.md and index agree", () => {
     expect(tokens.radius).toMatchObject({ card: 18, pill: 999, control: 12, panel: 26 });
     expect(tokens.type.mobile).toMatchObject({ display: 44, title: 30, body: 17, caption: 13 });
     expect(tokens.type.desktop).toMatchObject({ display: 44, body: 17 });
+  });
+
+  it("derives the muted surface and hover roles instead of aliasing their base", () => {
+    // surfaceMuted is the raised/soft surface and actionHover is the pressed
+    // brand; copying canvas and brand into them makes both roles no-ops, so a
+    // board or button that uses them renders flat.
+    for (const style of CN_STYLES) {
+      expect(style.colors.soft, style.slug).not.toBe(style.colors.paper);
+      expect(style.colors.brandHover, style.slug).not.toBe(style.colors.brand);
+    }
   });
 
   it("keeps the checked-in index equal to a fresh build from the specs", () => {

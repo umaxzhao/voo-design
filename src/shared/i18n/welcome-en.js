@@ -296,6 +296,7 @@ export default {
   "welcome.prompt.styleAuto": "Auto style",
   "welcome.prompt.styleAutoHint": "Pick a style kit from the prompt automatically",
   "welcome.prompt.modelLabel": "Model",
+  "welcome.prompt.trialCredits": "{count} free trial credits left",
   "welcome.prompt.sizeLabel": "Canvas size",
   "welcome.prompt.sizeAuto": "Auto",
   "welcome.prompt.sizePreset": "Preset",
