@@ -20,6 +20,7 @@ const STORAGE_KEYS = [
   "agent.apiKey",
   "agent.baseUrl",
   "agent.model",
+  "agent.modelByBot",
   "agent.imageProviderId",
   "agent.imageModelId",
   "agent.text.providerId",

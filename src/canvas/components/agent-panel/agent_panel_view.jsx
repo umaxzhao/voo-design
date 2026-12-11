@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { ArrowUp, ChevronDown, History, PanelLeft, Plus } from "lucide-react";
+import { ArrowUp, ChevronDown, History, PanelLeft, Pencil, Plus } from "lucide-react";
 import { getDesignBotById, getDesignBotRole } from "../../../shared/agent_persona.js";
 import ToolCallCard from "../tool_call_card.jsx";
 import AgentModelLabel from "./agent_model_label.jsx";
@@ -14,6 +14,12 @@ import AssistantMessageCopy from "./assistant_message_copy.jsx";
 import AgentSessionHistory from "./agent_session_history.jsx";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
 import DesignBotMenu from "./design_bot_menu.jsx";
+import StaleDocumentNotice from "./stale_document_notice.jsx";
+import MessageBotBadge from "./message_bot_badge.jsx";
+import ComposerBotIdentity from "./composer_bot_identity.jsx";
+import { composerKeyAction } from "./composer_keyboard.js";
+import { promptHistoryFromTranscript, promptRecallAction, recallPrompt } from "./composer_history.js";
+import { findRetryTarget } from "../../agent/retry_target.js";
 
 /** Starter prompts shown on an empty conversation; each fills the composer. */
 const SUGGESTION_KEYS = [
@@ -62,10 +68,14 @@ export default function AgentPanelView({
   isEmpty, setInput, transcript, directions, directionChoice, busy,
   pipelineProgress, streamingText, candidates, keepCandidate,
   activeContext, setActiveContext, cancelled, lastRequest, send,
-  error, configError, creditsError, onSubmit, input, onKeyDown, turnRef, references,
+  error, configError, creditsError, staleNotice, onDismissStaleNotice,
+  onSubmit, input, onKeyDown, turnRef, references,
   onRetryStuck, onResume, canResume = false,
+  onCancelTurn, onRetryLastReply, onEditLastPrompt,
 }) {
   const composerRef = useRef(null);
+  const historyIndexRef = useRef(-1);
+  const historyDraftRef = useRef("");
   const fileInputRef = useRef(null);
   const modelTriggerRef = useRef(null);
   const botTriggerRef = useRef(null);
@@ -77,13 +87,87 @@ export default function AgentPanelView({
     if (!el) return;
     el.scrollTop = el.scrollHeight;
   }, [transcript.length, busy, streamingText, pipelineProgress?.stage, pipelineProgress?.status]);
+  // Cmd/Ctrl+K focuses the composer from anywhere in the panel.
+  useEffect(() => {
+    const onShortcut = (event) => {
+      const action = composerKeyAction({
+        key: event.key,
+        metaKey: event.metaKey,
+        ctrlKey: event.ctrlKey,
+        altKey: event.altKey,
+        shiftKey: event.shiftKey,
+      });
+      if (action !== "focus") return;
+      event.preventDefault();
+      composerRef.current?.querySelector("textarea")?.focus();
+    };
+    document.addEventListener("keydown", onShortcut);
+    return () => document.removeEventListener("keydown", onShortcut);
+  }, []);
+  // After a reply the composer gets the focus back for the next prompt.
+  const wasBusyRef = useRef(busy);
+  useEffect(() => {
+    if (wasBusyRef.current && !busy) composerRef.current?.querySelector("textarea")?.focus();
+    wasBusyRef.current = busy;
+  }, [busy]);
   const gpuQueue = useGpuQueue({ active: busy });
   const resolvedBot = activeBot ?? getDesignBotById("general");
+  const retryTarget = findRetryTarget(transcript);
+  const [editingIndex, setEditingIndex] = useState(-1);
+  const [editDraft, setEditDraft] = useState("");
   const suggestionKeys = resolvedBot.bot?.suggestionKeys ?? SUGGESTION_KEYS;
+  const handleComposerChange = (event) => {
+    historyIndexRef.current = -1;
+    historyDraftRef.current = "";
+    setInput(event.target.value);
+  };
+  const handleComposerKeyDown = (event) => {
+    const action = promptRecallAction({
+      key: event.key,
+      selectionStart: event.target.selectionStart ?? 0,
+      selectionEnd: event.target.selectionEnd ?? 0,
+      valueLength: input.length,
+      menuOpen: Boolean(modelMenuOpen || botMenuOpen || historyOpen),
+    });
+    if (action) {
+      if (action === "older" && historyIndexRef.current === -1) historyDraftRef.current = input;
+      const next = recallPrompt({
+        history: promptHistoryFromTranscript(transcript),
+        index: historyIndexRef.current,
+        draft: historyDraftRef.current,
+        direction: action,
+      });
+      historyIndexRef.current = next.index;
+      event.preventDefault();
+      if (next.value !== null) setInput(next.value);
+      requestAnimationFrame(() => {
+        const field = composerRef.current?.querySelector("textarea");
+        if (field) field.setSelectionRange(field.value.length, field.value.length);
+      });
+      return;
+    }
+    onKeyDown(event);
+  };
+  useEffect(() => {
+    if (input !== "") return;
+    historyIndexRef.current = -1;
+    historyDraftRef.current = "";
+  }, [input]);
   return (
     <section
       data-testid="agent-panel"
       aria-label={t("agent.panel.title")}
+      onKeyDown={(event) => {
+        if (event.defaultPrevented) return;
+        const action = composerKeyAction({ key: event.key, busy });
+        if (action === "cancel") {
+          event.preventDefault();
+          onCancelTurn?.();
+        } else if (action === "close") {
+          event.preventDefault();
+          onClose?.();
+        }
+      }}
       className="relative flex h-full w-full flex-col overflow-hidden rounded-3xl bg-black text-neutral-100 shadow-panel"
     >
       <header className="flex h-12 shrink-0 items-center gap-1.5 px-3">
@@ -101,12 +185,12 @@ export default function AgentPanelView({
           aria-expanded={Boolean(botMenuOpen)}
           aria-controls={botMenuOpen ? "design-bot-menu" : undefined}
           data-testid="design-bot-trigger"
-          className={`flex shrink-0 items-center gap-2 rounded-xl px-2 py-1 text-left transition-colors hover:bg-white/[0.08] ${
+          className={`flex min-w-0 shrink items-center gap-2 rounded-xl px-2 py-1 text-left transition-colors hover:bg-white/[0.08] ${
             botMenuOpen ? "bg-white/[0.08]" : ""
           }`}
         >
           <DesignBotAvatar bot={resolvedBot} size={20} />
-          <span className="text-[12px] font-semibold text-neutral-100">
+          <span className="truncate text-[12px] font-semibold text-neutral-100" title={resolvedBot.bot.codename}>
             {resolvedBot.bot.codename}
           </span>
           <ChevronDown
@@ -156,6 +240,7 @@ export default function AgentPanelView({
 
       {historyOpen && <AgentSessionHistory {...{
         t, sessions, activeId, openSession, removeSession,
+        onClose: () => setHistoryOpen(false),
         renamingSessionId, renameDraft, setRenameDraft, setRenamingSessionId, renameSession,
       }} />}
 
@@ -193,12 +278,15 @@ export default function AgentPanelView({
             {transcript.map((item, index) => {
               if (item.kind === "tool") {
                 return (
-                  <li key={item.call.id ?? index} className="max-w-[92%]">
+                  <li key={item.call.id ?? index} className="flex max-w-[92%] flex-col items-start gap-1">
+                    <MessageBotBadge item={item} t={t} />
                     <ToolCallCard call={item.call} />
                   </li>
                 );
               }
               if (item.role === "user") {
+                const editing = editingIndex === index;
+                const canEdit = !busy && retryTarget?.userIndex === index;
                 return (
                   <li
                     key={index}
@@ -214,20 +302,72 @@ export default function AgentPanelView({
                         )}
                       </div>
                     )}
-                    <div>{item.content}</div>
+                    {editing ? (
+                      <div className="flex flex-col gap-1.5">
+                        <textarea
+                          data-testid="user-message-edit-input"
+                          aria-label={t("agent.panel.editPrompt")}
+                          value={editDraft}
+                          autoFocus
+                          rows={3}
+                          onChange={(event) => setEditDraft(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key !== "Escape") return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            setEditingIndex(-1);
+                            setEditDraft("");
+                          }}
+                          className="w-full resize-none rounded-lg bg-black/30 px-2 py-1.5 text-[12px] text-neutral-100 outline-none focus-visible:ring-1 focus-visible:ring-[#E5B2FF]/50"
+                        />
+                        <div className="flex justify-end gap-1">
+                          <button
+                            type="button"
+                            data-testid="user-message-edit-cancel"
+                            onClick={() => { setEditingIndex(-1); setEditDraft(""); }}
+                            className="rounded-md px-2 py-1 text-[11px] text-neutral-300 hover:bg-white/10"
+                          >
+                            {t("common.cancel")}
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="user-message-edit-save"
+                            onClick={async () => {
+                              const edited = await onEditLastPrompt?.(editDraft);
+                              if (edited !== false) { setEditingIndex(-1); setEditDraft(""); }
+                            }}
+                            className="rounded-md bg-white px-2 py-1 text-[11px] font-medium text-black hover:opacity-90"
+                          >
+                            {t("agent.panel.resend")}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div>{item.content}</div>
+                    )}
+                    {canEdit && !editing ? (
+                      <div className="mt-1 flex justify-end">
+                        <button
+                          type="button"
+                          data-testid="user-message-edit"
+                          aria-label={t("agent.panel.editPrompt")}
+                          title={t("agent.panel.editPrompt")}
+                          onClick={() => { setEditingIndex(index); setEditDraft(item.content); }}
+                          className="flex size-6 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5B2FF]/50"
+                        >
+                          <Pencil size={12} aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : null}
                   </li>
                 );
               }
-              const msgBot = getDesignBotById(item.botId || resolvedBot.id);
               return (
                 <li key={index} className="flex max-w-[92%] flex-col items-start gap-1 self-start">
-                  <div className="flex items-center gap-1.5 px-1 text-[11px] font-medium text-neutral-400">
-                    <DesignBotAvatar bot={msgBot} size={16} />
-                    <span>{msgBot.bot.codename}</span>
-                  </div>
+                  <MessageBotBadge item={item} t={t} />
                   <div className="w-full rounded-2xl rounded-bl-md bg-[#141414] px-3.5 py-2.5 text-[12px] leading-relaxed text-neutral-200">
                     <div>{item.content}</div>
-                    <AssistantMessageCopy content={item.content} t={t} />
+                    <AssistantMessageCopy content={item.content} t={t} onRetry={!busy && retryTarget?.assistantIndex === index ? onRetryLastReply : undefined} />
                   </div>
                 </li>
               );
@@ -286,6 +426,7 @@ export default function AgentPanelView({
             onClick={onResume ?? (() => send(`${lastRequest.text}\n\n${t("agent.panel.resumePrompt")}`, lastRequest.context, lastRequest, lastRequest.generation, lastRequest.attachments))}>{t("agent.panel.resume")}</button>}
         </div>
       )}
+      <StaleDocumentNotice notice={staleNotice} onDismiss={onDismissStaleNotice} t={t} />
       {error && (
         <div
           role="alert"
@@ -349,21 +490,15 @@ export default function AgentPanelView({
             triggerRef={modelTriggerRef} composerRef={composerRef} />
         )}
         <div className="relative">
-          <span
-            aria-hidden="true"
-            data-testid="agent-composer-bot-avatar"
-            className="pointer-events-none absolute left-0 top-0.5 flex size-5 items-center justify-center"
-          >
-            <DesignBotAvatar bot={resolvedBot} size={18} />
-          </span>
+          <ComposerBotIdentity bot={resolvedBot} t={t} />
           <textarea
             aria-label={t("agent.panel.placeholder")}
             placeholder={t(activeContext ? "agent.panel.selectionPlaceholder" : "agent.panel.placeholder")}
             value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={onKeyDown}
+            onChange={handleComposerChange}
+            onKeyDown={handleComposerKeyDown}
             rows={3}
-            className="w-full resize-none bg-transparent pl-7 text-xs max-sm:text-[15px] leading-relaxed text-neutral-100 placeholder-neutral-400 focus:outline-none"
+            className="w-full resize-none bg-transparent pl-16 text-xs max-sm:text-[15px] leading-relaxed text-neutral-100 placeholder-neutral-400 focus:outline-none"
           />
         </div>
         <div className="flex items-center gap-2 pt-2">
@@ -478,8 +613,13 @@ AgentPanelView.propTypes = {
   error: PropTypes.string,
   configError: PropTypes.bool,
   creditsError: PropTypes.bool,
+  staleNotice: PropTypes.object,
+  onDismissStaleNotice: PropTypes.func,
   onSubmit: PropTypes.func.isRequired,
   input: PropTypes.string,
   onKeyDown: PropTypes.func.isRequired,
   turnRef: PropTypes.object.isRequired,
+  onCancelTurn: PropTypes.func,
+  onRetryLastReply: PropTypes.func,
+  onEditLastPrompt: PropTypes.func,
 };

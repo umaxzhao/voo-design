@@ -2,9 +2,10 @@ import React, { lazy, Suspense, useEffect, useState, useRef } from "react";
 import { Trash2 } from "lucide-react";
 import { useDesignStore } from "../../store/design_store.js";
 import { useI18n } from "../use_i18n.js";
-import { getSetting, onSettingChange, setSetting } from "../../shared/settings.js";
+import { getSetting, onSettingChange } from "../../shared/settings.js";
 import { DEFAULT_AGENT_MODEL } from "../../shared/agent-defaults.js";
 import { AGENT_SETTING } from "../agent/agent-settings.js";
+import { getActiveBotModel, setActiveBotModel } from "../agent/agent-model-selection.js";
 import { openAgentModelSettings } from "./agent-panel/model-settings.js";
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
 import {
@@ -64,7 +65,7 @@ export default function WelcomeDashboard() {
   const sidebarToggleRef = useRef(null);
 
   const [promptText, setPromptText] = useState("");
-  const [modelId, setModelId] = useState(() => getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL);
+  const [modelId, setModelId] = useState(() => getActiveBotModel() || DEFAULT_AGENT_MODEL);
   const [styleId, setStyleId] = useState(DEFAULT_STYLE_ID);
   const [designSystemId, setDesignSystemId] = useState(
     () => getSetting(DEFAULT_DESIGN_SYSTEM_SETTING) || DEFAULT_DESIGN_SYSTEM_ID,
@@ -137,9 +138,14 @@ export default function WelcomeDashboard() {
   }, [mobileSearchOpen]);
 
   useEffect(() => {
-    return onSettingChange(AGENT_SETTING.MODEL, () => {
-      setModelId(getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL);
-    });
+    const sync = () => setModelId(getActiveBotModel() || DEFAULT_AGENT_MODEL);
+    sync();
+    const offModel = onSettingChange(AGENT_SETTING.MODEL, sync);
+    const offByBot = onSettingChange(AGENT_SETTING.MODEL_BY_BOT, sync);
+    return () => {
+      offModel();
+      offByBot();
+    };
   }, []);
 
   useEffect(() => {
@@ -165,7 +171,7 @@ export default function WelcomeDashboard() {
 
   const handleSelectModel = (nextModelId) => {
     setModelId(nextModelId);
-    setSetting(AGENT_SETTING.MODEL, nextModelId);
+    void setActiveBotModel(nextModelId);
     setConfigNotice("");
   };
 

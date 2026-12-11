@@ -255,6 +255,7 @@ export default {
   "agent.connection.modifyApi": "修改API密钥",
   "agent.reasoning.label": "思考强度",
   "agent.panel.copy": "复制回复",
+  "agent.panel.retryReply": "重新生成回复",
   "agent.panel.copied": "已复制",
   "agent.panel.copyFailed": "复制失败",
   "agent.history.rename": "重命名对话",

@@ -23,8 +23,8 @@ const RELATIVE_TO = Object.freeze(["selection", "first", "parent"]);
 const DISTRIBUTE_AXES = Object.freeze(["horizontal", "vertical"]);
 const FRAME_LAYOUTS = Object.freeze(["none", "horizontal", "vertical"]);
 
-function requireEditor() {
-  const editor = typeof window !== "undefined" ? window.__vooEditor : null;
+function requireEditor(context = {}) {
+  const editor = context?.editor ?? (typeof window !== "undefined" ? window.__vooEditor : null);
   if (!editor) throw Object.assign(new Error(TOOL_ERROR.NO_EDITOR), { code: TOOL_ERROR.NO_EDITOR });
   return editor;
 }
@@ -160,8 +160,8 @@ function positionFor(box, target, align) {
   return { x, y };
 }
 
-function alignLayers(args = {}) {
-  const editor = requireEditor();
+function alignLayers(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const nodes = requireNodes(editor, args.layerIds, { min: 1 });
   const align = args.align;
   if (!ALIGN_TYPES.includes(align)) invalidArgs();
@@ -192,8 +192,8 @@ function alignLayers(args = {}) {
   return { ok: true, align, relativeTo, moved };
 }
 
-function distributeLayers(args = {}) {
-  const editor = requireEditor();
+function distributeLayers(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const nodes = requireNodes(editor, args.layerIds, { min: 3 });
   const axis = args.axis;
   if (!DISTRIBUTE_AXES.includes(axis)) invalidArgs();
@@ -254,8 +254,8 @@ function findEnclosingFrame(doc, { x, y, width, height, excludeId = null }) {
   return best;
 }
 
-export function createFrame(args = {}, hostEditor) {
-  const editor = hostEditor ?? requireEditor();
+export function createFrame(args = {}, hostEditor, context = {}) {
+  const editor = hostEditor ?? requireEditor(context);
   const { x, y, width, height, name, fill, parentId } = args;
   if (![x, y, width, height].every((value) => Number.isFinite(value))) invalidArgs();
   if (name !== undefined && typeof name !== "string") invalidArgs();
@@ -321,8 +321,8 @@ function isGroupLike(node) {
   );
 }
 
-function ungroupLayers(args = {}) {
-  const editor = requireEditor();
+function ungroupLayers(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const groupId = requireLayerId(args.groupId);
   const group = requireNode(editor, groupId);
   if (!isGroupLike(group)) invalidArgs(`${groupId} is not a group or frame`);
@@ -368,8 +368,8 @@ function matchesKind(node, kind) {
   return kinds.some((value) => value.toLowerCase() === wanted);
 }
 
-function findLayers(args = {}) {
-  const editor = requireEditor();
+function findLayers(args = {}, context = {}) {
+  const editor = requireEditor(context);
   if (args.name !== undefined && typeof args.name !== "string") invalidArgs();
   if (args.kind !== undefined && typeof args.kind !== "string") invalidArgs();
   const name = typeof args.name === "string" ? args.name.toLowerCase() : null;
@@ -402,8 +402,8 @@ function normalizeSteps(value) {
   return steps;
 }
 
-async function undo(args = {}) {
-  const editor = requireEditor();
+async function undo(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const steps = normalizeSteps(args.steps);
   if (typeof editor.undo !== "function") invalidArgs("The editor does not support undo");
   for (let index = 0; index < steps; index += 1) {
@@ -412,8 +412,8 @@ async function undo(args = {}) {
   return { ok: true, steps };
 }
 
-async function redo(args = {}) {
-  const editor = requireEditor();
+async function redo(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const steps = normalizeSteps(args.steps);
   if (typeof editor.redo !== "function") invalidArgs("The editor does not support redo");
   for (let index = 0; index < steps; index += 1) {

@@ -146,7 +146,7 @@ export async function vectorizeImage(args = {}, context = {}) {
   const mode = args.mode === undefined ? "fill" : args.mode;
   if (!["fill", "line"].includes(mode)) invalidArgs(TOOL_ERROR.INVALID_ARGS, "Unsupported vectorization mode.");
   if (mode === "line" && method !== "local") invalidArgs(TOOL_ERROR.INVALID_ARGS, "Line mode is only supported by the local tracer.");
-  const editor = context.editor ?? requireEditor();
+  const editor = context.editor ?? requireEditor(context);
   const assertTarget = assetTargetGuard(editor, context.signal);
   const source = nodeOf(editor, args.layerId);
   if (!source) throw toolError(TOOL_ERROR.NODE_NOT_FOUND, `Unknown layerId: ${args.layerId}`);
@@ -351,7 +351,7 @@ export const EDIT_IMAGE_SCHEMA = Object.freeze({
   }
 });
 export async function editImage(args = {}, context = {}) {
-  const editor = requireEditor();
+  const editor = requireEditor(context);
   const assertTarget = assetTargetGuard(editor, context.signal);
   const operation = String(args.operation ?? "");
   if (!["remove-background", "replace-background"].includes(operation)) {
@@ -462,7 +462,7 @@ export const UPSCALE_IMAGE_SCHEMA = Object.freeze({
 });
 
 export async function upscaleImage(args = {}, context = {}) {
-  const editor = context.editor ?? requireEditor();
+  const editor = context.editor ?? requireEditor(context);
   const assertTarget = assetTargetGuard(editor, context.signal);
   const source = nodeOf(editor, args.layerId);
   if (!source) throw toolError(TOOL_ERROR.NODE_NOT_FOUND, `Unknown layerId: ${args.layerId}`);

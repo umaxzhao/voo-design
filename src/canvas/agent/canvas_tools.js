@@ -56,6 +56,7 @@ import { mutateLayerGeometry } from "./agent-layout-transaction.js";
 
 export { AGENT_SETTING, AGENT_DEFAULTS, IMAGE_SIZE_PRESETS } from "./agent-settings.js";
 import { TOOL_ERROR } from "./canvas_tools_geometry.js";
+import { readDocumentRevision } from "./document_revision.js";
 export { TOOL_ERROR };
 
 export const CANVAS_TOOL_SCHEMAS = Object.freeze([
@@ -464,10 +465,10 @@ export const CANVAS_TOOL_NAMES = new Proxy([], {
   },
 });
 
-function requireEditor() {
-  const editor = typeof window !== "undefined"
+function requireEditor(context = {}) {
+  const editor = context?.editor ?? (typeof window !== "undefined"
     ? window.__vooEditor || Object.values(window.__vooEditors || {})[0] || null
-    : null;
+    : null);
   if (!editor) throw Object.assign(new Error(TOOL_ERROR.NO_EDITOR), { code: TOOL_ERROR.NO_EDITOR });
   return editor;
 }
@@ -479,8 +480,9 @@ function selectedReference(editor) {
   return editor.exportNodePng?.(selectedId) ?? null;
 }
 
-async function generateImage(args, { signal } = {}) {
-  const editor = requireEditor();
+async function generateImage(args, context = {}) {
+  const { signal } = context;
+  const editor = requireEditor(context);
   let providerId = getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID);
   let modelId = getSetting(AGENT_SETTING.IMAGE_MODEL_ID);
   if (!providerId || !modelId) {
@@ -542,8 +544,9 @@ function placementPoint(args, index, span) {
   };
 }
 
-async function generateImageWebTool(args, { signal } = {}) {
-  requireEditor();
+async function generateImageWebTool(args, context = {}) {
+  const { signal } = context;
+  requireEditor(context);
   if (args.provider !== "chatgpt" && args.provider !== "gemini") {
     throw Object.assign(new Error("invalidProvider"), { code: "invalidProvider" });
   }
@@ -593,8 +596,8 @@ async function generateImageWebTool(args, { signal } = {}) {
   return { ok: true, provider: args.provider, layerIds };
 }
 
-function describeSelection() {
-  const editor = requireEditor();
+function describeSelection(context = {}) {
+  const editor = requireEditor(context);
   return {
     selectedId: editor.getSelectedId?.() ?? null,
     selectedIds: editor.getSelectedIds?.() ?? [],
@@ -641,8 +644,8 @@ function sanitizeNode(node) {
 /** Default traversal depth below the inspected root (schema and README agree on 4). */
 const INSPECT_DEFAULT_DEPTH = 4;
 
-function inspectLayerTree(args = {}) {
-  const editor = requireEditor();
+function inspectLayerTree(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const doc = editor.getDoc?.() || null;
   const nodes = doc?.nodes || [];
 
@@ -694,8 +697,8 @@ function inspectLayerTree(args = {}) {
   };
 }
 
-function mutateLayerLayout(args) {
-  const editor = requireEditor();
+function mutateLayerLayout(args, context = {}) {
+  const editor = requireEditor(context);
   const layerId = validateLayerId(args?.layerId);
   const patch = validateLayerPatch("layout", args?.patch);
   const node = editor.getNode?.(layerId);
@@ -719,8 +722,8 @@ function mutateLayerLayout(args) {
   return { ok: true, layerId, updated: patch };
 }
 
-function mutateLayerStyle(args) {
-  const editor = requireEditor();
+function mutateLayerStyle(args, context = {}) {
+  const editor = requireEditor(context);
   const layerId = validateLayerId(args?.layerId);
   const patch = validateLayerPatch("style", args?.patch);
   const node = editor.getNode?.(layerId);
@@ -744,8 +747,8 @@ function mutateLayerStyle(args) {
   return { ok: true, layerId, updated: patch };
 }
 
-function mutateLayerText(args) {
-  const editor = requireEditor();
+function mutateLayerText(args, context = {}) {
+  const editor = requireEditor(context);
   const layerId = validateLayerId(args?.layerId);
   const patch = validateLayerPatch("text", args?.patch);
   const node = editor.getNode?.(layerId);
@@ -772,8 +775,8 @@ function mutateLayerText(args) {
   return { ok: true, layerId, updated: normalizedPatch };
 }
 
-function mutateAutoLayout(args) {
-  const editor = requireEditor();
+function mutateAutoLayout(args, context = {}) {
+  const editor = requireEditor(context);
   const layerId = validateLayerId(args?.layerId);
   const config = validateAutoLayout(args?.config);
   const node = editor.getNode?.(layerId);
@@ -799,8 +802,8 @@ function mutateAutoLayout(args) {
   return { ok: true, layerId, autoLayout: patch.autoLayout };
 }
 
-function batchMutateLayers(args) {
-  const editor = requireEditor();
+function batchMutateLayers(args, context = {}) {
+  const editor = requireEditor(context);
   const { mutations = [] } = args;
   if (!Array.isArray(mutations)) invalidArgs('Invalid field "mutations": expected an array');
   if (!Array.isArray(mutations) || mutations.length === 0) {
@@ -875,8 +878,8 @@ function isGroupNode(node) {
   return node?.kind === "group" || node?.type === "group";
 }
 
-export function createShape(args = {}, hostEditor) {
-  const editor = hostEditor ?? requireEditor();
+export function createShape(args = {}, hostEditor, context = {}) {
+  const editor = hostEditor ?? requireEditor(context);
   const { kind, x, y, width, height, text, fill, name } = args;
   if (!["rect", "ellipse", "text"].includes(kind)) {
     invalidArgs(`Invalid argument "kind": expected one of rect, ellipse, text, got ${JSON.stringify(kind)}`);
@@ -913,8 +916,8 @@ export function createShape(args = {}, hostEditor) {
   return { ok: true, layerId: node.id };
 }
 
-function deleteLayers(args = {}) {
-  const editor = requireEditor();
+function deleteLayers(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const layerIds = requireLayerIds(args.layerIds);
   layerIds.forEach((layerId) => requireNode(editor, layerId));
 
@@ -928,8 +931,8 @@ function deleteLayers(args = {}) {
   return { ok: true, count: layerIds.length };
 }
 
-function duplicateLayer(args = {}) {
-  const editor = requireEditor();
+function duplicateLayer(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const layerId = requireLayerId(args.layerId);
   requireNode(editor, layerId);
 
@@ -942,7 +945,7 @@ function duplicateLayer(args = {}) {
 
 export function forkFrame(args = {}, context = {}) {
   context.signal?.throwIfAborted();
-  const editor = context.editor ?? requireEditor();
+  const editor = context.editor ?? requireEditor(context);
   const frameId = requireLayerId(args.frameId);
   const sourceNode = requireNode(editor, frameId);
 
@@ -998,8 +1001,8 @@ export function forkFrame(args = {}, context = {}) {
   };
 }
 
-function selectLayers(args = {}) {
-  const editor = requireEditor();
+function selectLayers(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const layerIds = requireLayerIds(args.layerIds, { min: 0 });
   layerIds.forEach((layerId) => requireNode(editor, layerId));
 
@@ -1007,8 +1010,8 @@ function selectLayers(args = {}) {
   return { ok: true, layerIds };
 }
 
-function groupLayers(args = {}) {
-  const editor = requireEditor();
+function groupLayers(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const layerIds = requireLayerIds(args.layerIds, { min: 2 });
   layerIds.forEach((layerId) => requireNode(editor, layerId));
   if (args.name !== undefined && typeof args.name !== "string") {
@@ -1045,8 +1048,8 @@ function groupLayers(args = {}) {
   return { ok: true, groupId };
 }
 
-function reorderLayer(args = {}) {
-  const editor = requireEditor();
+function reorderLayer(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const layerId = requireLayerId(args.layerId);
   requireNode(editor, layerId);
 
@@ -1073,8 +1076,8 @@ function reorderLayer(args = {}) {
   return { ok: true, layerId, position };
 }
 
-function renameLayer(args = {}) {
-  const editor = requireEditor();
+function renameLayer(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const layerId = requireLayerId(args.layerId);
   requireNode(editor, layerId);
   if (typeof args.name !== "string" || args.name.trim() === "") {
@@ -1100,7 +1103,7 @@ export const EXECUTORS = Object.freeze({
   mutate_layer_text: mutateLayerText,
   mutate_auto_layout: mutateAutoLayout,
   batch_mutate_layers: batchMutateLayers,
-  create_shape: (args) => createShape(args),
+  create_shape: (args, context) => createShape(args, undefined, context),
   build_layout: buildLayoutForAgent,
   stream_layout: streamLayout,
   delete_layers: deleteLayers,
@@ -1123,11 +1126,11 @@ export const EXECUTORS = Object.freeze({
   ...MODEL3D_TOOL_EXECUTORS,
   ...STORYBOARD_TOOL_EXECUTORS,
   lint_design: lintDesignTool,
-  create_path: (args) => createPath(args),
-  create_frame: (args) => LAYOUT_TOOL_EXECUTORS.create_frame(args),
+  create_path: (args, context) => createPath(args, undefined, context),
+  create_frame: (args, context) => LAYOUT_TOOL_EXECUTORS.create_frame(args, undefined, context),
   place_image: placeImage,
   capture_canvas: captureCanvas,
-  find_empty_space: findEmptySpace,
+  find_empty_space: (args, context) => findEmptySpace(args, undefined, context),
 });
 
 export async function ensureEditorReady(maxWaitMs = 2500) {
@@ -1251,17 +1254,86 @@ function presentToolResult(name, args, result, editor) {
   if (node) setAgentFocusNode(node, status, { editor, mood: "working", durationMs: 3500 });
 }
 
+/**
+ * Picks the editor for one tool call: the explicit context target first, then
+ * the bridge of the page being edited, then the only open bridge. The global
+ * singleton is only a last resort, because it is the most recently mounted
+ * engine and not necessarily the active artboard.
+ */
+export function resolveToolEditor(context = {}) {
+  if (context.editor) return context.editor;
+  try {
+    const store = useDesignStore.getState();
+    const targetId =
+      context.targetNodeId ??
+      context.sourceWorkflowNodeId ??
+      store?.editingNodeId ??
+      null;
+    const target = targetId ? store?.editorBridges?.[targetId] : null;
+    if (target?.engine) return target.engine;
+    const bridges = Object.values(store?.editorBridges ?? {})
+      .map((bridge) => bridge?.engine)
+      .filter(Boolean);
+    if (bridges.length === 1) return bridges[0];
+  } catch {
+    // Standalone or test environments may not have a design store.
+  }
+  if (typeof window === "undefined") return null;
+  return window.__vooEditor ?? Object.values(window.__vooEditors ?? {})[0] ?? null;
+}
+
+/** Tools that never touch the document, so a stale base is harmless. */
+export const READ_ONLY_TOOL_NAMES = new Set([
+  "lint_design", "inspect_layout", "export_code", "describe_selection",
+  "inspect_layer_tree", "select_layers", "list_styles", "list_variables",
+  "capture_canvas", "find_layers", "get_plan", "update_plan",
+]);
+
+/**
+ * Refuses a mutation whose turn started from an older document revision than
+ * the one now on screen: another bot (or an undo) changed the document while
+ * this turn was thinking. The caller's token is refreshed so the model can
+ * re-inspect and retry instead of silently overwriting the other change.
+ */
+function assertFreshDocument(editor, context = {}) {
+  const expected = context?.documentRevision;
+  if (!editor || expected === undefined || expected === null) return;
+  const actual = readDocumentRevision(editor);
+  if (actual === null || actual === expected) return;
+  if (context) context.documentRevision = actual;
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(
+      new CustomEvent("voo:agent-stale-document", {
+        detail: { expectedRevision: expected, actualRevision: actual },
+      }),
+    );
+  }
+  throw Object.assign(
+    new Error(`${TOOL_ERROR.STALE_DOCUMENT}: The document changed after this turn started (expected revision ${expected}, current ${actual}). Re-inspect the layer tree and apply the change again.`),
+    { code: TOOL_ERROR.STALE_DOCUMENT, expectedRevision: expected, actualRevision: actual },
+  );
+}
+
+function noteDocumentRevision(editor, context = {}) {
+  if (!editor || !context || context.documentRevision === undefined) return;
+  context.documentRevision = readDocumentRevision(editor);
+}
+
 /** Runs a canvas tool by name; an unknown name is an error, not a silent no-op. */
 export async function executeCanvasTool(name, args, context = {}) {
   context.signal?.throwIfAborted();
   const executor = EXECUTORS[name];
   if (!executor) throw new Error(`unknown tool: ${name}`);
-  let editor = context.editor ?? (typeof window !== "undefined" ? window.__vooEditor : null);
-  if (name !== "new_document" && name !== "voo_status") {
-    editor = (await ensureEditorReady()) ?? editor;
+  let editor = resolveToolEditor(context);
+  if (!editor && name !== "new_document" && name !== "voo_status") {
+    editor = await ensureEditorReady();
   }
+  const toolContext = editor ? { ...context, editor } : context;
+  const mutating = !READ_ONLY_TOOL_NAMES.has(name);
+  if (mutating) assertFreshDocument(editor, context);
   presentToolStart(name, args, editor);
-  const result = await executor(args, context);
+  const result = await executor(args, toolContext);
+  if (mutating) noteDocumentRevision(editor, context);
   presentToolResult(name, args, result, editor);
   return result;
 }

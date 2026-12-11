@@ -2,7 +2,7 @@ import PropTypes from "prop-types";
 import { useState } from "react";
 import { useI18n } from "../../use_i18n.js";
 import { setSetting } from "../../../shared/settings.js";
-import { AGENT_SETTING } from "../../agent/agent-settings.js";
+import { setActiveBotModel } from "../../agent/agent-model-selection.js";
 import { customModelGroups } from "../../agent/custom-model-groups.js";
 import { CLOUD_PROVIDER_PRESETS } from "./cloud_provider_presets.js";
 import { visibleCloudProviderPresets } from "./agent_status_model.js";
@@ -43,7 +43,7 @@ export default function StepAgentModeConfig({
 
   const selectCustomModel = (id) => {
     setCustomModel(id);
-    setSetting(AGENT_SETTING.MODEL, id);
+    void setActiveBotModel(id);
   };
 
   return (
@@ -70,7 +70,7 @@ export default function StepAgentModeConfig({
             setSetting("voo.agent.llmProvider", id);
             applyAgentModel(id);
           } else if (customModel) {
-            setSetting(AGENT_SETTING.MODEL, customModel);
+            void setActiveBotModel(customModel);
           }
         }}
       />

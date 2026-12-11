@@ -6,7 +6,7 @@ import { getSetting, setSetting } from "../../shared/settings.js";
 import { finishFirstRun } from "./first_run_state.js";
 import { setAgentEnabled } from "../use_editor_setting.js";
 import { customModelGroups } from "../agent/custom-model-groups.js";
-import { AGENT_SETTING } from "../agent/agent-settings.js";
+import { setActiveBotModel } from "../agent/agent-model-selection.js";
 import { applyAgentModel } from "./onboarding/onboarding_agent_model.js";
 import OnboardingArt from "./onboarding/onboarding_art.jsx";
 import AgentCardGrid from "./onboarding/agent_card_grid.jsx";
@@ -127,7 +127,7 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
     if (!reopened) finishFirstRun();
     onClose();
   };
-  const selectCustomModel = (id) => { setCustomModel(id); setSetting(AGENT_SETTING.MODEL, id); };
+  const selectCustomModel = (id) => { setCustomModel(id); void setActiveBotModel(id); };
   if (!open) return null;
   const name = steps[stepIndex] ?? steps[0];
   const needsExtension =
@@ -215,7 +215,7 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
                     } else if (id !== "custom") {
                       setSetting("voo.agent.llmProvider", id);
                       applyAgentModel(id);
-                    } else if (customModel) setSetting(AGENT_SETTING.MODEL, customModel);
+                    } else if (customModel) void setActiveBotModel(customModel);
                   }} />
                 {selectedCli && (isDeepSeekHarness || selectedCliCardStatus !== AGENT_STATUS.CONNECTED) ? (
                   isDeepSeekHarness ? (
