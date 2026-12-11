@@ -483,7 +483,10 @@ function exportSkillBase(name) {
     foldSearchText(name)
       .replace(/[^\p{L}\p{N}._-]+/gu, "-")
       .replace(/^-+|-+$/g, "") || "skill";
-  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(base) ? `skill-${base}` : base;
+  // Windows reserves the device name whatever extension follows it ("CON.txt"
+  // is still the console), so test the stem before the first dot, not the base.
+  const stem = base.split(".")[0];
+  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(stem) ? `skill-${base}` : base;
 }
 
 /** File name for an exported skill: sanitised, Windows-safe and collision-free. */

@@ -1231,6 +1231,10 @@ describe("exportSkillFileName", () => {
   it("avoids Windows device names", () => {
     expect(exportSkillFileName({ name: "CON" })).toBe("skill-con.md");
     expect(exportSkillFileName({ name: "com1" })).toBe("skill-com1.md");
+    // Windows reserves the device name whatever extension follows it, so
+    // "CON.txt" would still export to a file Windows refuses to create.
+    expect(exportSkillFileName({ name: "CON.txt" })).toBe("skill-con.txt.md");
+    expect(exportSkillFileName({ name: "nul.tar.gz" })).toBe("skill-nul.tar.gz.md");
   });
 
   it("disambiguates a name collision", () => {
