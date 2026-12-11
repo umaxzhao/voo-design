@@ -7,7 +7,7 @@ import { containerMaskNode } from "./container-opacity.js";
 /** Mask the completed subtree, never just the Frame surface beneath its children. */
 export function applyContainerMask(ctx, container, options, seen = new Set()) {
   const { doc, isolatedContainers, opacityPlan, frameClips, bitmapOf, maskOf,
-    gpu, bypassAdjustments, docVersion } = options;
+    gpu, bypassAdjustments, docVersion, paintMaskBase = null } = options;
   const base = opacityPlan.nodeOf(container.clipTo);
   const canvas = document.createElement("canvas");
   canvas.width = ctx.canvas.width; canvas.height = ctx.canvas.height;
@@ -18,8 +18,9 @@ export function applyContainerMask(ctx, container, options, seen = new Set()) {
     if (base && !seen.has(base.id) && base.visible !== false && !isHiddenByGroup(doc, base)) {
       seen.add(base.id);
       const paint = containerMaskNode(base, isolatedContainers, opacityPlan);
-      withFrameClips(mask, frameClips.framesOf(base), () => drawNode(mask, paint,
+      const paintBase = paintMaskBase ?? ((target, maskNode) => drawNode(target, maskNode,
         bitmapOf, maskOf, gpu, bypassAdjustments, { docVersion, outputKey: `${canvas.width}x${canvas.height}|container-mask` }));
+      withFrameClips(mask, frameClips.framesOf(base), () => paintBase(mask, paint));
       if (base.maskType === "luminance") {
         const image = mask.getImageData(0, 0, canvas.width, canvas.height);
         luminanceToAlpha(image.data);

@@ -100,6 +100,7 @@ export function drawClippingChain(
     paintNodes = doc.nodes,
     isolatedContainers = new Set(),
     opacityPlan = createContainerOpacityPlan(doc.nodes),
+    paintMaskBase = null,
     allowedNodeIds = new Set(paintNodes.map(node => node.id)),
     paintScopeKey = paintNodes === doc.nodes ? "all" : JSON.stringify(paintNodes.map(node => node.id)),
   },
@@ -176,18 +177,19 @@ export function drawClippingChain(
     if (base.adjustments)
       applyAdjustmentsToCanvas(maskCanvas, base.adjustments);
   } else {
-    withFrameClips(maskCtx, frameClips.framesOf(base), () => drawNode(maskCtx, base, bitmapOf, maskOf, gpu, bypassAdjustments, {
+    const paintBase = paintMaskBase ?? ((target, maskNode) => drawNode(target, maskNode, bitmapOf, maskOf, gpu, bypassAdjustments, {
       docVersion,
       backdropGeneration: `${docVersion}:mask`,
       outputKey: `${maskCanvas.width}x${maskCanvas.height}|mask`,
     }));
+    withFrameClips(maskCtx, frameClips.framesOf(base), () => paintBase(maskCtx, base));
     if (base.maskType === "luminance") {
       const pixels = maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
       luminanceToAlpha(pixels.data);
       maskCtx.putImageData(pixels, 0, 0);
     }
     if (base.clipTo) applyContainerMask(maskCtx, base, {
-      doc, isolatedContainers, opacityPlan, frameClips, bitmapOf, maskOf, gpu, bypassAdjustments, docVersion,
+      doc, isolatedContainers, opacityPlan, frameClips, bitmapOf, maskOf, gpu, bypassAdjustments, docVersion, paintMaskBase,
     });
   }
   offCtx.save();

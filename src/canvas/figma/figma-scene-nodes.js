@@ -186,12 +186,13 @@ function isFrameContainer(type) {
  * of the node's parent space; `parentId` links to a parent Frame or Group.
  */
 /**
- * A Figma mask is a node flagged `mask: true`. Only leaf shapes mask: a frame's
- * `maskType` is a clip of its own children, which the editor already does with
- * `clipContent`.
+ * A Figma mask is a node flagged `mask: true`. Frames and groups are masks too:
+ * their rendered subtree supplies the alpha, so a frame holding an image masks
+ * with that image. A frame's own `maskType`/`clipContent` stays a clip of its
+ * children, which the editor already does.
  */
-function isMaskLeaf(node) {
-  return node.raw.mask === true && !CONTAINER_TYPES.has(node.type);
+function isMaskNode(node) {
+  return node.raw.mask === true;
 }
 
 /**
@@ -203,7 +204,7 @@ function isMaskLeaf(node) {
 export function emitChildren(children, originX, originY, parentId, out, ctx, emit = emitNode) {
   let activeMask = null;
   for (const child of children) {
-    if (isMaskLeaf(child)) {
+    if (isMaskNode(child)) {
       const before = out.length;
       emit(child, originX, originY, parentId, out, ctx);
       activeMask = out[before] ?? null;
