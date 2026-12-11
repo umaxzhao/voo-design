@@ -337,3 +337,17 @@ and WebView2 cannot create a window there. The `EBWebView` error is from a
 second instance in another user context, not from the main app (see the
 WebView2 investigation above). GPU FPS on Windows native was therefore not
 measured; the WSL endpoint covers the RTX 3090 numbers.
+
+## addTextAt Chinese text (release/consolidate-3)
+
+Reproduced on `a1a2bfec…`: `addTextAt({text:"中文验收"})` creates a text node
+whose `text` reads `null` from both `getDocument().nodes` and `getNode()`.
+Root cause: a pending style spread was applied *after* the node so a stale
+`text` field of the style would win and erase the caller's text. The fix
+re-applies the caller's `text` after the style spread.
+
+- Regression test `tests/unit/add_text_at_text.test.js` (4 cases incl. empty
+  creation) passes with the fix and relies on the spread order fix.
+- Live probe in the browser: first run exposed `__vooEditor undefined` (welcome
+  state); repeated attempts hit Vite startup timeouts, so browser-level
+  verification is recorded as SKIP, not PASS.
