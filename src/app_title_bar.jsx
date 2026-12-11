@@ -161,11 +161,12 @@ export default function AppTitleBar() {
             </span>
           </button>
 
-          {
+          {/* Project tabs are an editor affordance; the welcome screen owns its own navigation. */}
+          {!welcomeOpen && (
             <div className="app-title-tabs flex min-w-0 flex-1 items-center pl-0.5">
               <CanvasTabBar />
             </div>
-          }
+          )}
         </div>
 
         <div

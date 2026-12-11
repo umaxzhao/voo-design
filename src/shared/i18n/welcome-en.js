@@ -2,6 +2,7 @@
 export default {
   "welcome.prompt.settingsLabel": "Generation settings",
   "welcome.sidebar.toggle": "Toggle navigation panel",
+  "welcome.sidebar.navLabel": "Workspace navigation",
   "welcome.prompt.heading": "What would you like to design?",
   "welcome.cover.loading": "Loading cover",
   "welcome.cover.unavailable": "Cover unavailable",

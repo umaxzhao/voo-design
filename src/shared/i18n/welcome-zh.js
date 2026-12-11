@@ -2,6 +2,7 @@
 export default {
   "welcome.prompt.settingsLabel": "生成设置",
   "welcome.sidebar.toggle": "切换导航面板",
+  "welcome.sidebar.navLabel": "工作区导航",
   "welcome.prompt.heading": "今天想设计什么？",
   "welcome.cover.loading": "正在加载封面",
   "welcome.cover.unavailable": "暂无封面",
