@@ -381,3 +381,12 @@ patchMap.set(item.id, { ...(patchMap.get(item.id) ?? {}), ...patch });
   末轮断言同样只读 `fill / x / y / width / height / cornerRadius / text / fontSize` 等值。
 - 脚本化模型选取目标图层的方式也改为同样的结构定位，整个用例不再依赖任何图层名称。
 - mocked 流程连续两次运行通过（10/10 轮 changed + matches）。
+
+## 第十四轮：真实模型 10 轮会话（按值断言，一次）
+
+- 环境同第十二轮（本地构建 + 本地 CLI bridge + Opus 5.5，临时认证 shim 未提交）。建卡 43 s。
+- 每轮：73 / 36 / 65 / 71 / 57 / 93 / 51 / 45 / 181(未完成) s。
+- 结果：第 2–9 轮共 8 轮全部 PASS（文档变化 + 值读回正确）。第 10 轮（Title 填充 #00AA00）在执行 `find_layers` 后出现队列不可达，181 s 后仍未结束，被取消；第 11 轮因此没有发送。
+- 第 10 轮时界面上出现了本轮的恢复 UI：`The local model queue is unreachable, so this run cannot continue. Retry after starting the engine, or cancel it.`，并带 `Retry last prompt` 与 `Cancel` 按钮（脚本点击的是 Cancel）。
+- 最终文档：Card {#101010, 120, 80, 420×320, r24}、Title {Welcome, 32px, #F5F4EC}、Chip {#FF0000, r8}、无 subtitle。即 10 条指令中 8 条已生效，第 10、11 条未完成。
+- 与上一轮真实运行（10/10，名字检查误报 1 次）相比：按值断言能直接指出真正未落地的轮次（#00AA00 仍是旧值 #F5F4EC），不会再被图层名干扰；本次未完成的原因是队列不可达卡住，而不是写入丢失。
