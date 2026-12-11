@@ -1149,6 +1149,36 @@ describe("exportSkillFileName", () => {
     expect(exportSkillFileName(skills[1], skills)).toBe("same-2.md");
     expect(exportSkillFileName({ id: "c", name: "Solo" }, [{ id: "c", name: "Solo" }])).toBe("solo.md");
   });
+
+  it("disambiguates names that sanitise to the same file name", () => {
+    // Distinct names can sanitise to one base, so an export would overwrite.
+    const punctuation = [
+      { id: "a", name: "Swiss Grid!" },
+      { id: "b", name: "swiss-grid" },
+    ];
+    expect(exportSkillFileName(punctuation[0], punctuation)).toBe("swiss-grid-1.md");
+    expect(exportSkillFileName(punctuation[1], punctuation)).toBe("swiss-grid-2.md");
+    // Case-only differences collide on case-insensitive file systems.
+    const cased = [
+      { id: "p", name: "Poster" },
+      { id: "q", name: "poster" },
+    ];
+    expect(exportSkillFileName(cased[0], cased)).toBe("poster-1.md");
+    expect(exportSkillFileName(cased[1], cased)).toBe("poster-2.md");
+    // The Windows device-name prefix is part of the final name.
+    const devices = [
+      { id: "c", name: "CON" },
+      { id: "d", name: "skill con" },
+    ];
+    expect(exportSkillFileName(devices[0], devices)).toBe("skill-con-1.md");
+    expect(exportSkillFileName(devices[1], devices)).toBe("skill-con-2.md");
+    // A skill missing from the list takes the next free slot, never "-0".
+    const list = [
+      { id: "a", name: "Same" },
+      { id: "b", name: "Same" },
+    ];
+    expect(exportSkillFileName({ id: "x", name: "Same" }, list)).toBe("same-3.md");
+  });
 });
 
 describe("normalizeStoredSkills", () => {

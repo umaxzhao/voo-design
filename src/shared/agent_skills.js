@@ -417,19 +417,27 @@ export function installSkill(skills, entry) {
   );
 }
 
-/** File name for an exported skill: sanitised, Windows-safe and collision-free. */
-export function exportSkillFileName(skill, skills = []) {
+/** Final file-name base for a skill name: sanitised, Windows-safe and lowercased. */
+function exportSkillBase(name) {
   const base =
-    String(skill?.name ?? "")
+    String(name ?? "")
       .replace(/[^\p{L}\p{N}._-]+/gu, "-")
       .replace(/^-+|-+$/g, "")
       .toLowerCase() || "skill";
-  const safe = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(base) ? `skill-${base}` : base;
+  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(base) ? `skill-${base}` : base;
+}
+
+/** File name for an exported skill: sanitised, Windows-safe and collision-free. */
+export function exportSkillFileName(skill, skills = []) {
+  // Group by the final base, not the raw name: "Poster" and "poster", or
+  // "Swiss Grid!" and "swiss-grid", share one file on most file systems.
+  const safe = exportSkillBase(skill?.name);
   const list = Array.isArray(skills) ? skills : [];
-  const sameName = list.filter((item) => String(item?.name ?? "") === String(skill?.name ?? ""));
+  const sameName = list.filter((item) => exportSkillBase(item?.name) === safe);
   if (sameName.length > 1) {
     const index = sameName.findIndex((item) => item?.id === skill?.id);
-    return `${safe}-${index + 1}.md`;
+    // A skill missing from the list takes the next free slot instead of "-0".
+    return `${safe}-${index < 0 ? sameName.length + 1 : index + 1}.md`;
   }
   return `${safe}.md`;
 }
