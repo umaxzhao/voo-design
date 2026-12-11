@@ -32,21 +32,33 @@ const LIKES_STORAGE_KEY = "voo.user.likes";
 const CREDITS_BALANCE_KEY = "voo.user.creditsBalance";
 
 /** A cached balance older than this is not worth showing. */
-const CREDITS_BALANCE_TTL_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_CREDITS_BALANCE_TTL_MS = 24 * 60 * 60 * 1000;
+let creditsBalanceTtlMs = DEFAULT_CREDITS_BALANCE_TTL_MS;
+
+/** How long a cached balance stays valid (24 hours unless overridden). */
+export function creditsBalanceCacheTtl() {
+  return creditsBalanceTtlMs;
+}
+
+/** Overrides the cache lifetime; a non-positive value restores the default. */
+export function setCreditsBalanceCacheTtl(ms) {
+  creditsBalanceTtlMs =
+    Number.isFinite(ms) && ms > 0 ? ms : DEFAULT_CREDITS_BALANCE_TTL_MS;
+}
 
 /**
  * Last known balance with its timestamp, so the panel shows it before the
  * first request. A server response overwrites it; a corrupt or expired entry
  * is dropped instead of shown.
  */
-function readCachedCreditsBalance() {
+export function readCachedCreditsBalance() {
   try {
     const raw = globalThis.localStorage?.getItem(CREDITS_BALANCE_KEY);
     if (raw === null || raw === undefined) return null;
     const parsed = JSON.parse(raw);
     const balance = Number(parsed?.balance);
     const at = Number(parsed?.at);
-    if (!Number.isFinite(balance) || !Number.isFinite(at) || Date.now() - at > CREDITS_BALANCE_TTL_MS) {
+    if (!Number.isFinite(balance) || !Number.isFinite(at) || Date.now() - at > creditsBalanceTtlMs) {
       globalThis.localStorage?.removeItem(CREDITS_BALANCE_KEY);
       return null;
     }
