@@ -30,6 +30,7 @@ import {
 } from "../collab/use_remote_collab.js";
 import { useI18n } from "../use_i18n.js";
 import { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const MODE_OPTIONS = [
   { id: VOO_REMOTE_SERVER_MODE.LAN, labelKey: "settings.remoteServer.modeLan" },
@@ -448,16 +449,18 @@ export default function SettingsRemoteServer() {
                           <code className="font-mono text-xs font-medium tracking-[0.08em] text-neutral-100">
                             {hostStatus.pairCode}
                           </code>
-                          <button
-                            type="button"
-                            disabled={hostBusy}
-                            onClick={handleRegeneratePair}
-                            aria-label={t("settings.remoteServer.refreshCode")}
-                            title={t("settings.remoteServer.refreshCode")}
-                            className="flex size-5 items-center justify-center rounded-md text-neutral-400 outline-none transition-colors hover:bg-white/[0.08] hover:text-neutral-100 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-                          >
-                            <RefreshCw size={11} />
-                          </button>
+                          <EditorTooltip title={t("settings.remoteServer.refreshCode")}>
+                            <button
+                              type="button"
+                              disabled={hostBusy}
+                              onClick={handleRegeneratePair}
+                              aria-label={t("settings.remoteServer.refreshCode")}
+                              title={t("settings.remoteServer.refreshCode")}
+                              className="flex size-5 items-center justify-center rounded-md text-neutral-400 outline-none transition-colors hover:bg-white/[0.08] hover:text-neutral-100 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                            >
+                              <RefreshCw size={11} />
+                            </button>
+                          </EditorTooltip>
                         </div>
                       )}
                     </div>

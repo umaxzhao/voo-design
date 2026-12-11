@@ -14,6 +14,7 @@ import { useI18n } from "../use_i18n.js";
 import { moveEditorMenuFocus } from "./editor_menu_navigation.js";
 import EditorZoomGridMenu from "./editor_zoom_grid_menu.jsx";
 import { useZoomMenuHeight } from "./editor_hooks/use_zoom_menu_height.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /**
  * The floating bottom-center zoom cluster: zoom out, live zoom percentage
@@ -97,26 +98,30 @@ export function EditorZoom({
           <IconAdd size={13} strokeWidth={1.5} />
         </button>
       ) : null}
-      <button
-        type="button"
-        onClick={onUndo}
-        disabled={!canUndo}
-        title={t("editor.undo")}
-        aria-label={t("editor.undo")}
-        className="mobile-hidden-control flex h-6 w-6 items-center justify-center rounded-lg text-black outline-none transition-opacity hover:opacity-60 focus-visible:ring-1 focus-visible:ring-black/30 disabled:opacity-30 disabled:hover:opacity-30"
-      >
-        <IconUndo size={13} />
-      </button>
-      <button
-        type="button"
-        onClick={onRedo}
-        disabled={!canRedo}
-        title={t("editor.redo")}
-        aria-label={t("editor.redo")}
-        className="mobile-hidden-control flex h-6 w-6 items-center justify-center rounded-lg text-black outline-none transition-opacity hover:opacity-60 focus-visible:ring-1 focus-visible:ring-black/30 disabled:opacity-30 disabled:hover:opacity-30"
-      >
-        <IconRedo size={13} />
-      </button>
+      <EditorTooltip title={t("editor.undo")}>
+        <button
+          type="button"
+          onClick={onUndo}
+          disabled={!canUndo}
+          title={t("editor.undo")}
+          aria-label={t("editor.undo")}
+          className="mobile-hidden-control flex h-6 w-6 items-center justify-center rounded-lg text-black outline-none transition-opacity hover:opacity-60 focus-visible:ring-1 focus-visible:ring-black/30 disabled:opacity-30 disabled:hover:opacity-30"
+        >
+          <IconUndo size={13} />
+        </button>
+      </EditorTooltip>
+      <EditorTooltip title={t("editor.redo")}>
+        <button
+          type="button"
+          onClick={onRedo}
+          disabled={!canRedo}
+          title={t("editor.redo")}
+          aria-label={t("editor.redo")}
+          className="mobile-hidden-control flex h-6 w-6 items-center justify-center rounded-lg text-black outline-none transition-opacity hover:opacity-60 focus-visible:ring-1 focus-visible:ring-black/30 disabled:opacity-30 disabled:hover:opacity-30"
+        >
+          <IconRedo size={13} />
+        </button>
+      </EditorTooltip>
 
       <div className="mobile-hidden-control h-3 w-[1px] bg-black/15 mx-px" />
 
@@ -297,24 +302,26 @@ export function EditorZoom({
               </button>
             ) : null}
             {rulersAvailable ? (
-              <button
-                type="button"
-                role="menuitem"
-                data-testid="editor-clear-guides"
-                onClick={() => {
-                  onClearGuides?.();
-                  setMoreOpen(false);
-                }}
-                disabled={!canClearGuides}
-                title={t("editor.guides.clearAll")}
-                aria-label={t("editor.guides.clearAll")}
-                className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-neutral-200 hover:bg-neutral-800 hover:text-white focus-visible:bg-neutral-800 outline-none disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-neutral-200"
-              >
-                <span className="flex items-center gap-2">
-                  <Trash2 size={13} className="text-neutral-500" />
-                  {t("editor.guides.clearAll")}
-                </span>
-              </button>
+              <EditorTooltip title={t("editor.guides.clearAll")} className="w-full">
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="editor-clear-guides"
+                  onClick={() => {
+                    onClearGuides?.();
+                    setMoreOpen(false);
+                  }}
+                  disabled={!canClearGuides}
+                  title={t("editor.guides.clearAll")}
+                  aria-label={t("editor.guides.clearAll")}
+                  className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-neutral-200 hover:bg-neutral-800 hover:text-white focus-visible:bg-neutral-800 outline-none disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-neutral-200"
+                >
+                  <span className="flex items-center gap-2">
+                    <Trash2 size={13} className="text-neutral-500" />
+                    {t("editor.guides.clearAll")}
+                  </span>
+                </button>
+              </EditorTooltip>
             ) : null}
 
             <div className="mt-1 px-2 pb-1 pt-2 text-neutral-400">{t("editor.menu.groupGrid")}</div>

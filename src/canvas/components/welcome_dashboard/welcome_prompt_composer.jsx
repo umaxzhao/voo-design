@@ -6,6 +6,7 @@ import WelcomePromptTypes from "./welcome_prompt_types.jsx";
 import { AI_GEN_TYPES } from "./welcome_constants.js";
 import { DEFAULT_DESIGN_SYSTEM_ID } from "./generation-options.js";
 import WelcomeModelSelect from "./welcome_model_select.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Filled two-slider icon used for the generation settings trigger. */
 function TuneIcon({
@@ -169,12 +170,15 @@ export function WelcomePromptComposer({
             <TuneIcon size={14} />
           </button>
 
-          <button type="submit" disabled={submitting} className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-black transition-colors hover:bg-mint disabled:opacity-50" title={t("welcome.actions.createNowTitle")} aria-label={t("welcome.actions.createNowTitle")}>
-            <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
-              <line x1="12" y1="19" x2="12" y2="5" />
-              <polyline points="5 12 12 5 19 12" />
-            </svg>
-          </button>
+          <EditorTooltip title={t("welcome.actions.createNowTitle")} className="shrink-0">
+
+            <button type="submit" disabled={submitting} className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-black transition-colors hover:bg-mint disabled:opacity-50" title={t("welcome.actions.createNowTitle")} aria-label={t("welcome.actions.createNowTitle")}>
+              <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+                <line x1="12" y1="19" x2="12" y2="5" />
+                <polyline points="5 12 12 5 19 12" />
+              </svg>
+            </button>
+          </EditorTooltip>
         </div>
       </div>
 

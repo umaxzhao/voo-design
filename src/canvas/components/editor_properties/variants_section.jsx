@@ -3,6 +3,7 @@ import { useI18n } from "../../use_i18n.js";
 import { InspectorGroup, InspectorRow } from "../inspector_primitives.jsx";
 import { componentVariants, variantProperties, parseVariantName, matchVariantProperty, createVariantDocument, extendVariantProperties, switchVariantDocument } from "../../editor/component_variants.js";
 import CustomSelect from "../custom_select.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 // Selected variant values sit on a purple wash, as selected rows do in the agent panel.
 const FIELD_CLASS = "h-8 w-full min-w-0 rounded-xl bg-[#E5B2FF]/15 px-2 text-[11px] text-[#eed0ff] outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]";
@@ -66,29 +67,31 @@ export default function VariantsSection({ engine, node = null, sourceDoc = null,
             aria-label={t("editor.variants.propertyValues")}
             className="h-6 min-w-0 flex-[1.4] rounded-lg bg-[#222222] px-2 text-[10px] font-mono text-neutral-200 outline-none"
           />
-          <button
-            type="button"
-            aria-label={t("editor.variants.addProperty")}
-            title={t("editor.variants.addProperty")}
-            disabled={!axisName.trim() || !axisValues.trim()}
-            onClick={() => {
-              try {
-                const values = axisValues.split(",").map(value => value.trim()).filter(Boolean);
-                if (!values.length) throw new Error("empty");
-                const existing = Object.fromEntries((properties ?? []).map(property => [property.key, property.values]));
-                const next = extendVariantProperties(engine.getDocument(), current, { ...existing, [axisName.trim()]: values });
-                engine.setDoc(next.document, { name: t("editor.variants.addProperty") });
-                setAxisName("");
-                setAxisValues("");
-                setAxisError(null);
-              } catch (error) {
-                setAxisError(error?.message ?? "invalid");
-              }
-            }}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-30"
-          >
-            +
-          </button>
+          <EditorTooltip title={t("editor.variants.addProperty")} className="shrink-0">
+            <button
+              type="button"
+              aria-label={t("editor.variants.addProperty")}
+              title={t("editor.variants.addProperty")}
+              disabled={!axisName.trim() || !axisValues.trim()}
+              onClick={() => {
+                try {
+                  const values = axisValues.split(",").map(value => value.trim()).filter(Boolean);
+                  if (!values.length) throw new Error("empty");
+                  const existing = Object.fromEntries((properties ?? []).map(property => [property.key, property.values]));
+                  const next = extendVariantProperties(engine.getDocument(), current, { ...existing, [axisName.trim()]: values });
+                  engine.setDoc(next.document, { name: t("editor.variants.addProperty") });
+                  setAxisName("");
+                  setAxisValues("");
+                  setAxisError(null);
+                } catch (error) {
+                  setAxisError(error?.message ?? "invalid");
+                }
+              }}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-30"
+            >
+              +
+            </button>
+          </EditorTooltip>
         </div>
         {axisError ? <span className="text-[9px] text-rose-400">{axisError}</span> : null}
         <label className="flex flex-col gap-1 pt-1">

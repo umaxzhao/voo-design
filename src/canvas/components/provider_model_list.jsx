@@ -27,6 +27,7 @@ import {
 } from "../../shared/settings.js";
 import { useI18n } from "../use_i18n.js";
 import ImeInput from "./ime_input.jsx";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const MEDIA_LABEL_KEY = {
   [API_MEDIA_TYPE.IMAGE]: "settings.models.image",
@@ -229,19 +230,22 @@ export default function ProviderModelList({ providerId, configured = false }) {
               </div>
             ) : null}
 
-            <button
-              type="button"
-              onClick={fetchAll}
-              disabled={busy || !configured}
-              title={configured ? t("settings.models.fetchAll") : t("platform.apiNotConfigured")}
-              className="flex items-center gap-1 rounded-lg bg-white/[0.06] px-2 py-1 text-[10px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-neutral-100 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <IconRefresh
-                size={11}
-                className={busy ? "animate-spin" : undefined}
-              />
-              <span>{t("settings.providers.syncModels")}</span>
-            </button>
+            <EditorTooltip title={configured ? t("settings.models.fetchAll") : t("platform.apiNotConfigured")}>
+
+              <button
+                type="button"
+                onClick={fetchAll}
+                disabled={busy || !configured}
+                title={configured ? t("settings.models.fetchAll") : t("platform.apiNotConfigured")}
+                className="flex items-center gap-1 rounded-lg bg-white/[0.06] px-2 py-1 text-[10px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-neutral-100 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <IconRefresh
+                  size={11}
+                  className={busy ? "animate-spin" : undefined}
+                />
+                <span>{t("settings.providers.syncModels")}</span>
+              </button>
+            </EditorTooltip>
 
             <button
               type="button"
@@ -278,16 +282,18 @@ export default function ProviderModelList({ providerId, configured = false }) {
                 ariaLabel={t("settings.models.labelField")}
                 className={inputClass}
               />
-              <button
-                type="button"
-                onClick={add}
-                disabled={!draftId.trim()}
-                aria-label={t("settings.models.add")}
-                title={t("settings.models.add")}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white font-medium text-black transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-30"
-              >
-                <IconCheck size={13} />
-              </button>
+              <EditorTooltip title={t("settings.models.add")} className="shrink-0">
+                <button
+                  type="button"
+                  onClick={add}
+                  disabled={!draftId.trim()}
+                  aria-label={t("settings.models.add")}
+                  title={t("settings.models.add")}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white font-medium text-black transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-30"
+                >
+                  <IconCheck size={13} />
+                </button>
+              </EditorTooltip>
             </div>
           ) : null}
 

@@ -1,5 +1,6 @@
 import PropTypes from "prop-types";
 import { useEffect, useState } from "react";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 export const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
 
@@ -29,18 +30,20 @@ export function ColorSwatch({
 }) {
   const valid = HEX_COLOUR.test(value ?? "");
   return (
-    <button
-      type="button"
-      data-testid={testId}
-      aria-label={ariaLabel}
-      title={ariaLabel}
-      disabled={disabled}
-      onClick={onClick}
-      className={`relative h-5 w-5 shrink-0 cursor-pointer overflow-hidden rounded-full outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
-      style={{
-        background: valid ? value : NONE_PATTERN,
-      }}
-    />
+    <EditorTooltip title={ariaLabel} className="shrink-0">
+      <button
+        type="button"
+        data-testid={testId}
+        aria-label={ariaLabel}
+        title={ariaLabel}
+        disabled={disabled}
+        onClick={onClick}
+        className={`relative h-5 w-5 shrink-0 cursor-pointer overflow-hidden rounded-full outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
+        style={{
+          background: valid ? value : NONE_PATTERN,
+        }}
+      />
+    </EditorTooltip>
   );
 }
 

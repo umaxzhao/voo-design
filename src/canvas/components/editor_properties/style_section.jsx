@@ -214,17 +214,19 @@ function StyleTypeRow({
               <IconSwap size={12} strokeWidth={1.5} />
             </button>
           </EditorTooltip>
-          <button
-            type="button"
-            data-testid={`editor-style-delete-${type}`}
-            onClick={() => actions.delete?.(type, activeStyle.id)}
-            disabled={!actions.delete}
-            title={tv("styles.delete")}
-            aria-label={tv("styles.delete")}
-            className={`${ICON_BUTTON_CLASS} hover:bg-rose-500/10 hover:text-rose-400`}
-          >
-            <IconTrash className="text-neutral-400" size={12} strokeWidth={1.5} />
-          </button>
+          <EditorTooltip title={tv("styles.delete")}>
+            <button
+              type="button"
+              data-testid={`editor-style-delete-${type}`}
+              onClick={() => actions.delete?.(type, activeStyle.id)}
+              disabled={!actions.delete}
+              title={tv("styles.delete")}
+              aria-label={tv("styles.delete")}
+              className={`${ICON_BUTTON_CLASS} hover:bg-rose-500/10 hover:text-rose-400`}
+            >
+              <IconTrash className="text-neutral-400" size={12} strokeWidth={1.5} />
+            </button>
+          </EditorTooltip>
         </div>
       ) : styles.length === 0 ? (
         <p className="px-0.5 text-[9px] leading-relaxed text-neutral-500">

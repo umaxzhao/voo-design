@@ -865,17 +865,19 @@ export default function StoryboardReview({
                       onChange={(event) => setSplitTimes((times) => ({ ...times, [shot.id]: event.currentTarget.valueAsNumber }))}
                       className={`${FIELD} h-5 w-14 text-right`}
                     />
-                    <button
-                      type="button"
-                      data-testid={`storyboard-split-${index}`}
-                      disabled={busy || !canSplit}
-                      onClick={() => onSplitShot?.(index, value)}
-                      title={t("storyboard.splitShot")}
-                      aria-label={t("storyboard.splitShot")}
-                      className={`${MINI} text-neutral-400 hover:bg-white/10 hover:text-white`}
-                    >
-                      <Scissors size={10} />
-                    </button>
+                    <EditorTooltip title={t("storyboard.splitShot")}>
+                      <button
+                        type="button"
+                        data-testid={`storyboard-split-${index}`}
+                        disabled={busy || !canSplit}
+                        onClick={() => onSplitShot?.(index, value)}
+                        title={t("storyboard.splitShot")}
+                        aria-label={t("storyboard.splitShot")}
+                        className={`${MINI} text-neutral-400 hover:bg-white/10 hover:text-white`}
+                      >
+                        <Scissors size={10} />
+                      </button>
+                    </EditorTooltip>
                   </>
                 );
               })() : null}
@@ -896,16 +898,18 @@ export default function StoryboardReview({
                   {shot.videoAsset ? t("storyboard.videoReady") : null}
                 </button>
               </EditorTooltip>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onUseSelection(index)}
-                title={t("storyboard.useSelection")}
-                aria-label={t("storyboard.useSelection")}
-                className={`${MINI} ml-auto text-neutral-400 hover:bg-white/10 hover:text-white`}
-              >
-                <ImagePlus size={10} />
-              </button>
+              <EditorTooltip title={t("storyboard.useSelection")} className="ml-auto">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onUseSelection(index)}
+                  title={t("storyboard.useSelection")}
+                  aria-label={t("storyboard.useSelection")}
+                  className={`${MINI} ml-auto text-neutral-400 hover:bg-white/10 hover:text-white`}
+                >
+                  <ImagePlus size={10} />
+                </button>
+              </EditorTooltip>
             </div>
           </div>
         ))}
@@ -953,26 +957,30 @@ export default function StoryboardReview({
         >
           {t("browser.cancel")}
         </button>
-        <button
-          type="button"
-          onClick={onApprove}
-          disabled={!ready || busy}
-          data-testid="storyboard-approve"
-          title={ready ? undefined : t("storyboard.approveHint")}
-          className={`${MINI} bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12] hover:text-white`}
-        >
-          {t("storyboard.approve")}
-        </button>
-        <button
-          type="button"
-          onClick={onRenderMp4}
-          disabled={!ready || busy}
-          data-testid="storyboard-render"
-          title={ready ? undefined : t("storyboard.approveHint")}
-          className={`${MINI} bg-[#E5B2FF] px-2.5 font-medium text-black hover:bg-[#eed0ff]`}
-        >
-          {busy ? t("storyboard.working") : t("storyboard.renderMp4")}
-        </button>
+        <EditorTooltip title={ready ? undefined : t("storyboard.approveHint")}>
+          <button
+            type="button"
+            onClick={onApprove}
+            disabled={!ready || busy}
+            data-testid="storyboard-approve"
+            title={ready ? undefined : t("storyboard.approveHint")}
+            className={`${MINI} bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12] hover:text-white`}
+          >
+            {t("storyboard.approve")}
+          </button>
+        </EditorTooltip>
+        <EditorTooltip title={ready ? undefined : t("storyboard.approveHint")}>
+          <button
+            type="button"
+            onClick={onRenderMp4}
+            disabled={!ready || busy}
+            data-testid="storyboard-render"
+            title={ready ? undefined : t("storyboard.approveHint")}
+            className={`${MINI} bg-[#E5B2FF] px-2.5 font-medium text-black hover:bg-[#eed0ff]`}
+          >
+            {busy ? t("storyboard.working") : t("storyboard.renderMp4")}
+          </button>
+        </EditorTooltip>
       </div>
     </div>
   );

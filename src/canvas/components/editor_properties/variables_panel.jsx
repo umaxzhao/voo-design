@@ -24,6 +24,7 @@ import { IconAdd, IconClose, IconTrash } from "../../icons.jsx";
 import variablesEn from "../../../shared/i18n/variables-en.js";
 import CustomSelect from "../custom_select.jsx";
 import { useModalFocus } from "../use_modal_focus.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Translation with a local fallback until `en.js`/`zh.js` import these keys. */
 function usePanelText() {
@@ -278,16 +279,18 @@ export default function VariablesPanel({
           >
             <div className="flex items-center justify-between px-1">
               <RowLabel>{tv("editor.variables.panel.collections")}</RowLabel>
-              <button
-                type="button"
-                onClick={() => actions.addCollection?.()}
-                disabled={!actions.addCollection}
-                aria-label={tv("editor.variables.panel.addCollection")}
-                title={tv("editor.variables.panel.addCollection")}
-                className={`${GHOST_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
-              >
-                <IconAdd className="text-neutral-300" size={12} strokeWidth={1.5} />
-              </button>
+              <EditorTooltip title={tv("editor.variables.panel.addCollection")}>
+                <button
+                  type="button"
+                  onClick={() => actions.addCollection?.()}
+                  disabled={!actions.addCollection}
+                  aria-label={tv("editor.variables.panel.addCollection")}
+                  title={tv("editor.variables.panel.addCollection")}
+                  className={`${GHOST_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
+                >
+                  <IconAdd className="text-neutral-300" size={12} strokeWidth={1.5} />
+                </button>
+              </EditorTooltip>
             </div>
             {collections.length === 0 ? (
               <p className="px-1 text-[10px] text-neutral-500">
@@ -358,16 +361,18 @@ export default function VariablesPanel({
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between">
                     <RowLabel>{tv("editor.variables.panel.modes")}</RowLabel>
-                    <button
-                      type="button"
-                      onClick={() => actions.addMode?.(collection.id)}
-                      disabled={!actions.addMode}
-                      aria-label={tv("editor.variables.panel.addMode")}
-                      title={tv("editor.variables.panel.addMode")}
-                      className={`${GHOST_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
-                    >
-                      <IconAdd className="text-neutral-300" size={12} strokeWidth={1.5} />
-                    </button>
+                    <EditorTooltip title={tv("editor.variables.panel.addMode")}>
+                      <button
+                        type="button"
+                        onClick={() => actions.addMode?.(collection.id)}
+                        disabled={!actions.addMode}
+                        aria-label={tv("editor.variables.panel.addMode")}
+                        title={tv("editor.variables.panel.addMode")}
+                        className={`${GHOST_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
+                      >
+                        <IconAdd className="text-neutral-300" size={12} strokeWidth={1.5} />
+                      </button>
+                    </EditorTooltip>
                   </div>
                   <div className="flex flex-wrap items-center gap-1">
                     {collection.modes.map((mode) => {
@@ -490,16 +495,18 @@ export default function VariablesPanel({
                               {bound ? tv("editor.variables.panel.bound") : tv("editor.variables.panel.bind")}
                             </button>
                           ) : null}
-                          <button
-                            type="button"
-                            onClick={() => actions.deleteVariable?.(variable.id)}
-                            disabled={!actions.deleteVariable}
-                            aria-label={tv("editor.variables.panel.deleteVariable")}
-                            title={tv("editor.variables.panel.deleteVariable")}
-                            className={`${GHOST_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
-                          >
-                            <IconTrash size={11} strokeWidth={1.5} />
-                          </button>
+                          <EditorTooltip title={tv("editor.variables.panel.deleteVariable")}>
+                            <button
+                              type="button"
+                              onClick={() => actions.deleteVariable?.(variable.id)}
+                              disabled={!actions.deleteVariable}
+                              aria-label={tv("editor.variables.panel.deleteVariable")}
+                              title={tv("editor.variables.panel.deleteVariable")}
+                              className={`${GHOST_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
+                            >
+                              <IconTrash size={11} strokeWidth={1.5} />
+                            </button>
+                          </EditorTooltip>
                           <span className="sr-only">
                             {variable.type === "boolean"
                               ? value === true

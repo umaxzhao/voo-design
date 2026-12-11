@@ -20,6 +20,7 @@ import {
   VERIFICATION_STATUS,
   verifyProviderConnection,
 } from "./provider_verification_state.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const INITIAL_CONFIG = {
   configured: false,
@@ -216,19 +217,21 @@ export default function ProviderCard({
             </span>
             {config.configured ? (
               <>
-                <button
-                  type="button"
-                  onClick={test}
-                  disabled={status === "testing"}
-                  aria-label={t("provider.test")}
-                  title={t("provider.test")}
-                  className="flex size-7 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 transition-colors hover:bg-white/[0.1] hover:text-neutral-100 disabled:opacity-30"
-                >
-                  <IconRefresh
-                    size={13}
-                    className={status === "testing" ? "animate-spin" : undefined}
-                  />
-                </button>
+                <EditorTooltip title={t("provider.test")}>
+                  <button
+                    type="button"
+                    onClick={test}
+                    disabled={status === "testing"}
+                    aria-label={t("provider.test")}
+                    title={t("provider.test")}
+                    className="flex size-7 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 transition-colors hover:bg-white/[0.1] hover:text-neutral-100 disabled:opacity-30"
+                  >
+                    <IconRefresh
+                      size={13}
+                      className={status === "testing" ? "animate-spin" : undefined}
+                    />
+                  </button>
+                </EditorTooltip>
                 <button
                   type="button"
                   onClick={clear}
