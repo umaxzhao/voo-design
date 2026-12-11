@@ -109,10 +109,38 @@ await withEditorBrowser(
     await page.keyboard.press("Enter");
     await page.getByTestId(`agent-skill-external-status-${packIdForFocus}`).waitFor({ timeout: 5_000 });
     assert.equal(await active(), `agent-skill-copy-${packIdForFocus}`, "installing focuses the command actions");
-    await packRow.getByRole("button", { name: /Cancel|取消/ }).focus();
+    // A pending request survives a restart.
+    await page.reload();
+    await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
+    await openSkillsTab();
+    await page.getByTestId(`agent-skill-external-status-${packIdForFocus}`).waitFor({ timeout: 5_000 });
+    const packRowAfterReload = page.getByTestId(`agent-skill-external-${packIdForFocus}`);
+    await packRowAfterReload.getByRole("button", { name: /Cancel|取消/ }).focus();
     await page.keyboard.press("Enter");
-    await installForFocus.waitFor({ timeout: 5_000 });
+    const installAfterReload = page.getByTestId(`agent-skill-install-${packIdForFocus}`);
+    await installAfterReload.waitFor({ timeout: 5_000 });
     assert.equal(await active(), `agent-skill-install-${packIdForFocus}`, "cancelling returns focus to install");
+
+    // A storage failure while installing rolls the row back and retry works.
+    await page.evaluate(() => {
+      window.__originalSetItemForInstall = localStorage.setItem;
+      localStorage.setItem = () => {
+        throw new DOMException("quota", "QuotaExceededError");
+      };
+    });
+    await page.getByTestId(`agent-skill-install-${packIdForFocus}`).click();
+    await page.getByTestId("agent-skills-error").waitFor({ timeout: 5_000 });
+    assert.equal(
+      await page.getByTestId(`agent-skill-external-status-${packIdForFocus}`).count(),
+      0,
+      "a failed install rolls back to installable",
+    );
+    await page.evaluate(() => {
+      localStorage.setItem = window.__originalSetItemForInstall;
+    });
+    await page.getByTestId("agent-skills-retry").click();
+    await page.getByTestId(`agent-skill-external-status-${packIdForFocus}`).waitFor({ timeout: 5_000 });
+    await page.getByTestId(`agent-skill-external-${packIdForFocus}`).getByRole("button", { name: /Cancel|取消/ }).click();
 
     // A storage failure while refreshing a pack rolls the version back.
     const packId = EXTERNAL_SKILL_PACKAGES[0].id;
@@ -330,6 +358,13 @@ await withEditorBrowser(
     await page.keyboard.press("Escape");
     const afterEscape = { confirm: await page.getByTestId(`agent-skill-remove-confirm-${id}`).count(), active: await active() };
     assert.match(await page.getByTestId("agent-skills-announcer").textContent(), /cancelled|已取消/, "cancelling is announced");
+    // The confirmation expires on its own and gives focus back.
+    await removeControl.focus();
+    await page.keyboard.press("Enter");
+    await page.getByTestId(`agent-skill-remove-confirm-${id}`).waitFor({ timeout: 5_000 });
+    await page.waitForTimeout(4_300);
+    assert.equal(await page.getByTestId(`agent-skill-remove-confirm-${id}`).count(), 0, "the confirmation expires");
+    assert.equal(await active(), `agent-skill-remove-${id}`, "expiring returns focus to remove");
     assert.equal(await page.getByTestId(`agent-skill-item-${id}`).count(), 1, "cancelling keeps the row");
 
     console.log(JSON.stringify({ row: { switchBox, removeBox, checkedBefore, checkedAfter, afterEnter, afterEscape } }, null, 2));
@@ -440,12 +475,14 @@ await withEditorBrowser(
     await page.getByTestId("agent-skills-group-builtin").click();
     await page.getByTestId("agent-skills-search").fill("zzz-no-such-skill");
     await page.getByTestId("agent-skills-empty").waitFor({ timeout: 5_000 });
-    await page.getByTestId("agent-skills-show-all").click();
+    await page.getByTestId("agent-skills-show-all").focus();
+    await page.keyboard.press("Enter");
     assert.equal(
       await page.getByTestId("agent-skills-group-builtin").getAttribute("aria-expanded"),
       "true",
       "showing all sources expands the groups",
     );
+    assert.equal(await active(), "agent-skills-search", "showing all sources returns focus to the search field");
 
     await page.getByTestId("agent-skills-search").fill("");
     await page.getByTestId("agent-skills-groups-toggle-all").click();
@@ -723,6 +760,33 @@ await withEditorBrowser(
       { timeout: 5_000 },
     );
 
+
+    // Recent searches are offered again after clearing the field.
+    await page.getByTestId("agent-skills-search").fill("poster");
+    await page.waitForTimeout(800);
+    await page.getByTestId("agent-skills-search-clear").click();
+    const recentChip = page.getByTestId("agent-skill-recent-0");
+    await recentChip.waitFor({ timeout: 5_000 });
+    assert.equal(await recentChip.textContent(), "poster", "the settled search is remembered");
+    await recentChip.click();
+    assert.equal(await page.getByTestId("agent-skills-search").inputValue(), "poster", "a recent chip restores the query");
+    await page.getByTestId("agent-skills-search-clear").click();
+    // A search that matched nothing is not worth remembering.
+    await page.getByTestId("agent-skills-search").fill("zzz-no-such-skill");
+    await page.waitForTimeout(800);
+    await page.getByTestId("agent-skills-search-clear").click();
+    assert.equal(
+      await page.getByTestId("agent-skills-recent").getByText("zzz-no-such-skill").count(),
+      0,
+      "an empty search is not remembered",
+    );
+    await page.getByTestId("agent-skills-clear-history").click();
+    assert.equal(await page.getByTestId("agent-skills-recent").count(), 0, "clearing history hides the chips");
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem("agent.skillSearchHistory")),
+      "[]",
+      "cleared history is persisted as an empty list",
+    );
 
     console.log(`skills panel e2e passed at ${width}px`);
   },

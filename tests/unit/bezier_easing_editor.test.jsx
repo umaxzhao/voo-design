@@ -32,3 +32,17 @@ describe("bezier easing", () => {
     expect(html).toContain("editor.motion.easing.hold");
   });
 });
+
+import { bezierKeyboardStep } from "../../src/canvas/components/bezier_easing_editor.jsx";
+
+describe("bezier keyboard steps", () => {
+  it("moves 0.01 normally and 0.1 with Shift on every axis", () => {
+    expect(bezierKeyboardStep("ArrowRight")).toEqual([0.01, 0]);
+    expect(bezierKeyboardStep("ArrowLeft")).toEqual([-0.01, 0]);
+    expect(bezierKeyboardStep("ArrowUp")).toEqual([0, 0.01]);
+    expect(bezierKeyboardStep("ArrowDown")).toEqual([0, -0.01]);
+    expect(bezierKeyboardStep("ArrowRight", { shiftKey: true })).toEqual([0.1, 0]);
+    expect(bezierKeyboardStep("ArrowDown", { shiftKey: true })).toEqual([0, -0.1]);
+    expect(bezierKeyboardStep("Enter")).toBe(null);
+  });
+});

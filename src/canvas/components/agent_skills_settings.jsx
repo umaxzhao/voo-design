@@ -57,6 +57,7 @@ import {
   resultCountLabel,
   resolveCollapsedGroups,
   resolveGroupOrder,
+  resolveSearchHistory,
   SKILL_GROUP_IDS,
   removeConfirmKeyAction,
   resolveAgentSkills,
@@ -69,7 +70,9 @@ import {
   skillGroupCounts,
   SKILL_SOURCE_COLORS,
   shouldAnnounceEmptySearch,
+  pushSearchHistory,
   shouldApplySearchChange,
+  shouldClearSearchOnEscape,
   shouldSubmitOnEnter,
   skillRowLabel,
   nextAnnouncement,
@@ -506,6 +509,10 @@ export default function AgentSkillsSettings() {
   const [copyingPack, setCopyingPack] = useState(null);
   const [copyErrorPack, setCopyErrorPack] = useState(null);
   const [query, setQuery] = useState("");
+  const [searchHistory, setSearchHistory] = useState(() =>
+    resolveSearchHistory(getSetting("agent.skillSearchHistory")),
+  );
+  const searchHistoryRef = useRef(searchHistory);
   const [customLimit, setCustomLimit] = useState(100);
   const [collapsedGroups, setCollapsedGroups] = useState(() =>
     resolveCollapsedGroups(getSetting("agent.skillGroupCollapsed")),
@@ -518,6 +525,13 @@ export default function AgentSkillsSettings() {
   }, [query, collapsedGroups]);
 
   const commandRefs = useRef(new Map());
+  const clearSearchHistory = () => {
+    const previous = searchHistoryRef.current;
+    searchHistoryRef.current = [];
+    setSearchHistory([]);
+    persist("agent.skillSearchHistory", [], previous, setSearchHistory);
+  };
+
   const searchRef = useRef(null);
   const resultCountId = useId();
   const composingRef = useRef(false);
@@ -936,6 +950,20 @@ export default function AgentSkillsSettings() {
     empty: skillsListEmpty,
   } = useMemo(() => filterSkillsList({ query, customSkills, translate: t }), [query, customSkills]);
   const groupCounts = skillGroupCounts({ visiblePresets, visibleCustomSkills, visiblePacks });
+  // Record a settled search so it can be re-run from the recent list.
+  useEffect(() => {
+    // Only remember searches that actually matched something.
+    if (!query.trim() || skillsListEmpty) return undefined;
+    const timer = setTimeout(() => {
+      const next = pushSearchHistory(searchHistoryRef.current, query);
+      if (next.join("\u0000") === searchHistoryRef.current.join("\u0000")) return;
+      const previous = searchHistoryRef.current;
+      searchHistoryRef.current = next;
+      setSearchHistory(next);
+      persist("agent.skillSearchHistory", next, previous, setSearchHistory);
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [query]);
   // A search that hides everything is announced once, not on every keystroke.
   const wasEmptyRef = useRef(false);
   useEffect(() => {
@@ -1353,10 +1381,11 @@ export default function AgentSkillsSettings() {
             setQuery(event.target.value);
           }}
           onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              setQuery("");
-            }
+            if (event.key !== "Escape") return;
+            // While composing, Escape belongs to the IME candidate window.
+            if (!shouldClearSearchOnEscape(composingRef.current)) return;
+            event.preventDefault();
+            setQuery("");
           }}
           placeholder={t("agent.skills.searchPlaceholder")}
         />
@@ -1372,6 +1401,31 @@ export default function AgentSkillsSettings() {
           </button>
         )}
       </div>
+      {!query.trim() && searchHistory.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5" data-testid="agent-skills-recent">
+          <span className="text-[11px] text-neutral-500">{t("agent.skills.recentSearches")}</span>
+          {searchHistory.map((entry, index) => (
+            <button
+              key={entry}
+              type="button"
+              data-testid={`agent-skill-recent-${index}`}
+              className={LINK_BUTTON_CLASS}
+              onClick={() => setQuery(entry)}
+            >
+              {entry}
+            </button>
+          ))}
+          <button
+            type="button"
+            data-testid="agent-skills-clear-history"
+            aria-label={t("agent.skills.clearHistory")}
+            className={LINK_BUTTON_CLASS}
+            onClick={clearSearchHistory}
+          >
+            ×
+          </button>
+        </div>
+      )}
       <div className="flex flex-col gap-2.5" data-testid="agent-skills-unified" tabIndex={-1}>
         <span id={resultCountId} className="sr-only" data-testid="agent-skills-result-count">
           {resultCountLabel(visiblePresets.length + visibleCustomSkills.length + visiblePacks.length, t)}
@@ -1426,6 +1480,7 @@ export default function AgentSkillsSettings() {
                   setQuery("");
                   setCollapsedGroups([]);
                   persist("agent.skillGroupCollapsed", []);
+                  searchRef.current?.focus();
                 }}
               >
                 {t("agent.skills.showAllSources")}

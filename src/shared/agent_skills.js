@@ -133,8 +133,46 @@ export function resultCountLabel(count, translate = (key) => key) {
   return `${Number(count) || 0} ${translate("agent.skills.resultCountUnit")}`;
 }
 
+export const MAX_SEARCH_HISTORY = 5;
+
+/** One search in one canonical form: composed, trimmed, whitespace collapsed. */
+function normalizeSearchHistoryEntry(value) {
+  return String(value ?? "").normalize("NFC").trim().replace(/\s+/g, " ");
+}
+
+/** Cleans a stored search history: strings only, trimmed, unique, capped. */
+export function resolveSearchHistory(stored) {
+  const list = Array.isArray(stored) ? stored : [];
+  const seen = new Set();
+  const out = [];
+  for (const entry of list) {
+    if (typeof entry !== "string") continue;
+    const value = normalizeSearchHistoryEntry(entry);
+    // Key on the same fold the filter matches with: lowercasing alone keeps a
+    // final sigma distinct, so one search would fill two chips.
+    const key = foldSearchText(value);
+    if (!value || seen.has(key)) continue;
+    seen.add(key);
+    out.push(value);
+    if (out.length >= MAX_SEARCH_HISTORY) break;
+  }
+  return out;
+}
+
+/** Puts a query first, dropping a case-insensitive duplicate. */
+export function pushSearchHistory(stored, query) {
+  const value = normalizeSearchHistoryEntry(query);
+  if (!value) return resolveSearchHistory(stored);
+  return resolveSearchHistory([value, ...resolveSearchHistory(stored)]);
+}
+
 /** IME composition text must not filter the list; the committed value does. */
 export function shouldApplySearchChange(composing) {
+  return !composing;
+}
+
+/** Escape cancels the IME candidate list; it must not also wipe the query. */
+export function shouldClearSearchOnEscape(composing) {
   return !composing;
 }
 
@@ -255,32 +293,79 @@ export function groupSkillsBySource(entries) {
   })).filter((group) => group.entries.length > 0);
 }
 
+/**
+ * One search fold: composed, lowercase, one sigma. Lowercasing is
+ * context-sensitive ("ΟΔΟΣ" ends in a final sigma), so collapse both sigmas
+ * to one form before comparing.
+ */
+function foldSearchText(value) {
+  return String(value ?? "")
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/\u03c2/g, "\u03c3");
+}
+
 /** Case-insensitive match of a search query against any display field. */
 export function skillMatchesQuery(query, ...fields) {
-  const tokens = String(query ?? "")
+  const tokens = foldSearchText(query)
     .trim()
-    .toLowerCase()
     .split(/\s+/)
     .filter(Boolean);
   if (!tokens.length) return true;
-  const haystack = fields.map((field) => String(field ?? "").toLowerCase());
+  const haystack = fields.map((field) => foldSearchText(field));
   // Every token must appear somewhere: "swiss grid" matches "Swiss International Grid".
   return tokens.every((token) => haystack.some((field) => field.includes(token)));
 }
 
+const COMBINING_MARK_RE = /\p{M}/u;
+
 /** Splits text into matched/unmatched segments for the search highlight. */
 export function highlightMatches(text, query) {
   const source = String(text ?? "");
-  const tokens = [...new Set(String(query ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean))];
+  const tokens = [
+    ...new Set(
+      foldSearchText(query)
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean),
+    ),
+  ];
   if (!source || !tokens.length) return [{ text: source, match: false }];
-  const lower = source.toLowerCase();
+  // Lowercasing can change the length ("İ" -> "i" + combining dot), and so can
+  // composing a base with its combining marks, so keep a map from every folded
+  // unit back to the source range it came from.
+  const foldedUnits = [];
+  let lower = "";
+  for (let index = 0; index < source.length; ) {
+    const char = String.fromCodePoint(source.codePointAt(index));
+    let end = index + char.length;
+    // Keep combining marks with their base so NFC can compose them as one.
+    while (end < source.length) {
+      const next = String.fromCodePoint(source.codePointAt(end));
+      if (!COMBINING_MARK_RE.test(next)) break;
+      end += next.length;
+    }
+    const folded = foldSearchText(source.slice(index, end));
+    for (let i = 0; i < folded.length; i += 1) foldedUnits.push({ start: index, end });
+    lower += folded;
+    index = end;
+  }
+  // A start boundary maps to the start of its character; an end boundary maps
+  // to the end, so a one-unit query on "İ" highlights "İ" instead of nothing.
+  // Lowercasing is also context-sensitive ("ΟΔΟΣ" ends in a final sigma), so
+  // prefer the whole-string fold skillMatchesQuery uses when the unit counts
+  // still line up; otherwise keep the per-segment fold that the map describes.
+  const wholeLower = foldSearchText(source);
+  if (wholeLower.length === foldedUnits.length) lower = wholeLower;
+  const sourceStart = (boundary) => foldedUnits[boundary]?.start ?? source.length;
+  const sourceEnd = (boundary) => (boundary > 0 ? foldedUnits[Math.min(boundary, foldedUnits.length) - 1].end : 0);
   const ranges = [];
   for (const token of tokens) {
     let from = 0;
     for (;;) {
       const index = lower.indexOf(token, from);
       if (index === -1) break;
-      ranges.push([index, index + token.length]);
+      ranges.push([sourceStart(index), sourceEnd(index + token.length)]);
       from = index + token.length;
     }
   }
@@ -305,9 +390,9 @@ export function highlightMatches(text, query) {
 
 /** 3 exact name, 2 prefix / all tokens in the name, 1 name hit, 0 description-only. */
 export function skillRelevance(skill, query) {
-  const tokens = String(query ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const tokens = foldSearchText(query).trim().split(/\s+/).filter(Boolean);
   if (!tokens.length) return 0;
-  const name = String(skill?.name ?? "").toLowerCase();
+  const name = foldSearchText(skill?.name);
   const joined = tokens.join(" ");
   if (name === joined) return 3;
   if (name.startsWith(joined) || (tokens.length > 1 && tokens.every((token) => name.includes(token)))) return 2;
@@ -363,13 +448,21 @@ export function skillErrorMessage(error) {
   return message.startsWith("agent.skills.") ? message : "agent.skills.invalid";
 }
 
+/**
+ * One identity for a skill name: the same fold the search matches with, with
+ * one space per whitespace run. The search tokenises on whitespace and the
+ * history collapses it, so a name pasted with a no-break space or a double
+ * space is the same skill, not a second one.
+ */
+function skillNameKey(name) {
+  return foldSearchText(String(name ?? "").trim()).replace(/\s+/g, " ");
+}
+
 /** Adds a skill once: by id it is a no-op, a same-name entry is updated in place. */
 export function installSkill(skills, entry) {
   const list = Array.isArray(skills) ? skills : [];
   if (!entry || list.some((skill) => skill?.id === entry.id)) return list;
-  const sameName = list.find(
-    (skill) => String(skill?.name ?? "").toLowerCase() === String(entry.name ?? "").toLowerCase(),
-  );
+  const sameName = list.find((skill) => skillNameKey(skill?.name) === skillNameKey(entry.name));
   if (!sameName) return [...list, entry];
   return list.map((skill) =>
     skill.id === sameName.id
@@ -378,19 +471,35 @@ export function installSkill(skills, entry) {
   );
 }
 
+/** Final file-name base for a skill name: composed, sanitised, Windows-safe and lowercased. */
+function exportSkillBase(name) {
+  // Fold first, like the identity does: a decomposed name has a combining mark
+  // that the sanitizer would treat as a separator, turning "Cafe\u0301" into
+  // "cafe-", and lowercasing turns a trailing "Σ" into a final sigma that
+  // would otherwise split one skill into two file names. The skill identity and
+  // the search fold already compose and collapse both sigmas, so the export
+  // must too.
+  const base =
+    foldSearchText(name)
+      .replace(/[^\p{L}\p{N}._-]+/gu, "-")
+      .replace(/^-+|-+$/g, "") || "skill";
+  // Windows reserves the device name whatever extension follows it ("CON.txt"
+  // is still the console), so test the stem before the first dot, not the base.
+  const stem = base.split(".")[0];
+  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(stem) ? `skill-${base}` : base;
+}
+
 /** File name for an exported skill: sanitised, Windows-safe and collision-free. */
 export function exportSkillFileName(skill, skills = []) {
-  const base =
-    String(skill?.name ?? "")
-      .replace(/[^\p{L}\p{N}._-]+/gu, "-")
-      .replace(/^-+|-+$/g, "")
-      .toLowerCase() || "skill";
-  const safe = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(base) ? `skill-${base}` : base;
+  // Group by the final base, not the raw name: "Poster" and "poster", or
+  // "Swiss Grid!" and "swiss-grid", share one file on most file systems.
+  const safe = exportSkillBase(skill?.name);
   const list = Array.isArray(skills) ? skills : [];
-  const sameName = list.filter((item) => String(item?.name ?? "") === String(skill?.name ?? ""));
+  const sameName = list.filter((item) => exportSkillBase(item?.name) === safe);
   if (sameName.length > 1) {
     const index = sameName.findIndex((item) => item?.id === skill?.id);
-    return `${safe}-${index + 1}.md`;
+    // A skill missing from the list takes the next free slot instead of "-0".
+    return `${safe}-${index < 0 ? sameName.length + 1 : index + 1}.md`;
   }
   return `${safe}.md`;
 }
@@ -440,12 +549,12 @@ export function planSkillFileImport(skills, raw, fallbackName = "Untitled Skill"
 /** Decides whether an imported skill is new or duplicates an existing name. */
 export function planSkillImport(skills, parsed) {
   const list = Array.isArray(skills) ? skills : [];
-  const name = String(parsed?.name ?? "").trim().toLowerCase();
+  const name = skillNameKey(parsed?.name);
   // Never treat a built-in preset or an external pack as the duplicate target:
   // importing a same-named file must not overwrite their content.
   const presetIds = new Set(DESIGN_SKILL_PRESETS.map((preset) => preset.id));
   const editable = list.filter((skill) => !presetIds.has(skill?.id) && !matchExternalSkillPack(skill));
-  const existing = name ? editable.find((skill) => String(skill?.name ?? "").trim().toLowerCase() === name) : null;
+  const existing = name ? editable.find((skill) => skillNameKey(skill?.name) === name) : null;
   return existing
     ? { action: "duplicate", existingId: existing.id, skill: existing }
     : { action: "add", existingId: null, skill: null };
@@ -478,7 +587,7 @@ export function validateSkillFields({ name = "", description = "", content = "" 
   if (
     editingId &&
     (Array.isArray(skills) ? skills : []).some(
-      (skill) => skill.id !== editingId && String(skill.name).toLowerCase() === trimmedName.toLowerCase(),
+      (skill) => skill.id !== editingId && skillNameKey(skill.name) === skillNameKey(trimmedName),
     )
   ) {
     return "agent.skills.duplicateName";
@@ -550,6 +659,19 @@ export function skillPreviewMeta(entry) {
 /** Same cap as an imported SKILL.md, so a stored preview cannot grow unbounded. */
 export const MAX_SKILL_PREVIEW_CHARS = 12000;
 
+/**
+ * The first `maxChars` units of `content`, never splitting a surrogate pair.
+ * A cut between an emoji's two units would leave a lone surrogate, which the
+ * renderer shows as a replacement glyph, so the pair is dropped whole.
+ */
+function capPreviewContent(content, maxChars) {
+  if (content.length <= maxChars) return content;
+  const head = content.charCodeAt(maxChars - 1);
+  const tail = content.charCodeAt(maxChars);
+  const splitsPair = head >= 0xd800 && head <= 0xdbff && tail >= 0xdc00 && tail <= 0xdfff;
+  return content.slice(0, splitsPair ? maxChars - 1 : maxChars);
+}
+
 /** Normalises a list entry into what the preview modal renders. */
 export function prepareSkillPreview(entry, { maxChars = MAX_SKILL_PREVIEW_CHARS } = {}) {
   const content = String(entry?.content ?? "");
@@ -558,7 +680,7 @@ export function prepareSkillPreview(entry, { maxChars = MAX_SKILL_PREVIEW_CHARS 
     title: entry?.title ?? entry?.name ?? "",
     source: entry?.source ?? null,
     description: entry?.description ?? "",
-    blocks: parseSkillPreview(truncated ? content.slice(0, maxChars) : content),
+    blocks: parseSkillPreview(capPreviewContent(content, maxChars)),
     truncated,
   };
 }
@@ -568,7 +690,7 @@ export function matchExternalSkillPack(skill) {
   if (!skill || typeof skill !== "object") return null;
   return (
     EXTERNAL_SKILL_PACKAGES.find(
-      (pack) => pack.id === skill.id || pack.name.toLowerCase() === String(skill.name || "").toLowerCase(),
+      (pack) => pack.id === skill.id || skillNameKey(pack.name) === skillNameKey(skill.name),
     ) || null
   );
 }
@@ -1356,6 +1478,52 @@ const MOTION_SKILL_META_RE =
   /\b(?:motion|lottie|storyboard|animat\w*|choreograph\w*|video\s+delivery|keyframe)\b|(?:动效|动画|分镜|关键帧|宣传视频)/i;
 
 /**
+ * Case fold for one mention check: composed, lowercase, one sigma, one space
+ * per whitespace run. A name read from disk can be decomposed, lowercasing is
+ * context-sensitive ("ΟΔΟΣ" ends in a final sigma), and a pasted brief can
+ * carry a no-break space; the name identity already collapses that run, so a
+ * mention has to as well or the same skill reads as two.
+ */
+function foldMention(value) {
+  return foldSearchText(value).replace(/\s+/g, " ");
+}
+
+const CJK_CHAR_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const WORD_CHAR_RE = /[\p{L}\p{N}_]/u;
+const MARK_RE = /\p{M}/u;
+
+/**
+ * True when a character binds to its neighbour as part of one word. A combining
+ * mark (a vowel sign, a nukta) belongs to the letter before it, so it binds too.
+ * CJK runs have no spaces between words, so a CJK character never blocks one.
+ */
+function isWordChar(char) {
+  if (!char || CJK_CHAR_RE.test(char)) return false;
+  return WORD_CHAR_RE.test(char) || MARK_RE.test(char);
+}
+
+/** True when a skill name is mentioned in the brief as a word, not inside one. */
+export function mentionsSkillName(text, name) {
+  const haystack = foldMention(text);
+  const needle = foldMention(name).trim();
+  if (!needle) return false;
+  // A word edge needs a boundary whatever the script: "Café" is not mentioned
+  // by "Caféine", and "UI" is not mentioned by "quick". CJK names have no
+  // spaces and are expected to match as substrings ("海报" in "设计一张海报价").
+  // A mark at the edge belongs to the base letter inside it: "हिं" ends with
+  // the letter ह, so it still needs a trailing boundary after its marks.
+  const needleChars = [...needle];
+  const needsLead = isWordChar(needleChars.find((char) => !MARK_RE.test(char)));
+  const needsTrail = isWordChar(needleChars.findLast((char) => !MARK_RE.test(char)));
+  for (let index = haystack.indexOf(needle); index !== -1; index = haystack.indexOf(needle, index + 1)) {
+    const before = [...haystack.slice(0, index)].at(-1);
+    const after = [...haystack.slice(index + needle.length)].at(0);
+    if ((!needsLead || !isWordChar(before)) && (!needsTrail || !isWordChar(after))) return true;
+  }
+  return false;
+}
+
+/**
  * Selects only the most relevant enabled skills for the current user brief
  * (0 ms, 0 extra tokens) so installing many skills never bloats prompts or
  * causes conflicting style guidelines.
@@ -1372,14 +1540,13 @@ export function selectRelevantSkills(
   const text = String(userText ?? "").trim();
   if (!text || active.length <= maxSkills) return active;
 
-  const lower = text.toLowerCase();
   const wantsMotion = MOTION_INTENT_RE.test(text);
   const boosted = new Set(ARCHETYPE_BOOSTS[archetype] ?? []);
 
   const scored = active.map((skill, index) => {
     let score = 0;
     const isCustom = !String(skill.id || "").startsWith("preset-");
-    const explicitMention = Boolean(skill.name && lower.includes(skill.name.toLowerCase()));
+    const explicitMention = mentionsSkillName(text, skill.name);
     const isMotionCustom =
       isCustom &&
       MOTION_SKILL_META_RE.test(`${skill.name || ""} ${skill.description || ""}`);

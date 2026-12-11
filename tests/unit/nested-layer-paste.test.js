@@ -30,6 +30,22 @@ describe("pasted ownership and stacking", () => {
     const pasted = result.doc.nodes.find(n => result.selectedIds.includes(n.id));
     expect(pasted.parentId).toBe("target"); expect(pasted.clipTo).toBeNull();
   });
+  it("keeps the copied coordinates when pasting in place", () => {
+    const source = shape("source", null);
+    const original = doc([frame("target"), source]);
+    const result = pasteLayerNodes(original, { nodes: [source], sourceCanvasId: "same" }, ["target"], null, { inPlace: true });
+    const copy = result.doc.nodes.find(n => result.selectedIds.includes(n.id));
+    expect(copy.x).toBe(source.x);
+    expect(copy.y).toBe(source.y);
+  });
+  it("centers the same paste when it is not in place", () => {
+    const source = shape("source", null);
+    const original = doc([frame("target"), source]);
+    const result = pasteLayerNodes(original, { nodes: [source], sourceCanvasId: "same" }, ["target"], null);
+    const copy = result.doc.nodes.find(n => result.selectedIds.includes(n.id));
+    expect(copy.x).not.toBe(source.x);
+    expect(copy.y).not.toBe(source.y);
+  });
   it("remaps an entire nested mask while retaining only the destination as its external owner", () => {
     const inner = { ...frame("inner"), parentId: "old" };
     const base = shape("base", "inner"), source = shape("paint", "inner", { clipTo: "base" });

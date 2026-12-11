@@ -6,8 +6,6 @@ import { documentRenderListener } from "./render_notifications.js";
 import { evaluateMotionDocument } from "./scene-motion.js";
 import { releaseStagePictureCache, cancelStagePictureRefinement } from "./stage_picture_cache.js";
 import { TOOL } from "./editor_constants.js";
-import { HANDLE_GRAB_RADIUS } from "./render_canvas_base.js";
-import { gradientControlGrab } from "./editor_pointer_gradient.js";
 import { previewDirtyRect } from "./preview_dirty_rect.js";
 import { unionRect } from "./dirty_rect.js";
 /**

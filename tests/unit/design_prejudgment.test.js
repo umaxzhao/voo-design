@@ -217,6 +217,16 @@ describe("design_prejudgment (Juice-style one-shot pre-judgment)", () => {
     expect(motionBriefSkills.map((s) => s.id)).toContain("lottie-motion-custom");
   });
 
+  it("does not treat a short skill name as mentioned inside another word", () => {
+    const skill = (id, name) => ({ id, name, description: "", content: "x", enabled: true });
+    const chosen = selectRelevantSkills(
+      [skill("custom-poster", "Poster"), skill("custom-grid", "Grid"), skill("custom-motion", "Motion"), skill("custom-ui", "UI")],
+      { userText: "build a quick landing page", maxSkills: 2 },
+    );
+    // "UI" is not mentioned by "quick" or "build"; all four tie on being custom.
+    expect(chosen.map((entry) => entry.id)).toEqual(["custom-poster", "custom-grid"]);
+  });
+
   it("slims irrelevant specialized tool schemas per turn while preserving core tools", () => {
     const mk = (name) => ({ type: "function", function: { name } });
     const fullTools = [

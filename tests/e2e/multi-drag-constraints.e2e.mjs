@@ -39,6 +39,7 @@ await withEditorBrowser(async ({ page }) => {
   await drag(60, 30);
   const moved = await positions();
   const movedDelta = delta(moved, initial);
+  const selectedAfterMove = await page.evaluate(() => window.__vooEditor.getSelectedIds().slice().sort());
 
   await drag(70, 20, { alt: true });
   const alt = await page.evaluate((ids) => {
@@ -59,11 +60,13 @@ await withEditorBrowser(async ({ page }) => {
   await drag(60, 30, { shift: true });
   const shifted = await positions();
   const shiftedDelta = delta(shifted, moved);
+  const selectedAfterShift = await page.evaluate(() => window.__vooEditor.getSelectedIds().slice().sort());
   await page.evaluate(() => window.__vooEditor.undo());
   const afterShiftUndo = await positions();
 
-  console.log(JSON.stringify({ initial, moved, movedDelta, alt, afterAltUndo, countAfterAltUndo, shifted, shiftedDelta, afterShiftUndo }));
+  console.log(JSON.stringify({ initial, moved, movedDelta, selectedAfterMove, alt, afterAltUndo, countAfterAltUndo, shifted, shiftedDelta, selectedAfterShift, afterShiftUndo }));
   assert.ok(movedDelta.every(([dx, dy]) => dx === movedDelta[0][0] && dy === movedDelta[0][1]), "every selected layer moves by the same delta");
+  assert.deepEqual(selectedAfterMove, ids.slice().sort(), "the whole selection stays selected after a move");
   assert.ok(movedDelta[0][0] !== 0 && movedDelta[0][1] !== 0);
   assert.equal(alt.count, 6, "Alt duplicates the whole multi-selection");
   assert.deepEqual(alt.originals, moved, "the originals stay put");
@@ -75,5 +78,6 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(shiftedDelta.every(([dx, dy]) => dy === 0 || dx === 0), "Shift constrains to one axis");
   assert.ok(shiftedDelta.every(([dx, dy]) => dx === shiftedDelta[0][0] && dy === shiftedDelta[0][1]), "the constrained delta is shared");
   assert.notDeepEqual(shifted, moved);
+  assert.deepEqual(selectedAfterShift, ids.slice().sort(), "the whole selection stays selected after a constrained move");
   assert.deepEqual(afterShiftUndo, moved);
 });
