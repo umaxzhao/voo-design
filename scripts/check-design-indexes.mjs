@@ -19,6 +19,14 @@ import { imageHeaderSize } from "../src/canvas/editor/image_header_size.js";
 const ROOT = resolve(import.meta.dirname ?? new URL("..", import.meta.url).pathname, "..");
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 
+/**
+ * Every palette role the semantic tokens resolve (surfaceMuted, textMuted,
+ * divider, actionHover, actionText), shared by all three catalog checks: a
+ * per-check list is how Stringers and getdesign kept validating only
+ * paper/ink/brand after the cn check was widened.
+ */
+const PALETTE_ROLES = ["paper", "white", "soft", "ink", "secondary", "line", "brand", "brandHover", "brandInk"];
+
 function duplicates(values) {
   const seen = new Set();
   const repeated = new Set();
@@ -34,8 +42,7 @@ function localSpec(slug) {
   return existsSync(file) ? readFileSync(file, "utf8") : null;
 }
 
-export function checkStringers() {
-  const entries = Object.values(STRINGERS_STYLES);
+export function checkStringers(entries = Object.values(STRINGERS_STYLES)) {
   const families = new Set(STRINGERS_APP_TYPES.map((item) => item.slug));
   const slugOf = (entry) => entry.cardUrl?.split("/").at(-1)?.replace(/\.md$/, "") ?? entry.id;
   const problems = [];
@@ -45,7 +52,7 @@ export function checkStringers() {
     if (!entry.name) problems.push(`${entry.id}: no name`);
     if (!entry.font) problems.push(`${entry.id}: no font`);
     if (!["light", "dark"].includes(entry.mode)) problems.push(`${entry.id}: bad mode`);
-    for (const role of ["paper", "ink", "brand"]) if (!HEX.test(entry.colors?.[role] ?? "")) problems.push(`${entry.id}: bad ${role}`);
+    for (const role of PALETTE_ROLES) if (!HEX.test(entry.colors?.[role] ?? "")) problems.push(`${entry.id}: bad ${role}`);
     if (!(entry.appTypes ?? []).length) problems.push(`${entry.id}: no appTypes`);
     for (const type of entry.appTypes ?? []) if (!families.has(type)) problems.push(`${entry.id}: unknown family ${type}`);
     const spec = localSpec(slugOf(entry));
@@ -57,8 +64,7 @@ export function checkStringers() {
   return { entries: entries.length, uniqueIds: new Set(entries.map((entry) => entry.id)).size, uniqueSlugs: new Set(entries.map(slugOf)).size, problems };
 }
 
-export function checkGetdesign() {
-  const entries = Object.values(GETDESIGN_MD_SYSTEMS);
+export function checkGetdesign(entries = Object.values(GETDESIGN_MD_SYSTEMS)) {
   const categories = new Set(GETDESIGN_MD_CATEGORIES.map((item) => item.slug));
   const slugOf = (entry) => entry.cardUrl?.split("/").at(-2) ?? entry.id.replace(/^gd-/, "");
   const problems = [];
@@ -67,7 +73,7 @@ export function checkGetdesign() {
   for (const entry of entries) {
     if (!entry.name) problems.push(`${entry.id}: no name`);
     if (!["light", "dark"].includes(entry.mode)) problems.push(`${entry.id}: bad mode`);
-    for (const role of ["paper", "ink", "brand"]) if (!HEX.test(entry.colors?.[role] ?? "")) problems.push(`${entry.id}: bad ${role}`);
+    for (const role of PALETTE_ROLES) if (!HEX.test(entry.colors?.[role] ?? "")) problems.push(`${entry.id}: bad ${role}`);
     if (!(entry.appTypes ?? []).length) problems.push(`${entry.id}: no appTypes`);
     for (const type of entry.appTypes ?? []) if (!categories.has(type)) problems.push(`${entry.id}: unknown category ${type}`);
     if (entry.cardUrl && !/^https:\/\/[^\s]+\/DESIGN\.md$/.test(entry.cardUrl)) problems.push(`${entry.id}: bad cardUrl`);
@@ -77,9 +83,6 @@ export function checkGetdesign() {
 
 const CN_RADIUS_ROLES = ["chip", "card", "button", "panel"];
 const CN_TYPE_ROLES = ["hero", "title", "body", "caption"];
-// Every role the semantic tokens resolve (surfaceMuted, textMuted, divider,
-// actionHover, actionText), so a malformed derived colour cannot slip through.
-const CN_COLOR_ROLES = ["paper", "white", "soft", "ink", "secondary", "line", "brand", "brandHover", "brandInk"];
 
 export function checkCn(entries = CN_STYLES) {
   const families = new Set(STRINGERS_APP_TYPES.map((item) => item.slug));
@@ -91,7 +94,7 @@ export function checkCn(entries = CN_STYLES) {
     if (!entry.nameZh) problems.push(`${entry.id}: no Chinese name`);
     if (!entry.font) problems.push(`${entry.id}: no font`);
     if (!["light", "dark"].includes(entry.mode)) problems.push(`${entry.id}: bad mode`);
-    for (const role of CN_COLOR_ROLES) if (!HEX.test(entry.colors?.[role] ?? "")) problems.push(`${entry.id}: bad ${role}`);
+    for (const role of PALETTE_ROLES) if (!HEX.test(entry.colors?.[role] ?? "")) problems.push(`${entry.id}: bad ${role}`);
     if (!(entry.appTypes ?? []).length) problems.push(`${entry.id}: no appTypes`);
     for (const type of entry.appTypes ?? []) if (!families.has(type)) problems.push(`${entry.id}: unknown family ${type}`);
     for (const role of CN_RADIUS_ROLES) if (!Number.isFinite(entry.radius?.[role])) problems.push(`${entry.id}: radius missing ${role}`);

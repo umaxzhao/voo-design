@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { checkCn, checkCnIndexSync, checkDesignIndexes, checkGetdesign, checkStringers } from "../../scripts/check-design-indexes.mjs";
 import { CN_STYLES } from "../../src/canvas/cn_styles_index.js";
+import { STRINGERS_STYLES } from "../../src/canvas/stringers_styles_index.js";
+import { GETDESIGN_MD_SYSTEMS } from "../../src/canvas/getdesign_md_index.js";
 
 describe("design index check", () => {
   it("reports no duplicate or malformed entries", () => {
@@ -73,6 +75,23 @@ describe("design index check", () => {
       "cn-palette: bad line",
       "cn-palette: bad brandHover",
     ]));
+  });
+
+  it("validates every palette role of the Stringers and getdesign indexes too", () => {
+    // checkCn was fixed to read all nine roles, but checkStringers and
+    // checkGetdesign still tested only paper/ink/brand, so a malformed soft,
+    // line or brandHover in either index passed the gate unnoticed.
+    for (const [check, entries] of [[checkStringers, STRINGERS_STYLES], [checkGetdesign, GETDESIGN_MD_SYSTEMS]]) {
+      const base = Object.values(entries)[0];
+      const colors = { ...base.colors, brandHover: "#12345", line: "transparent" };
+      delete colors.soft;
+      const report = check([{ ...base, id: "broken-palette", colors }]);
+      expect(report.problems).toEqual(expect.arrayContaining([
+        "broken-palette: bad soft",
+        "broken-palette: bad line",
+        "broken-palette: bad brandHover",
+      ]));
+    }
   });
 
   it("fails a cn entry with broken tokens or a wrong-sized reference", () => {
