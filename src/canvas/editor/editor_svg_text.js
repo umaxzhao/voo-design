@@ -207,12 +207,19 @@ export function textElement(node, measureCtx, idOf = () => null) {
   const textTransform = node.highlight ? "" : transformAttr;
   // Same baseline as the canvas painter: real metrics when a context is
   // available, the shared 0.8em/0.2em estimate otherwise.
-  const baselineY = node.y + (measureCtx
-    ? getTextLayout(measureCtx, node).baseline
-    : estimatedBaselineOffset(node.fontSize, textLineHeight(node) / node.fontSize));
+  const layout = measureCtx ? getTextLayout(measureCtx, node) : null;
+  const baseline = layout?.baseline ?? estimatedBaselineOffset(node.fontSize, textLineHeight(node) / node.fontSize);
+  // Horizontal SVG y is a baseline. In vertical writing it is the inline
+  // start (top of the em box), so use the line-box top instead.
+  const metrics = measureCtx?.measureText?.("M");
+  const ascent = metrics?.fontBoundingBoxAscent ?? node.fontSize * 0.8;
+  const descent = metrics?.fontBoundingBoxDescent ?? node.fontSize * 0.2;
+  const textY = vertical
+    ? node.y + (textLineHeight(node) - ascent - descent) / 2
+    : node.y + baseline;
 
   const head =
-    `<text x="${number(x)}" y="${number(baselineY)}" font-family="${escapeXml(
+    `<text x="${number(x)}" y="${number(textY)}" font-family="${escapeXml(
       node.fontFamily ?? "sans-serif",
     )}" font-size="${number(node.fontSize)}" font-weight="${node.fontWeight ?? "normal"}" fill="${escapeXml(
       fill,
@@ -220,7 +227,7 @@ export function textElement(node, measureCtx, idOf = () => null) {
   const textBody =
     lines.length === 1
       ? `${head}${escapeXml(lines[0])}</text>`
-      : `${head}${escapeXml(lines[0])}${wrappedTail(node, lines, x, baselineY)}</text>`;
+      : `${head}${escapeXml(lines[0])}${wrappedTail(node, lines, x, textY)}</text>`;
 
   if (node.highlight) {
     const highlightRect = `<rect x="${number(node.x)}" y="${number(node.y)}" width="${number(node.width)}" height="${number(node.height)}" fill="${escapeXml(node.highlight)}"/>`;

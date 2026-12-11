@@ -923,9 +923,11 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
         );
         const columnPitch = fontSize * lineHeightRatio;
         const rightToLeft = !writingMode.includes("vertical-lr");
+        // In vertical writing y is the inline start (line-box top), not a baseline.
+        const halfLeading = Math.max(0, (fontSize * lineHeightRatio - fontSize) / 2);
         const pt = applyTransformToPoint(
           x - (rightToLeft ? Math.max(0, columns.length - 1) * columnPitch : 0),
-          y - estimatedBaselineOffset(fontSize),
+          y - halfLeading,
           matrix,
         );
         const textNode = createTextNode({

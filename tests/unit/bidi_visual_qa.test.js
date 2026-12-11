@@ -7,6 +7,17 @@ const WIDTH = 320;
 const HEIGHT = 200;
 const TOLERANCE = { diffRatio: 0.02, meanError: 2 };
 
+const VERTICAL_CJK_SHORT = {
+  text: "春眠",
+  fontSize: 20,
+  direction: "vertical",
+  boxWidth: 0,
+  width: 25,
+  height: 40,
+  x: 30,
+  y: 30,
+};
+
 const VERTICAL_CJK = {
   text: "春眠不觉晓\n处处闻啼鸟\n夜来风雨声",
   fontSize: 20,
@@ -37,6 +48,7 @@ const CASES = [
     x: 20,
     y: 30,
   }],
+  ["vertical CJK (short column)", VERTICAL_CJK_SHORT],
 ];
 
 function measureContext() {
@@ -58,16 +70,17 @@ function measureContext() {
     save() {},
     restore() {},
     measureText(text) {
+      const size = Number(/([\d.]+)px/.exec(this.font)?.[1]) || 16;
       const width = [...String(text)].reduce((sum, ch) => {
         if (/^\p{Mark}+$/u.test(ch)) return sum;
-        if (ch === " ") return sum + 4;
-        if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303F\uFF00-\uFFEF]/u.test(ch)) return sum + 16;
-        return sum + 8;
+        if (ch === " ") return sum + size / 5;
+        if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303F\uFF00-\uFFEF]/u.test(ch)) return sum + size;
+        return sum + size * 0.55;
       }, 0);
       return {
         width,
-        fontBoundingBoxAscent: 12.8,
-        fontBoundingBoxDescent: 3.2,
+        fontBoundingBoxAscent: size * 0.8,
+        fontBoundingBoxDescent: size * 0.2,
       };
     },
     fillText(text, x, y) {
@@ -179,10 +192,10 @@ describe("bidirectional and complex-script visual parity", () => {
     }, 60_000);
   }
 
-  // Canvas stacks each glyph at a fixed fontSize advance with left-aligned
-  // fillText; SVG vertical-rl centers glyphs in the column with font vertical
-  // metrics. Ink boxes align in height but not x. Measured 2026-12-10:
-  // diffRatio 0.0768, meanError 12.64 (tolerance 0.02 / 2).
+  // The long three-column case still exceeds tolerance: canvas stacks each
+  // glyph at a fixed fontSize advance while SVG vertical-rl centers glyphs with
+  // font vertical metrics, leaving accumulated rasterisation differences.
+  // Measured 2026-12-10: diffRatio 0.0513, meanError 6.91 (tolerance 0.02 / 2).
   it.fails("vertical CJK is still a known rasterization mismatch", async () => {
     const stats = await compareInChromium(textNode(VERTICAL_CJK));
     expect(stats.diffRatio, `vertical CJK: ${JSON.stringify(stats)}`).toBeLessThan(TOLERANCE.diffRatio);

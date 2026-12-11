@@ -70,6 +70,8 @@ export function paintTextBody(ctx, node) {
       ctx.shadowOffsetY = shadow.offsetY;
     }
     const strokeWidth = node.stroke ? (node.strokeWidth ?? 0) : 0;
+    // SVG centres each glyph in its vertical column; mirror that.
+    ctx.textAlign = "center";
     // CSS's default in vertical writing is "mixed": CJK stays upright while
     // Latin runs are rotated. An unset field keeps the historical upright paint.
     const mixedOrientation = node.textOrientation === "mixed";
@@ -130,7 +132,7 @@ export function paintTextBody(ctx, node) {
         // Vertical underline runs beside the column: block-end is the left
         // edge in vertical-rl, the same side horizontal underlines rotate to.
         ctx.fillRect(
-          colX - offset,
+          colX - node.fontSize / 2 - offset,
           node.y,
           thickness,
           Math.max(charAdvance, chars.length * charAdvance),

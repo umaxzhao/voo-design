@@ -66,8 +66,8 @@ describe("vertical text canvas painting", () => {
     expect(ctx.calls.fillRect).toHaveLength(2);
     const rects = [...ctx.calls.fillRect].sort((a, b) => a[0] - b[0]);
     expect(rects).toEqual([
-      [8, 20, 1, 80],
-      [28, 20, 1, 80],
+      [0, 20, 1, 80],
+      [20, 20, 1, 80],
     ]);
   });
 
