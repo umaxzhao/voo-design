@@ -299,24 +299,27 @@ export function highlightMatches(text, query) {
   const tokens = [...new Set(String(query ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean))];
   if (!source || !tokens.length) return [{ text: source, match: false }];
   // Lowercasing can change the length ("İ" -> "i" + combining dot), so keep a
-  // map from every lowercased index back to the original string.
-  const lowerToSource = [];
+  // map from every lowercased unit back to the source character it came from.
+  const foldedUnits = [];
   let lower = "";
   for (let index = 0; index < source.length; ) {
     const char = String.fromCodePoint(source.codePointAt(index));
     const folded = char.toLowerCase();
-    for (let i = 0; i < folded.length; i += 1) lowerToSource.push(index);
+    for (let i = 0; i < folded.length; i += 1) foldedUnits.push({ start: index, end: index + char.length });
     lower += folded;
     index += char.length;
   }
-  lowerToSource.push(source.length);
+  // A start boundary maps to the start of its character; an end boundary maps
+  // to the end, so a one-unit query on "İ" highlights "İ" instead of nothing.
+  const sourceStart = (boundary) => foldedUnits[boundary]?.start ?? source.length;
+  const sourceEnd = (boundary) => (boundary > 0 ? foldedUnits[Math.min(boundary, foldedUnits.length) - 1].end : 0);
   const ranges = [];
   for (const token of tokens) {
     let from = 0;
     for (;;) {
       const index = lower.indexOf(token, from);
       if (index === -1) break;
-      ranges.push([lowerToSource[index], lowerToSource[index + token.length]]);
+      ranges.push([sourceStart(index), sourceEnd(index + token.length)]);
       from = index + token.length;
     }
   }

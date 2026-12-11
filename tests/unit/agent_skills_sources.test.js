@@ -1025,6 +1025,15 @@ describe("highlightMatches", () => {
     expect(segments.filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["Design"]);
   });
 
+  it("never returns an empty match when the match ends inside an expanding character", () => {
+    // "İ" folds to two code units, so a one-unit query ends inside it. The end
+    // index must map past the source character, not back to its start.
+    const segments = highlightMatches("İstanbul", "i");
+    expect(segments.map((segment) => segment.text).join("")).toBe("İstanbul");
+    expect(segments.filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["İ"]);
+    expect(segments.every((segment) => segment.text.length > 0)).toBe(true);
+  });
+
   it("returns one plain segment without a query or match", () => {
     expect(highlightMatches("Anything", "")).toEqual([{ text: "Anything", match: false }]);
     expect(highlightMatches("Anything", "zzz")).toEqual([{ text: "Anything", match: false }]);
