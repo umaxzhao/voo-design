@@ -137,17 +137,15 @@ selects the ANGLE flags):
 ## Endpoint matrix (2026-12-10)
 
 `wsm` is **WSM (Windows Subsystem for macOS)**, installed at
-`C:\Users\umaxz\AppData\Local\Programs\WSM` (bin, runtime, ui, ...). It is
-not in `PATH` for this session; it was identified from the running QEMU command
-line, not guessed. It runs a macOS VM (`macOS-Tahoe-26.7.3`) with QEMU and
-exposes SSH as `hostfwd=tcp:127.0.0.1:2222-:22` (Windows loopback only).
+`C:\Users\umaxz\AppData\Local\Programs\WSM`. It is not in `PATH` for this
+session (identified from the running QEMU command line, not guessed). Its macOS
+VM is **out of scope** after an owner correction: the Mac endpoint is the
+owner's own Mac, tested by the owner.
 
 | Endpoint | open | save | export | import | IME | GPU FPS |
 | --- | --- | --- | --- | --- | --- | --- |
 | Windows native (portable Tauri app) | SKIP | SKIP | SKIP | SKIP | SKIP | SKIP |
 | WSL desktop (AppImage) | PASS | PASS | PASS | PASS | SKIP | PASS |
-| macOS VM (WSM/QEMU) | SKIP | SKIP | SKIP | SKIP | SKIP | SKIP |
-| Windows Chrome web (`https://voo.run/editor/`) | PASS | SKIP | SKIP | SKIP | SKIP | SKIP |
 
 - Windows native: the SSH session is session 0; WebView2 cannot create a window
   there and screen capture fails with an invalid handle. Needs `PsExec -i 1`
@@ -157,11 +155,3 @@ exposes SSH as `hostfwd=tcp:127.0.0.1:2222-:22` (Windows loopback only).
   headed RTX 3090 FPS run (`VOO_FPS_HEADED=1`: pan/zoom/drag 59.38 FPS,
   p95 16.9 ms vs software 20.66/40.17/36.7). IME: the ibus/libpinyin
   environment works, app-level automation is not reliable.
-- macOS VM: TCP 2222 is open from Windows and the SSH banner is
-  `SSH-2.0-OpenSSH_10.5`, so the VM is running and reachable from the Windows
-  side. No credentials (user/password or key) are available to this session,
-  and the forward binds Windows loopback only, so WSL cannot reach it. The
-  owner must provide SSH credentials (and optionally a port proxy for WSL).
-- Windows Chrome web: headless Chrome loaded the page (title `VOO Create`,
-  DOM 41,804 B, screenshot 1440x900, 71,456 colors, mean 0.116). The other
-  columns need interactive automation, which this session does not provide.
