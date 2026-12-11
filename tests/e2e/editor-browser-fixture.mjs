@@ -10,7 +10,8 @@ const BROWSER_TYPES = { chromium, firefox, webkit };
 
 /** Isolated real editor + private MCP relay; never changes the user's open document. */
 export async function withEditorBrowser(run, pageOptions = {}) {
-  const { openDocument = true, mcpLink = true, preparePage, browserName = "chromium", ...browserOptions } = pageOptions;
+  const { openDocument = true, mcpLink = true, preparePage, browserName = "chromium",
+    launchOptions = {}, ...browserOptions } = pageOptions;
   const browserType = BROWSER_TYPES[browserName];
   if (!browserType) throw new Error(`Unsupported browser fixture: ${browserName}`);
   if (openDocument && !mcpLink) throw new Error("Document fixtures require the MCP link");
@@ -19,7 +20,7 @@ export async function withEditorBrowser(run, pageOptions = {}) {
   let browser;
   let socket;
   try {
-    browser = await browserType.launch({ headless: true });
+    browser = await browserType.launch({ headless: true, ...launchOptions });
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, ...browserOptions });
     if (mcpLink) await page.addInitScript(() => localStorage.setItem("voo.mcpLink", "on"));
     const errors = [];
