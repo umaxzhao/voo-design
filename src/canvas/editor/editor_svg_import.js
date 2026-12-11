@@ -23,6 +23,8 @@ import {
   measureSvgTextWidth,
   calculateSvgTextAnchorOffset,
 } from "./editor_svg_text.js";
+import { VERTICAL_TEXT_RASTER_OFFSET, estimatedBaselineOffset } from "./text_baseline.js";
+import { parseLineHeight, parseTextDecoration } from "./text_fidelity.js";
 
 /** Checks if a string contains valid SVG markup. */
 export function isSvgString(str) {
@@ -93,7 +95,9 @@ function baselineTopOffset(value, fontSize) {
   if (mode === "text-after-edge" || mode === "ideographic") return fontSize * 1.25;
   // The math axis sits a quarter em above the baseline.
   if (mode === "mathematical") return fontSize * 0.75;
-  return fontSize;
+  // No explicit dominant-baseline: use the same ascent/descent estimate the
+  // SVG exporter writes, so a save/reopen round-trip keeps the text top.
+  return estimatedBaselineOffset(fontSize);
 }
 
 /** SVG writing modes that set text vertically (vertical-rl, tb, tb-rl). */

@@ -1,5 +1,6 @@
 import PropTypes from "prop-types";
 import { useEffect, useState } from "react";
+import { isComposingEvent } from "../../../shared/ime.js";
 
 /** `<input type="color">` only accepts full 6-digit hex, not names or rgba(). */
 export const HEX_COLOUR = /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -46,6 +47,7 @@ export function HexField({
     setDraft(event.target.value);
     if (invalid) setInvalid(false);
   }} onKeyDown={event => {
+    if (isComposingEvent(event)) return;
     if (event.key === "Enter") {
       event.preventDefault();
       commit();

@@ -63,7 +63,7 @@ describe('SVG text save/reopen coordinates', () => {
     const source = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120"><g transform="translate(10 20)"><text x="12" y="50" font-size="24" fill="#112233">Hello</text></g></svg>';
     const first = svgBytesToVooFile(new TextEncoder().encode(source)).document;
     const text = first.nodes.find(n => n.kind === 'text');
-    expect(text).toMatchObject({x:22,y:46,fontSize:24,text:'Hello'});
+    expect(text).toMatchObject({x:22,y:47.8,fontSize:24,text:'Hello'});
     const reopened = svgBytesToVooFile(new TextEncoder().encode(documentToSvg(first))).document;
     expect(reopened.nodes.find(n => n.kind === 'text')).toMatchObject({x:text.x,y:text.y,fontSize:text.fontSize,text:text.text,fill:text.fill});
   });
@@ -85,4 +85,32 @@ describe("import warnings", () => {
     expect(events[0].type).toBe("voo:import-warnings");
     expect(events[0].detail).toEqual({ warnings: ["use-external-href"], fileName: "cover.svg" });
   });
+});
+
+describe('SVG text baseline round-trip', () => {
+  for (const fontSize of [12, 16, 24, 48]) {
+    it(`keeps the text top at ${fontSize}px`, () => {
+      const doc = {
+        width: 200,
+        height: 120,
+        nodes: [{
+          id: 'text-1',
+          kind: NODE_KIND.TEXT,
+          x: 10,
+          y: 40,
+          width: 120,
+          height: fontSize * 1.25,
+          text: 'Round trip',
+          fontSize,
+          fontFamily: 'sans-serif',
+          fill: '#112233',
+          align: 'left',
+        }],
+      };
+      const reopened = svgBytesToVooFile(new TextEncoder().encode(documentToSvg(doc, {}))).document;
+      const text = reopened.nodes.find((node) => node.kind === 'text');
+      expect(text?.fontSize).toBe(fontSize);
+      expect(text?.y).toBeCloseTo(40, 5);
+    });
+  }
 });

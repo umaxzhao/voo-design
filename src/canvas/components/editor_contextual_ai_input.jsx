@@ -195,7 +195,7 @@ function EditorContextualAiInput({
 
   const handleKeyDown = useCallback(
     (e) => {
-      if (e.nativeEvent.isComposing) return;
+      if (isComposingEvent(e)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         onClose?.();
@@ -260,6 +260,7 @@ function EditorContextualAiInput({
             data-testid={inputTestId}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
+            onCompositionEnd={(e) => setPrompt(e.currentTarget.value)}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
             aria-label={placeholder}

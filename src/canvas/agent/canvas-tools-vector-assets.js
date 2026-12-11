@@ -14,7 +14,7 @@ export const GENERATE_VECTOR_SCHEMA = Object.freeze({
   type: "function",
   function: {
     name: "generate_vector",
-    description: "Generate original vector artwork (logo, emblem, icon, editorial illustration, mascot) for a prompt and place it on the canvas as crisp editable vector paths. Automatically uses Unlimited-SVG (via flat concept raster + Unlimited-SVG local vector model) when installed for studio-grade curves and clean layers, falling back to LLM SVG when unavailable. Returns {layerIds, groupId, width, height, method, warnings}.",
+    description: "Generate original vector artwork (logo, emblem, icon, editorial illustration, mascot) for a prompt and place it on the canvas as crisp editable vector paths. Automatically uses Unlimited-SVG (via flat concept raster + Unlimited-SVG local vector model) when installed for studio-grade curves and clean layers, falling back to LLM SVG when unavailable. Qwen-SVG (experimental, opt-in) can be chosen explicitly. Returns {layerIds, groupId, width, height, method, warnings}.",
     parameters: {
       type: "object",
       properties: {
@@ -44,8 +44,8 @@ export const GENERATE_VECTOR_SCHEMA = Object.freeze({
         },
         method: {
           type: "string",
-          enum: ["auto", "unlimited-svg", "llm"],
-          description: "Vector generation engine: 'auto' (default, prefers Unlimited-SVG when installed), 'unlimited-svg', or 'llm'."
+          enum: ["auto", "unlimited-svg", "qwen-svg", "llm"],
+          description: "Vector generation engine: 'auto' (default, prefers Unlimited-SVG when installed), 'unlimited-svg', 'qwen-svg' (experimental local model), or 'llm'."
         }
       },
       required: ["prompt"]
@@ -69,11 +69,40 @@ export async function generateVector(args = {}, context = {}) {
   if (!prompt) invalidArgs(TOOL_ERROR.INVALID_ARGS, "prompt is required.");
   const width = Math.max(16, Math.min(2048, finiteOrNull(args.width) ?? 400));
   const height = Math.max(16, Math.min(2048, finiteOrNull(args.height) ?? 400));
-  const method = ["auto", "unlimited-svg", "llm"].includes(args.method) ? args.method : "auto";
+  const method = ["auto", "unlimited-svg", "qwen-svg", "llm"].includes(args.method) ? args.method : "auto";
   const origin = {
     x: finiteOrNull(args.x) ?? placementFor(editor, width, height).x,
     y: finiteOrNull(args.y) ?? 0
   };
+
+  if (method === "qwen-svg") {
+    const { generateQwenSvgArtwork } = await import("./qwen_svg.js");
+    const art = await generateQwenSvgArtwork({
+      prompt,
+      editor,
+      x: origin.x + width / 2,
+      y: origin.y + height / 2,
+      width,
+      height,
+      name: args.name ?? "Qwen-SVG artwork",
+      signal: context.signal,
+      requestSvg: context.requestQwenSvg,
+    });
+    assertTarget();
+    return {
+      ok: true,
+      method: "qwen-svg",
+      layerIds: art.layerIds,
+      groupId: art.groupId ?? null,
+      x: origin.x,
+      y: origin.y,
+      width: art.width,
+      height: art.height,
+      warnings: [],
+      note: "Qwen-SVG layers are placed on canvas; the source SVG is returned as sourceSvg for re-import.",
+      sourceSvg: art.sourceSvg,
+    };
+  }
 
   // Prefer Unlimited-SVG (FLUX.2 flat concept raster -> Unlimited-SVG vectorization) when installed for pro-grade vector curves.
   if (method !== "llm") {
@@ -127,8 +156,9 @@ export async function generateVector(args = {}, context = {}) {
         };
       } catch (err) {
         if (context.signal?.aborted) throw err;
-        if (method === "unlimited-svg") throw err;
-        // Graceful fallback to LLM SVG when auto mode encounters an unavailable/failed local runtime.
+        // Fall back only when Unlimited-SVG was unavailable. If it was ready
+        // and failed, surface the failure instead of silently switching engines.
+        if (method === "unlimited-svg" || readyState.ready) throw err;
       }
     }
   }

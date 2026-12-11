@@ -48,6 +48,11 @@ import SettingsSection, {
   SETTINGS_INPUT_CLASS,
   SettingsField,
 } from "./settings_section.jsx";
+import {
+  LOCAL_MODEL_STATE,
+  LOCAL_MODEL_STATE_LABEL_KEY,
+  localModelStateOf,
+} from "../../shared/local_model_states.js";
 import { Button } from "./ui/button.jsx";
 
 function formatSize(bytes) {
@@ -125,6 +130,30 @@ function defaultModelList() {
     sizeBytes: 0,
     download: null,
   }));
+}
+
+/** Best-known on-disk location for a model, for manual placement instructions. */
+export function manualPlacementPath(model, modelsRoot = "") {
+  if (model?.path) return model.path;
+  const subdir = model?.subdir || model?.id || "";
+  const root = String(modelsRoot ?? "").replace(/\/+$/, "");
+  return root && subdir ? `${root}/${subdir}` : subdir;
+}
+
+/** Turns an install failure into an actionable notice instead of a raw code. */
+export function installFailureNotice(model, result, t, modelsRoot = "") {
+  if (result?.error === "source_url_not_configured") {
+    const params = {
+      model: model?.name || model?.id || "",
+      path: manualPlacementPath(model, modelsRoot),
+    };
+    return model?.repo
+      ? t("localEngine.panel.manualPlacementNoticeRepo", { ...params, repo: model.repo })
+      : t("localEngine.panel.manualPlacementNotice", params);
+  }
+  return t("localEngine.panel.installFailedReason", {
+    reason: result?.error || result?.detail || "unknown",
+  });
 }
 
 export default function SettingsLocalEngine() {
@@ -227,10 +256,14 @@ export default function SettingsLocalEngine() {
             clearInterval(pollTimerRef.current);
             pollTimerRef.current = null;
             if (progress.status === "failed") {
+              const model = state.models.find((entry) => entry.id === modelId) ?? { id: modelId };
               setNotice(
-                t("localEngine.panel.installFailedReason", {
-                  reason: progress.error || "unknown",
-                }),
+                installFailureNotice(
+                  model,
+                  { error: progress.error || "unknown" },
+                  t,
+                  storageDir,
+                ),
               );
             }
             void refresh({ targetEndpoint: endpoint });
@@ -241,7 +274,7 @@ export default function SettingsLocalEngine() {
         }
       }, 600);
     },
-    [endpoint, refresh, t],
+    [endpoint, refresh, t, state.models, storageDir],
   );
 
   async function handleStartOrReconnect() {
@@ -299,6 +332,7 @@ export default function SettingsLocalEngine() {
 
   async function handleInstall(modelId) {
     if (busy) return;
+    const model = state.models.find((entry) => entry.id === modelId) ?? { id: modelId };
     setBusy(`install:${modelId}`);
     setNotice("");
     try {
@@ -338,17 +372,16 @@ export default function SettingsLocalEngine() {
         }));
         pollDownload(modelId);
       } else {
-        setNotice(
-          t("localEngine.panel.installFailedReason", {
-            reason: res?.error || res?.detail || "unknown",
-          }),
-        );
+        setNotice(installFailureNotice(model, res, t, storageDir));
       }
     } catch (error) {
       setNotice(
-        t("localEngine.panel.installFailedReason", {
-          reason: error?.code || error?.message || "unknown",
-        }),
+        installFailureNotice(
+          model,
+          { error: error?.code || error?.message || "unknown" },
+          t,
+          storageDir,
+        ),
       );
     } finally {
       setBusy("");
@@ -667,6 +700,11 @@ export default function SettingsLocalEngine() {
                   const isDownloading = live?.status === "downloading";
                   const pct = live?.percent ?? 0;
                   const isBundled = model.tier === "bundled";
+                  const stateId = localModelStateOf({ ...model, download: live ?? model.download });
+                  const stateLabel = t(LOCAL_MODEL_STATE_LABEL_KEY[stateId], {
+                    percent: pct,
+                    reason: live?.error || model.download?.error || "unknown",
+                  });
                   return (
                     <div
                       key={model.id}
@@ -691,13 +729,11 @@ export default function SettingsLocalEngine() {
                               ) : null}
                             </div>
                             <div className="mt-0.5 text-[11px] text-neutral-400">
-                              {isDownloading
-                                ? t("localEngine.panel.downloading", { percent: pct })
+                              {stateId === LOCAL_MODEL_STATE.DOWNLOADING
+                                ? stateLabel
                                 : model.installed
-                                  ? `${t("localEngine.panel.ready")} · ${formatSize(model.sizeBytes || model.expectedBytes)}`
-                                  : model.configurableSource
-                                    ? `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.sourceConfigurable")}`
-                                    : `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.downloadable")}`}
+                                  ? `${stateLabel} · ${formatSize(model.sizeBytes || model.expectedBytes)}`
+                                  : `${formatSize(model.expectedBytes)} · ${stateLabel}`}
                             </div>
                           </div>
                         </div>
