@@ -471,10 +471,14 @@ export function installSkill(skills, entry) {
   );
 }
 
-/** Final file-name base for a skill name: sanitised, Windows-safe and lowercased. */
+/** Final file-name base for a skill name: composed, sanitised, Windows-safe and lowercased. */
 function exportSkillBase(name) {
+  // Compose first: a decomposed name has a combining mark that the sanitizer
+  // would treat as a separator, turning "Cafe\u0301" into "cafe-". The skill
+  // identity and the search fold already compose, so the export must too.
   const base =
     String(name ?? "")
+      .normalize("NFC")
       .replace(/[^\p{L}\p{N}._-]+/gu, "-")
       .replace(/^-+|-+$/g, "")
       .toLowerCase() || "skill";

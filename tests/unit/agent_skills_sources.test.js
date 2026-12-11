@@ -1243,6 +1243,34 @@ describe("exportSkillFileName", () => {
     expect(exportSkillFileName({ id: "c", name: "Solo" }, [{ id: "c", name: "Solo" }])).toBe("solo.md");
   });
 
+  it("exports canonically equivalent names to the same file", () => {
+    // The skill identity composes to NFC before comparing, so a name written
+    // decomposed must export under the same correct file name — not with its
+    // accent stripped into a dash by the sanitizer.
+    expect(exportSkillFileName({ name: "Cafe\u0301 Poster" })).toBe("café-poster.md");
+    expect(exportSkillFileName({ name: "Café Poster" })).toBe("café-poster.md");
+  });
+
+  it("groups canonically equivalent names in one collision set", () => {
+    // Two names the app treats as one skill must still never overwrite each
+    // other when both are present in the export list.
+    const equivalent = [
+      { id: "a", name: "Café Poster" },
+      { id: "b", name: "Cafe\u0301 Poster" },
+    ];
+    expect(exportSkillFileName(equivalent[0], equivalent)).toBe("café-poster-1.md");
+    expect(exportSkillFileName(equivalent[1], equivalent)).toBe("café-poster-2.md");
+  });
+
+  it("folds a final sigma like the skill identity", () => {
+    expect(exportSkillFileName({ name: "ΟΔΟΣ" })).toBe(exportSkillFileName({ name: "οδος" }));
+    const sigma = [
+      { id: "a", name: "ΟΔΟΣ" },
+      { id: "b", name: "οδος" },
+    ];
+    expect(exportSkillFileName(sigma[0], sigma)).toBe(exportSkillFileName(sigma[1], sigma).replace(/-2\.md$/, "-1.md"));
+  });
+
   it("disambiguates names that sanitise to the same file name", () => {
     // Distinct names can sanitise to one base, so an export would overwrite.
     const punctuation = [
