@@ -224,11 +224,19 @@ export function handleEditorDoubleClick(event, { api, nodeHandleUnder } = {}) {
   // A group selection lists every member, so the primary selected node can be
   // the leaf while the group is still the unit that owns the selection.
   const selectedGroup = api.getSelectedGroup?.() ?? null;
+  // A text layer or an open path is edited in place even when its group owns
+  // the selection: drilling out to the parent would hide the very leaf the
+  // pointer is on. Shapes still drill into their group first.
+  const directEditHit = Boolean(
+    hit &&
+      (hit.kind === NODE_KIND.TEXT ||
+        (hit.kind === NODE_KIND.PATH && hit.pen === true)),
+  );
   const selectedIsContainer = Boolean(
     selectedGroup ||
       (selected && (isFrameSelectionBoundary(selected) || selected.kind === NODE_KIND.GROUP)),
   );
-  if (hit && selectedIsContainer && currentTool === TOOL.SELECT && drillOneLevel(api, hit)) return;
+  if (hit && selectedIsContainer && !directEditHit && currentTool === TOOL.SELECT && drillOneLevel(api, hit)) return;
   // With nothing selected, a directly editable leaf wins: text edits in place
   // and shapes enter anchor editing even when nested.
   const editableHit = Boolean(

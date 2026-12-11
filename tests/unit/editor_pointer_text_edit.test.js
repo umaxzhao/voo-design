@@ -30,6 +30,28 @@ describe("canvas text double-click editing", () => {
     expect(api.enterGroup).not.toHaveBeenCalled();
   });
 
+  it("edits a selected text leaf instead of drilling out through its group", () => {
+    const text = { id: "nested-title", kind: "text", parentId: "folder" };
+    const folder = { id: "folder", kind: "group", parentId: "frame" };
+    const frame = { id: "frame", kind: "group", isFrame: true };
+    const api = createApi(text);
+    api.getDocument = vi.fn(() => ({ nodes: [frame, folder, text] }));
+    api.getSelected = vi.fn(() => text);
+    api.getSelectedGroup = vi.fn(() => folder);
+    api.getSelectedIds = vi.fn(() => [text.id]);
+    api.getSelectedNodes = vi.fn(() => [text]);
+    api.select = vi.fn();
+
+    handleEditorDoubleClick(
+      { clientX: 20, clientY: 30 },
+      { api },
+    );
+
+    expect(api.beginTextEdit).toHaveBeenCalledWith(text.id);
+    expect(api.enterGroup).not.toHaveBeenCalled();
+    expect(api.select).not.toHaveBeenCalled();
+  });
+
   it("still isolates containers when double-clicking their surface", () => {
     const shape = { id: "folder", kind: "group" };
     const api = createApi(shape);
