@@ -791,6 +791,14 @@ it("keeps a repeating gradient's stops", async () => {
   expect(String(back.document.nodes[0].fill)).toContain("#0000ff");
 });
 
+it("keeps a gradient's length stops as fractions", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50,
+    fill: "linear-gradient(90deg, #ff0000 0 10px, #0000ff 10px 20px)" }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(String(back.document.nodes[0].fill)).toContain("#ff0000");
+  expect(String(back.document.nodes[0].fill)).toContain("#0000ff");
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
