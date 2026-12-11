@@ -52,7 +52,6 @@ export default function EditorLayersHeader({
         type="button"
         role="tab"
         aria-selected={panelTab === tab.key}
-        tabIndex={panelTab === tab.key ? 0 : -1}
         aria-label={tab.label}
         title={tab.label}
         data-testid={`editor-layers-tab-${tab.key}`}
