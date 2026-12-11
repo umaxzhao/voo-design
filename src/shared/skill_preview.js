@@ -16,7 +16,9 @@ export function isSafePreviewUrl(url) {
   }
 }
 
-const LINK_PATTERN = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+// A destination may contain one balanced parenthesis pair (a Wikipedia URL
+// like .../Foo_(bar)), so stop at the closing paren only when it is unmatched.
+const LINK_PATTERN = /\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/g;
 
 function withSegments(block) {
   if (block.type !== "text") return block;

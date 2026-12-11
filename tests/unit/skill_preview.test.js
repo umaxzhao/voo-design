@@ -24,6 +24,15 @@ describe("parseSkillPreview", () => {
     ]);
   });
 
+  it("keeps a balanced parenthesis pair in a link destination", () => {
+    const [block] = parseSkillPreview("See [Foo](https://example.com/Foo_(bar)) now");
+    expect(block.segments).toEqual([
+      { type: "text", text: "See " },
+      { type: "link", label: "Foo", href: "https://example.com/Foo_(bar)" },
+      { type: "text", text: " now" },
+    ]);
+  });
+
   it("never turns javascript: or data: links into link segments", () => {
     const [block] = parseSkillPreview("[bad](javascript:alert(1)) and [data](data:text/html,x)");
     expect(block.segments.every((segment) => segment.type === "text")).toBe(true);
