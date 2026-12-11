@@ -123,8 +123,8 @@ const FIXED = [
   ],
   [
     "src/canvas/components/editor_motion_timeline.jsx",
-    'r:bg-[#b2ffd6]/15" : "text-neutral-500 hover:bg-white/10 hove',
-    'r:bg-[#b2ffd6]/15" : "text-neutral-400 hover:bg-white/10 hove',
+    'r:bg-[#a7ffd4]/15" : "text-neutral-500 hover:bg-white/10 hove',
+    'r:bg-[#a7ffd4]/15" : "text-neutral-400 hover:bg-white/10 hove',
   ],
   [
     "src/canvas/components/editor_properties/motion_keyframe_button.jsx",

@@ -192,7 +192,7 @@ export default function FlatSelect({
         ) : opt.statusDot ? (
           <span
             className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-              typeof opt.statusDot === "string" ? opt.statusDot : "bg-[#b2ffd6]"
+              typeof opt.statusDot === "string" ? opt.statusDot : "bg-[#a7ffd4]"
             }`}
           />
         ) : null}
@@ -278,7 +278,7 @@ export default function FlatSelect({
             className={`h-1.5 w-1.5 shrink-0 rounded-full ${
               typeof selected.statusDot === "string"
                 ? selected.statusDot
-                : "bg-[#b2ffd6]"
+                : "bg-[#a7ffd4]"
             }`}
           />
         ) : null}

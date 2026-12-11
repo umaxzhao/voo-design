@@ -55,7 +55,7 @@ const QUICK_SWATCHES = [
   "#525252",
   "#171717",
   "#000000",
-  "#B2FFD6",
+  "#A7FFD4",
   "#E5B2FF",
   "#FFE066",
   "#60A5FA",
@@ -218,7 +218,7 @@ export default function MobileEditSheet({ onClose = null }) {
                 }}
                 className={`flex size-11 shrink-0 items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
                   active
-                    ? "bg-white/[0.14] text-[#b2ffd6]"
+                    ? "bg-white/[0.14] text-[#a7ffd4]"
                     : "text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-100"
                 }`}
               >

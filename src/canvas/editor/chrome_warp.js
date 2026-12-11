@@ -16,7 +16,7 @@ export function drawPerspectiveWarpChrome(ctx, node, viewport) {
       ? perspective.map((c) => warpPointTransformed(node, c))
       : nodeCorners(node);
   ctx.save();
-  ctx.strokeStyle = "#b2ffd6";
+  ctx.strokeStyle = "#a7ffd4";
   ctx.lineWidth = 1.5;
   ctx.setLineDash([4, 3]);
   ctx.beginPath();
@@ -157,7 +157,7 @@ export function drawDistortMeshChrome(ctx, node, viewport) {
 
     ctx.beginPath();
     ctx.arc(sc.x, sc.y, isCorner ? 5.5 : 4, 0, Math.PI * 2);
-    ctx.fillStyle = isCorner ? "#ffffff" : isInterior ? "#b2ffd6" : "#ffffff";
+    ctx.fillStyle = isCorner ? "#ffffff" : isInterior ? "#a7ffd4" : "#ffffff";
     ctx.fill();
     ctx.strokeStyle = isCorner ? "#10b981" : "#10b981";
     ctx.lineWidth = isCorner ? 2 : 1.5;

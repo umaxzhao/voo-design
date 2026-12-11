@@ -459,7 +459,7 @@ export function compileArbitraryTailwind(html) {
         }
       }
 
-      // 2. Arbitrary bracket token with optional /opacity: bg-[#0B0D0C], bg-[#B2FFD6]/10, text-[56px], grid-cols-[240px_1fr]
+      // 2. Arbitrary bracket token with optional /opacity: bg-[#0B0D0C], bg-[#A7FFD4]/10, text-[56px], grid-cols-[240px_1fr]
       const arbMatch = token.match(/^([a-z-]+)-\[([^\]]+)\](?:\/(\d{1,3}))?$/);
       if (!arbMatch) continue;
       const [, prefix, rawVal, pct] = arbMatch;

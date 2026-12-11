@@ -100,19 +100,23 @@ function looksLikeStyleClassString(text) {
   return valueTokens >= 2 || strongTokens >= 1;
 }
 
-/** String initialisers of a variable declarator, as `[node, text]`. */
-function constantStrings(node) {
-  const init = node.init;
-  if (!init) return [];
-  if (init.type === "Literal" && typeof init.value === "string") {
-    return [[init, init.value]];
+/** String values of an expression, as `[node, text]`. */
+function stringValues(expression) {
+  if (!expression) return [];
+  if (expression.type === "Literal" && typeof expression.value === "string") {
+    return [[expression, expression.value]];
   }
-  if (init.type === "TemplateLiteral") {
-    return init.quasis
+  if (expression.type === "TemplateLiteral") {
+    return expression.quasis
       .map((quasi) => [quasi, quasi.value.raw])
       .filter(([, text]) => text.trim().length > 0);
   }
   return [];
+}
+
+/** String initialisers of a variable declarator, as `[node, text]`. */
+function constantStrings(node) {
+  return stringValues(node.init);
 }
 
 function wrapRuleWithContrast(baseRule) {
@@ -213,6 +217,21 @@ function wrapRuleWithContrast(baseRule) {
         // checks, and reports at the real literal.
         VariableDeclarator(node) {
           for (const [strNode, text] of constantStrings(node)) {
+            if (!looksLikeStyleClassString(text)) continue;
+            if (originalJsxAttr) {
+              originalJsxAttr({ type: "JSXAttribute", value: strNode });
+            }
+            reportContrast(strNode, text);
+            aiTells.checkClassText(report, strNode, text, text);
+          }
+        },
+
+        // A class string assigned after its declaration (`let cls; cls = …`)
+        // is the same UI as one written in the initialiser, but it is not a
+        // VariableDeclarator. Without this listener every branch assigned later
+        // escaped the gate while the `let cls = …` default was judged.
+        AssignmentExpression(node) {
+          for (const [strNode, text] of stringValues(node.right)) {
             if (!looksLikeStyleClassString(text)) continue;
             if (originalJsxAttr) {
               originalJsxAttr({ type: "JSXAttribute", value: strNode });

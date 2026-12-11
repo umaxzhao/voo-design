@@ -22,7 +22,7 @@ export function drawCrop(ctx, cropRect, doc, viewport) {
 
   ctx.save();
   // A thin solid rule just inside the crop edge; the outside stays flat dim.
-  ctx.strokeStyle = "#b2ffd6";
+  ctx.strokeStyle = "#a7ffd4";
   ctx.lineWidth = 1;
   ctx.strokeRect(screen.x + 0.5, screen.y + 0.5, screen.width - 1, screen.height - 1);
   ctx.restore();
