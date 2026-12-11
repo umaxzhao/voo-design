@@ -104,7 +104,7 @@ export function IconButton({
   const variantClass = ICON_VARIANT_CLASSES[variant] ?? ICON_VARIANT_CLASSES.ghost;
 
   return (
-    <EditorTooltip title={title || ariaLabel} className="`shrink-0">
+    <EditorTooltip title={title || ariaLabel} className="shrink-0">
       <button
         type={type}
         data-testid={testId}

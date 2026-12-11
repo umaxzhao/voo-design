@@ -39,7 +39,7 @@ export function attachWorkspaceChrome({ canvas, stage, engine, getLayout, store 
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.globalCompositeOperation = "source-over";
         ctx.globalAlpha = 0.6;
-        ctx.strokeStyle = "#b2ffd6";
+        ctx.strokeStyle = "#a7ffd4";
         ctx.lineWidth = 1;
         ctx.beginPath();
         if (typeof ctx.roundRect === "function") {

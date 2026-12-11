@@ -137,7 +137,7 @@ export default function BrowserDrawerView({ model, onClose }) {
               onClick={reload}
               aria-label={t("browser.refresh")}
               title={t("browser.refresh")}
-              className={`flex size-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white ${isLoading ? "animate-spin text-[#b2ffd6]" : ""}`}
+              className={`flex size-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white ${isLoading ? "animate-spin text-[#a7ffd4]" : ""}`}
             >
               <RotateCw size={13} />
             </button>
@@ -179,7 +179,7 @@ export default function BrowserDrawerView({ model, onClose }) {
               title={isPicking ? t("browser.picking") : t("browser.pickElement")}
               onClick={isPicking ? handleStopPick : handleStartPick}
               className={`flex size-8 md:size-8 max-md:size-11 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-                isPicking ? "bg-[#b2ffd6]/20 text-[#b2ffd6]" : "text-neutral-400 hover:bg-white/10 hover:text-white"
+                isPicking ? "bg-[#a7ffd4]/20 text-[#a7ffd4]" : "text-neutral-400 hover:bg-white/10 hover:text-white"
               }`}
             >
               <MousePointerClick size={15} />
@@ -263,7 +263,7 @@ export default function BrowserDrawerView({ model, onClose }) {
       {isPicking && (
         <div className="flex items-center justify-between bg-neutral-800/95 px-3 py-1.5 text-[11px] text-neutral-200">
           <div className="flex items-center gap-1.5 font-medium">
-            <MousePointerClick size={13} className="text-[#b2ffd6]" />
+            <MousePointerClick size={13} className="text-[#a7ffd4]" />
             <span>{t("browser.pickingHint")}</span>
           </div>
           <button

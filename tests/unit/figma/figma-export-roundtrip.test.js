@@ -3,9 +3,11 @@ import { it, expect } from "vitest";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { figBytesToVooFileStreaming, figmaMessageToPages } from "../../../src/canvas/figma/figma-to-voo.js";
-import { buildFigContainer } from "../../../src/canvas/figma/voo-to-fig.js";
+import { buildFigContainer, figSaveLosses } from "../../../src/canvas/figma/voo-to-fig.js";
 import { createFigmaExportTemplate, loadFigmaSchema } from "../../../src/canvas/figma/figma-schema.js";
 import { encodeBinarySchema, encodeKiwiMessage } from "../../../src/canvas/figma/fig-kiwi-writer.js";
+import { collectFigmaImageAssets } from "../../../src/canvas/figma/figma-image-assets.js";
+import { parseGradient } from "../../../src/canvas/color_picker/gradient_fill.js";
 import { parseFigFile, serializeFigArchive, serializeFigFile } from "../../../src/canvas/figma/fig-file.js";
 
 const summary = (doc) => (doc.nodes ?? []).map((n) => `${n.name}:${n.kind}:${n.blendMode ?? "source-over"}`).sort();
@@ -31,6 +33,56 @@ it("round-trips layout-3.fig", async () => {
   const a = (await figBytesToVooFileStreaming(new Uint8Array(await readFile(f)))).vooFile;
   const b = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer(a.document, await createFigmaExportTemplate()))))).vooFile;
   expect(summary(b.document)).toEqual(summary(a.document));
+});
+
+it("keeps a frame's background paint on the frame through the save path", async () => {
+  const doc = { backgroundColor: "#ffffff", nodes: [
+    { id: "card", name: "Card", kind: "group", isFrame: true, x: 0, y: 0, width: 200, height: 120 },
+    { id: "bg", parentId: "card", name: "Card Background", kind: "rect", isFrameBackground: true, x: 0, y: 0, width: 200, height: 120, fill: "#3366cc" },
+    { id: "title", parentId: "card", name: "Title", kind: "rect", x: 10, y: 10, width: 50, height: 20, fill: "#ffffff" },
+  ] };
+  const container = buildFigContainer(doc, await createFigmaExportTemplate());
+  const frame = container.message.nodeChanges.find((n) => n.name === "Card");
+  expect(frame.type).toBe("FRAME");
+  expect(frame.fillPaints?.[0]?.color).toMatchObject({ r: 0x33 / 255, g: 0x66 / 255, b: 0xcc / 255 });
+  // The background is the frame's own paint, not a sibling layer.
+  expect(container.message.nodeChanges.some((n) => n.name === "Card Background")).toBe(false);
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  const background = back.document.nodes.find((n) => n.isFrameBackground);
+  expect(background).toMatchObject({ name: "Card Background", kind: "rect", fill: "#3366cc" });
+  expect(back.document.nodes.filter((n) => !n.parentId)).toHaveLength(1);
+});
+
+it("keeps an ellipse's arc through the save path", async () => {
+  const nodes = [{ id: "e", name: "E", kind: "ellipse", x: 0, y: 0, width: 100, height: 60, fill: "#ff0000",
+    arcStart: 30, arcSweep: 120, arcInnerRadius: 0.5 }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  const ellipse = container.message.nodeChanges.find((n) => n.name === "E");
+  expect(ellipse.type).toBe("ELLIPSE");
+  expect(ellipse.arcData.startingAngle).toBeCloseTo(Math.PI / 6, 5);
+  expect(ellipse.arcData.endingAngle).toBeCloseTo(Math.PI * 5 / 6, 5);
+  expect(ellipse.arcData.innerRadius).toBeCloseTo(0.5, 5);
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  const reopened = back.document.nodes.find((n) => n.name === "E");
+  expect(reopened).toMatchObject({ kind: "ellipse" });
+  expect(reopened.arcStart).toBeCloseTo(30, 5);
+  expect(reopened.arcSweep).toBeCloseTo(120, 5);
+  expect(reopened.arcInnerRadius).toBeCloseTo(0.5, 5);
+  // A plain ellipse keeps no arc fields.
+  const plain = buildFigContainer({ nodes: [{ ...nodes[0], arcStart: 0, arcSweep: 360, arcInnerRadius: 0 }] }, await createFigmaExportTemplate());
+  expect(plain.message.nodeChanges.find((n) => n.name === "E").arcData).toBeUndefined();
+});
+
+it("reads a native ellipse arc", () => {
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "ELLIPSE",
+    arcData: { startingAngle: Math.PI / 2, endingAngle: Math.PI, innerRadius: 0.25 } })] }, new Map());
+  expect(out.pages[0].nodes[0]).toMatchObject({ kind: "ellipse", arcStart: 90, arcInnerRadius: 0.25 });
+  expect(out.pages[0].nodes[0].arcSweep).toBeCloseTo(90, 5);
+  // A full ring with no inner radius stays a plain ellipse.
+  const plain = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "ELLIPSE",
+    arcData: { startingAngle: 0, endingAngle: Math.PI * 2, innerRadius: 0 } })] }, new Map());
+  expect(plain.pages[0].nodes[0].arcStart).toBeUndefined();
+  expect(plain.pages[0].nodes[0].arcSweep).toBeUndefined();
 });
 
 it("keeps blend modes through export", async () => {
@@ -84,6 +136,41 @@ it("keeps each paint's scale mode in a stacked image fill", async () => {
   const back = (await figBytesToVooFileStreaming(archive)).vooFile;
   expect(back.document.nodes[0]).toMatchObject({ blendMode: "screen" });
   expect(back.document.nodes[0].fills.map((p) => [p.imageScaleMode, p.blendMode, p.imageTileScale])).toEqual([["fit", "multiply", undefined], ["tile", "screen", 2]]);
+});
+
+it("keeps an image fill's native rotation through the save path", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 4, 5, 6, 7]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const hashHex = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
+  const image = { hash, hashHex, bytes, name: "cover" };
+  const doc = { backgroundColor: "#ffffff", nodes: [
+    { id: "img", kind: "image", imageId: "cover", name: "Rotated", x: 0, y: 0, width: 80, height: 60, visible: true,
+      imageScaleMode: "fill", imageRotation: 90 },
+  ] };
+  const assets = new Map([["cover", image]]);
+  const container = buildFigContainer(doc, await createFigmaExportTemplate(), { imageAssets: assets });
+  expect(container.message.nodeChanges.at(-1).fillPaints[0].rotation).toBe(90);
+  const back = (await figBytesToVooFileStreaming(await serializeFigArchive(container, { name: "Rotated", images: assets }))).vooFile;
+  expect(back.document.nodes[0].imageRotation).toBe(90);
+});
+
+it("keeps an image fill's native filters through the save path", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 7, 7, 7, 7]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const hashHex = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
+  const image = { hash, hashHex, bytes, name: "cover" };
+  const adjustments = { exposure: { enabled: true, value: 1 }, contrast: { enabled: true, value: 50 }, brightness: { enabled: true, value: -20 } };
+  const doc = { backgroundColor: "#ffffff", nodes: [
+    { id: "img", kind: "image", imageId: "cover", name: "Filtered", x: 0, y: 0, width: 80, height: 60, visible: true, adjustments },
+  ] };
+  const assets = new Map([["cover", image]]);
+  const container = buildFigContainer(doc, await createFigmaExportTemplate(), { imageAssets: assets });
+  expect(container.message.nodeChanges.at(-1).fillPaints[0].paintFilter).toEqual({ exposure: 0.5, contrast: 0.5, brightness: -0.2 });
+  const back = (await figBytesToVooFileStreaming(await serializeFigArchive(container, { name: "Filtered", images: assets }))).vooFile;
+  const kept = back.document.nodes[0].adjustments;
+  expect(kept.exposure.value).toBeCloseTo(1, 5);
+  expect(kept.contrast.value).toBeCloseTo(50, 4);
+  expect(kept.brightness.value).toBeCloseTo(-20, 4);
 });
 
 it.each(["union", "subtract", "intersect", "exclude"])("exports the %s Boolean result as path geometry", async (operation) => {
@@ -206,7 +293,7 @@ it("keeps component instance overrides", async () => {
     change(20, 1, "\"", { type: "INSTANCE", name: "Instance", ...box(200, 0, 100, 60), symbolData: { symbolID: guid(10), uniformScaleFactor: 1,
       symbolOverrides: [
         { guidPath: { guids: [guid(12)] }, textData: { characters: "Override" } },
-        { guidPath: { guids: [guid(11)] }, fillPaints: [{ type: "SOLID", color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }], opacity: 0.5, visible: false },
+        { guidPath: { guids: [guid(11)] }, fillPaints: [{ type: "SOLID", color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }], opacity: 0.5, visible: false, size: { x: 30, y: 20 } },
       ] } }),
   ];
   const bytes = await serializeFigFile({ version: 106, schema: await loadFigmaSchema(), message: { nodeChanges: records } });
@@ -214,9 +301,9 @@ it("keeps component instance overrides", async () => {
   const read = (doc) => {
     const host = doc.nodes.find((n) => n.name === "Instance");
     return Object.fromEntries(doc.nodes.filter((n) => ["Box", "Label"].includes(n.name) && n.parentId === host.id)
-      .map((n) => [n.name, { fill: n.fill, text: n.text, opacity: n.opacity, visible: n.visible }]));
+      .map((n) => [n.name, { fill: n.fill, text: n.text, opacity: n.opacity, visible: n.visible, width: n.width, height: n.height }]));
   };
-  const expected = { Box: { fill: "#0000ff", opacity: 0.5, visible: false }, Label: { text: "Override" } };
+  const expected = { Box: { fill: "#0000ff", opacity: 0.5, visible: false, width: 30, height: 20 }, Label: { text: "Override" } };
   expect(read(first.document)).toMatchObject(expected);
   const second = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer(first.document, await createFigmaExportTemplate()))))).vooFile;
   expect(read(second.document)).toMatchObject(expected);
@@ -570,10 +657,12 @@ it("keeps a text shadow alongside its stroke", async () => {
   const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
   const node = back.document.nodes[0];
   expect(node.stroke).toBe("#00ff00");
-  expect(node.effects.shadows[0]).toMatchObject({ color: "#ff0000", blur: 4, offsetX: 2, offsetY: 3 });
+  // Text renders its own shadow field, so the shadow returns there.
+  expect(node.shadow).toMatchObject({ color: "#ff0000", blur: 4, offsetX: 2, offsetY: 3 });
   // The shadow is written once, not added again on the next export.
   const twice = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer(back.document, await createFigmaExportTemplate()))))).vooFile;
-  expect(twice.document.nodes[0].effects.shadows).toHaveLength(1);
+  expect(twice.document.nodes[0].shadow).toMatchObject({ color: "#ff0000", blur: 4 });
+  expect(twice.document.nodes[0].effects?.shadows?.length ?? 0).toBe(0);
 });
 
 it.each([["upper", "UPPER"], ["lower", "LOWER"], ["title", "TITLE"]])("keeps the %s text case and underline", async (textCase, native) => {
@@ -730,6 +819,307 @@ it("warns when a vertical text align cannot be kept", () => {
   // Horizontal align and the wrapping box survive; vertical align does not.
   expect(out.pages[0].nodes[0]).toMatchObject({ align: "right", boxWidth: 80 });
   expect(out.warnings.map((w) => w.message)).toContain("text-vertical-align-dropped");
+});
+
+it("keeps stacked stroke paints", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ff0000", stroke: "#000000", strokeWidth: 2,
+    strokes: [{ stroke: "#000000", strokeWidth: 2 }, { stroke: "#0000ff", strokeWidth: 2, strokeOpacity: 0.5, blendMode: "multiply" }] }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  expect(container.message.nodeChanges.at(-1).strokePaints).toEqual([
+    { type: "SOLID", color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true, blendMode: "NORMAL" },
+    { type: "SOLID", color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 0.5, visible: true, blendMode: "MULTIPLY" },
+  ]);
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes[0].strokes).toMatchObject([{ stroke: "#000000" }, { stroke: "#0000ff", strokeOpacity: 0.5, blendMode: "multiply" }]);
+});
+
+it("keeps a gradient primary stroke", async () => {
+  const gradient = "linear-gradient(90deg, #ff0000 0%, #0000ff 100%)";
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ff0000", stroke: gradient, strokeWidth: 3 }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  expect(container.message.nodeChanges.at(-1).strokePaints[0].type).toBe("GRADIENT_LINEAR");
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes[0].stroke.startsWith("linear-gradient")).toBe(true);
+  expect(back.document.nodes[0].strokeWidth).toBe(3);
+});
+
+it("keeps a primary stroke's opacity", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ff0000", stroke: "#0000ff", strokeWidth: 2, strokeOpacity: 0.3 }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  expect(container.message.nodeChanges.at(-1).strokePaints).toEqual([{ type: "SOLID", color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 0.3, visible: true, blendMode: "NORMAL" }]);
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ stroke: "#0000ff", strokeWidth: 2 });
+  // Native paint opacity is a float32, so compare it approximately.
+  expect(back.document.nodes[0].strokeOpacity).toBeCloseTo(0.3, 5);
+});
+
+it("export[s] a negative dash segment as a dash", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ff0000", stroke: "#000000", strokeWidth: 2, strokeDash: [4, -3] }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  // Canvas setLineDash rejects negative lengths; sizes are absolute.
+  expect(container.message.nodeChanges.at(-1).dashPattern).toEqual([4, 3]);
+});
+
+it("keeps a flipped rect as flipped", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 10, y: 10, width: 80, height: 60, fill: "#ff0000", flipH: true }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  // A mirror cannot be expressed as a rotation: flipH keeps its meaning,
+  // and the same box comes back.
+  expect(back.document.nodes[0]).toMatchObject({ flipH: true, width: 80, height: 60 });
+  // The page is re-based at its content bounds, so compare the corner, not x/y.
+  expect(back.document.nodes[0].x + back.document.nodes[0].width).toBe(80);
+  expect(back.document.nodes[0].y).toBe(0);
+});
+
+it("keeps a repeating gradient's stops", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50,
+    fill: "repeating-linear-gradient(45deg, #ff0000 0%, #0000ff 100%)" }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  expect(container.message.nodeChanges.at(-1).fillPaints[0].type).toBe("GRADIENT_LINEAR");
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(String(back.document.nodes[0].fill)).toContain("#ff0000");
+  expect(String(back.document.nodes[0].fill)).toContain("#0000ff");
+});
+
+it("keeps a gradient's length stops as fractions", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50,
+    fill: "linear-gradient(90deg, #ff0000 0 10px, #0000ff 10px 20px)" }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(String(back.document.nodes[0].fill)).toContain("#ff0000");
+  expect(String(back.document.nodes[0].fill)).toContain("#0000ff");
+});
+
+it("keeps a text shadow apart from its effect shadows", async () => {
+  const shadow = { enabled: true, color: "#ff0000", blur: 4, offsetX: 2, offsetY: 3 };
+  const effect = { enabled: true, color: "#0000ff", blur: 8, spread: 0, offsetX: 0, offsetY: 0, opacity: 50 };
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 100, height: 20, text: "Hi", fontSize: 16, fill: "#000000", shadow, effects: { shadows: [effect] } }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  const node = back.document.nodes[0];
+  expect(node.shadow).toMatchObject({ color: "#ff0000", blur: 4, offsetX: 2, offsetY: 3 });
+  // The text shadow leaves the effect list; only the blue effect remains there.
+  expect(node.effects.shadows.map((s) => [s.color, s.blur])).toEqual([["#0000ff", 8]]);
+  expect(node.effects.shadows).toHaveLength(1);
+  // A second export does not duplicate the text shadow.
+  const twice = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer(back.document, await createFigmaExportTemplate()))))).vooFile;
+  expect(twice.document.nodes[0].shadow).toMatchObject({ color: "#ff0000", blur: 4 });
+  expect(twice.document.nodes[0].effects.shadows).toHaveLength(1);
+});
+
+it("keeps a stroke on an image layer", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 8, 8, 8]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const image = { hash, hashHex: Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join(""), bytes, name: "cover" };
+  const nodes = [{ id: "n", name: "N", kind: "image", imageId: "cover", x: 0, y: 0, width: 50, height: 50, stroke: "#0000ff", strokeWidth: 3, strokeOpacity: 0.5 }];
+  const assets = new Map([["cover", image]]);
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate(), { imageAssets: assets });
+  expect(container.message.nodeChanges.at(-1).strokePaints).toHaveLength(1);
+  const back = (await figBytesToVooFileStreaming(await serializeFigArchive(container, { name: "x", images: assets }))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ stroke: "#0000ff", strokeWidth: 3 });
+  expect(back.document.nodes[0].strokeOpacity).toBeCloseTo(0.5, 5);
+});
+
+it("keeps an image stroke through the save path", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 7, 7, 7]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const image = { hash, hashHex: Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join(""), bytes, name: "cover" };
+  const assets = new Map([["cover", image]]);
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ffffff",
+    stroke: "data:image/png;base64,iVBORw0KGgo=", strokeImageId: "cover", strokeWidth: 3,
+    strokeImageScaleMode: "crop", strokeImageTransform: [0.5, 0, 0, 0.5, 0.25, 0.25] }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate(), { imageAssets: assets });
+  expect(container.message.nodeChanges.at(-1).strokePaints[0]).toMatchObject({ type: "IMAGE", image: { hash: image.hash } });
+  const back = (await figBytesToVooFileStreaming(await serializeFigArchive(container, { name: "x", images: assets }))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ strokeImageId: `img-${image.hashHex}`, strokeWidth: 3, strokeImageScaleMode: "crop" });
+  expect(back.document.nodes[0].strokeImageTransform).toEqual([0.5, 0, 0, 0.5, 0.25, 0.25]);
+});
+
+it("collects an image stroke's asset for the save path", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 8, 8, 8]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const hashHex = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
+  const dataUrl = "data:image/png;base64," + Buffer.from(bytes).toString("base64");
+  const scene = { nodes: [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ffffff",
+    stroke: dataUrl, strokeImageId: "cover", strokeWidth: 3 }] };
+  // The stroke references the picture, so its id must be read like a fill's.
+  const assets = await collectFigmaImageAssets(scene, async () => dataUrl);
+  expect(assets.get("cover")).toMatchObject({ hashHex });
+  const container = buildFigContainer(scene, await createFigmaExportTemplate(), { imageAssets: assets });
+  expect(container.message.nodeChanges.at(-1).strokePaints[0]).toMatchObject({ type: "IMAGE", image: { hash } });
+  const back = (await figBytesToVooFileStreaming(await serializeFigArchive(container, { name: "x", images: assets }))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ strokeImageId: `img-${hashHex}`, strokeWidth: 3 });
+});
+
+it("keeps stacked strokes with no primary width", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 9, 9, 9]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const image = { hash, hashHex: Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join(""), bytes, name: "cover" };
+  const nodes = [{ id: "n", name: "N", kind: "image", imageId: "cover", x: 0, y: 0, width: 50, height: 50,
+    strokes: [{ stroke: "#000000", strokeWidth: 2 }, { stroke: "#0000ff", strokeWidth: 2, strokeOpacity: 0.5, blendMode: "multiply" }] }];
+  const assets = new Map([["cover", image]]);
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate(), { imageAssets: assets });
+  const raw = container.message.nodeChanges.at(-1);
+  expect(raw.strokeWeight).toBe(2);
+  expect(raw.strokePaints).toHaveLength(2);
+  const back = (await figBytesToVooFileStreaming(await serializeFigArchive(container, { name: "x", images: assets }))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ stroke: "#000000", strokeWidth: 2 });
+  expect(back.document.nodes[0].strokes).toMatchObject([{ stroke: "#000000" }, { stroke: "#0000ff", strokeOpacity: 0.5, blendMode: "multiply" }]);
+});
+
+it("keeps stacked strokes on a Boolean result", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "boolean", operation: "union", x: 0, y: 0, width: 100, height: 100, fill: "#ff0000", strokeWidth: 2,
+    strokes: [{ stroke: "#000000", strokeWidth: 2 }, { stroke: "#0000ff", strokeWidth: 2, strokeOpacity: 0.5 }],
+    sources: [{ type: "rect", x: 0, y: 0, w: 60, h: 60 }, { type: "rect", x: 40, y: 40, w: 60, h: 60 }] }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(back.document.nodes[0].kind).toBe("path");
+  expect(back.document.nodes[0].strokes).toMatchObject([{ stroke: "#000000" }, { stroke: "#0000ff", strokeOpacity: 0.5 }]);
+});
+
+it("reports vertical text as a save loss", async () => {
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 20, height: 100, text: "Hi", fontSize: 16, fill: "#000000", direction: "vertical" }];
+  expect(figSaveLosses({ nodes })).toContainEqual({ key: "fig.save.lossVerticalText", params: { count: 1 } });
+  // Horizontal text is unaffected.
+  expect(figSaveLosses({ nodes: [{ ...nodes[0], direction: "horizontal" }] })).not.toContainEqual(expect.objectContaining({ key: "fig.save.lossVerticalText" }));
+});
+
+it("keeps an absolutely positioned auto-layout child", async () => {
+  const nodes = [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200,
+      autoLayout: { direction: "horizontal", gap: 8, padding: 8, justifyContent: "start", alignItems: "start", widthMode: "fixed", heightMode: "fixed" } },
+    { id: "c", name: "Child", kind: "rect", parentId: "f", x: 20, y: 20, width: 30, height: 30, fill: "#ff0000", layoutPosition: "absolute" },
+  ];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  expect(container.message.nodeChanges.find((n) => n.name === "Child").stackPositioning).toBe("ABSOLUTE");
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes.find((n) => n.name === "Child").layoutPosition).toBe("absolute");
+});
+
+it("reports blend modes Figma cannot express", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000", blendMode: "divide" }];
+  expect(figSaveLosses({ nodes })).toContainEqual({ key: "fig.save.lossBlendModes", params: { count: 1 } });
+  expect(figSaveLosses({ nodes: [{ ...nodes[0], blendMode: "multiply" }] })).not.toContainEqual(expect.objectContaining({ key: "fig.save.lossBlendModes" }));
+});
+
+it("reports a baseline shift as a save loss", async () => {
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 100, height: 20, text: "Hi", fontSize: 16, fill: "#000000", baselineShift: 5 }];
+  expect(figSaveLosses({ nodes })).toContainEqual({ key: "fig.save.lossBaselineShift", params: { count: 1 } });
+  expect(figSaveLosses({ nodes: [{ ...nodes[0], baselineShift: 0 }] })).not.toContainEqual(expect.objectContaining({ key: "fig.save.lossBaselineShift" }));
+});
+
+it("keeps stacked strokes on text", async () => {
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 100, height: 20, text: "Hi", fontSize: 16, fill: "#000000",
+    strokes: [{ stroke: "#000000", strokeWidth: 2 }, { stroke: "#0000ff", strokeWidth: 2, strokeOpacity: 0.5 }] }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ stroke: "#000000", strokeWidth: 2 });
+  expect(back.document.nodes[0].strokes).toMatchObject([{ stroke: "#000000" }, { stroke: "#0000ff", strokeOpacity: 0.5 }]);
+});
+
+it("keeps a gradient's centre through export", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50,
+    fill: "linear-gradient(90deg, #ff0000 0%, #0000ff 100%) /* voo-gradient-center: 30% 40% */" }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(parseGradient(back.document.nodes[0].fill).geometry).toMatchObject({ centerX: 30, centerY: 40 });
+});
+
+it("reports stacked strokes with differing widths", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ff0000",
+    strokes: [{ stroke: "#000000", strokeWidth: 2 }, { stroke: "#0000ff", strokeWidth: 6 }] }];
+  expect(figSaveLosses({ nodes })).toContainEqual({ key: "fig.save.lossStrokeWidths", params: { count: 1 } });
+  expect(figSaveLosses({ nodes: [{ ...nodes[0], strokes: [{ stroke: "#000000", strokeWidth: 2 }, { stroke: "#0000ff", strokeWidth: 2 }] }] }))
+    .not.toContainEqual(expect.objectContaining({ key: "fig.save.lossStrokeWidths" }));
+});
+
+it("records an image's original dimensions from its bytes", async () => {
+  // Minimal PNG header: signature + IHDR length/type + 640x480.
+  const png = new Uint8Array(33);
+  png.set([137, 80, 78, 71, 13, 10, 26, 10], 0);
+  const view = new DataView(png.buffer);
+  view.setUint32(8, 13, false);
+  png.set([73, 72, 68, 82], 12); // IHDR
+  view.setUint32(16, 640, false);
+  view.setUint32(20, 480, false);
+  png[24] = 8; png[25] = 2;
+  const scene = { nodes: [{ id: "n", name: "N", kind: "image", imageId: "cover", x: 0, y: 0, width: 50, height: 50 }] };
+  const assets = await collectFigmaImageAssets(scene, async () => "data:image/png;base64," + Buffer.from(png).toString("base64"));
+  expect(assets.get("cover")).toMatchObject({ width: 640, height: 480 });
+  const container = buildFigContainer(scene, await createFigmaExportTemplate(), { imageAssets: assets });
+  const paint = container.message.nodeChanges.at(-1).fillPaints[0];
+  expect(paint.originalImageWidth).toBe(640);
+  expect(paint.originalImageHeight).toBe(480);
+});
+
+it("keeps a conic gradient's start angle", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50,
+    fill: "conic-gradient(from 45deg at 50% 50%, #ff0000 0%, #0000ff 100%)" }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(String(back.document.nodes[0].fill)).toContain("from 45deg");
+});
+
+it("warns when text font features cannot be kept", () => {
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT",
+    textData: { characters: "Hi" }, fontVariantOrdinal: true, fontVariantNumericSpacing: "TABULAR" })] }, new Map());
+  expect(out.pages[0].nodes[0].text).toBe("Hi");
+  expect(out.warnings.map((w) => w.message)).toContain("text-features-dropped");
+  const plain = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT",
+    textData: { characters: "Hi" }, fontVariantCommonLigatures: true, fontVariantNumericSpacing: "NORMAL" })] }, new Map());
+  expect(plain.warnings.map((w) => w.message)).not.toContain("text-features-dropped");
+});
+
+it("keeps an outline mask through maskIsOutline", async () => {
+  const nodes = [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 200, height: 200 },
+    { id: "m", name: "Mask", kind: "rect", parentId: "f", x: 0, y: 0, width: 50, height: 50, fill: "#000000", maskBase: true, maskType: "outline" },
+    { id: "c", name: "Clipped", kind: "rect", parentId: "f", x: 10, y: 10, width: 20, height: 20, fill: "#ff0000", clipTo: "m" },
+  ];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  const rawMask = container.message.nodeChanges.find((n) => n.name === "Mask");
+  expect(rawMask).toMatchObject({ mask: true, maskType: "OUTLINE", maskIsOutline: true });
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes.find((n) => n.name === "Mask")).toMatchObject({ maskBase: true, maskType: "outline" });
+  // A newer file may only set maskIsOutline.
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ name: "OutlineOnly", mask: true, maskIsOutline: true })] }, new Map());
+  expect(out.pages[0].nodes[0]).toMatchObject({ maskBase: true, maskType: "outline" });
+});
+
+it("warns when a stroke cap size cannot be kept", () => {
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ strokeWeight: 2,
+    strokePaints: [{ type: "SOLID", color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+    strokeCapSize: { value: 150, units: "PERCENT" } })] }, new Map());
+  expect(out.pages[0].nodes[0].strokeWidth).toBe(2);
+  expect(out.warnings.map((w) => w.message)).toContain("stroke-cap-size-dropped");
+});
+
+it("keeps an image layer's fill opacity", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 3, 3, 3]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const image = { hash, hashHex: Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join(""), bytes, name: "cover" };
+  const assets = new Map([["cover", image]]);
+  const nodes = [{ id: "n", name: "N", kind: "image", imageId: "cover", x: 0, y: 0, width: 50, height: 50, fillOpacity: 0.5, blendMode: "multiply" }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate(), { imageAssets: assets });
+  expect(container.message.nodeChanges.at(-1).fillPaints[0]).toMatchObject({ opacity: 0.5, blendMode: "MULTIPLY" });
+  const back = (await figBytesToVooFileStreaming(await serializeFigArchive(container, { name: "x", images: assets }))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ fillOpacity: 0.5, fillBlendMode: "multiply" });
+});
+
+it("warns when a text align cannot be kept", () => {
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT",
+    textData: { characters: "Hi" }, textAlignHorizontal: "JUSTIFIED" })] }, new Map());
+  expect(out.pages[0].nodes[0].align).toBe("left");
+  expect(out.warnings.map((w) => w.message)).toContain("text-align-dropped");
+  const kept = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT",
+    textData: { characters: "Hi" }, textAlignHorizontal: "CENTER" })] }, new Map());
+  expect(kept.pages[0].nodes[0].align).toBe("center");
+  expect(kept.warnings.map((w) => w.message)).not.toContain("text-align-dropped");
+});
+
+it("warns when a text decoration cannot be kept", () => {
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT",
+    textData: { characters: "Hi" }, textDecoration: "STRIKETHROUGH" })] }, new Map());
+  expect(out.pages[0].nodes[0].underline).toBe(false);
+  expect(out.warnings.map((w) => w.message)).toContain("text-decoration-dropped");
+  const kept = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT",
+    textData: { characters: "Hi" }, textDecoration: "UNDERLINE" })] }, new Map());
+  expect(kept.pages[0].nodes[0].underline).toBe(true);
+  expect(kept.warnings.map((w) => w.message)).not.toContain("text-decoration-dropped");
 });
 
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {

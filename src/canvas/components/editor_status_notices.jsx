@@ -80,7 +80,7 @@ export default function EditorStatusNotices({
           <div
             role="status"
             aria-live="off"
-            className="absolute top-28 left-1/2 z-50 -translate-x-1/2 flex items-center gap-1.5 rounded-full bg-black/60 px-3.5 py-1 text-[11px] font-mono text-[#b2ffd6] shadow-pop backdrop-blur-md"
+            className="absolute top-28 left-1/2 z-50 -translate-x-1/2 flex items-center gap-1.5 rounded-full bg-black/60 px-3.5 py-1 text-[11px] font-mono text-[#a7ffd4] shadow-pop backdrop-blur-md"
           >
             ✓ {savedText}
           </div>
