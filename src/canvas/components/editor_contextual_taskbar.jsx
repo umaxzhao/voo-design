@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Camera, Code2, Download, Film, Languages, LayoutTemplate, Palette, PenLine, Rotate3d, Sparkle, Timer, Volume2, VolumeX } from "lucide-react";
 import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconImage, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconPaint, IconPlay, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconChevronUp, IconChevronDown, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
@@ -397,7 +397,7 @@ function EditorContextualTaskBar({
     };
   }, []);
 
-  const updateScrollState = () => {
+  const updateScrollState = useCallback(() => {
     const el = actionsRef.current;
     if (!el) {
       setCanScrollLeft(false);
@@ -407,11 +407,28 @@ function EditorContextualTaskBar({
     const maxScroll = el.scrollWidth - el.clientWidth;
     setCanScrollLeft(el.scrollLeft > 2);
     setCanScrollRight(maxScroll > 2 && el.scrollLeft < maxScroll - 2);
-  };
+  }, []);
 
-  useLayoutEffect(() => {
+  // Reading scrollWidth forces layout. Doing that after every render made
+  // selection changes expensive; observe the action list instead and only
+  // re-read when its content, size or scroll offset can actually change.
+  useEffect(() => {
+    const el = actionsRef.current;
+    if (!el) return undefined;
     updateScrollState();
-  });
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateScrollState);
+    resize?.observe(el);
+    const mutation = typeof MutationObserver === "undefined" ? null : new MutationObserver(updateScrollState);
+    mutation?.observe(el, { childList: true, subtree: true, characterData: true });
+    el.addEventListener("scroll", updateScrollState, { passive: true });
+    window.addEventListener("resize", updateScrollState);
+    return () => {
+      resize?.disconnect();
+      mutation?.disconnect();
+      el.removeEventListener("scroll", updateScrollState);
+      window.removeEventListener("resize", updateScrollState);
+    };
+  }, [type, updateScrollState]);
 
   const scrollByAmount = (delta) => {
     const el = actionsRef.current;

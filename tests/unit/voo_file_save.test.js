@@ -12,7 +12,7 @@ if (!globalThis.document) {
 
 import { useDesignStore } from "../../src/store/design_store.js";
 import { saveVooProject, openVooProject } from "../../src/canvas/store/project_io.js";
-import { isValidVooFile } from "../../electron/voo_format.js";
+import { isValidVooFile, VOO_SHARED_PAGE_NODES_VERSION } from "../../electron/voo_format.js";
 import { decodeVooBinary, isVooBinary } from "../../src/canvas/store/voo_binary.js";
 import { useEditorAutosave } from "../../src/canvas/components/editor_hooks/use_editor_autosave.js";
 import { parseFigFile } from "../../src/canvas/figma/fig-file.js";
@@ -117,7 +117,9 @@ describe("Photoshop-style .voo File Save Mechanism", () => {
     const parsed = decodeVooBinary(writtenContent);
     expect(isValidVooFile(parsed)).toBe(true);
     expect(parsed.format).toBe("voo-editor");
-    expect(parsed.version).toBe(2);
+    // The focused page shares the document root's node array, so the header is
+    // written in the version that old decoders refuse instead of opening empty.
+    expect(parsed.version).toBe(VOO_SHARED_PAGE_NODES_VERSION);
     expect(parsed.document.pages).toHaveLength(1);
 
     const state = useDesignStore.getState();

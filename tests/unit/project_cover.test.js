@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { projectCover } from "../../src/canvas/previews/project_cover.js";
+import { MAX_COVER_NODES, projectCover } from "../../src/canvas/previews/project_cover.js";
 import { createDocument } from "../../src/canvas/editor/scene_doc_factory.js";
 const scene = { ...createDocument(100, 80, "transparent"), nodes: [{id:"rect",kind:"rect",x:-300,y:-200,width:100,height:80,fill:"#ff0000",visible:true,opacity:1}] };
 describe("project covers", () => {
@@ -25,5 +25,16 @@ describe("project covers", () => {
     const bitmap = "data:image/png;base64,project-image";
     const document = {...scene,nodes:[{...scene.nodes[0],kind:"image",imageId:"photo"}]};
     expect(decodeURIComponent(projectCover({document,assets:{photo:bitmap}}))).toContain(`href="${bitmap}"`);
+  });
+  it("samples very large pages down to the thumbnail budget", () => {
+    const base = { kind: "rect", y: 0, width: 8, height: 8, fill: "#0000ff", visible: true, opacity: 1 };
+    const nodes = Array.from({ length: MAX_COVER_NODES * 3 }, (_, index) => ({ ...base, id: `n${index}`, x: index * 10 }));
+    nodes[0] = { ...nodes[0], fill: "#ff0000" };
+    nodes[nodes.length - 1] = { ...nodes[nodes.length - 1], fill: "#00ff00" };
+    const svg = decodeURIComponent(projectCover({ document: { ...scene, nodes } }));
+    expect(svg).toContain("#ff0000");
+    // The topmost layer is always kept, however large the page.
+    expect(svg).toContain("#00ff00");
+    expect((svg.match(/<rect /g) ?? []).length).toBeLessThanOrEqual(MAX_COVER_NODES + 1);
   });
 });

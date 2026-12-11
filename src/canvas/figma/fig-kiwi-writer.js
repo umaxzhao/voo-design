@@ -85,6 +85,20 @@ class ByteWriter {
         return this.buffer.slice(0, this.length);
     }
 }
+// One scratch pair for every float written, instead of two typed arrays per value.
+const floatView = new Float32Array(1);
+const intView = new Int32Array(floatView.buffer);
+// Enum names are looked up for every value; compile the name -> number table once.
+const enumTables = new WeakMap();
+function enumValueOf(definition, name) {
+    let table = enumTables.get(definition);
+    if (!table) {
+        table = new Map(definition.fields.map((field) => [field.name, field.value]));
+        enumTables.set(definition, table);
+    }
+    return table.get(name);
+}
+
 function writeSingle(writer, schema, type, value) {
     if (type === -1)
         writer.writeByte(value ? 1 : 0);
@@ -108,7 +122,7 @@ function writeSingle(writer, schema, type, value) {
             throw new Error(`fig-kiwi: bad type reference ${type}`);
         if (definition.kind === "ENUM") {
             const enumValue = typeof value === "string"
-                ? definition.fields.find((field) => field.name === value)?.value
+                ? enumValueOf(definition, value)
                 : Number(value);
             if (enumValue === undefined || !Number.isFinite(enumValue)) {
                 throw new Error(`fig-kiwi: invalid ${definition.name} enum value`);
@@ -133,7 +147,8 @@ function writeField(writer, schema, field, value) {
         throw new Error(`fig-kiwi: ${field.name} must be an array`);
     }
     writer.writeVarUint(value.length);
-    value.forEach((item) => writeSingle(writer, schema, field.type, item));
+    for (let index = 0; index < value.length; index += 1)
+        writeSingle(writer, schema, field.type, value[index]);
 }
 function valueRecord(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -213,6 +228,13 @@ function writeDefinition(writer, schema, definition, value) {
         writeField(writer, schema, field, fieldValue);
     }
     writer.writeVarUint(0);
+}
+
+function writeDefinition(writer, schema, definition, value) {
+    const record = valueRecord(value);
+    const compiled = compiledDefinition(definition);
+    if (!compiled) return writeDefinitionGeneric(writer, schema, definition, record);
+    compiled(writer, schema, record, definition.fields, writeField, writeComplex);
 }
 export function encodeBinarySchema(schema) {
     const writer = new ByteWriter();

@@ -200,6 +200,29 @@ export function useWorkspaceSkia({
       console.warn("Workspace Skia draw failed; using Canvas2D artwork", error);
       setStatus("unavailable");
     };
+    // clientWidth/clientHeight force layout and the stage can be tall for a
+    // large layer list, so measure only when the ResizeObserver reports a
+    // change instead of on every camera frame.
+    const cachedDimensions = { width: 0, height: 0, dpr: 1 };
+    // getComputedStyle forces a style/layout flush; the editor ground colour
+    // only changes when the theme does (THEME_CHANGED_EVENT below).
+    let themeBackground = null;
+    let themeBackgroundEditor = null;
+    const themeBackgroundOf = (editor) => {
+      if (editor !== themeBackgroundEditor) {
+        themeBackgroundEditor = editor;
+        themeBackground = editor ? window.getComputedStyle?.(editor).backgroundColor ?? null : null;
+      }
+      return themeBackground;
+    };
+    const measure = () => {
+      const liveStage = stageRef.current;
+      if (!liveStage) return;
+      cachedDimensions.width = liveStage.clientWidth || 1024;
+      cachedDimensions.height = liveStage.clientHeight || 768;
+      cachedDimensions.dpr = window.devicePixelRatio || 1;
+    };
+    measure();
     // `cameraOverride` is the exact camera the store just published, so the
     // canvas and the DOM overlay (synced from the same store event) share it.
     const paint = (cameraOverride) => {
@@ -210,9 +233,10 @@ export function useWorkspaceSkia({
         const liveStage = stageRef.current;
         if (!liveStage) return;
         const latest = latestRef.current;
-        const dpr = window.devicePixelRatio || 1;
-        const width = liveStage.clientWidth || 1024;
-        const height = liveStage.clientHeight || 768;
+        // Without a ResizeObserver nothing can invalidate the cache, so unit
+        // environments and old browsers keep reading the live size.
+        if (typeof ResizeObserver === "undefined") measure();
+        const { dpr, width, height } = cachedDimensions;
         const last = lastDimensionsRef.current;
         if (last.width !== width || last.height !== height || last.dpr !== dpr) {
           lastDimensionsRef.current = { width, height, dpr };
@@ -222,14 +246,14 @@ export function useWorkspaceSkia({
         const cam = (live ?? (subscribeCamera ? useDesignStore.getState().editorCamera : latest.camera)) ?? {};
         const { panX = 0, panY = 0, zoom = 1 } = cam;
         const editor = liveStage.closest?.('[data-testid="design-editor"]');
-        const themeBackground = editor && window.getComputedStyle?.(editor).backgroundColor;
+        const themeGround = themeBackgroundOf(editor);
         // The properties swatch sets the workspace colour. Checkerboard is only
         // the explicit Transparent swatch — a picked colour must stay solid.
         const transparencyGrid = latest.backgroundColor === "transparent";
         const ground = transparencyGrid
           ? WORKSPACE_BACKGROUND
           : (latest.backgroundColor ??
-            (themeBackground && themeBackground !== "rgba(0, 0, 0, 0)" ? themeBackground : WORKSPACE_BACKGROUND));
+            (themeGround && themeGround !== "rgba(0, 0, 0, 0)" ? themeGround : WORKSPACE_BACKGROUND));
         // Drag previews replace the engine document without a React notification.
         // Read the same live document that paints selection chrome in this frame.
         const liveDoc = latest.liveEngine?.getDocument?.();
@@ -298,14 +322,21 @@ export function useWorkspaceSkia({
       if (state.editorCamera !== previous.editorCamera) paint(state.editorCamera);
     }) : null;
     const unsubscribeEngine = liveEngine?.subscribeRender?.(() => paint());
-    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
+      measure();
+      schedule();
+    }) : null;
     observer?.observe(stage);
     // A DPR change (moving the window between displays) and a plain window
     // resize must resize the surface even when neither the document nor the
     // camera changed.
     const onWindowResize = () => schedule();
     window.addEventListener?.("resize", onWindowResize);
-    window.addEventListener?.(THEME_CHANGED_EVENT, schedule);
+    const onThemeChanged = () => {
+      themeBackgroundEditor = null;
+      schedule();
+    };
+    window.addEventListener?.(THEME_CHANGED_EVENT, onThemeChanged);
     let dprQuery = null;
     const onDprChange = () => {
       watchDpr();
@@ -331,7 +362,7 @@ export function useWorkspaceSkia({
       stage.removeEventListener?.("pointermove", onPointerMove);
       stage.removeEventListener?.("pointerleave", onPointerLeave);
       window.removeEventListener?.("resize", onWindowResize);
-      window.removeEventListener?.(THEME_CHANGED_EVENT, schedule);
+      window.removeEventListener?.(THEME_CHANGED_EVENT, onThemeChanged);
       dprQuery?.removeEventListener?.("change", onDprChange);
     };
   }, [status, stageRef, subscribeCamera, liveEngine]);

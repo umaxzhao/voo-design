@@ -20,9 +20,13 @@ export function nativeLayerTransform(node, frame) {
   if (!transformTerms(node) && (!frame || !transformTerms(frame))) {
     return { m00: 1, m01: 0, m02: node.x - (frame?.x ?? 0), m10: 0, m11: 1, m12: node.y - (frame?.y ?? 0) };
   }
+  // The basis maps three points, but the node/frame terms (including trig)
+  // are the same for all of them.
+  const nodeTerms = transformTerms(node);
+  const frameTerms = frame ? transformTerms(frame) : null;
   const map = (x, y) => {
-    const world = fromNodeLocal(node, { x, y });
-    return frame ? toNodeLocal(frame, world) : world;
+    const world = fromNodeLocal(node, { x, y }, nodeTerms);
+    return frame ? toNodeLocal(frame, world, frameTerms) : world;
   };
   const origin = map(0, 0);
   const u = map(1, 0);

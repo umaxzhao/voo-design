@@ -3,7 +3,7 @@
 // Usage: `node tests/e2e/canvas_fps.e2e.mjs` (or `npm run test:e2e:fps`).
 // VOO_FPS_NODES=1000,5000,20000 selects sizes; VOO_FPS_MS=2000 sets each sample.
 // VOO_FPS_COMPLEX_SCENE=1 mixes imported PNGs, effects and nested Frames.
-// VOO_FPS_SCENARIOS=zoom,drag isolates interactions for profiling.
+// VOO_FPS_SCENARIOS=zoom,drag,select isolates interactions for profiling.
 // VOO_FPS_CHROMIUM_ARGS="--enable-gpu ..." appends browser flags (e.g. hardware ANGLE in WSL).
 // VOO_FPS_HEADED=1 runs a headed browser (needed for hardware WebGL under WSLg).
 // VOO_FPS_PROFILE=/tmp/canvas.cpuprofile captures a Chrome CPU profile.
@@ -33,7 +33,7 @@ const NODE_COUNTS = (process.env.VOO_FPS_NODES || "1000,5000,20000").split(",").
 const COMPLEX_SCENE = process.env.VOO_FPS_COMPLEX_SCENE === "1";
 if (NODE_COUNTS.some(n => !Number.isInteger(n) || n < 1)) throw new Error("Invalid VOO_FPS_NODES");
 const SCENARIOS = (process.env.VOO_FPS_SCENARIOS || "pan,zoom,drag").split(",");
-if (SCENARIOS.some(s => !["pan", "zoom", "drag"].includes(s))) throw new Error("Invalid VOO_FPS_SCENARIOS");
+if (SCENARIOS.some(s => !["pan", "zoom", "drag", "select"].includes(s))) throw new Error("Invalid VOO_FPS_SCENARIOS");
 const MINIMUM_FPS = fpsThreshold(process.env.VOO_FPS_MIN);
 const SAMPLE_MS = Number(process.env.VOO_FPS_MS || 2000);
 if (!Number.isFinite(SAMPLE_MS) || SAMPLE_MS <= 0) throw new Error("Invalid VOO_FPS_MS");
@@ -183,6 +183,12 @@ try {
     await page.waitForFunction(() => window.__vooEditor?.getWasmEngineStatus?.() === 'ready', null, { timeout: 30000 });
   }
   await page.waitForTimeout(1000);
+  if (process.env.VOO_FPS_HIDE) await page.evaluate((ids) => {
+    for (const id of ids.split(",")) {
+      const element = document.querySelector(`[data-testid="${id}"]`);
+      if (element) element.style.display = "none";
+    }
+  }, process.env.VOO_FPS_HIDE);
   if (process.env.VOO_FPS_DISABLE_BACKDROP === "1") {
     await page.addStyleTag({ content: "*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}" });
   }
@@ -192,12 +198,32 @@ try {
   const cpuProfiles = [];
   const results = [];
   for (const nodeCount of (process.env.VOO_FPS_PIXELS_ONLY === "1" ? [] : NODE_COUNTS)) {
-    await page.evaluate(async ({ nodeCount, complexScene }) => {
-      const { createRectNode, createImageNode, createGroupNode } = await import("/src/canvas/editor/scene_model.js");
+    await page.evaluate(async ({ nodeCount, complexScene, imageSide, imageCount, textEvery }) => {
+      const { createRectNode, createImageNode, createGroupNode, createTextNode } = await import("/src/canvas/editor/scene_model.js");
       const editor = window.__vooEditor;
       const columns = Math.ceil(Math.sqrt(nodeCount));
       const nodes = [];
       const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pS8AAAAASUVORK5CYII=";
+      // A realistically heavy image payload: deterministic noise so the PNG
+      // does not compress away. Reused bytes, one decode per image id.
+      const bigPng = (() => {
+        if (!imageSide) return null;
+        const side = imageSide;
+        const scratch = document.createElement("canvas");
+        scratch.width = side; scratch.height = side;
+        const context = scratch.getContext("2d");
+        const image = context.createImageData(side, side);
+        let seed = 1234567;
+        for (let index = 0; index < image.data.length; index += 4) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          image.data[index] = seed & 255;
+          image.data[index + 1] = (seed >>> 8) & 255;
+          image.data[index + 2] = (seed >>> 16) & 255;
+          image.data[index + 3] = 255;
+        }
+        context.putImageData(image, 0, 0);
+        return scratch.toDataURL("image/png");
+      })();
       const parentFor = new Map();
       if (complexScene) {
         for (let start = 0; start < nodeCount; start += 256) {
@@ -239,7 +265,12 @@ try {
           ...(parentFor.has(i) ? { parentId: parentFor.get(i) } : {}),
         };
         if (complexScene && i % 32 === 0) {
-          nodes.push(createImageNode({ ...geometry, imageId: `fps-image-${i}`, src: png }));
+          const isHeavy = bigPng && i / 32 < imageCount;
+          nodes.push(createImageNode({ ...geometry, imageId: `fps-image-${i}`, src: isHeavy ? bigPng : png }));
+        } else if (complexScene && textEvery > 0 && i % textEvery === 0) {
+          // Mixed scripts exercise different shaping paths in text layout.
+          const scripts = ["Design layer ", "设计图层 ", "طبقة التصميم ", "डिज़ाइन परत ", "デザインレイヤー "];
+          nodes.push(createTextNode({ ...geometry, text: `${scripts[i % scripts.length]}${i}`, fontSize: 12, fill: "#d0d0d0" }));
         } else {
           const node = createRectNode(geometry);
           if (complexScene && i % 5 === 0) {
@@ -251,7 +282,10 @@ try {
       editor.setDoc({ ...editor.getDocument(), width: columns * 24,
         height: Math.ceil(nodeCount / columns) * 24, nodes }, { commit: false });
       editor.zoomToFit();
-    }, { nodeCount, complexScene: COMPLEX_SCENE });
+    }, { nodeCount, complexScene: COMPLEX_SCENE,
+      imageSide: Number(process.env.VOO_FPS_IMAGE_SIDE || 0),
+      imageCount: Number(process.env.VOO_FPS_IMAGE_COUNT || 0),
+      textEvery: Number(process.env.VOO_FPS_TEXT_EVERY || 0) });
     if (SCREENSHOT_DIR) {
       await page.waitForTimeout(1000);
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, `fps-${nodeCount}-settled.png`), fullPage: true });
@@ -275,6 +309,7 @@ try {
           attributes: sampleCanvas.getContext("2d").getContextAttributes?.() } : null;
         let previous;
         let started;
+        let selectIds;
         await new Promise(resolve => {
           function loop(now) {
             if (started === undefined) started = now;
@@ -290,6 +325,12 @@ try {
             if (scenario === "drag") editor.updateNodes([{ id: node.id,
               x: node.x + Math.sin(phase) * 60, y: node.y + Math.cos(phase) * 40 }],
               { commit: false, preview: true });
+            // Cycle the selection through the first layers while the panel and
+            // canvas chrome re-render; about 33 changes per second.
+            if (scenario === "select") {
+              const ids = selectIds ??= editor.getDocument().nodes.slice(0, 100).map(item => item.id);
+              editor.selectExactly([ids[Math.floor((now - started) / 30) % ids.length]]);
+            }
             editor.requestRender();
             timings.push(performance.now() - t);
             if (now - started < sampleMs) requestAnimationFrame(loop);
