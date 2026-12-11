@@ -33,6 +33,27 @@ describe("parseSkillPreview", () => {
     ]);
   });
 
+  it("links a destination that carries a title", () => {
+    const [block] = parseSkillPreview('See [docs](https://example.com/a "Docs") now');
+    expect(block.segments).toEqual([
+      { type: "text", text: "See " },
+      { type: "link", label: "docs", href: "https://example.com/a" },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  it("keeps a balanced parenthesis pair when a title follows it", () => {
+    const [block] = parseSkillPreview("[Foo](https://example.com/Foo_(bar) 'Foo')");
+    expect(block.segments).toEqual([
+      { type: "link", label: "Foo", href: "https://example.com/Foo_(bar)" },
+    ]);
+  });
+
+  it("does not join a link across two lines", () => {
+    const [block] = parseSkillPreview('[a](https://example.com\n"title") next');
+    expect(block.segments.every((segment) => segment.type === "text")).toBe(true);
+  });
+
   it("does not turn an escaped bracket into a link", () => {
     const [block] = parseSkillPreview("Literal \\[not a link\\](https://example.com) here");
     expect(block.segments).toEqual([

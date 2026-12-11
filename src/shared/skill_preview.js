@@ -18,7 +18,11 @@ export function isSafePreviewUrl(url) {
 
 // A destination may contain one balanced parenthesis pair (a Wikipedia URL
 // like .../Foo_(bar)), so stop at the closing paren only when it is unmatched.
-const LINK_PATTERN = /\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/g;
+// An optional title ("Docs", 'Docs' or (Docs)) may follow the destination, as
+// in CommonMark; it is display-only, so it is matched but not captured. Only
+// spaces and tabs are allowed around it, so a link never spans two lines.
+const LINK_PATTERN =
+  /\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*\)/g;
 
 /** True when the character at `index` is escaped by an odd run of backslashes. */
 function isEscaped(text, index) {
