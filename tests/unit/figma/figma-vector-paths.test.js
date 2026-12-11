@@ -121,6 +121,26 @@ describe("Figma vector to pen path", () => {
     expect(ramp.geometry).toMatchObject({ startX: -40, startY: 50, endX: 160, endY: 50 });
   });
 
+  it("keeps a region image fill and moves its native crop into the region box", () => {
+    const msg = vectorMessage({ commands: squareCommands([2, 2], 5) });
+    const vector = msg.nodeChanges[1];
+    vector.fillGeometry[0].styleID = 9;
+    vector.vectorData = { styleOverrideTable: [{ styleID: 9, fillPaints: [{
+      type: "IMAGE", visible: true, image: { hash: Uint8Array.from([1, 2]) },
+      imageScaleMode: "STRETCH",
+      transform: { m00: .5, m01: 0, m02: .25, m10: 0, m11: .5, m12: .25 },
+    }] }] };
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const nodes = figmaMessageToPages(msg, new Map([["0102", png]])).pages[0].nodes;
+
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].kind).toBe("path");
+    expect(nodes[0].imageId).toBe("img-0102");
+    expect(nodes[0].imageScaleMode).toBe("crop");
+    // The region is the 5x5 window at (2,2) of the 10x10 vector: half the box.
+    expect(nodes[0].imageTransform).toEqual([.25, 0, 0, .25, .35, .35]);
+  });
+
   it("keeps a mask base as one leaf when the vector also contains region styles", () => {
     const msg = vectorMessage({ commands: squareCommands([0, 0], 10) });
     const vector = msg.nodeChanges[1];

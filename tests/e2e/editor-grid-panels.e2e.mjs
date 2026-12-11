@@ -6,10 +6,11 @@ await withEditorBrowser(async ({ page }) => {
   await editor.waitFor();
   await page.getByTestId("editor-pages").waitFor();
 
-  // Hide both side panels with the keyboard shortcut, then reveal by hovering
-  // the right edge strip.
+  // Hide both side panels with the chrome shortcut, then reveal by hovering
+  // the right edge strip. Tab now moves focus by design, so panels toggle with
+  // Cmd/Ctrl+backslash in use_editor_shortcuts.js.
   await page.evaluate(() => document.activeElement?.blur?.());
-  await page.keyboard.press("Tab");
+  await page.keyboard.press("Control+\\");
   const showRight = page.getByTestId("editor-show-panels-right");
   await showRight.waitFor();
   const edge = await page.getByTestId("editor-panels-hover-right").boundingBox();
@@ -21,7 +22,7 @@ await withEditorBrowser(async ({ page }) => {
   await showRight.waitFor({ timeout: 3000 });
 
   // The click/keyboard fallback still pins them open.
-  await page.keyboard.press("Tab");
+  await page.keyboard.press("Control+\\");
   await page.getByTestId("editor-layers-panel").waitFor();
 
   // Transparent page: the checkerboard is clipped to the page, so the

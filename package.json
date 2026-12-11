@@ -32,6 +32,7 @@
     "mcp:http": "node scripts/mcp-http-server.mjs",
     "test:e2e": "node tests/e2e/agent_tools.e2e.mjs",
     "test:e2e:browsers": "node tests/e2e/browser-compat.e2e.mjs",
+    "test:e2e:offline-shell": "node tests/e2e/offline-shell.e2e.mjs",
     "test:visual": "node scripts/visual-regression.mjs",
     "test:visual:update": "node scripts/visual-regression.mjs --update",
     "test:e2e:qa": "node tests/e2e/qa_flows.e2e.mjs",

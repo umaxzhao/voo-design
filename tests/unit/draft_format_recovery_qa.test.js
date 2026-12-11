@@ -39,20 +39,40 @@ class MemoryStorage {
   }
 }
 
-/** Stand-in for the IndexedDB draft store: the bytes are kept as written. */
+/** Stand-in for the IndexedDB draft store: rows and content-addressed assets. */
 const draftRows = new Map();
-vi.mock("../../src/canvas/store/draft_store.js", () => ({
-  saveDraftBytes: vi.fn(async (id, bytes, name) => {
-    draftRows.set(String(id), { bytes, name });
-    return true;
-  }),
-  loadDraftBytes: vi.fn(async (id) => draftRows.get(String(id)) ?? null),
-  loadDraftByName: vi.fn(async () => null),
-  deleteDraft: vi.fn(async (id) => {
-    draftRows.delete(String(id));
-    return true;
-  }),
-}));
+const draftAssets = new Map();
+vi.mock("../../src/canvas/store/draft_store.js", async () => {
+  const { hydrateDraftPayload } = await import(
+    "../../src/canvas/store/draft_payload.js"
+  );
+  return {
+    saveDraftBytes: vi.fn(async (id, bytes, name) => {
+      draftRows.set(String(id), { bytes, name });
+      return true;
+    }),
+    saveDraftPayload: vi.fn(async (id, payload, name) => {
+      for (const [hash, dataUrl] of Object.entries(payload.assets ?? {})) {
+        draftAssets.set(hash, dataUrl);
+      }
+      draftRows.set(String(id), {
+        bytes: payload.bytes,
+        assetRefs: payload.assetRefs,
+        name,
+      });
+      return true;
+    }),
+    loadDraftBytes: vi.fn(async (id) => {
+      const row = draftRows.get(String(id));
+      return row ? hydrateDraftPayload(row, (hash) => draftAssets.get(hash)) : null;
+    }),
+    loadDraftByName: vi.fn(async () => null),
+    deleteDraft: vi.fn(async (id) => {
+      draftRows.delete(String(id));
+      return true;
+    }),
+  };
+});
 
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 const documentHash = (document) => digest(JSON.stringify(document));

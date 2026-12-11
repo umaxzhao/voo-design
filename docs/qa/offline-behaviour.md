@@ -31,5 +31,38 @@ the Vite dev harness a never-requested module chunk cannot be fetched offline
 - a harness artifact, not an app limitation. In a deployed build, the same
 caveat applies to chunks that were not loaded before going offline.
 
-Summary: no cold-start offline support (plain evidence above), local file
-opening works offline while the app is running.
+Summary: the default build has no cold-start offline support (plain evidence
+above), while local file opening works offline once the app is running. An
+opt-in app shell exists behind `VITE_OFFLINE_SHELL=1` (below).
+
+## Opt-in offline app shell
+
+A minimal app shell is available behind a build flag, off by default:
+`VITE_OFFLINE_SHELL=1`. It is deliberately small and reversible (delete the
+plugin registration or unset the flag and the worker is not emitted or
+registered).
+
+- `scripts/offline-shell.mjs` runs after the build output is complete and
+  emits `sw.js` from the final asset manifest (Vite chunks plus copied public
+  fonts/WASM/icons; optional community/template/model content is excluded).
+- The version is a hash of the manifest plus `index.html` (and an optional
+  `VOO_OFFLINE_BUILD_ID` salt used by tests). The cache is
+  `voo-shell-<version>`: a new build gets a new cache and `activate` deletes
+  every older `voo-shell-*` cache, so there is no stale-forever deploy.
+- Hashed assets are cache-first; navigations (`index.html`) are network-first
+  with a cache fallback.
+- `skipWaiting()` + `clients.claim()` take over immediately, and the page
+  (`src/shared/offline_shell.js` + `offline_shell_prompt.js`) shows a reload
+  prompt on `controllerchange` when it had a controller at load, instead of
+  silently running old code.
+
+`tests/e2e/offline-shell.e2e.mjs` (`npm run test:e2e:offline-shell`) builds the
+real editor twice, serves the output, visits once online, cold-reloads
+offline, publishes the second build on the same origin, and verifies the
+update prompt plus cache replacement. Two consecutive runs passed in both
+Chromium and WebKit:
+
+| Browser | SW controller | Cold offline reload | Update prompt | Cache replaced |
+| --- | --- | --- | --- | --- |
+| Chromium | yes | pass | pass | pass |
+| WebKit | yes | pass | pass | pass |

@@ -57,11 +57,58 @@ export function drawArtworkNodes(ctx, options) {
   const entries = opacityPlan.entries(paintNodes, isolatedContainers);
   const allowedNodeIds = cached ? cached.allowedNodeIds : new Set(paintNodes.map((node) => node.id));
   const paintScopeKey = isFullDocNodes ? "all" : (paintNodes.length < 50 ? JSON.stringify(paintNodes.map((node) => node.id)) : "subset");
+  // A mask base can be a whole Frame or Group. Its subtree is the mask alpha,
+  // so paint it through the same artwork pipeline instead of the leaf-only
+  // drawNode path, which would paint nothing for a plain Group.
+  const maskPaintDepth = options.maskPaintDepth ?? 0;
+  const paintMaskBase = (target, base) => {
+    if (!isGroupNode(base) || maskPaintDepth >= 3) {
+      drawNode(target, base, bitmapOf, maskOf, gpu, bypassAdjustments, {
+        docVersion,
+        outputKey: `${target.canvas.width}x${target.canvas.height}|mask-base`,
+      });
+      return;
+    }
+    const ids = new Set([base.id]);
+    for (const node of doc.nodes) if (node.parentId && ids.has(node.parentId)) ids.add(node.id);
+    const raw = opacityPlan.nodeOf(base.id) ?? base;
+    // The owning mask applies the base's own clipTo after this paint; keeping
+    // it here too would composite the same mask twice.
+    const capture = raw.clipTo ? { ...raw, clipTo: null } : raw;
+    const rawOpacity = raw.opacity ?? 1;
+    const ratio = rawOpacity > 0 ? (base.opacity ?? 1) / rawOpacity : 1;
+    target.save();
+    if (ratio !== 1) target.globalAlpha *= ratio;
+    try {
+      drawArtworkNodes(target, {
+        doc,
+        paintNodes: doc.nodes.map((node) => (node.id === base.id ? capture : node)).filter((node) => ids.has(node.id)),
+        hiddenNodeId: null,
+        docVersion,
+        fullResolution,
+        bitmapOf,
+        maskOf,
+        gpu,
+        bypassAdjustments,
+        frameClips: clips,
+        opacityPlan,
+        isolatedContainers: new Set(),
+        videoFrameOf,
+        model3dFrameOf,
+        deferPageClip: options.deferPageClip,
+        maskPaintDepth: maskPaintDepth + 1,
+        captureMaskBaseId: base.id,
+      });
+    } finally {
+      target.restore();
+    }
+  };
   const clipRun = createFrameClipRun(ctx);
   try {
     for (let position = 0; position < entries.length; position += 1) {
       const entry = entries[position];
       if (entry.container) {
+        if (entry.container.maskBase && entry.container.id !== options.captureMaskBaseId) continue;
         const blur = entry.container.layerBlur > 0;
         const outerFrames = blur ? clips.framesOf(entry.container) : [];
         clipRun.use(outerFrames);
@@ -81,7 +128,7 @@ export function drawArtworkNodes(ctx, options) {
           });
         }, options.deferPageClip ? null : doc, entry.container.clipTo ? target => applyContainerMask(target, entry.container, {
           doc, isolatedContainers: isolated, opacityPlan, frameClips: clips,
-          bitmapOf, maskOf, gpu, bypassAdjustments, docVersion,
+          bitmapOf, maskOf, gpu, bypassAdjustments, docVersion, paintMaskBase,
         }) : null);
         continue;
       }
@@ -107,7 +154,7 @@ export function drawArtworkNodes(ctx, options) {
         continue;
       // A mask base only clips the layers above it (Figma masks): it paints nothing
       // itself, and its shape becomes the alpha of its clipping chain below.
-      if (node.maskBase) continue;
+      if (node.maskBase && node.id !== options.captureMaskBaseId) continue;
       // A clipped layer is painted as part of its clipping chain: the chain is
       // collected below and drawn in one pass, so the loop skips every member.
       if (node.clipTo) {
@@ -126,6 +173,7 @@ export function drawArtworkNodes(ctx, options) {
           maskOf,
           gpu,
           bypassAdjustments,
+          paintMaskBase,
         });
         // Advance past every layer in the chain.
         while (position + 1 < entries.length && entries[position + 1].node?.clipTo === node.clipTo) {

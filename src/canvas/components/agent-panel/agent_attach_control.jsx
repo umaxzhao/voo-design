@@ -31,7 +31,7 @@ export default function AgentAttachControl({ references, supported = true, messa
         aria-label={label}
         title={label}
         aria-disabled={!supported}
-        className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-white/[0.08] hover:text-neutral-200 disabled:cursor-not-allowed disabled:text-neutral-600 disabled:hover:bg-transparent"
+        className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-white/[0.08] hover:text-neutral-200 disabled:cursor-not-allowed disabled:text-neutral-500 disabled:hover:bg-transparent"
       >
         <Plus size={15} />
       </button>

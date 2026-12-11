@@ -30,7 +30,7 @@ export const EDITOR_MODULES = [
       "workspace.bitmap-import",
     ],
     suites: [
-      "project-picker", "titlebar-file-actions", "welcome-model-menu", "welcome-draft-trash", "ui-home-settings", "welcome-covers",
+      "project-picker", "titlebar-file-actions", "welcome-model-menu", "welcome-prompt-actions", "welcome-draft-trash", "ui-home-settings", "welcome-covers", "welcome-cover-retry",
       "editor-resources", "editor-resources-built", "editor-startup", "shortcut-catalog", "section-shortcut", "canvas-fit-shortcuts", "shortcut-audit-more", "shortcut-audit-reorder", "shortcut-audit-colour-settings", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-recent-prune", "workspace-name-conflict", "image-delete-resource", "image-replace-undo", "video-delete-resource", "video-fixture-delete-resource", "export-document-change", "media-export-write-recovery", "close-unsaved-prompt", "welcome-import-references", "tab-close-shortcut", "toolbar-menu-a11y", "hide-panels", "bottom-bar", "left-toolbar", "toolbar-align", "qa_flows", "welcome-type-row",
       "community-style-kinds",
       "community-style-images",
@@ -460,7 +460,7 @@ export const EDITOR_MODULES = [
       "tests/unit/integration-conflict-regressions.test.jsx",
       "src/store/design_store.js", "src/store/editor-panel-actions.js", "tests/unit/editor-panel-actions.test.js",
       "scripts/generate-third-party-notices.mjs", "scripts/bundled-third-party-notices.mjs", "scripts/license-texts/*", "scripts/verify-package.mjs",
-      "NOTICE", "tests/e2e/agent-cancel-harness.jsx", "tests/e2e/editor-browser-server.mjs", "tests/e2e/editor-browser-fixture.mjs", "tests/e2e/browser-compat.e2e.mjs", "tests/e2e/feature-detection.e2e.mjs", "tests/e2e/fallback-matrix.e2e.mjs", "tests/e2e/offline-behaviour.e2e.mjs",
+      "NOTICE", "tests/e2e/agent-cancel-harness.jsx", "tests/e2e/editor-browser-server.mjs", "tests/e2e/editor-browser-fixture.mjs", "tests/e2e/browser-compat.e2e.mjs", "tests/e2e/feature-detection.e2e.mjs", "tests/e2e/fallback-matrix.e2e.mjs", "tests/e2e/offline-behaviour.e2e.mjs", "tests/e2e/offline-shell.e2e.mjs",
       "tests/unit/third_party_notices.test.js", "tests/unit/package_contents.test.js", "src/canvas/agent/*", "src/canvas/mcp/*", "tests/unit/canvas_storyboard_tool.test.js", "tests/unit/agent_storyboard_acceptance.test.js", "tests/unit/windows_acceptance_verifier.test.js",
       "scripts/build-tauri-cli-bridge.mjs", "src-tauri/resources/mcp/*", "tests/unit/html_pipeline/incremental.test.js",
       "src/canvas/collab/*", "src/canvas/comments/*", "src/canvas/components/agent-panel/*", "src/canvas/components/onboarding/*", "electron/*",
@@ -573,7 +573,7 @@ export const EDITOR_MODULES = [
       "editor-fixture-startup", "browser-drawer", "browser-import-frame-resizer", "browser-import-wysiwyg-parity", "browser-topbar-actions",
       "pending-integration", "agent-model-catalog", "editor-loading", "editor-optional-loading", "comments-loading", "comments-lifecycle", "keyboard-a11y", "hand-tool-and-large-canvas",
       "editor-refactor", "editor-context", "editor-page-composition", "local-service", "canvas-live-preview", "agent-authoring",
-      "browser-compat", "feature-detection", "fallback-matrix", "offline-behaviour",
+      "browser-compat", "feature-detection", "fallback-matrix", "offline-behaviour", "offline-shell",
       "agent_cancel_polish", "agent_tools", "agent_pencil_tools", "agent-selection-context", "agent-suggestions", "mint-frame",
       "mcp_gateway", "html-sanitize", "nano-banana-editor", "offline-app-shell",
     ],
@@ -620,4 +620,5 @@ export const ADDITIONAL_BROWSER_CHECKS = [
   {"suite":"skills-pack-refresh","owner":"platform","kind":"local","reason":"External skill pack version refresh, including a failed write."},
   {"suite":"skills-panel-narrow","owner":"platform","kind":"local","reason":"Narrow-screen layout and keyboard reachability of the skills panel."},
   {"suite":"tooltip","owner":"inspector","kind":"audit","reason":"Tooltip behaviour in the real editor."},
+  {"suite":"welcome-sidebar-drawer-parity","owner":"platform","kind":"local","reason":"Welcome sidebar drawer parity in the real browser at desktop and narrow widths."},
 ];
