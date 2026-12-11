@@ -76,6 +76,26 @@ describe("parseSkillPreview", () => {
     expect(blocks[0]).toMatchObject({ type: "code", language: "md", text: "```js\nx\n```" });
   });
 
+  it("reads a fence indented under a list item", () => {
+    const blocks = parseSkillPreview("1. Install:\n   ```bash\n   npm ci\n   ```\n2. Done");
+    expect(blocks.map((b) => b.type)).toEqual(["text", "code", "text"]);
+    expect(blocks[1]).toMatchObject({ type: "code", language: "bash", text: "npm ci" });
+    expect(blocks[0].text).toBe("1. Install:");
+    expect(blocks[2].text).toBe("2. Done");
+  });
+
+  it("keeps the content of an indented fence past its indentation", () => {
+    const blocks = parseSkillPreview("  ```js\n  if (a) {\n    b();\n  }\n  ```");
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toMatchObject({ type: "code", text: "if (a) {\n  b();\n}" });
+  });
+
+  it("does not open a fence indented like a markdown code block", () => {
+    const blocks = parseSkillPreview("    ```js\n    x\n    ```");
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].type).toBe("text");
+  });
+
   it("keeps long content whole instead of truncating it", () => {
     const paragraph = `${"长内容段落 ".repeat(120)}\n`;
     const raw = paragraph.repeat(20) + "```md\n" + "code line\n".repeat(200) + "```";

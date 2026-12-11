@@ -33,17 +33,32 @@ function withSegments(block) {
 }
 
 /**
- * A fence opener: three or more backticks or tildes, then an optional info
- * string. SKILL.md is ordinary markdown, so it uses the same fences it does:
- * a tilde fence, an info string with attributes ("bash copy") and a longer
- * fence wrapping a shorter one all occur in real files.
+ * A fence opener: up to three leading spaces, three or more backticks or
+ * tildes, then an optional info string. SKILL.md is ordinary markdown, so it
+ * uses the same fences it does: a tilde fence, an info string with attributes
+ * ("bash copy"), a longer fence wrapping a shorter one and a fence indented
+ * under a list item all occur in real files. Four or more spaces is an
+ * indented code block, not a fence.
  */
-const FENCE_PATTERN = /^(`{3,}|~{3,})\s*([^`]*)$/;
+const FENCE_PATTERN = /^( {0,3})(`{3,}|~{3,})\s*([^`]*)$/;
 
 function readFence(line) {
   const match = String(line).match(FENCE_PATTERN);
   if (!match) return null;
-  return { marker: match[1], length: match[1].length, char: match[1][0], info: match[2].trim() };
+  return {
+    marker: match[2],
+    length: match[2].length,
+    char: match[2][0],
+    info: match[3].trim(),
+    indent: match[1].length,
+  };
+}
+
+/** Drops up to `indent` leading spaces, as a fence's content is dedented. */
+function stripIndent(line, indent) {
+  let count = 0;
+  while (count < indent && line[count] === " ") count += 1;
+  return line.slice(count);
 }
 
 export function parseSkillPreview(raw) {
@@ -69,7 +84,7 @@ export function parseSkillPreview(raw) {
         blocks.push({ type: "code", language: code.language, text: code.lines.join("\n") });
         code = null;
       } else {
-        code.lines.push(line);
+        code.lines.push(stripIndent(line, code.indent));
       }
       continue;
     }
@@ -77,7 +92,13 @@ export function parseSkillPreview(raw) {
       flushText();
       // Only the first word of the info string is the language; the rest are
       // attributes ("bash copy", "js title=app.js").
-      code = { language: fence.info.split(/\s+/)[0] || "", lines: [], char: fence.char, fenceLength: fence.length };
+      code = {
+        language: fence.info.split(/\s+/)[0] || "",
+        lines: [],
+        char: fence.char,
+        fenceLength: fence.length,
+        indent: fence.indent,
+      };
       continue;
     }
     buffer.push(line);
