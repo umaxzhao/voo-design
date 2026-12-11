@@ -82,11 +82,33 @@ const GUEST_HINT = {
   // The request itself needs a different shape.
   agentContextOverflow: "agent.guestHint.context",
   agentStepLimit: "agent.guestHint.steps",
-  // Model choice
+  // Model choice / setup
   providerModelNotFound: "agent.guestHint.model",
   providerNotConfigured: "agent.guestHint.model",
+  providerKeyRequired: "agent.guestHint.setup",
+  providerKeyRequiredForBaseUrlChange: "agent.guestHint.setup",
+  agentNotConfigured: "agent.guestHint.setup",
   providerUnauthorized: "agent.guestHint.signIn",
   notSignedIn: "agent.guestHint.signIn",
+  loginRequired: "agent.guestHint.signIn",
+  // The request needs a different shape or another surface
+  providerModerationBlocked: "agent.guestHint.blocked",
+  "agent.connection.desktopOnly": "agent.guestHint.desktop",
+  // Retryable provider failures
+  providerRequestFailed: "agent.guestHint.retry",
+  providerInvalidResponse: "agent.guestHint.retry",
+  providerJobFailed: "agent.guestHint.retry",
+  providerNoResult: "agent.guestHint.retry",
+  mediaUploadNetworkError: "agent.guestHint.network",
+  providerTimeout: "agent.guestHint.busy",
+  quotaExceeded: "agent.guestHint.busy",
+  noRepaintRouteAvailable: "agent.guestHint.unavailable",
+  localModelUnavailable: "agent.guestHint.unavailable",
+  "localBackend.blockedByHttps": "agent.guestHint.unavailable",
+  "cli.notInstalled": "agent.guestHint.unavailable",
+  "cli.bridgeDisconnected": "agent.guestHint.unavailable",
+  "cli.connectionClosed": "agent.guestHint.unavailable",
+  "cli.failed": "agent.guestHint.unavailable",
 };
 
 export function guestHintKey(errorCode) {

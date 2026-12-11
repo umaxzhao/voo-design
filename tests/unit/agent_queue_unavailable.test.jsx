@@ -175,7 +175,9 @@ describe("guest hints vs the known error codes", () => {
     for (const code of ["networkInterrupted", "streamInterrupted", "tooManyRequests",
       "providerQuota", "providerServerBusy", "providerUpstreamTimeout",
       "agentContextOverflow", "agentStepLimit", "providerModelNotFound",
-      "providerUnauthorized", "localBackend.unreachable"]) {
+      "providerUnauthorized", "localBackend.unreachable", "agentNotConfigured",
+      "providerKeyRequired", "providerModerationBlocked", "agent.connection.desktopOnly",
+      "providerTimeout", "noRepaintRouteAvailable", "cli.bridgeDisconnected"]) {
       expect(guestHintKey(code), code).toBeTruthy();
     }
   });
