@@ -63,13 +63,30 @@ HeaderButton.propTypes = {
 /** Presentation for the Design Bot conversation and its single model-picker entry. */
 /** A signed-out visitor cannot top up; the hint names the next useful step. */
 const GUEST_HINT = {
+  // Connection
   networkInterrupted: "agent.guestHint.network",
   agentNetworkError: "agent.guestHint.network",
   providerNetworkError: "agent.guestHint.network",
+  // Capacity
   tooManyRequests: "agent.guestHint.busy",
-  providerServerBusy: "agent.guestHint.unavailable",
+  providerQuota: "agent.guestHint.busy",
   providerUpstreamTimeout: "agent.guestHint.busy",
+  providerServerBusy: "agent.guestHint.unavailable",
   providerChannelUnavailable: "agent.guestHint.unavailable",
+  agentHttpError: "agent.guestHint.unavailable",
+  "localBackend.unreachable": "agent.guestHint.unavailable",
+  // Reply stopped early: nothing was lost, so retry is the next step.
+  streamInterrupted: "agent.guestHint.retry",
+  agentStreamStalled: "agent.guestHint.retry",
+  agentNoCanvasContent: "agent.guestHint.retry",
+  // The request itself needs a different shape.
+  agentContextOverflow: "agent.guestHint.context",
+  agentStepLimit: "agent.guestHint.steps",
+  // Model choice
+  providerModelNotFound: "agent.guestHint.model",
+  providerNotConfigured: "agent.guestHint.model",
+  providerUnauthorized: "agent.guestHint.signIn",
+  notSignedIn: "agent.guestHint.signIn",
 };
 
 export function guestHintKey(errorCode) {

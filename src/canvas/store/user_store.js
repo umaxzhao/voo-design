@@ -29,6 +29,31 @@ import {
 import { applyAccountCloudDefaults } from "../components/onboarding/account_defaults.js";
 
 const LIKES_STORAGE_KEY = "voo.user.likes";
+const CREDITS_BALANCE_KEY = "voo.user.creditsBalance";
+
+/** Last known balance, so the panel shows it before the first request. */
+function readCachedCreditsBalance() {
+  try {
+    const raw = globalThis.localStorage?.getItem(CREDITS_BALANCE_KEY);
+    if (raw === null || raw === undefined) return null;
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedCreditsBalance(balance) {
+  try {
+    if (typeof balance === "number" && Number.isFinite(balance)) {
+      globalThis.localStorage?.setItem(CREDITS_BALANCE_KEY, String(balance));
+    } else {
+      globalThis.localStorage?.removeItem(CREDITS_BALANCE_KEY);
+    }
+  } catch {
+    // A storage failure only costs the hint, never the session.
+  }
+}
 const BOOKMARKS_STORAGE_KEY = "voo.user.bookmarks";
 
 function loadSavedSet(key) {
@@ -74,7 +99,7 @@ export const useUserStore = create((set, get, api) => {
     oauthProvidersState: "idle",
     oauthBusyProvider: null,
     creditsAvailable: readBrowserCreditsAvailable() === true,
-    creditsBalance: null,
+    creditsBalance: readCachedCreditsBalance(),
     creditsLedger: [],
     creditsBusy: false,
     creditsError: "",
@@ -89,6 +114,7 @@ export const useUserStore = create((set, get, api) => {
         return false;
       }
       set({ creditsBalance: balance });
+      saveCachedCreditsBalance(balance);
       return true;
     },
 

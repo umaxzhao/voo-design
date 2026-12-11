@@ -135,3 +135,25 @@ describe("free trial quota and guest error hints", () => {
     expect(html).not.toContain("agent.guestHint.network");
   });
 });
+
+describe("guest hints for the wider error set", () => {
+  it.each([
+    ["streamInterrupted", "agent.guestHint.retry"],
+    ["agentStreamStalled", "agent.guestHint.retry"],
+    ["agentContextOverflow", "agent.guestHint.context"],
+    ["agentStepLimit", "agent.guestHint.steps"],
+    ["agentNoCanvasContent", "agent.guestHint.retry"],
+    ["providerModelNotFound", "agent.guestHint.model"],
+    ["providerUnauthorized", "agent.guestHint.signIn"],
+    ["localBackend.unreachable", "agent.guestHint.unavailable"],
+  ])("maps %s", (errorCode, key) => {
+    const html = render({ error: "Something failed", errorCode, signedIn: false });
+    expect(html).toContain(key);
+  });
+
+  it("keeps the raw message and adds no hint for an unknown code", () => {
+    const html = render({ error: "Raw upstream detail", errorCode: "mysteryCode", signedIn: false });
+    expect(html).toContain("Raw upstream detail");
+    expect(html).not.toContain('data-testid="agent-guest-hint"');
+  });
+});
