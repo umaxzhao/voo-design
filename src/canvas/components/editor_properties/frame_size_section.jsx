@@ -2,6 +2,7 @@ import PanelNumberInput from "../panel_number_input.jsx";
 import { useState } from "react";
 import PropTypes from "prop-types";
 import { useI18n } from "../../use_i18n.js";
+import { isComposingEvent } from "../../../shared/ime.js";
 
 const FIELD_CLASS =
   "h-7 w-full min-w-0 rounded-lg bg-neutral-800 px-2 text-[11px] font-mono text-neutral-200 outline-none focus:bg-neutral-700";
@@ -30,6 +31,7 @@ function NumberField({ label, value, min, ariaLabel, onApply }) {
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => commit(draft)}
         onKeyDown={(event) => {
+          if (isComposingEvent(event)) return;
           if (event.key === "Enter") event.currentTarget.blur();
         }}
         className={FIELD_CLASS}

@@ -1,4 +1,5 @@
 import PropTypes from "prop-types";
+import { isComposingEvent } from "../../../shared/ime.js";
 
 /** `<input type="color">` only accepts full 6-digit hex, not names or rgba(). */
 export const HEX_COLOUR = /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -25,7 +26,12 @@ export function HexField({
 }) {
   const valid = HEX_COLOUR.test(value ?? "");
   return <input key={valid ? value : "none"} type="text" defaultValue={valid ? value : ""} placeholder="—" spellCheck={false} aria-label={ariaLabel} onKeyDown={event => {
+    if (isComposingEvent(event)) return;
     if (event.key === "Enter") event.currentTarget.blur();
+    else if (event.key === "Escape") {
+      event.currentTarget.value = valid ? value : "";
+      event.currentTarget.blur();
+    }
   }} onBlur={event => {
     const hex = parseHex(event.target.value);
     if (hex && hex !== value) onCommit(hex);

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
+import { isComposingEvent } from "../../shared/ime.js";
 import {
   findTextMatches,
   replaceAll,
@@ -34,6 +35,7 @@ export default function EditorFindReplace({
   const { t } = useI18n();
   const queryRef = useRef(null);
   const [query, setQuery] = useState("");
+  const [queryComposing, setQueryComposing] = useState(false);
   const [replacement, setReplacement] = useState("");
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
@@ -65,10 +67,11 @@ export default function EditorFindReplace({
 
   // Report the current match to the editor so the owning text node is selected.
   useEffect(() => {
-    if (!open || matches.length === 0) return;
+    // Uncommitted pinyin must not move the editor selection.
+    if (!open || queryComposing || matches.length === 0) return;
     const match = matches[Math.min(activeIndex, matches.length - 1)];
     if (match) onFocusMatch?.(match);
-  }, [open, matches, activeIndex, onFocusMatch]);
+  }, [open, queryComposing, matches, activeIndex, onFocusMatch]);
 
   const step = useCallback(
     (delta) => {
@@ -82,6 +85,7 @@ export default function EditorFindReplace({
   );
 
   const onQueryKeyDown = (event) => {
+    if (isComposingEvent(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -158,7 +162,7 @@ export default function EditorFindReplace({
       onPointerDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         // Every control belongs to this search surface, including its toggles.
-        if (event.key !== "Escape") return;
+        if (isComposingEvent(event) || event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
         onClose?.();
@@ -177,6 +181,11 @@ export default function EditorFindReplace({
           type="text"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onCompositionStart={() => setQueryComposing(true)}
+          onCompositionEnd={(event) => {
+            setQueryComposing(false);
+            setQuery(event.currentTarget.value);
+          }}
           onKeyDown={onQueryKeyDown}
           placeholder={labelOr(t, "findReplace.findPlaceholder", "Find text")}
           aria-label={labelOr(t, "findReplace.findPlaceholder", "Find text")}

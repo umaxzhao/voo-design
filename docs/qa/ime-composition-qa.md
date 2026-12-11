@@ -26,3 +26,18 @@ sequences (pinyin `ni` → `你`).
   exercised with a native edit after the composition commit.
 - Real IME behaviour still depends on the OS and browser; this covers
   Chromium with synthetic events.
+
+## Other text inputs
+
+Harness: `tests/fixtures/ime/inputs.html` (rename, agent composer, find/replace,
+hex field), test: `tests/unit/ime_inputs_composition.test.js`.
+
+| Input | Uncommitted text leaking | Duplicate notify after compositionend | Escape during composition | Result |
+| --- | --- | --- | --- | --- |
+| Layer rename | no: uncontrolled input, no live onChange | no | guarded; the IME cancels first, a later Escape cancels the rename | already OK, now uses the shared guard |
+| Agent composer | no: pinyin only updates the local prompt; no dispatch | no: one dispatch on a real Enter after typing | did not close | fixed: keyCode 229 guard + compositionend value sync |
+| Find / replace search | was leaking: the editor selection followed pinyin matches | one match report after composition | was closing the search bar | fixed: Escape/Enter guard, selection effect suppressed while composing, compositionend sync |
+| Property value field (hex) | no commit until blur | n/a | Enter was blurring/committing the pinyin; Escape did nothing | fixed: composition guard, Escape reverts and blurs |
+
+Shared guard: `src/shared/ime.js` (`isComposingEvent`) treats
+`nativeEvent.isComposing`, `event.isComposing` and keyCode 229 alike.
