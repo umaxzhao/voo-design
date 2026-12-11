@@ -254,7 +254,6 @@ export function EditorZoom({
                 setMoreOpen(false);
               }}
               title={t("editor.zoomFit")}
-              aria-label={t("editor.zoomFit")}
               className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-neutral-200 hover:bg-neutral-800 hover:text-white focus-visible:bg-neutral-800 outline-none"
             >
               <span className="whitespace-nowrap">{t("editor.zoomFit.label")}</span>
@@ -329,7 +328,6 @@ export function EditorZoom({
               }}
               title={t("editor.view.grid")}
               aria-label={t("editor.view.grid")}
-              aria-pressed={Boolean(grid && grid.enabled !== false)}
               aria-checked={Boolean(grid && grid.enabled !== false)}
               className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-neutral-200 hover:bg-neutral-800 hover:text-white focus-visible:bg-neutral-800 outline-none"
             >
