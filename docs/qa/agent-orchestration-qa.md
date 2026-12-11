@@ -418,3 +418,31 @@ patchMap.set(item.id, { ...(patchMap.get(item.id) ?? {}), ...patch });
 ### 仍待确认
 
 CLI 会话为什么停止产出事件（子进程卡住、上游模型无响应、还是事件没有转发）需要完整桌面端/引擎日志才能定论；当前的 15 分钟超时和看门狗只是把"无限等待"变成"可读错误 + 可重试"。
+
+## 第十六轮：停顿诊断与超时对齐
+
+### 诊断 payload
+
+看门狗触发时会发出 `agent_cli_stall` 记录（同时通过 `onStall` 回调和 `console.warn` 一行 JSON），字段：
+
+| 字段 | 含义 |
+|------|------|
+| `requestId` / `sessionId` / `cliId` / `model` | 本次 CLI 请求与会话标识 |
+| `stallTimeoutMs` / `advanceElapsedMs` | 看门狗阈值 / 自 `advance` 发出已过时间 |
+| `lastEventType` / `lastEventAgeMs` | 最后一个事件类型（text/result/none）与距现在的时间 |
+| `signalAborted` | 用户是否已取消 |
+| `bridge.open` / `bridge.transport` | WebSocket 是否打开 / 传输是否 runnable |
+| `cliChild.observable` / `cliChild.pendingAdvance` | bridge 协议不暴露子进程状态，因此只能记录"不可观测"和请求仍 pending |
+
+示例（测试中 lastEventType=text 的场景）：
+`{"event":"agent_cli_stall","requestId":"b043…","sessionId":null,"cliId":"claude","model":"claude:claude-opus-5-5","stallTimeoutMs":80,"advanceElapsedMs":94,"lastEventType":"text","lastEventAgeMs":82,"signalAborted":false,"bridge":{"open":true,"transport":"runnable"},"cliChild":{"observable":false,"pendingAdvance":true}}`
+
+子进程的 alive/exit code 需要 bridge 增加状态通道才能拿到，本轮没有改协议，诊断里明确标记为不可观测。
+
+### 超时对齐
+
+新增共享常量 `CLI_BRIDGE_ADVANCE_TIMEOUT_MS = 180_000`（`src/shared/cli_bridge_protocol.js`）：`web-cli-bridge.js` 的 advance/runText 超时与 `codex_transport.js` 的看门狗默认值都引用它，两者不会再漂移。注意 bridge 超时是单次 invoke 的总时限（不是无活动时限），若某个合法长回合持续产出事件但仍超过 3 分钟，会被 bridge 拒绝；需要时调大这一个常量即可。
+
+### 测试
+
+`tests/unit/codex_transport_stall.test.js` 共 5 个用例：诊断 payload 字段、最后事件类型与年龄、180 s 桥超时（fake timers）、看门狗触发、持续有事件时不误杀。连续两次运行通过；`cli_bridge_protocol` 12 个用例与队列 UI 2 个用例也通过。
