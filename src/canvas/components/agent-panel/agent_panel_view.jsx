@@ -160,7 +160,9 @@ export default function AgentPanelView({
   // sign-in button below is gated on the same hint, so the copy never asks for
   // a sign-in the screen does not offer.
   const guestHint = signedIn ? null : guestHintKey(creditsError ? "insufficientCredits" : errorCode);
-  const guestCreditsHint = guestHint === "agent.guestHint.credits";
+  // Both account hints end in the same next step, so both carry the sign-in
+  // button; a hint that only says "sign in" with no button would be a dead end.
+  const guestAccountHint = guestHint != null && ACCOUNT_REQUIRED_HINTS.has(guestHint);
   const handleComposerChange = (event) => {
     historyIndexRef.current = -1;
     historyDraftRef.current = "";
@@ -537,7 +539,7 @@ export default function AgentPanelView({
               {t("credits.goToRecharge") || t("credits.rechargeButton")}
             </button>
           )}
-          {(creditsError || guestCreditsHint) && !signedIn && (
+          {(creditsError || guestAccountHint) && !signedIn && !(configError && needsSignIn) && (
             <button
               type="button"
               data-testid="agent-credits-signin-btn"

@@ -115,6 +115,23 @@ describe("credits notice for a signed-out visitor", () => {
     expect(html).toContain("agent.guestHint.credits");
     expect(html).toContain('data-testid="agent-credits-signin-btn"');
   });
+
+  it("brings the sign-in button with the sign-in hint too", () => {
+    // The hint's whole next step is signing in, and this code sets neither
+    // creditsError nor configError, so the line had no action at all.
+    const html = render({ error: "Something failed", errorCode: "providerUnauthorized", signedIn: false });
+    expect(html).toContain("agent.guestHint.signIn");
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("shows one sign-in button when the failure is also a config error", () => {
+    // notSignedIn is both: two sign-in buttons on one banner would be a puzzle.
+    const html = render({
+      error: "Please sign in first.", errorCode: "notSignedIn", signedIn: false, configError: true,
+    });
+    expect(html).toContain('data-testid="agent-config-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-credits-signin-btn"');
+  });
 });
 
 describe("free trial quota and guest error hints", () => {
