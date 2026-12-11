@@ -147,6 +147,11 @@ export default function AgentPanelView({
   const needsAccountModel =
     String(shownModelId ?? "").startsWith(`${PROVIDER_ID.CREDITS}::`) && !isTrialModel;
   const needsSignIn = !signedIn && SIGN_IN_ERROR_CODES.has(errorCode);
+  // The one next-step line under the error, for a signed-out visitor. The
+  // sign-in button below is gated on the same hint, so the copy never asks for
+  // a sign-in the screen does not offer.
+  const guestHint = signedIn ? null : guestHintKey(creditsError ? "insufficientCredits" : errorCode);
+  const guestCreditsHint = guestHint === "agent.guestHint.credits";
   const handleComposerChange = (event) => {
     historyIndexRef.current = -1;
     historyDraftRef.current = "";
@@ -503,9 +508,9 @@ export default function AgentPanelView({
         >
           <span className="min-w-0 flex-1">
             {error}
-            {!signedIn && guestHintKey(creditsError ? "insufficientCredits" : errorCode) ? (
+            {guestHint ? (
               <span data-testid="agent-guest-hint" className="mt-0.5 block text-[11px] opacity-80">
-                {t(guestHintKey(creditsError ? "insufficientCredits" : errorCode))}
+                {t(guestHint)}
               </span>
             ) : null}
           </span>
@@ -523,7 +528,7 @@ export default function AgentPanelView({
               {t("credits.goToRecharge") || t("credits.rechargeButton")}
             </button>
           )}
-          {creditsError && !signedIn && (
+          {(creditsError || guestCreditsHint) && !signedIn && (
             <button
               type="button"
               data-testid="agent-credits-signin-btn"
