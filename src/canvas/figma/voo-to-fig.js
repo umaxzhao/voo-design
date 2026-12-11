@@ -96,11 +96,21 @@ function exportSettingOf(preset) {
 }
 
 /** Every stroke paint, like the fill list: primary first, then the stacked extras. */
-function strokePaintsOf(node) {
+function strokePaintsOf(node, imageAssets) {
   if (Array.isArray(node.strokes) && node.strokes.length) {
     return node.strokes.flatMap((stroke) => paintOf(stroke.stroke, stroke.strokeOpacity ?? 1, stroke.visible !== false, stroke.blendMode));
   }
   if (!(node.strokeWidth > 0)) return [];
+  // An image stroke keeps its asset and sampling style, as an image fill does.
+  const imageAsset = node.strokeImageId ? imageAssets?.get(node.strokeImageId) : null;
+  if (imageAsset) {
+    return paintOf(null, node.strokeOpacity ?? 1, node.strokeHidden !== true, undefined, imageAsset, {
+      imageScaleMode: node.strokeImageScaleMode,
+      imageTransform: node.strokeImageTransform,
+      imageTileScale: node.strokeImageTileScale,
+      imageRotation: node.strokeImageRotation,
+    });
+  }
   // A gradient stroke has no hex colour; keep it as a native paint. Its own
   // sub-opacity multiplies the paint opacity, like a fill's.
   const paints = solidPaints(node.stroke);
@@ -415,7 +425,7 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
     transform: nativeLayerTransform(placed, frame),
     ...(strokeWidth > 0 ? { strokeWeight: strokeWidth } : {}),
     fillPaints,
-    strokePaints: strokePaintsOf(node),
+    strokePaints: strokePaintsOf(node, imageAssets),
     ...(exportSettings.length ? { exportSettings } : {}),
   };
   // Optional fields are set only when present: no empty spread object per layer.

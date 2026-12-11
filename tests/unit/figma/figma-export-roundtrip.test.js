@@ -885,6 +885,21 @@ it("keeps a stroke on an image layer", async () => {
   expect(back.document.nodes[0].strokeOpacity).toBeCloseTo(0.5, 5);
 });
 
+it("keeps an image stroke through the save path", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 7, 7, 7]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const image = { hash, hashHex: Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join(""), bytes, name: "cover" };
+  const assets = new Map([["cover", image]]);
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ffffff",
+    stroke: "data:image/png;base64,iVBORw0KGgo=", strokeImageId: "cover", strokeWidth: 3,
+    strokeImageScaleMode: "crop", strokeImageTransform: [0.5, 0, 0, 0.5, 0.25, 0.25] }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate(), { imageAssets: assets });
+  expect(container.message.nodeChanges.at(-1).strokePaints[0]).toMatchObject({ type: "IMAGE", image: { hash: image.hash } });
+  const back = (await figBytesToVooFileStreaming(await serializeFigArchive(container, { name: "x", images: assets }))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ strokeImageId: `img-${image.hashHex}`, strokeWidth: 3, strokeImageScaleMode: "crop" });
+  expect(back.document.nodes[0].strokeImageTransform).toEqual([0.5, 0, 0, 0.5, 0.25, 0.25]);
+});
+
 it("keeps stacked strokes with no primary width", async () => {
   const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 9, 9, 9]);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
