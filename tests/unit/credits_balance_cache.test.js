@@ -49,6 +49,17 @@ describe("cached credits balance", () => {
     mod.setCreditsBalanceCacheTtl(24 * 60 * 60 * 1000);
   });
 
+  it("reads the TTL from the environment when configured", async () => {
+    vi.stubEnv("VITE_CREDITS_BALANCE_TTL_MS", "1500");
+    try {
+      vi.resetModules();
+      const mod = await import("../../src/canvas/store/user_store.js");
+      expect(mod.creditsBalanceCacheTtl()).toBe(1500);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("keeps a zero balance visible instead of hiding it", async () => {
     const { useUserStore } = await import("../../src/canvas/store/user_store.js");
     useUserStore.getState().acceptCreditsBalance(0);
