@@ -715,3 +715,49 @@ behavior itself. They need a WSL/Linux host.
 Still not verified: Linux packaging, native dialogs, Linux GUI
 rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
 host.
+
+## Acceptance XI - code-level only (2026-12-12, no WSL, branch `work/linux-xi-0408`)
+
+Same environment limit as V-X: macOS arm64 (Darwin 25.5.0), no `wsl.exe`,
+no `/mnt`, no Linux GUI toolchain and no Linux container/VM runtime. **No Linux
+build, window, dialog, IME or GPU step was run or is claimed as passed here.**
+The real-WSL records above still stand at their revisions.
+
+Branch state: `origin/release/consolidate-3` (`d4f53adc6`) is already an
+ancestor of HEAD, so nothing was merged this round.
+
+Gap found (the race Acceptance X left open behind its resize push): the resize
+read could land out of order. A resize drag emits many `resize` events and
+every read is an async IPC round trip to `plugin:window|is_maximized`, with no
+ordering between the replies. An older read resolving after a newer one (for
+example the read from before a restore resolving after the read from after it)
+pushed the stale state back onto the handler, so the Linux title bar icon could
+flip to the state before the compositor change. The handler also called
+`tauriInvoke` directly, so a synchronous invoke failure escaped the resize
+listener instead of being swallowed like the other optional bridge calls.
+
+Fix in this round:
+
+- `src/shared/tauri_desktop_bridge.js`: `onMaximizedChange` numbers each read
+  and only delivers the newest one (`read === latestRead`); the invoke runs in a
+  deferred chain, so a synchronous failure becomes a rejection and is caught.
+- `tests/unit/tauri_window_controls.test.js`: a fourth case, two resizes with
+  deferred replies, the newer resolving first and the older last. It failed
+  before the change (`expected [ false, true ] to deeply equal [ false ]`) and
+  passes after.
+
+| Check | Result | Command |
+| --- | --- | --- |
+| New ordering test, before the fix | FAIL, 1/4 (`expected [ false, true ] to deeply equal [ false ]`) | `npx vitest run tests/unit/tauri_window_controls.test.js` |
+| New ordering test, after | PASS, 4/4 | same |
+| Related Linux/Tauri/window title bar suites, twice in a row | PASS, 13 files / 98 tests each run | `npx vitest run tests/unit/tauri_window_controls.test.js tests/unit/tauri_desktop_file_io.test.js tests/unit/window_chrome.test.js tests/unit/window-chrome.test.js tests/unit/linux_menu_accelerators.test.js tests/unit/platform_router.test.js tests/unit/workspace_platform_badge.test.js tests/unit/titlebar_actions.test.jsx tests/unit/titlebar_hit_targets.test.jsx tests/unit/desktop-release.test.js tests/unit/appimage_compression.test.js tests/unit/patch_appimage_desktop.test.js tests/unit/gpu_memory.test.js` |
+| Design gate on the whole tree | PASS: `design: clean - 1721 file(s)` | `node scripts/check-design.mjs` |
+| Design indexes | PASS: stringers 301/301, getdesign 26/26, 0 problems | `npm run check:indexes` |
+
+Not measured here: the reply ordering of the real WebKitGTK IPC channel and
+whether a window-manager maximize emits `resize` at all; both are only
+exercised against a mocked invoke. They need a WSL/Linux host.
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host.

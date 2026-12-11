@@ -75,4 +75,32 @@ describe("Tauri desktop bridge window controls", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(seen).toEqual([true]);
   });
+
+  // A resize drag fires many events and each read is an async IPC round trip.
+  // An older read that resolves last must not overwrite a newer state, or the
+  // title bar icon flips back to the state before the compositor change.
+  it("ignores a resize read that resolves after a newer one", async () => {
+    const invoke = globalThis.window.__TAURI_INTERNALS__.invoke;
+    const pending = [];
+    invoke.mockImplementation((cmd) => {
+      if (cmd !== "plugin:window|is_maximized") return Promise.resolve(null);
+      return new Promise((resolve) => pending.push(resolve));
+    });
+
+    installTauriDesktopBridge();
+    const seen = [];
+    globalThis.window.vooDesktop.windowControls.onMaximizedChange((value) => seen.push(value));
+    const resize = [...resizeListeners][0];
+
+    resize();
+    resize();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(pending).toHaveLength(2);
+
+    pending[1](false); // the newer read: the window was restored
+    pending[0](true); // the older read resolves last and is stale
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(seen).toEqual([false]);
+  });
 });

@@ -225,11 +225,21 @@ export function installTauriDesktopBridge() {
         // The window manager maximizes without the buttons (double-click on a
         // drag region, a shortcut, tiling), and Tauri has no maximize event on
         // the JS side here, so the resize event is the only signal. Re-read the
-        // state instead of inferring it from the size.
+        // state instead of inferring it from the size. A resize drag emits many
+        // events and every read is an async IPC round trip, so only the newest
+        // read may reach the handler: an older one resolving last would push a
+        // stale state back onto the title bar.
         onMaximizedChange: (handler) => {
+          let latestRead = 0;
           const onResize = () => {
-            Promise.resolve(tauriInvoke("plugin:window|is_maximized"))
-              .then((value) => handler(Boolean(value)))
+            const read = ++latestRead;
+            // The deferred call also turns a synchronous invoke failure into a
+            // rejection instead of an exception inside the resize listener.
+            Promise.resolve()
+              .then(() => tauriInvoke("plugin:window|is_maximized"))
+              .then((value) => {
+                if (read === latestRead) handler(Boolean(value));
+              })
               .catch(() => {});
           };
           window.addEventListener("resize", onResize);
