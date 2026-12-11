@@ -177,3 +177,61 @@ Skipped:
 Related tests after these merges: 5 files / 26 tests green
 (`load_project_cover`, `use_editor_shortcuts_tab`, `dark_surface_text_contrast`,
 `icon_contrast`, `locale_theme_contrast`).
+
+### Round 3 fixes and final full run
+
+Also merged this round: `umaxzhao/voo-fig-image-mask-fidelity` (`cea7db551` on
+top of the already-merged `e64f602eb`; conflicts in the FIG scene nodes/paints
+kept both HEAD's neutral-adjustments sharing and the branch's image-stroke and
+filter mapping), and origin's `9d863a1ec` (agent sign-in prompt) by a plain
+merge so the push stays a fast-forward.
+
+Fixes after the first round-3 full run (25 failed / 7713 passed):
+
+- `a1ba405b1` offline-shell test aligned with the versioned worker (the test
+  imported an older API that no longer exists), the welcome mobile breakpoint
+  unified on the shared 768px cutoff, and the gradient-handle mock completed
+  (`closePath`).
+- `6e6cdc782` SVG clip/mask: a clipPath (with its mask region and element box)
+  is now resolved once per import, so the shared clip base no longer
+  reimports as a duplicate layer; mask regions are created stroke-free. This
+  closes the 9 round-trip failures.
+- `45472922d` SVG text: `text-decoration` underline is now imported, the text
+  directly under `<text>` is no longer dropped when tspans follow, and
+  vertical-rl columns (dx-stepped tspans) merge into one text block. This
+  closes the 4 vertical round-trip failures. The exporter subtracts
+  `VERTICAL_TEXT_RASTER_OFFSET` (0.5px) and writes the vertical inline start,
+  so the imported y differs from the node y by that offset plus the baseline
+  conversion; the QA expectation was updated to state this.
+- `30fc6b94e` browser wait policy: the 7 async `waitForFunction` predicates
+  from the merged e2e suites preload their module once and poll a synchronous
+  condition.
+- `74b37e431` pre-existing base failures: restored
+  `tests/e2e/editor-grid-panels.e2e.mjs` (adapted to Cmd/Ctrl+backslash, since
+  HEAD deliberately leaves Tab to focus navigation), classified the 20 orphan
+  browser suites in the catalog, and updated the secondary-toolbars test to
+  the current contract (alignment actions live in the properties panel).
+
+`npm ci` was run this round (fresh worktree). Final full run on the merged
+HEAD: `npm run pretest`, then `npx vitest run` -> **1 failed / 7743 passed**
+(7744 tests). The single failure is
+`adversarial_isolation_electron_safety`, which throws unless
+`VOO_LEAK_CHECK_PATH` is set; rerun with
+`VOO_LEAK_CHECK_PATH=/Volumes/TD/Projects/voo_design` passes 8/8. It is an
+environment dependency, not a regression.
+
+Skipped this round: branches checked out in other worktrees
+(`interaction/consolidate-3-fixes`, `editor/fig-roundtrip-3`,
+`skills-unified-list`, `ui5-consolidate`, `review/cn-styles-v2`,
+`umaxzhao/voo-visual-regression-gate` whose new commits also merge `main`,
+`codex/savant-contest-readme`, `codex/subq-cloud-editor`,
+`rc/export-2026-12-09`), the local `release/consolidate-3` ref in the
+consolidate-2 worktree (same release line, carries those worktree branches),
+`rc/pptx-native-sync` and `tmp/pr161-merge` (their only new commits merge
+`main`), and `review/cn-styles` (superseded by the already-merged v2).
+`fix/agent-composer-model-left`, `fix/text-edit-shadow` and `work/fig-fidelity`
+are patch-equivalent to commits already in HEAD (`git cherry`).
+
+The other worktree's local `release/consolidate-3` (23 commits, including the
+worktree branches above) will need a normal merge of origin once this push
+lands; it was not merged here because those branches were excluded.
