@@ -1515,13 +1515,36 @@ await withEditorBrowser(async ({ page, errors }) => {
     else await focusPage(hostPage);
     await page.waitForFunction((id) => window.__liveStore.getState().editingNodeId === id, hostPage, { timeout: 15000 });
     await page.waitForTimeout(500);
+    // Drop and re-take the selection so the instance panel re-resolves its
+    // source document instead of keeping a stale render.
+    await clickDoc(1100, 750);
     await clickNode(instance.id);
+    await page.waitForTimeout(500);
     const sourceBefore = (await nodeById(instance.id)).sourceCanvasId;
-    const storeVariants = await page.evaluate((sourceId) => {
+    const variantResolution = await page.evaluate(async (sourceId) => {
+      const { componentVariants } = await import("/src/canvas/editor/component_variants.js");
       const state = window.__liveStore.getState();
-      const master = state.nodes.find((node) => node.data?.editorDoc?.canvasId === sourceId);
-      return Object.values(master?.data?.editorDoc?.components ?? {}).map((component) => component.variantName).filter(Boolean);
+      const master = state.nodes.find((node) => node.data?.editorDoc?.canvasId === sourceId)?.data?.editorDoc;
+      const host = window.__focusedEngine().getDocument();
+      const engines = Object.values(window.__vooEditors ?? {});
+      const componentLoop = engines.map((engine) => engine.getDocument?.()?.components?.[sourceId]).find(Boolean) ?? null;
+      const livePage = window.__vooEditors?.[sourceId]?.getDocument?.() ?? null;
+      return {
+        storeVariants: Object.values(master?.components ?? {}).map((component) => component.variantName).filter(Boolean),
+        masterGroup: master?.variantGroupId ?? null,
+        masterName: master?.variantName ?? null,
+        fromMaster: master ? componentVariants(master, master).map((document) => document.variantName) : [],
+        fromHost: master ? componentVariants(host, master).map((document) => document.variantName) : [],
+        openEngineIds: Object.keys(window.__vooEditors ?? {}),
+        hostComponentKeys: Object.keys(host.components ?? {}),
+        componentLoopVariants: componentLoop ? Object.values(componentLoop.components ?? {}).map((document) => document.variantName) : null,
+        componentLoopName: componentLoop?.variantName ?? null,
+        livePageOpen: Boolean(livePage),
+        livePageVariants: livePage ? Object.values(livePage.components ?? {}).map((document) => document.variantName) : null,
+        livePageName: livePage?.variantName ?? null,
+      };
     }, sourceBefore);
+    const storeVariants = variantResolution.storeVariants;
     const variantSelect = page.locator('[data-inspector-control="select"][aria-label="State"]');
     await variantSelect.click({ timeout: 10000 });
     const options = await page.locator('[role="listbox"][aria-label="State"] [role="option"]').allInnerTexts();
@@ -1536,7 +1559,7 @@ await withEditorBrowser(async ({ page, errors }) => {
       await page.getByRole("option", { name: "Default", exact: true }).click();
       await page.waitForFunction(({ id, source }) => window.__focusedEngine().getNode(id)?.sourceCanvasId === source, { id: instance.id, source: sourceBefore }, { timeout: 10000 });
     }
-    assert.ok(options.includes("Hover"), `the Hover variant is switchable from the instance: options=${JSON.stringify(options)} masterEngineVariants=${JSON.stringify(variants.map((variant) => variant.variantName))} storeVariants=${JSON.stringify(storeVariants)}`);
+    assert.ok(options.includes("Hover"), `the Hover variant is switchable from the instance: options=${JSON.stringify(options)} masterEngineVariants=${JSON.stringify(variants.map((variant) => variant.variantName))} resolution=${JSON.stringify(variantResolution)}`);
     assert.ok(switched && switched.sourceCanvasId !== sourceBefore, "the instance source changes when the variant is switched");
     return { variants, storeVariants, options, sourceBefore, switchedTo: switched.sourceCanvasId };
   });
