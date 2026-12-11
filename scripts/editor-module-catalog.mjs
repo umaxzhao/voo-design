@@ -153,7 +153,7 @@ export const EDITOR_MODULES = [
     suites: [
       "editor-canvas-navigation", "editor-snapping", "drag-outside-canvas", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
       "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "canvas-drag-camera", "canvas-touch-pan", "canvas-touch-inertia", "canvas-large-document", "canvas-handle-boundary",
-      "editor-motion-timeline", "four-corner-handles", "resume-export", "editor-grid-panels",
+      "editor-motion-timeline", "four-corner-handles", "resume-export",
     ],
     remaining: [
       "Hardware FPS/memory gates run separately; passing geometry tests does not establish performance parity.",
@@ -574,7 +574,7 @@ export const EDITOR_MODULES = [
       "pending-integration", "agent-model-catalog", "editor-loading", "editor-optional-loading", "comments-loading", "comments-lifecycle", "keyboard-a11y", "hand-tool-and-large-canvas",
       "editor-refactor", "editor-context", "editor-page-composition", "local-service", "canvas-live-preview", "agent-authoring",
       "browser-compat", "feature-detection", "fallback-matrix", "offline-behaviour",
-      "agent_cancel_polish", "agent_tools", "agent_pencil_tools", "agent-selection-context", "agent-suggestions", "mint-frame",
+      "agent_cancel_polish", "tooltip", "skills-panel-narrow", "skills-pack-refresh", "skills-legacy-format", "popover-focus", "modal-focus", "mobile_login_flow", "long_session_edits", "focus-ring", "dogfood_flows", "crash_recovery_accessibility", "agent_stop_button", "agent_stall_recovery", "agent_queue_recovery", "agent_multi_bot_models", "agent_model_switch", "agent_gemini_stall", "agent_continue_edge_cases", "agent_continue_partial", "agent_tools", "agent_pencil_tools", "agent-selection-context", "agent-suggestions", "mint-frame",
       "mcp_gateway", "html-sanitize", "nano-banana-editor", "offline-app-shell",
     ],
     remaining: [
