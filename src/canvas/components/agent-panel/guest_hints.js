@@ -123,3 +123,19 @@ export function guestHintNeedsAccount(errorCode) {
   return key != null && ACCOUNT_REQUIRED_HINTS.has(key);
 }
 
+/**
+ * Hints whose next step is Settings: the model is gone, or the route has no
+ * key. The model list lives under Settings → Providers, so every surface
+ * showing one of these must offer that action too, or the line is a dead end.
+ */
+export const MODEL_SETTINGS_HINTS = new Set([
+  "agent.guestHint.model",
+  "agent.guestHint.setup",
+]);
+
+/** Whether the hint for `errorCode` ends in "open Settings". */
+export function guestHintNeedsModelSettings(errorCode) {
+  const key = guestHintKey(errorCode);
+  return key != null && MODEL_SETTINGS_HINTS.has(key);
+}
+

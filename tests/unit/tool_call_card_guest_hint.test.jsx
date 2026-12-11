@@ -37,6 +37,26 @@ describe("the guest hint on a failed tool call", () => {
     expect(html).toContain('data-testid="tool-call-signin-btn"');
   });
 
+  it("carries the Settings action with the model hint", () => {
+    // "This model is not available. Pick another one in Settings." names a
+    // next step the card did not offer: only account hints got a button.
+    const html = render({ name: "generate_image", status: "failed", error: "providerModelNotFound" });
+    expect(html).toContain("agent.guestHint.model");
+    expect(html).toContain('data-testid="tool-call-model-settings-btn"');
+  });
+
+  it("carries it with the setup hint", () => {
+    const html = render({ name: "create_frame", status: "failed", error: "providerKeyRequired" });
+    expect(html).toContain("agent.guestHint.setup");
+    expect(html).toContain('data-testid="tool-call-model-settings-btn"');
+  });
+
+  it("keeps the Settings action off a retry hint", () => {
+    const html = render({ name: "generate_image", status: "failed", error: "networkInterrupted" });
+    expect(html).toContain("agent.guestHint.network");
+    expect(html).not.toContain('data-testid="tool-call-model-settings-btn"');
+  });
+
   it("keeps the action off a hint that is not about an account", () => {
     const html = render({ name: "generate_image", status: "failed", error: "networkInterrupted" });
     expect(html).toContain("agent.guestHint.network");

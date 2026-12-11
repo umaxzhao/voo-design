@@ -3,8 +3,9 @@ import PropTypes from "prop-types";
 import { Ban, Check, ChevronDown, ChevronRight, Circle, LoaderCircle, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { useUserStore } from "../store/user_store.js";
-import { guestHintKey, guestHintNeedsAccount } from "./agent-panel/guest_hints.js";
+import { guestHintKey, guestHintNeedsAccount, guestHintNeedsModelSettings } from "./agent-panel/guest_hints.js";
 import { openSignIn } from "./agent-panel/sign_in.js";
+import { openAgentModelSettings } from "./agent-panel/model-settings.js";
 
 const STATUS_ICON = {
   in_progress: LoaderCircle,
@@ -97,6 +98,16 @@ export default function ToolCallCard({ call }) {
               className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
             >
               {t("credits.signInToContinue")}
+            </button>
+          ) : null}
+          {guestHintNeedsModelSettings(call.error) ? (
+            <button
+              type="button"
+              data-testid="tool-call-model-settings-btn"
+              onClick={() => openAgentModelSettings()}
+              className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] text-neutral-200 transition-colors hover:bg-white/20"
+            >
+              {t("settings.title")}
             </button>
           ) : null}
         </div>
