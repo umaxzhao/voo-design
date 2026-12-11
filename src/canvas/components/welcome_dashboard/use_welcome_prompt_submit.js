@@ -1,8 +1,23 @@
 import { useDesignStore } from "../../../store/design_store.js";
+import { useUserStore } from "../../store/user_store.js";
 import { AI_GEN_TYPES } from "./welcome_constants.js";
 import { openSignIn as openSignInAction } from "../agent-panel/sign_in.js";
 import { guestHintNeedsAccount } from "../agent-panel/guest_hints.js";
 import { resolvedErrorCode } from "../../error_text.js";
+import { VOO_TRIAL_MODEL_ID } from "../onboarding/account_defaults.js";
+
+/**
+ * Whether a signed-out visitor's free trial is known to be used up.
+ *
+ * The balance is only the last one a reply reported, so an unknown balance is
+ * never treated as spent: the server stays the authority then.
+ */
+function trialIsSpent(modelId, { signedIn, creditsBalance } = {}) {
+  if (signedIn) return false;
+  if (typeof creditsBalance !== "number" || creditsBalance > 0) return false;
+  const id = String(modelId ?? "");
+  return id === VOO_TRIAL_MODEL_ID || id.endsWith(`::${VOO_TRIAL_MODEL_ID}`);
+}
 
 export function useWelcomePromptSubmit({
   promptText,
@@ -68,6 +83,24 @@ export function useWelcomePromptSubmit({
         locale,
         t,
       });
+      // The picker already says the trial is used up and offers sign-in, but
+      // Create still made a project and started a request the server was
+      // certain to refuse. Honour the same state here, with the same action.
+      const account = useUserStore.getState();
+      if (
+        trialIsSpent(intent.modelId, {
+          signedIn: Boolean(account.user?.isLoggedIn),
+          creditsBalance: account.creditsBalance,
+        })
+      ) {
+        setConfigNotice({
+          text: t("agent.guestHint.credits"),
+          labelKey: "credits.signInToContinue",
+          onOpen: openSignIn,
+        });
+        openSignIn();
+        return;
+      }
       try {
         const { resolveAgentProvider } = await import(
           "../../agent/agent_provider.js"
