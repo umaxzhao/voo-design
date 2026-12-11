@@ -133,6 +133,14 @@ describe("classifyAgentSkills", () => {
     expect(entries.some((entry) => entry.id === "custom-a" || entry.id === "custom-b")).toBe(false);
   });
 
+  it("deduplicates a pack skill whose stored name is padded", () => {
+    const entries = classifyAgentSkills([
+      { id: "custom-a", name: `  ${appllama.name} `, content: "x", enabled: true },
+    ]);
+    expect(entries.filter((entry) => entry.name === appllama.name)).toHaveLength(1);
+    expect(entries.some((entry) => entry.id === "custom-a")).toBe(false);
+  });
+
   it("keeps a disabled pack skill disabled", () => {
     const entries = classifyAgentSkills([
       { id: appllama.id, name: appllama.name, content: "x", enabled: false },
@@ -947,6 +955,13 @@ describe("installSkill / uninstallSkill", () => {
     ]);
   });
 
+  it("updates a same-name entry written in another normalisation", () => {
+    const stored = [{ id: "c1", name: "Cafe\u0301 Poster", description: "old", content: "old", enabled: false }];
+    expect(installSkill(stored, { id: "c2", name: "Caf\u00e9 Poster", description: "d", content: "new" })).toEqual([
+      { id: "c1", name: "Caf\u00e9 Poster", description: "d", content: "new", enabled: false },
+    ]);
+  });
+
   it("uninstalls once and is idempotent", () => {
     const skills = [{ id: "a" }, { id: "b" }];
     expect(uninstallSkill(skills, "a")).toEqual([{ id: "b" }]);
@@ -1120,6 +1135,13 @@ describe("validateSkillFields", () => {
     expect(validateSkillFields({ name: "n".repeat(60), description: "d".repeat(160), content: "x" })).toBeNull();
   });
 
+  it("rejects a duplicate name that differs only in normalisation", () => {
+    const list = [{ id: "a", name: "Cafe\u0301" }];
+    expect(validateSkillFields({ name: "Caf\u00e9", content: "x" }, { skills: list, editingId: "b" })).toBe(
+      "agent.skills.duplicateName",
+    );
+  });
+
   it("rejects a duplicate name only while editing another skill", () => {
     expect(validateSkillFields({ name: "Alpha", content: "x" }, { skills, editingId: "b" })).toBe(
       "agent.skills.duplicateName",
@@ -1156,6 +1178,17 @@ describe("planSkillImport", () => {
     expect(planSkillImport(skills, { name: "alpha" })).toEqual({ action: "duplicate", existingId: "a", skill: skills[0] });
     expect(planSkillImport(skills, { name: "Beta" })).toEqual({ action: "add", existingId: null, skill: null });
     expect(planSkillImport([], { name: "Alpha" })).toMatchObject({ action: "add" });
+  });
+
+  it("detects a duplicate across normalisation and sigma forms", () => {
+    expect(planSkillImport([{ id: "a", name: "Cafe\u0301" }], { name: "Caf\u00e9" })).toMatchObject({
+      action: "duplicate",
+      existingId: "a",
+    });
+    expect(planSkillImport([{ id: "g", name: "\u039f\u0394\u039f\u03a3" }], { name: "\u03bf\u03b4\u03bf\u03c3" })).toMatchObject({
+      action: "duplicate",
+      existingId: "g",
+    });
   });
 
   it("never targets a built-in preset or external pack", () => {

@@ -448,13 +448,16 @@ export function skillErrorMessage(error) {
   return message.startsWith("agent.skills.") ? message : "agent.skills.invalid";
 }
 
+/** One identity for a skill name: the same fold the search matches with, trimmed. */
+function skillNameKey(name) {
+  return foldSearchText(String(name ?? "").trim());
+}
+
 /** Adds a skill once: by id it is a no-op, a same-name entry is updated in place. */
 export function installSkill(skills, entry) {
   const list = Array.isArray(skills) ? skills : [];
   if (!entry || list.some((skill) => skill?.id === entry.id)) return list;
-  const sameName = list.find(
-    (skill) => String(skill?.name ?? "").toLowerCase() === String(entry.name ?? "").toLowerCase(),
-  );
+  const sameName = list.find((skill) => skillNameKey(skill?.name) === skillNameKey(entry.name));
   if (!sameName) return [...list, entry];
   return list.map((skill) =>
     skill.id === sameName.id
@@ -533,12 +536,12 @@ export function planSkillFileImport(skills, raw, fallbackName = "Untitled Skill"
 /** Decides whether an imported skill is new or duplicates an existing name. */
 export function planSkillImport(skills, parsed) {
   const list = Array.isArray(skills) ? skills : [];
-  const name = String(parsed?.name ?? "").trim().toLowerCase();
+  const name = skillNameKey(parsed?.name);
   // Never treat a built-in preset or an external pack as the duplicate target:
   // importing a same-named file must not overwrite their content.
   const presetIds = new Set(DESIGN_SKILL_PRESETS.map((preset) => preset.id));
   const editable = list.filter((skill) => !presetIds.has(skill?.id) && !matchExternalSkillPack(skill));
-  const existing = name ? editable.find((skill) => String(skill?.name ?? "").trim().toLowerCase() === name) : null;
+  const existing = name ? editable.find((skill) => skillNameKey(skill?.name) === name) : null;
   return existing
     ? { action: "duplicate", existingId: existing.id, skill: existing }
     : { action: "add", existingId: null, skill: null };
@@ -571,7 +574,7 @@ export function validateSkillFields({ name = "", description = "", content = "" 
   if (
     editingId &&
     (Array.isArray(skills) ? skills : []).some(
-      (skill) => skill.id !== editingId && String(skill.name).toLowerCase() === trimmedName.toLowerCase(),
+      (skill) => skill.id !== editingId && skillNameKey(skill.name) === skillNameKey(trimmedName),
     )
   ) {
     return "agent.skills.duplicateName";
@@ -661,7 +664,7 @@ export function matchExternalSkillPack(skill) {
   if (!skill || typeof skill !== "object") return null;
   return (
     EXTERNAL_SKILL_PACKAGES.find(
-      (pack) => pack.id === skill.id || pack.name.toLowerCase() === String(skill.name || "").toLowerCase(),
+      (pack) => pack.id === skill.id || skillNameKey(pack.name) === skillNameKey(skill.name),
     ) || null
   );
 }
