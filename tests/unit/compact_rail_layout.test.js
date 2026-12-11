@@ -47,6 +47,25 @@ describe("compact rail layout (tablet band)", () => {
     expect(insets.left).toBeLessThan(80);
   });
 
+  it("fits the artboard with the rail insets, not the full inspector", () => {
+    // The editor only puts the camera on the rail layout when the shared
+    // camera hook knows the band: without it, Fit reserves two 256px panel
+    // columns that are actually 44px pills and shrinks the artboard for no
+    // reason at 769-1023px.
+    const hook = readFileSync(
+      "src/canvas/components/editor_hooks/use_editor_shared_camera.js",
+      "utf8",
+    );
+    expect(hook).toContain("compactRail");
+    const calls = [...hook.matchAll(/editorPanelLayout\(\{([\s\S]*?)\}\)/g)];
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls) expect(call[1]).toContain("compactRail");
+    const editor = readFileSync("src/canvas/components/image_editor.jsx", "utf8");
+    const start = editor.indexOf("useEditorSharedCamera({");
+    const callSite = editor.slice(start, editor.indexOf("});", start));
+    expect(callSite).toContain("compactRail");
+  });
+
   it("renders Layers as well as the inspector in the rail band", () => {
     const shown = editorPanelVisibility({
       multi: false,

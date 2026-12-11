@@ -1425,6 +1425,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     multi, visible, freeStageRef, artboardLayerRef, freeGridRef,
     freeLayouts, layoutById, nodeIds, focusedId, presentationId, swapPanels,
     layersPanelShown, propertiesOpen, historyOpen: historyPanelOpen,
+    compactRail,
     enginesRef, readySignature,
     editorRememberCamera, editingGroupId, getGroupCamera, saveGroupCamera,
     pendingArtboardFitId, pendingNavigationRef, setEditorCamera,
