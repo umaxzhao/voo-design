@@ -30,7 +30,7 @@ export const EDITOR_MODULES = [
       "workspace.bitmap-import",
     ],
     suites: [
-      "project-picker", "titlebar-file-actions", "welcome-model-menu", "welcome-prompt-actions", "welcome-draft-trash", "ui-home-settings", "welcome-covers", "welcome-cover-retry",
+      "project-picker", "titlebar-file-actions", "welcome-model-menu", "welcome-prompt-actions", "welcome-draft-trash", "ui-home-settings", "welcome-covers", "welcome-cover-retry", "welcome-a11y",
       "editor-resources", "editor-resources-built", "editor-startup", "shortcut-catalog", "section-shortcut", "canvas-fit-shortcuts", "shortcut-audit-more", "shortcut-audit-reorder", "shortcut-audit-colour-settings", "zoom-to-selection", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-recent-prune", "workspace-name-conflict", "image-delete-resource", "image-replace-undo", "video-delete-resource", "video-fixture-delete-resource", "export-document-change", "media-export-write-recovery", "close-unsaved-prompt", "welcome-import-references", "tab-close-shortcut", "toolbar-menu-a11y", "hide-panels", "bottom-bar", "left-toolbar", "toolbar-align", "qa_flows", "welcome-type-row",
       "community-style-kinds",
       "community-style-images",
@@ -123,7 +123,7 @@ export const EDITOR_MODULES = [
       "tests/unit/skia-rect-scene-cache.test.js",
       "src/canvas/editor/stage_picture_cache.js", "tests/unit/raster_tiles.test.js", "tests/e2e/canvas-camera-parity.mjs",
       "tests/e2e/canvas-fps-gate.mjs", "tests/unit/canvas-fps-gate.test.js", "tests/e2e/canvas-pan-modes.e2e.mjs", "tests/e2e/canvas-touch-inertia.e2e.mjs",
-      "tests/e2e/editor-camera-driver.mjs", "tests/e2e/canvas-drag-camera.e2e.mjs", "tests/e2e/online-alt-group.smoke.mjs", "tests/e2e/online-editor-smoke.mjs", "tests/e2e/canvas-touch-pan.e2e.mjs", "tests/e2e/canvas-large-document.e2e.mjs", "tests/e2e/canvas-handle-boundary.e2e.mjs",
+      "tests/e2e/editor-camera-driver.mjs", "tests/e2e/canvas-drag-camera.e2e.mjs", "tests/e2e/camera-lod-settle.e2e.mjs", "src/canvas/editor/camera_motion.js", "tests/unit/camera_lod_scene.test.js", "tests/e2e/online-alt-group.smoke.mjs", "tests/e2e/online-editor-smoke.mjs", "tests/e2e/canvas-touch-pan.e2e.mjs", "tests/e2e/canvas-large-document.e2e.mjs", "tests/e2e/canvas-handle-boundary.e2e.mjs",
       "src/canvas/editor/workspace-free-artwork.js", "src/canvas/editor/workspace-artwork-picture.js",
       "src/canvas/editor/hit-region-path.js",
       "src/canvas/editor/workspace-artwork-stamp.js", "tests/unit/workspace-artwork-picture.test.js", "tests/unit/workspace-artwork-stamp.test.js",
@@ -152,8 +152,8 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "editor-canvas-navigation", "editor-snapping", "drag-outside-canvas", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
-      "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "canvas-drag-camera", "canvas-touch-pan", "canvas-touch-inertia", "canvas-large-document", "canvas-handle-boundary",
-      "editor-motion-timeline", "four-corner-handles", "resume-export",
+      "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "camera-lod-settle", "canvas-drag-camera", "canvas-touch-pan", "canvas-touch-inertia", "canvas-large-document", "canvas-handle-boundary",
+      "editor-motion-timeline", "four-corner-handles", "resume-export", "editor-grid-panels",
     ],
     remaining: [
       "Hardware FPS/memory gates run separately; passing geometry tests does not establish performance parity.",
@@ -576,7 +576,7 @@ export const EDITOR_MODULES = [
       "pending-integration", "agent-model-catalog", "editor-loading", "editor-optional-loading", "comments-loading", "comments-lifecycle", "keyboard-a11y", "hand-tool-and-large-canvas",
       "editor-refactor", "editor-context", "editor-page-composition", "local-service", "canvas-live-preview", "agent-authoring",
       "browser-compat", "feature-detection", "fallback-matrix", "offline-behaviour", "offline-shell",
-      "agent_cancel_polish", "editor-grid-panels", "mobile-suggestions-focus", "mobile-frame-label-target", "export-bridge-stability", "desktop-focus-walk", "agent_tools", "agent_pencil_tools", "agent-selection-context", "agent-suggestions", "mint-frame",
+      "agent_cancel_polish", "mobile-suggestions-focus", "mobile-frame-label-target", "export-bridge-stability", "desktop-focus-walk", "agent_tools", "agent_pencil_tools", "agent-selection-context", "agent-suggestions", "mint-frame",
       "mcp_gateway", "html-sanitize", "nano-banana-editor", "offline-app-shell",
     ],
     remaining: [
