@@ -163,6 +163,11 @@ export function shouldApplySearchChange(composing) {
   return !composing;
 }
 
+/** Escape cancels the IME candidate list; it must not also wipe the query. */
+export function shouldClearSearchOnEscape(composing) {
+  return !composing;
+}
+
 /** Enter confirms an IME candidate; it must not submit the form mid-composition. */
 export function shouldSubmitOnEnter(composing) {
   return !composing;

@@ -72,6 +72,7 @@ import {
   shouldAnnounceEmptySearch,
   pushSearchHistory,
   shouldApplySearchChange,
+  shouldClearSearchOnEscape,
   shouldSubmitOnEnter,
   skillRowLabel,
   nextAnnouncement,
@@ -1380,10 +1381,11 @@ export default function AgentSkillsSettings() {
             setQuery(event.target.value);
           }}
           onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              setQuery("");
-            }
+            if (event.key !== "Escape") return;
+            // While composing, Escape belongs to the IME candidate window.
+            if (!shouldClearSearchOnEscape(composingRef.current)) return;
+            event.preventDefault();
+            setQuery("");
           }}
           placeholder={t("agent.skills.searchPlaceholder")}
         />
