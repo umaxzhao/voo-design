@@ -558,3 +558,14 @@ The page switcher, font list and swatch grid gained arrow/Home/End handling (the
 | Opacity slider | same shared `sliderKeyValue` handler | same | n/a | handled by the picker | PASS (`focus-visible:ring-2` accent ring) |
 
 The hue and opacity sliders were pointer-only divs; they now have `role="slider"`, `tabIndex`, ARIA values, arrow/PageUp/PageDown/Home/End stepping and a focus-visible ring. `tests/unit/color_slider_keyboard.test.js` covers the stepping helper and ran green twice together with the swatch and menu navigation tests (10 tests). Browser verification: Enter on a swatch set the layer fill to #000000, Escape closed the picker and focused the Fill button, and the hue slider moved 0 -> 1 -> 360 -> 0 with ArrowRight/End/Home. Commit `ef2246a4`.
+
+## Hex input, eyedropper and gradient stops (local branch)
+
+| Control | Keyboard result |
+|---|---|
+| Hex input | PASS - invalid text keeps the old colour and sets `aria-invalid` + a rose ring; a valid value (`ff0000`, `abc`, `#11223344`) applies on Enter; Escape reverts. Verified in the browser. |
+| Eyedropper | PASS - it is already a native button (`aria-label="Pick color from screen"`), reachable by Tab and activated by Enter/Space; the OS screen picker itself cannot be automated. |
+| Gradient stop handle | PASS (unit) - now `role="slider"` with `aria-valuenow`: ArrowLeft/Right move 1%, Home/End clamp to 0/100, ArrowUp/Down focus the adjacent stop, Delete removes (above the 2-stop minimum), and focusing a handle selects it. |
+| Gradient bar | PASS (unit) - ArrowLeft/Right select the adjacent stop, Delete removes the active stop. |
+
+The gradient-stop browser check could not be completed because switching the fill to a gradient was not reachable through the automated picker path in this pass; the behaviour is covered by `tests/unit/gradient_stops_keyboard.test.js` (pure stop/move/adjacent helpers). Hex feedback is covered by `tests/unit/hex_field_validation.test.js`; both ran green twice with the existing gradient and slider tests (12 tests). Commit `6f53c4c6`.
