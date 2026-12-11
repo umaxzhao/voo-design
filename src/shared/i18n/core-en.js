@@ -133,6 +133,8 @@ export default {
   "node.rendererSaveFailed": "Could not save changes. Reload stopped.",
   "common.loading": "Loading…",
   "common.close": "Close",
+  "offline.updateAvailable": "A new version is available.",
+  "offline.reload": "Reload",
   "common.apply": "Apply",
   "common.search": "Search",
   "common.noResults": "No results",

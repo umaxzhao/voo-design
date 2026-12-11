@@ -14,6 +14,8 @@ import { AppErrorBoundary } from "./shared/app_error_boundary.jsx";
 import { installGlobalErrorHandlers } from "./shared/error_collector.js";
 import { installTauriDesktopBridge } from "./shared/tauri_desktop_bridge.js";
 import { installLocalDesktopBridge } from "./shared/local_desktop_bridge.js";
+import { registerOfflineShell } from "./shared/offline_shell.js";
+import { showOfflineShellUpdatePrompt } from "./shared/offline_shell_prompt.js";
 
 function storedLocale() {
   try {
@@ -59,6 +61,9 @@ async function bootstrap() {
       console.error("[bootstrap] Root render exception:", err);
     }
   }
+
+  // Flag-gated (VITE_OFFLINE_SHELL=1): no worker is registered in normal builds.
+  registerOfflineShell({ onUpdateAvailable: () => showOfflineShellUpdatePrompt() });
 }
 
 bootstrap();
