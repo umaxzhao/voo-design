@@ -8,10 +8,10 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
     align-items: center;
-    height: 42px;
-    min-height: 42px;
+    height: 48px;
+    min-height: 48px;
     flex-wrap: nowrap;
-    padding: 2px 6px;
+    padding: 0 6px;
   }
 
   .app-title-bar .app-title-brand-row {
