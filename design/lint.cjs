@@ -100,19 +100,23 @@ function looksLikeStyleClassString(text) {
   return valueTokens >= 2 || strongTokens >= 1;
 }
 
-/** String initialisers of a variable declarator, as `[node, text]`. */
-function constantStrings(node) {
-  const init = node.init;
-  if (!init) return [];
-  if (init.type === "Literal" && typeof init.value === "string") {
-    return [[init, init.value]];
+/** String values of an expression, as `[node, text]`. */
+function stringValues(expression) {
+  if (!expression) return [];
+  if (expression.type === "Literal" && typeof expression.value === "string") {
+    return [[expression, expression.value]];
   }
-  if (init.type === "TemplateLiteral") {
-    return init.quasis
+  if (expression.type === "TemplateLiteral") {
+    return expression.quasis
       .map((quasi) => [quasi, quasi.value.raw])
       .filter(([, text]) => text.trim().length > 0);
   }
   return [];
+}
+
+/** String initialisers of a variable declarator, as `[node, text]`. */
+function constantStrings(node) {
+  return stringValues(node.init);
 }
 
 function wrapRuleWithContrast(baseRule) {
@@ -222,6 +226,21 @@ function wrapRuleWithContrast(baseRule) {
           }
         },
 
+        // A class string assigned after its declaration (`let cls; cls = …`)
+        // is the same UI as one written in the initialiser, but it is not a
+        // VariableDeclarator. Without this listener every branch assigned later
+        // escaped the gate while the `let cls = …` default was judged.
+        AssignmentExpression(node) {
+          for (const [strNode, text] of stringValues(node.right)) {
+            if (!looksLikeStyleClassString(text)) continue;
+            if (originalJsxAttr) {
+              originalJsxAttr({ type: "JSXAttribute", value: strNode });
+            }
+            reportContrast(strNode, text);
+            aiTells.checkClassText(report, strNode, text, text);
+          }
+        },
+
         ...aiTells.createIconTileListeners(report),
       };
     },
@@ -280,20 +299,41 @@ const LABEL = {
   shadowCard: "shadow",
   border: "border",
   emoji: "emoji",
+  syntax: "syntax",
   ...aiTells.LABEL,
 };
 
-async function lintCode(linter, code, filePath = "snippet.jsx") {
-  const [result] = await linter.lintText(code, { filePath });
-  return result.messages
-    .filter((m) => m.ruleId === RULE_ID)
-    .map((m) => ({
-      line: m.line,
-      column: m.column,
-      label: LABEL[m.messageId] || "design",
-      messageId: m.messageId,
-      message: m.message,
-    }));
+/**
+ * One ESLint message as a finding, or null when it is not ours.
+ *
+ * A file the parser rejects has no `ruleId` at all, so filtering on the rule
+ * alone would drop it and the gate would call an uncompilable file clean. A
+ * duplicated import binding is the usual cause: two commits add the same
+ * import on different lines and the merge is textually clean.
+ */
+function toFinding(message) {
+  if (message.fatal) {
+    return {
+      line: message.line,
+      column: message.column,
+      label: LABEL.syntax,
+      messageId: null,
+      message: message.message,
+    };
+  }
+  if (message.ruleId !== RULE_ID) return null;
+  return {
+    line: message.line,
+    column: message.column,
+    label: LABEL[message.messageId] || "design",
+    messageId: message.messageId,
+    message: message.message,
+  };
 }
 
-module.exports = { createLinter, lintCode, RULE_ID, LABEL };
+async function lintCode(linter, code, filePath = "snippet.jsx") {
+  const [result] = await linter.lintText(code, { filePath });
+  return result.messages.map(toFinding).filter(Boolean);
+}
+
+module.exports = { createLinter, lintCode, toFinding, RULE_ID, LABEL };

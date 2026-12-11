@@ -33,11 +33,14 @@ export function useRunningLocalModel(
     let active = true;
     let timer = null;
     const read = async () => {
+      // Declared for the reschedule below: it runs after the try/catch, so a
+      // block-scoped const inside try would be out of scope there.
+      let loadedModelId = null;
       try {
         const endpoint =
           getConnectedVooEngineEndpoint() || VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT;
         const health = await fetchVooEngineHealth(endpoint, { timeoutMs: 1500 });
-        const loadedModelId = loadedLocalLlmModelId(health);
+        loadedModelId = loadedLocalLlmModelId(health);
         let plannedModelId = null;
         if (!loadedModelId) {
           const plan = await fetchVooEnginePlannedLlm(endpoint, requestedModelId, {

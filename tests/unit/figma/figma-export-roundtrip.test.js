@@ -517,7 +517,8 @@ it("keeps newlines, emoji and RTL text", async () => {
   expect(back.document.nodes.map((n) => n.text)).toEqual(samples);
 });
 
-it("reads a large document back whole", async () => {
+// 20k layers: ~2s alone, over the 5s default under the full suite's parallel load.
+it("reads a large document back whole", { timeout: 30_000 }, async () => {
   const frames = 10, perFrame = 2000;
   const nodes = [];
   for (let f = 0; f < frames; f++) nodes.push({ id: "f" + f, name: "Frame" + f, kind: "group", isFrame: true, x: f * 100, y: 0, width: 2000, height: 2000 });

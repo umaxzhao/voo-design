@@ -27,7 +27,8 @@ export default function AgentContextChip({ context, onDetach, t }) {
           data-testid="agent-context-detach"
           onClick={onDetach}
           aria-label={t("agent.panel.removeContext")}
-          className="flex size-5 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white"
+          // 24x24 meets WCAG 2.5.8; the 12px glyph keeps the chip compact.
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-neutral-400 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
         >
           <X size={12} aria-hidden="true" />
         </button>

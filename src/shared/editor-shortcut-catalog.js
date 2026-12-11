@@ -29,9 +29,9 @@ export const DESIGN_SHORTCUT_GROUPS = Object.freeze([
     titleKey: "editor.shortcuts.group.tools",
     shortcuts: Object.freeze([
       Object.freeze({ key: "V / A", labelKey: "editor.tool.select" }),
+      Object.freeze({ key: "Q", labelKey: "editor.tool.perspective" }),
       Object.freeze({ key: "F", labelKey: "editor.tool.frame" }),
       Object.freeze({ key: "⇧S", labelKey: "editor.tool.section" }),
-      Object.freeze({ key: "⌘T / Q", labelKey: "editor.tool.transform" }),
       Object.freeze({ key: "Z", labelKey: "editor.tool.region", noteKey: "editor.shortcut.requiresImage" }),
       Object.freeze({ key: "M", labelKey: "editor.tool.marquee", noteKey: "editor.shortcut.requiresImage" }),
       Object.freeze({ key: "W", labelKey: "editor.tool.wand", noteKey: "editor.shortcut.requiresImage" }),
@@ -49,7 +49,7 @@ export const DESIGN_SHORTCUT_GROUPS = Object.freeze([
       Object.freeze({ key: "I", labelKey: "editor.tool.dropper" }),
       Object.freeze({ key: "H", labelKey: "editor.tool.hand" }),
       Object.freeze({ key: "G", labelKey: "editor.tool.fill" }),
-      Object.freeze({ key: "G", labelKey: "editor.tool.gradient" }),
+      Object.freeze({ key: "G", labelKey: "editor.tool.gradient", noteKey: "editor.shortcut.fillFamily" }),
     ]),
   }),
   Object.freeze({
@@ -67,7 +67,7 @@ export const DESIGN_SHORTCUT_GROUPS = Object.freeze([
       Object.freeze({ key: "⇧V", labelKey: "editor.shortcut.flipVertical" }),
       Object.freeze({ key: "⌘D", labelKey: "editor.menu.duplicate" }),
       Object.freeze({ key: "⌘X", labelKey: "editor.menu.cut" }),
-      Object.freeze({ key: "X", labelKey: "editor.shortcut.swapColors" }),
+      Object.freeze({ key: "X", labelKey: "editor.shortcut.swapColors", noteKey: "editor.shortcut.requiresColorTool" }),
       Object.freeze({ key: "⇧⌘\\", labelKey: "editor.shortcut.fillForeground" }),
       Object.freeze({ key: "⌥\\", labelKey: "editor.shortcut.fillBackground" }),
       Object.freeze({ key: "⌘J", labelKey: "editor.menu.layerFromSelection" }),
@@ -98,7 +98,7 @@ export const DESIGN_SHORTCUT_GROUPS = Object.freeze([
         key: "⇧[ / ⇧]",
         labelKey: "editor.shortcut.brushHardness",
       }),
-      Object.freeze({ key: "⌘1–7", labelKey: "editor.shortcut.toolMode" }),
+      Object.freeze({ key: "⌘1–7", labelKey: "editor.shortcut.toolMode", noteKey: "editor.shortcut.toolModeContext" }),
     ]),
   }),
   Object.freeze({

@@ -13,6 +13,13 @@
     min-height: 44px !important;
   }
 
+  /* The project switcher is a primary mobile target: the generic 44px
+     title-bar minimum above must not shrink it below the 48px contract. */
+  [data-testid="editor-top-bar"] [data-testid="mobile-project-switcher"] {
+    min-width: 48px !important;
+    min-height: 48px !important;
+  }
+
   /* Export format chips were 36-43px wide at 390px. */
   [data-testid="design-export-dialog"] button {
     min-width: 44px;

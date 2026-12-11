@@ -112,6 +112,29 @@ describe("welcome dashboard interactions", () => {
       expect(setSortMenuOpen).toHaveBeenCalledWith(true);
     });
 
+    it("keeps the list-row star and more actions at the 24px target size", () => {
+      const item = { id: "file-1", name: "Poster.voo", updatedAt: Date.now(), category: "Design" };
+      const tree = WelcomeFileCollection({
+        ...baseProps,
+        mode: "list",
+        activeTab: "recents",
+        activeFolder: "",
+        items: [item],
+        fileList: [item],
+      });
+      const titled = findElements(
+        tree,
+        (el) => el.type === "button" && typeof el.props?.title === "string",
+      );
+      for (const title of ["welcome.actions.star", "welcome.actions.more"]) {
+        const button = titled.find((el) => el.props.title === title);
+        expect(button, title).toBeTruthy();
+        const classes = String(button.props.className).split(/\s+/);
+        // WCAG 2.5.8: a 13-14px icon needs 6px of padding on each side to reach 24px.
+        expect(classes, title).toContain("p-1.5");
+      }
+    });
+
     it("opens the action menu instead of auto-restoring when clicking a trashed file card", () => {
       const handleRestore = vi.fn();
       const setActiveMenuId = vi.fn();

@@ -8,15 +8,15 @@ import path from "node:path";
 
 const verifier = path.resolve("deliverables/windows-storyboard-acceptance/verify-acceptance-report.mjs");
 
+// A real MP4 (video + audio): the verifier probes it with ffprobe whenever the
+// host has ffprobe, so a hand-built header blob would only pass on hosts without it.
+function realMp4() {
+  return fs.readFileSync("tests/fixtures/media/multi-audio.mp4");
+}
+
 function fixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "voo-verify-"));
-  const mp4 = Buffer.alloc(240);
-  mp4.writeUInt32BE(20, 0);
-  mp4.write("ftypisom", 4);
-  mp4.write("moov", 40);
-  mp4.write("mdat", 60);
-  mp4.write("avc1", 80);
-  mp4.write("mp4a", 100);
+  const mp4 = realMp4();
   const mp4Path = path.join(dir, "movie.mp4");
   fs.writeFileSync(mp4Path, mp4);
   const srt = "1\n00:00:00,000 --> 00:00:01,000\n中文字幕\n";
@@ -53,7 +53,29 @@ function verify(reportPath) {
   return spawnSync(process.execPath, [verifier, reportPath, "--allow-structural-only"], { encoding: "utf8" });
 }
 
+const hasFfprobe = spawnSync("ffprobe", ["-version"], { encoding: "utf8" }).status === 0;
+
 describe("Windows acceptance verifier", () => {
+  // The fixture must be a decodable MP4: with ffprobe installed (Linux hosts)
+  // the verifier probes it, so a structurally-only fake passes on macOS and
+  // fails on Linux for a reason that has nothing to do with the product.
+  it.runIf(hasFfprobe)("uses a fixture MP4 that ffprobe can decode", () => {
+    const { dir, report } = fixture();
+    try {
+      const probe = spawnSync(
+        "ffprobe",
+        ["-v", "error", "-show_entries", "stream=codec_type", "-of", "json", report.artifacts.mp4Path],
+        { encoding: "utf8" },
+      );
+      expect(probe.status, probe.stderr).toBe(0);
+      const kinds = new Set(JSON.parse(probe.stdout).streams.map((stream) => stream.codec_type));
+      expect(kinds.has("video")).toBe(true);
+      expect(kinds.has("audio")).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("accepts a complete Storyboard report with MP4/SRT artifacts", () => {
     const { dir, reportPath } = fixture();
     try {
@@ -153,13 +175,7 @@ describe("Windows acceptance verifier", () => {
       const packageRoot = path.resolve("deliverables/windows-storyboard-acceptance");
       const copy = path.join(dir, "package");
       fs.cpSync(packageRoot, copy, { recursive: true });
-      const mp4 = Buffer.alloc(240);
-      mp4.writeUInt32BE(20, 0);
-      mp4.write("ftypisom", 4);
-      mp4.write("moov", 40);
-      mp4.write("mdat", 60);
-      mp4.write("avc1", 80);
-      mp4.write("mp4a", 100);
+      const mp4 = realMp4();
       const reports = path.join(copy, "reports");
       fs.mkdirSync(reports, { recursive: true });
       const mp4Path = path.join(reports, "movie.mp4");

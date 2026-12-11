@@ -98,7 +98,9 @@ async function loadedPage() {
   return { useDesignStore, pageId, original: page.data.editorDoc };
 }
 
-describe("draft-format crash recovery", () => {
+// Spawns and inspects real draft files: ~1.6 s alone, past the 5 s default when
+// the full suite runs in parallel.
+describe("draft-format crash recovery", { timeout: 30_000 }, () => {
   it("recovers the edited document after a crash and decodes an older draft", async () => {
     const { useDesignStore, pageId, original } = await loadedPage();
     const edited = JSON.parse(JSON.stringify(original));

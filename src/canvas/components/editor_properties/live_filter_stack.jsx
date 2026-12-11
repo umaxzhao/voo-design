@@ -37,6 +37,39 @@ function accentForFilterKind(kind) {
   return KIND_GROUP_ACCENT.effect;
 }
 
+/** Row and popover actions share one 24px target with a keyboard focus ring. */
+const stackActionClass =
+  "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-neutral-400";
+
+/** The enable switch: a 24px target wrapped around the small status dot. */
+function FilterSwitch({ kind, enabled, label, onToggle, testId = undefined }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={enabled}
+      onClick={onToggle}
+      aria-label={label}
+      data-testid={testId}
+      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+    >
+      <span
+        aria-hidden="true"
+        className={`size-2 rounded-full transition-colors ${enabled ? "" : "bg-neutral-600"}`}
+        style={enabled ? { backgroundColor: accentForFilterKind(kind) } : undefined}
+      />
+    </button>
+  );
+}
+
+FilterSwitch.propTypes = {
+  kind: PropTypes.string.isRequired,
+  enabled: PropTypes.bool.isRequired,
+  label: PropTypes.string.isRequired,
+  onToggle: PropTypes.func.isRequired,
+  testId: PropTypes.string,
+};
+
 export default function LiveFilterStack({
   object,
   liveFilters = object?.adjustments?.liveFilters ?? [],
@@ -186,16 +219,11 @@ export default function LiveFilterStack({
         >
           <div className="mb-3 flex items-center justify-between pb-2.5 px-0.5">
             <div className="flex min-w-0 items-center gap-2">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={entry.enabled}
-                onClick={() => toggleEntry(entry.id)}
-                className={`size-2 shrink-0 rounded-full transition-colors ${
-                  entry.enabled ? "" : "bg-neutral-600"
-                }`}
-                style={entry.enabled ? { backgroundColor: accentForFilterKind(entry.kind) } : undefined}
-                aria-label={`${entry.kind}: ${entry.enabled ? t("editor.liveFilters.enabled") : t("editor.liveFilters.disabled")}`}
+              <FilterSwitch
+                kind={entry.kind}
+                enabled={entry.enabled}
+                onToggle={() => toggleEntry(entry.id)}
+                label={`${entry.kind}: ${entry.enabled ? t("editor.liveFilters.enabled") : t("editor.liveFilters.disabled")}`}
               />
               <span className="truncate text-[12px] font-medium font-mono text-neutral-100 uppercase tracking-wider">
                 {t(adjustmentLabelKey(entry.kind))}
@@ -326,17 +354,12 @@ export default function LiveFilterStack({
               data-testid={`live-filter-entry-${entry.kind}`}
             >
               <div className="flex min-w-0 flex-1 items-center gap-2">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={entry.enabled}
-                  onClick={() => toggleEntry(entry.id)}
-                  className={`size-2 shrink-0 rounded-full transition-colors ${
-                    entry.enabled ? "" : "bg-neutral-600"
-                  }`}
-                  style={entry.enabled ? { backgroundColor: accentForFilterKind(entry.kind) } : undefined}
-                  aria-label={`${entry.kind}: ${entry.enabled ? t("editor.liveFilters.enabled") : t("editor.liveFilters.disabled")}`}
-                  data-testid={`live-filter-toggle-${entry.kind}`}
+                <FilterSwitch
+                  kind={entry.kind}
+                  enabled={entry.enabled}
+                  onToggle={() => toggleEntry(entry.id)}
+                  label={`${entry.kind}: ${entry.enabled ? t("editor.liveFilters.enabled") : t("editor.liveFilters.disabled")}`}
+                  testId={`live-filter-toggle-${entry.kind}`}
                 />
                 <button
                   type="button"
@@ -346,29 +369,32 @@ export default function LiveFilterStack({
                     if (nextId) onOpenEntry?.(entry.id);
                   }}
                   aria-expanded={isEditing}
-                  className={`min-w-0 flex-1 truncate text-left text-[11px] font-mono uppercase transition-colors focus-visible:outline-none ${
+                  data-testid={`live-filter-open-${entry.kind}`}
+                  className={`flex h-6 min-w-0 flex-1 items-center text-left text-[11px] font-mono uppercase transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
                     entry.enabled ? "text-neutral-200 hover:text-white" : "text-neutral-500"
                   }`}
                 >
-                  {t(adjustmentLabelKey(entry.kind))}
+                  <span className="truncate">{t(adjustmentLabelKey(entry.kind))}</span>
                 </button>
               </div>
               <div className="flex shrink-0 items-center gap-0.5">
                 <button
                   type="button"
                   onClick={() => moveEntry(index, -1)}
+                  disabled={index === 0}
                   aria-label={t("editor.liveFilters.moveUp")}
                   data-testid={`live-filter-move-up-${entry.kind}`}
-                  className="px-1 text-[10px] text-neutral-400 hover:text-white"
+                  className={stackActionClass}
                 >
                   <IconChevronUp size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   onClick={() => moveEntry(index, 1)}
+                  disabled={index === liveFilters.length - 1}
                   aria-label={t("editor.liveFilters.moveDown")}
                   data-testid={`live-filter-move-down-${entry.kind}`}
-                  className="px-1 text-[10px] text-neutral-400 hover:text-white"
+                  className={stackActionClass}
                 >
                   <IconChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -398,10 +424,10 @@ export default function LiveFilterStack({
                         : t("editor.liveFilters.maskFromSelection")
                     }
                     data-testid={`live-filter-mask-${entry.kind}`}
-                    className={`px-1 text-[10px] font-mono disabled:cursor-default disabled:opacity-30 ${
+                    className={`${stackActionClass} font-mono ${
                       entry.mask
                         ? "text-[#a7ffd4] hover:text-white"
-                        : "text-neutral-400 hover:text-white"
+                        : ""
                     }`}
                   >
                     M
@@ -415,7 +441,7 @@ export default function LiveFilterStack({
                   }}
                   aria-label={t("editor.liveFilters.remove")}
                   data-testid={`live-filter-remove-${entry.kind}`}
-                  className="px-1 text-[11px] text-neutral-400 hover:text-white"
+                  className={`${stackActionClass} text-[11px]`}
                 >
                   ×
                 </button>

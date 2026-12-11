@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { CN_STYLES } from "../../src/canvas/cn_styles_index.js";
+import { buildCnStyles } from "../../scripts/build-cn-styles-index.mjs";
 import { CN_DESIGN_SYSTEMS, buildCatalogDesignSystems } from "../../src/canvas/design_systems.js";
 import { STRINGERS_STYLES } from "../../src/canvas/stringers_styles_index.js";
 import { STRINGERS_APP_TYPES } from "../../src/canvas/stringers_styles_index.js";
@@ -95,6 +96,13 @@ describe("cn DESIGN.md and index agree", () => {
     expect(tokens.radius).toMatchObject({ card: 18, pill: 999, control: 12, panel: 26 });
     expect(tokens.type.mobile).toMatchObject({ display: 44, title: 30, body: 17, caption: 13 });
     expect(tokens.type.desktop).toMatchObject({ display: 44, body: 17 });
+  });
+
+  it("keeps the checked-in index equal to a fresh build from the specs", () => {
+    // The index is generated, so a spec edit that is not followed by
+    // `node scripts/build-cn-styles-index.mjs` must fail here instead of
+    // shipping a gallery card that disagrees with its DESIGN.md.
+    expect(CN_STYLES).toEqual(buildCnStyles());
   });
 
   it("uses a declared gallery family for every style", () => {

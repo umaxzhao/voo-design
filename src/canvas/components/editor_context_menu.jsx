@@ -52,6 +52,7 @@ export default function EditorContextMenu({
   onImportMedia = null,
   onOpenShortcuts = null,
   returnFocusTo = null,
+  suppressInitialClick = false,
 }) {
   const { t } = useI18n();
   const isMac = isMacPlatform();
@@ -60,6 +61,11 @@ export default function EditorContextMenu({
     engine?.getDocument?.()?.canvasType === "3d";
   const ref = useContextMenuBounds(x, y);
   const invokerRef = useRef(null);
+  // A long-press opens the menu under the finger. Lifting it synthesises a
+  // click at that point, which must not activate whatever item is underneath.
+  // The flag clears on a real pointer/key press inside the menu, so the next
+  // intentional interaction is unaffected.
+  const suppressClickRef = useRef(suppressInitialClick);
   const submenuState = useState(null);
   const [codeDialogOpen, setCodeDialogOpen] = useState(false);
   const activeTargetNodeId =
@@ -200,6 +206,18 @@ export default function EditorContextMenu({
       <div
         ref={ref}
         tabIndex={-1}
+        onPointerDownCapture={() => {
+          suppressClickRef.current = false;
+        }}
+        onKeyDownCapture={(event) => {
+          if (event.key === "Enter" || event.key === " ") suppressClickRef.current = false;
+        }}
+        onClickCapture={(event) => {
+          if (!suppressClickRef.current) return;
+          suppressClickRef.current = false;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
         onPointerOver={(event) => {
           const row = event.target.closest?.("[role=menuitem]");
           if (
@@ -353,4 +371,6 @@ EditorContextMenu.propTypes = {
   onDetachInstance: PropTypes.func,
   /** Opens the editor's file picker for clip or sound import. */
   onImportMedia: PropTypes.func,
+  /** Swallows the synthetic click that follows the long-press that opened it. */
+  suppressInitialClick: PropTypes.bool,
 };

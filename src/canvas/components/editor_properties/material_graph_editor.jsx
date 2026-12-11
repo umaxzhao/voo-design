@@ -8,7 +8,7 @@ import {
 } from "../../editor/material_graph.js";
 
 const FIELD =
-  "h-6 min-w-0 rounded-md bg-neutral-900 px-1.5 text-[10px] text-neutral-100 outline-none focus:ring-1 focus:ring-[#b2ffd6]/60";
+  "h-6 min-w-0 rounded-md bg-neutral-900 px-1.5 text-[10px] text-neutral-100 outline-none focus:ring-1 focus:ring-[#a7ffd4]/60";
 
 export const DEFAULT_MATERIAL_GRAPH = Object.freeze({
   nodes: [

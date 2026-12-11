@@ -64,12 +64,13 @@ import {
   updateSkill,
   validateSkillFields,
   resolveExternalSkillPacks,
+  saveExternalSkillPackVersion,
   setExternalSkillPackStatus,
-  setExternalSkillPackVersion,
   skillGroupCounts,
   SKILL_SOURCE_COLORS,
   shouldAnnounceEmptySearch,
   shouldApplySearchChange,
+  shouldSubmitOnEnter,
   skillRowLabel,
   nextAnnouncement,
   nextCustomLimit,
@@ -520,6 +521,7 @@ export default function AgentSkillsSettings() {
   const searchRef = useRef(null);
   const resultCountId = useId();
   const composingRef = useRef(false);
+  const formComposingRef = useRef(false);
 
   // Select the command after the error state has rendered, so a React re-render
   // cannot clear the selection.
@@ -565,6 +567,21 @@ export default function AgentSkillsSettings() {
     const timer = setTimeout(() => setHighlightId(null), 2000);
     return () => clearTimeout(timer);
   }, [highlightId]);
+
+  // Cmd/Ctrl+F jumps to the search field while this panel is visible.
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.repeat || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "f") return;
+      if (composingRef.current) return;
+      const input = searchRef.current;
+      if (!input || !input.getClientRects().length) return;
+      event.preventDefault();
+      input.focus();
+      input.select();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, []);
 
   // The copy confirmation is transient.
   useEffect(() => {
@@ -644,18 +661,24 @@ export default function AgentSkillsSettings() {
 
   // The external install stays manual; refreshing records the version the
   // user has just installed and reports the outcome.
-  const handleRefreshPack = (pack) => {
+  const handleRefreshPack = async (pack) => {
     const info = packUpdateInfo(pack, externalPacks);
     if (info.state !== "outdated") {
       setPackNotice({ id: pack.id, key: "agent.skills.packCurrent" });
       return;
     }
     const previous = externalPacks;
-    const next = setExternalSkillPackVersion(externalPacks, pack.id, pack.version);
-    setExternalPacks(next);
-    persist(EXTERNAL_SKILL_PACKS_KEY, next, previous, setExternalPacks, (ok) =>
-      setPackNotice({ id: pack.id, key: packRefreshNotice(info, ok) }),
+    const { ok } = await saveExternalSkillPackVersion(
+      (next) =>
+        new Promise((resolve) => {
+          setExternalPacks(next);
+          persist(EXTERNAL_SKILL_PACKS_KEY, next, previous, setExternalPacks, resolve);
+        }),
+      externalPacks,
+      pack.id,
+      pack.version,
     );
+    setPackNotice({ id: pack.id, key: packRefreshNotice(info, ok) });
   };
 
   // Reconcile a stale pending entry when the installed list changes, for
@@ -671,11 +694,14 @@ export default function AgentSkillsSettings() {
     if (externalPacks[pack.id]?.status === "pending") return;
     saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "pending"));
     setError(null);
+    // The install button unmounts; keep the keyboard on the command actions.
+    pendingFocusRef.current = `[data-testid="agent-skill-copy-${pack.id}"]`;
   };
 
   const handleCancelPack = (pack) => {
     saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "installable"));
     setError(null);
+    pendingFocusRef.current = `[data-testid="agent-skill-install-${pack.id}"]`;
   };
 
   const handleCopyCommand = async (pack) => {
@@ -864,7 +890,7 @@ export default function AgentSkillsSettings() {
     pendingFocusRef.current = null;
     const target = document.querySelector(selector) ?? document.querySelector('[data-testid="agent-skills-unified"]');
     target?.focus({ preventScroll: true });
-  }, [confirmingId, skills, customLimit]);
+  }, [confirmingId, skills, customLimit, externalPacks]);
 
   const handleCancelRemove = (id) => {
     pendingFocusRef.current = `[data-testid="agent-skill-remove-${id}"]`;
@@ -876,7 +902,7 @@ export default function AgentSkillsSettings() {
     const removed = skills.find((item) => item.id === id);
     const index = skills.findIndex((item) => item.id === id);
     const next = skills[index + 1] ?? skills[index - 1] ?? null;
-    pendingFocusRef.current = next ? `[data-testid="agent-skill-item-${next.id}"]` : '[data-testid="agent-skills-list"]';
+    pendingFocusRef.current = next ? `[data-testid="agent-skill-details-${next.id}"]` : '[data-testid="agent-skills-list"]';
     try {
       save((current) => current.filter((item) => item.id !== id));
       if (removed) saveExternalPacks(clearExternalPackForSkill(externalPacks, removed));
@@ -1313,6 +1339,7 @@ export default function AgentSkillsSettings() {
           ref={searchRef}
           data-testid="agent-skills-search"
           aria-describedby={resultCountId}
+          aria-label={t("agent.skills.searchPlaceholder")}
           className={SETTINGS_INPUT_CLASS}
           value={query}
           onChange={(event) => {
@@ -1498,6 +1525,18 @@ export default function AgentSkillsSettings() {
               className={SETTINGS_INPUT_CLASS}
               value={name}
               onChange={(e) => setName(e.target.value)}
+              onCompositionStart={() => {
+                formComposingRef.current = true;
+              }}
+              onCompositionEnd={(event) => {
+                formComposingRef.current = false;
+                setName(event.target.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !shouldSubmitOnEnter(formComposingRef.current)) {
+                  event.preventDefault();
+                }
+              }}
               required
             />
           </SettingsField>
@@ -1506,6 +1545,18 @@ export default function AgentSkillsSettings() {
               className={SETTINGS_INPUT_CLASS}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
+              onCompositionStart={() => {
+                formComposingRef.current = true;
+              }}
+              onCompositionEnd={(event) => {
+                formComposingRef.current = false;
+                setDescription(event.target.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !shouldSubmitOnEnter(formComposingRef.current)) {
+                  event.preventDefault();
+                }
+              }}
             />
           </SettingsField>
           <SettingsField label={t("agent.skills.content")}>

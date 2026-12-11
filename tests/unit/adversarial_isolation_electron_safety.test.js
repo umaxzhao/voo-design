@@ -17,11 +17,11 @@ describe("Adversarial Challenger: Runtime Isolation & Artifact Leaks", () => {
   });
 
   it("strictly zero parent repository path leaks in production build artifacts", () => {
-    // Set VOO_LEAK_CHECK_PATH to a local path that must never appear in the build.
-    const parentRepoString = process.env.VOO_LEAK_CHECK_PATH;
-    if (!parentRepoString) {
-      throw new Error("VOO_LEAK_CHECK_PATH must name a path that is never allowed in production build artifacts");
-    }
+    // VOO_LEAK_CHECK_PATH names a path that must never appear in the build.
+    // Without it, guard the checkout root itself: an absolute path into the
+    // repository is exactly the leak this test exists to catch, and requiring
+    // setup made the file fail on every plain `vitest run`.
+    const parentRepoString = process.env.VOO_LEAK_CHECK_PATH || process.cwd();
     const files = fs.readdirSync(assetsDir);
     const leakingFiles = [];
 
@@ -190,6 +190,9 @@ describe("Adversarial Challenger: Electron Headless Boot & IPC Contracts", () =>
         this.menuBarVisible = value;
       }
       isMaximized() { return false; }
+      // main.cjs schedules a show() fallback 1.2 s after ready; the test finishes
+      // first, so the timer would otherwise throw on the mock in the next file.
+      isVisible() { return true; }
       isDestroyed() {
         return this.destroyed;
       }

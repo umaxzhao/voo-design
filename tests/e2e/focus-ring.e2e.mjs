@@ -42,6 +42,10 @@ async function auditIconButtons(page, label, scopes) {
         button.tagName === "BUTTON" &&
         !button.disabled &&
         button.getClientRects().length &&
+        // Decorative, pointer-only shortcuts (layer thumbnails) are both hidden
+        // from assistive tech and out of the tab order, so they never take a
+        // keyboard focus ring. Anything reachable by keyboard still must.
+        !(button.tabIndex < 0 && button.closest('[aria-hidden="true"]')) &&
         button.textContent.trim() === "" &&
         (button.querySelector("svg,img") || button.getAttribute("aria-label")),
     );

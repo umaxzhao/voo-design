@@ -43,6 +43,7 @@ vi.mock("../../src/canvas/use_i18n.js", () => ({
 
 import EditorContextualAiInput, {
   extractNodeContext,
+  handleContextualAiKeyDown,
 } from "../../src/canvas/components/editor_contextual_ai_input.jsx";
 import { dispatchToAgent } from "../../src/canvas/components/dispatch_to_agent.js";
 import { useDesignStore } from "../../src/store/design_store.js";
@@ -254,6 +255,31 @@ describe("Contextual Island & Agent Dispatch (Pen App Style)", () => {
       expect(html).toContain('data-testid="editor-contextual-ai-input"');
       expect(html).not.toContain("Design Bot");
       expect(html).not.toContain("Redesign");
+    });
+
+    it("guards the prompt key handler while an IME composition owns the key", () => {
+      const onClose = vi.fn();
+      const onSubmit = vi.fn();
+      const composingEnter = {
+        key: "Enter",
+        shiftKey: false,
+        isComposing: true,
+        preventDefault: vi.fn(),
+      };
+
+      expect(() => handleContextualAiKeyDown(composingEnter, {
+        expanded: false,
+        onClose,
+        onSubmit,
+      })).not.toThrow();
+      expect(composingEnter.preventDefault).not.toHaveBeenCalled();
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+
+      const enter = { key: "Enter", shiftKey: false, preventDefault: vi.fn() };
+      handleContextualAiKeyDown(enter, { expanded: false, onClose, onSubmit });
+      expect(enter.preventDefault).toHaveBeenCalledOnce();
+      expect(onSubmit).toHaveBeenCalledOnce();
     });
 
     it("renders submit button with arrow up icon and disabled attribute when empty", () => {
