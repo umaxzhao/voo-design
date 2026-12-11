@@ -35,8 +35,9 @@ const DEST_PATTERN = new RegExp(
 
 // <https://example.com> is a CommonMark autolink: the URL is both the label
 // and the destination. Only http(s) is matched, the only scheme the renderer
-// turns into an anchor, so any other <scheme:...> stays literal text.
-const AUTOLINK_PATTERN = /<(https?:\/\/[^<>\s]+)>/g;
+// turns into an anchor, so any other <scheme:...> stays literal text. A URI
+// scheme is case-insensitive (CommonMark), so <HTTPS://...> is an autolink too.
+const AUTOLINK_PATTERN = /<(https?:\/\/[^<>\s]+)>/gi;
 
 // CommonMark: a backslash escapes the next character only when it is ASCII
 // punctuation; before anything else (a space, a letter) it stays literal.

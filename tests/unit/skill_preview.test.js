@@ -373,6 +373,15 @@ describe("parseSkillPreview angle-bracket autolinks", () => {
     ]);
   });
 
+  it("turns an autolink with an uppercase scheme into a link segment", () => {
+    const [block] = parseSkillPreview("See <HTTPS://example.com/a> now");
+    expect(block.segments).toEqual([
+      { type: "text", text: "See " },
+      { type: "link", label: "HTTPS://example.com/a", href: "HTTPS://example.com/a" },
+      { type: "text", text: " now" },
+    ]);
+  });
+
   it("keeps an autolink inside an inline code span literal", () => {
     const [block] = parseSkillPreview("Use `<https://example.com>` literally");
     expect(block.segments).toEqual([
