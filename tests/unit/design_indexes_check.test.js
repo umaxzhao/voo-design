@@ -48,6 +48,18 @@ describe("design index check", () => {
     expect(checkCnIndexSync(CN_STYLES, []).problems).toContain(`${base.id}: no DESIGN.md`);
   });
 
+  it("reports drift in every generated cn field, not just a hand-listed subset", () => {
+    // coverImage and cardPreview change when a spec's reference images are
+    // regenerated, so a checker with a fixed field list would let them drift.
+    const base = CN_STYLES[0];
+    const stale = CN_STYLES.map((entry) => entry.id === base.id
+      ? { ...entry, coverImage: "community/brand-references/thumbs/stale.png", cardPreview: "community/brand-references/previews/stale.avif" }
+      : entry);
+    expect(checkCnIndexSync(stale, CN_STYLES).problems).toEqual([
+      `${base.id}: index out of date (cardPreview, coverImage)`,
+    ]);
+  });
+
   it("fails a cn entry with broken tokens or a wrong-sized reference", () => {
     const base = CN_STYLES[0];
     const report = checkCn([{

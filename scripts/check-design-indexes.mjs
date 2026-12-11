@@ -129,10 +129,17 @@ export function checkCn(entries = CN_STYLES) {
   return { entries: entries.length, uniqueIds: new Set(entries.map((entry) => entry.id)).size, uniqueSlugs: new Set(entries.map((entry) => entry.slug)).size, problems };
 }
 
-const CN_SYNC_FIELDS = [
-  "slug", "name", "nameZh", "tagline", "taglineZh", "fits",
-  "mode", "appTypes", "radius", "typeScale", "colors", "font",
-];
+/**
+ * Every field the generator can emit, including ones added later: comparing a
+ * fixed list let coverImage and cardPreview drift silently when a spec's
+ * reference images were regenerated.
+ */
+function driftedFields(actual, expected) {
+  const fields = new Set([...Object.keys(expected), ...Object.keys(actual)]);
+  return [...fields]
+    .filter((field) => JSON.stringify(actual[field]) !== JSON.stringify(expected[field]))
+    .sort();
+}
 
 /**
  * Compares the committed cn index with what the DESIGN.md frontmatter produces
@@ -148,7 +155,7 @@ export function checkCnIndexSync(entries = CN_STYLES, generated = buildCnEntries
       problems.push(`${expected.id}: missing from index`);
       continue;
     }
-    const changed = CN_SYNC_FIELDS.filter((field) => JSON.stringify(actual[field]) !== JSON.stringify(expected[field]));
+    const changed = driftedFields(actual, expected);
     if (changed.length) problems.push(`${expected.id}: index out of date (${changed.join(", ")})`);
   }
   for (const entry of entries) if (!sourceIds.has(entry.id)) problems.push(`${entry.id}: no DESIGN.md`);
