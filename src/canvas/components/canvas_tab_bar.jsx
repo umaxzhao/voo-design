@@ -24,6 +24,7 @@ import {
   WELCOME_FOLDERS_EVENT,
   WELCOME_MENU_ACTION_EVENT,
 } from "./welcome_dashboard/welcome_events.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /** Shows open projects as tabs on desktop and a single project menu on mobile. */
 export default function CanvasTabBar() {
@@ -130,7 +131,7 @@ export default function CanvasTabBar() {
                 role="img"
                 aria-label={t("canvasTabs.unsaved")}
                 title={t("canvasTabs.unsaved")}
-                className="size-1.5 shrink-0 rounded-full bg-amber-400"
+                className="size-1.5 shrink-0 rounded-full border border-amber-400"
               />
             ) : (
               <span
@@ -291,7 +292,7 @@ export default function CanvasTabBar() {
                       <span
                         role="img"
                         aria-label={t("canvasTabs.unsaved")}
-                        className="size-1.5 shrink-0 rounded-full bg-amber-400"
+                        className="size-1.5 shrink-0 rounded-full border border-amber-400"
                       />
                     ) : null}
                     {active && !welcomeOpen ? (
@@ -300,6 +301,7 @@ export default function CanvasTabBar() {
                       </span>
                     ) : null}
                   </button>
+                  <EditorTooltip title={t("canvasTabs.close")} className="shrink-0">
                   <button
                     type="button"
                     aria-label={`${t("canvasTabs.close")}: ${label}`}
@@ -321,6 +323,7 @@ export default function CanvasTabBar() {
                   >
                     <X size={13} aria-hidden="true" />
                   </button>
+                  </EditorTooltip>
                 </div>
               );
             })}

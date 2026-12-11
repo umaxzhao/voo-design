@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
+import { MOBILE_LAYOUT_MAX_WIDTH } from "../../../shared/viewport_breakpoints.js";
 
 function isNarrowScreen() {
   if (typeof window === "undefined") return false;
-  return window.innerWidth <= 640;
+  return window.innerWidth <= MOBILE_LAYOUT_MAX_WIDTH;
 }
 
 export function useWelcomeSidebarState() {

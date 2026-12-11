@@ -8,6 +8,7 @@ import {
   IconComponent,
   ICON_STROKE_WIDTH,
 } from "../icons.jsx";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 export function getCanvasTypeIcon(type, isComponent = false) {
   if (isComponent) return IconComponent;
@@ -44,7 +45,7 @@ export default function EditorCanvasTreeRow({
   return (
     <div
       id={`canvas-row-${page.id}`}
-      role="option"
+      role="treeitem"
       aria-selected={isActive}
       data-testid="editor-canvas-row"
       data-canvas-id={page.id}
@@ -53,31 +54,35 @@ export default function EditorCanvasTreeRow({
         isActive ? "bg-neutral-800" : "hover:bg-white/[0.06]"
       }`}
     >
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={
+      <EditorTooltip title={
           isCollapsed ? t("editor.canvas.expand") : t("editor.canvas.collapse")
-        }
-        title={
-          isCollapsed ? t("editor.canvas.expand") : t("editor.canvas.collapse")
-        }
-        aria-expanded={!isCollapsed}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={(event) => {
-          event.stopPropagation();
-          onToggleCollapse?.(page.id);
-        }}
-        className={`-mx-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-200 focus-visible:outline-none focus-visible:ring-1 ${
-          isComponent ? "focus-visible:ring-[#E5B2FF]" : "focus-visible:ring-[#a7ffd4]"
-        }`}
-      >
-        {isCollapsed ? (
-          <IconChevronRight size={12} strokeWidth={ICON_STROKE_WIDTH} />
-        ) : (
-          <IconChevronDown size={12} strokeWidth={ICON_STROKE_WIDTH} />
-        )}
-      </button>
+        } className="shrink-0">
+  <button
+          type="button"
+          tabIndex={-1}
+          aria-label={
+            isCollapsed ? t("editor.canvas.expand") : t("editor.canvas.collapse")
+          }
+          title={
+            isCollapsed ? t("editor.canvas.expand") : t("editor.canvas.collapse")
+          }
+          aria-expanded={!isCollapsed}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleCollapse?.(page.id);
+          }}
+          className={`-mx-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-200 focus-visible:outline-none focus-visible:ring-1 ${
+            isComponent ? "focus-visible:ring-[#E5B2FF]" : "focus-visible:ring-[#a7ffd4]"
+          }`}
+        >
+          {isCollapsed ? (
+            <IconChevronRight size={12} strokeWidth={ICON_STROKE_WIDTH} />
+          ) : (
+            <IconChevronDown size={12} strokeWidth={ICON_STROKE_WIDTH} />
+          )}
+        </button>
+      </EditorTooltip>
 
       <button
         type="button"

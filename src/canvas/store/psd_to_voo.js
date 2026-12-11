@@ -117,12 +117,16 @@ function editableAdjustment(layer, psd, assets, clipBase) {
   const node = createAdjustmentNode({ width: psd.width, height: psd.height,
     name: layer.name || "Adjustment", adjustmentKind: kind });
   Object.assign(node, baseLayerFields(layer));
-  if (kind === "invert") node.adjustments.invert.enabled = true;
+  // Adjustments start from a shared frozen default, so each edit copies its branch.
+  const setChannel = (field, patch) => {
+    node.adjustments = { ...node.adjustments, [field]: { ...node.adjustments[field], ...patch } };
+  };
+  if (kind === "invert") setChannel("invert", { enabled: true });
   else if (kind === "hue") {
-    for (const field of ["hue", "saturation", "lightness"]) node.adjustments[field].value = adj.master?.[field] ?? 0;
+    for (const field of ["hue", "saturation", "lightness"]) setChannel(field, { value: adj.master?.[field] ?? 0 });
   } else {
-    node.adjustments.brightness.value = brightness;
-    node.adjustments.contrast.value = contrast;
+    setChannel("brightness", { value: brightness });
+    setChannel("contrast", { value: contrast });
   }
   if (layer.clipping) node.clipTo = clipBase.id;
   node.maskId = importPixelMask(layer, assets, psd);

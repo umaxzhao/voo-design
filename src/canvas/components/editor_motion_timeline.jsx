@@ -6,6 +6,7 @@ import { changeMotionKeyframe, evaluateMotionTrack, getMotionTimeline, MOTION_PR
 import { setMotionPlayhead } from "./editor_properties/motion_playhead.js";
 import { setAutoKeyEnabled, useAutoKeyEnabled } from "./editor_properties/motion_auto_key.js";
 import BezierEasingEditor from "./bezier_easing_editor.jsx";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const HEIGHT_STORAGE_KEY = "voo.motionTimelineHeight";
 const readStoredHeight = () => {
@@ -436,24 +437,28 @@ export default function EditorMotionTimeline({
           >
             <SkipBack size={13} />
           </button>
-          <button
-            type="button"
-            className={ICON_BTN}
-            aria-label={t("editor.motion.previousFrame")}
-            title={t("editor.motion.previousFrame")}
-            onClick={() => seek(Math.max(0, (Math.round(time * fps) - 1) / fps))}
-          >
-            <ChevronLeft size={13} />
-          </button>
-          <button
-            type="button"
-            className={ICON_BTN}
-            aria-label={t("editor.motion.nextFrame")}
-            title={t("editor.motion.nextFrame")}
-            onClick={() => seek(Math.min(duration, (Math.round(time * fps) + 1) / fps))}
-          >
-            <ChevronRight size={13} />
-          </button>
+          <EditorTooltip title={t("editor.motion.previousFrame")}>
+            <button
+              type="button"
+              className={ICON_BTN}
+              aria-label={t("editor.motion.previousFrame")}
+              title={t("editor.motion.previousFrame")}
+              onClick={() => seek(Math.max(0, (Math.round(time * fps) - 1) / fps))}
+            >
+              <ChevronLeft size={13} />
+            </button>
+          </EditorTooltip>
+          <EditorTooltip title={t("editor.motion.nextFrame")}>
+            <button
+              type="button"
+              className={ICON_BTN}
+              aria-label={t("editor.motion.nextFrame")}
+              title={t("editor.motion.nextFrame")}
+              onClick={() => seek(Math.min(duration, (Math.round(time * fps) + 1) / fps))}
+            >
+              <ChevronRight size={13} />
+            </button>
+          </EditorTooltip>
           <button
             type="button"
             data-testid="motion-play"
@@ -475,21 +480,23 @@ export default function EditorMotionTimeline({
             {formatTimecode(time)}
             <span className="text-neutral-500"> / {formatTimecode(duration)}</span>
           </span>
-          <button
-            type="button"
-            data-testid="motion-loop"
-            aria-pressed={loop}
-            aria-label={t("editor.motion.loop")}
-            title={t("editor.motion.loop")}
-            onClick={() => {
-              const live = engine.getDocument();
-              const timeline = { ...getMotionTimeline(live), loop: !loop };
-              engine.setDoc({ ...live, timeline }, { name: t("editor.motion.loop") });
-            }}
-            className={`${ICON_BTN} ${loop ? "bg-[#b2ffd6]/15 text-[#b2ffd6]" : ""}`}
-          >
-            <Repeat size={13} />
-          </button>
+          <EditorTooltip title={t("editor.motion.loop")}>
+            <button
+              type="button"
+              data-testid="motion-loop"
+              aria-pressed={loop}
+              aria-label={t("editor.motion.loop")}
+              title={t("editor.motion.loop")}
+              onClick={() => {
+                const live = engine.getDocument();
+                const timeline = { ...getMotionTimeline(live), loop: !loop };
+                engine.setDoc({ ...live, timeline }, { name: t("editor.motion.loop") });
+              }}
+              className={`${ICON_BTN} ${loop ? "bg-[#b2ffd6]/15 text-[#b2ffd6]" : ""}`}
+            >
+              <Repeat size={13} />
+            </button>
+          </EditorTooltip>
           <button
             type="button"
             data-testid="motion-auto-key"
@@ -565,20 +572,22 @@ export default function EditorMotionTimeline({
               testId="motion-value"
               widthClass="w-[58px]"
             />
-            <button
-              type="button"
-              data-testid="motion-keyframe"
-              aria-label={t(currentFrame ? "editor.motion.removeKeyframe" : "editor.motion.addKeyframe")}
-              title={t(currentFrame ? "editor.motion.removeKeyframe" : "editor.motion.addKeyframe")}
-              className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#b2ffd6] ${
-                currentFrame
-                  ? "bg-[#b2ffd6]/15 text-[#b2ffd6] hover:bg-[#b2ffd6]/25"
-                  : "text-neutral-400 hover:bg-white/10 hover:text-white"
-              }`}
-              onClick={() => editFrame(currentFrame ? null : value)}
-            >
-              <Diamond size={12} fill={currentFrame ? "currentColor" : "none"} />
-            </button>
+            <EditorTooltip title={t(currentFrame ? "editor.motion.removeKeyframe" : "editor.motion.addKeyframe")} className="shrink-0">
+              <button
+                type="button"
+                data-testid="motion-keyframe"
+                aria-label={t(currentFrame ? "editor.motion.removeKeyframe" : "editor.motion.addKeyframe")}
+                title={t(currentFrame ? "editor.motion.removeKeyframe" : "editor.motion.addKeyframe")}
+                className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#b2ffd6] ${
+                  currentFrame
+                    ? "bg-[#b2ffd6]/15 text-[#b2ffd6] hover:bg-[#b2ffd6]/25"
+                    : "text-neutral-400 hover:bg-white/10 hover:text-white"
+                }`}
+                onClick={() => editFrame(currentFrame ? null : value)}
+              >
+                <Diamond size={12} fill={currentFrame ? "currentColor" : "none"} />
+              </button>
+            </EditorTooltip>
             {currentFrame ? (
               <button
                 type="button"
@@ -794,7 +803,7 @@ export default function EditorMotionTimeline({
                         data-testid={`motion-row-keyframe-${node.id}-${key}`}
                         aria-label={t(hasKeyAtPlayhead ? "editor.motion.removeKeyframe" : "editor.motion.addKeyframe")}
                         onClick={() => toggleRowKeyframe({ node, property: key, keyframes })}
-                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors ${hasKeyAtPlayhead ? "text-[#b2ffd6] hover:bg-[#b2ffd6]/15" : "text-neutral-500 hover:bg-white/10 hover:text-white"}`}
+                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors ${hasKeyAtPlayhead ? "text-[#b2ffd6] hover:bg-[#b2ffd6]/15" : "text-neutral-400 hover:bg-white/10 hover:text-white"}`}
                       >
                         <Diamond size={9} fill={hasKeyAtPlayhead ? "currentColor" : "none"} />
                       </button>
@@ -840,89 +849,91 @@ export default function EditorMotionTimeline({
                           const shownTime = dragging ? dragFrame.time : frame.time;
                           const activeKf = Math.abs(shownTime - time) < 0.5 / fps;
                           return (
-                            <button
-                              key={frame.time}
-                              type="button"
-                              data-motion-key={frameKey}
-                              data-motion-node={node.id}
-                              data-motion-property={key}
-                              data-motion-time={frame.time}
-                              aria-label={t("editor.motion.frameLabel", { property: t(propertyKey(key)), time: shownTime })}
-                              aria-pressed={frameSelected}
-                              title={formatTimecode(shownTime)}
-                              style={{ left: `${(shownTime / duration) * 100}%` }}
-                              className={`absolute top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none rounded-md p-0.5 transition-transform hover:scale-125 ${
-                                activeKf ? "text-white" : "text-[#b2ffd6]"
-                              } ${frameSelected ? "ring-1 ring-[#b2ffd6]" : ""}`}
-                              onClick={(event) => event.stopPropagation()}
-                              onDoubleClick={(event) => event.stopPropagation()}
-                              onPointerDown={(event) => {
-                                if (event.button !== 0) return;
-                                event.preventDefault();
-                                event.stopPropagation();
-                                if (event.metaKey || event.ctrlKey || event.shiftKey) {
-                                  selectKeyframe(
-                                    { nodeId: node.id, property: key, time: frame.time },
-                                    event.metaKey || event.ctrlKey ? "toggle" : "add",
+                            <EditorTooltip title={formatTimecode(shownTime)} key={frame.time}>
+                              <button
+                                key={frame.time}
+                                type="button"
+                                data-motion-key={frameKey}
+                                data-motion-node={node.id}
+                                data-motion-property={key}
+                                data-motion-time={frame.time}
+                                aria-label={t("editor.motion.frameLabel", { property: t(propertyKey(key)), time: shownTime })}
+                                aria-pressed={frameSelected}
+                                title={formatTimecode(shownTime)}
+                                style={{ left: `${(shownTime / duration) * 100}%` }}
+                                className={`absolute top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none rounded-md p-0.5 transition-transform hover:scale-125 ${
+                                  activeKf ? "text-white" : "text-[#b2ffd6]"
+                                } ${frameSelected ? "ring-1 ring-[#b2ffd6]" : ""}`}
+                                onClick={(event) => event.stopPropagation()}
+                                onDoubleClick={(event) => event.stopPropagation()}
+                                onPointerDown={(event) => {
+                                  if (event.button !== 0) return;
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  if (event.metaKey || event.ctrlKey || event.shiftKey) {
+                                    selectKeyframe(
+                                      { nodeId: node.id, property: key, time: frame.time },
+                                      event.metaKey || event.ctrlKey ? "toggle" : "add",
+                                    );
+                                    return;
+                                  }
+                                  selectKeyframe({ nodeId: node.id, property: key, time: frame.time });
+                                  const lane = event.currentTarget.parentElement?.getBoundingClientRect();
+                                  keyDragRef.current = {
+                                    nodeId: node.id,
+                                    property: key,
+                                    fromTime: frame.time,
+                                    time: frame.time,
+                                    copy: event.altKey,
+                                    startX: event.clientX,
+                                    laneWidth: Math.max(1, lane?.width ?? 1),
+                                  };
+                                  event.currentTarget.setPointerCapture?.(event.pointerId);
+                                  engine.selectExactly([node.id]);
+                                  setProperty(key);
+                                }}
+                                onPointerMove={(event) => {
+                                  const drag = keyDragRef.current;
+                                  if (!drag) return;
+                                  const delta = ((event.clientX - drag.startX) / drag.laneWidth) * duration;
+                                  const raw = Math.min(duration, Math.max(0, drag.fromTime + delta));
+                                  const targets = [
+                                    ...keyframes
+                                      .filter((item) => item.time !== drag.fromTime)
+                                      .map((item) => item.time),
+                                    time,
+                                    0,
+                                    duration,
+                                  ];
+                                  const threshold = (6 / drag.laneWidth) * duration;
+                                  const snapped = event.shiftKey
+                                    ? raw
+                                    : snapMotionTime(raw, targets, threshold);
+                                  const next = Math.min(
+                                    duration,
+                                    Math.max(0, Math.round(snapped * fps) / fps),
                                   );
-                                  return;
-                                }
-                                selectKeyframe({ nodeId: node.id, property: key, time: frame.time });
-                                const lane = event.currentTarget.parentElement?.getBoundingClientRect();
-                                keyDragRef.current = {
-                                  nodeId: node.id,
-                                  property: key,
-                                  fromTime: frame.time,
-                                  time: frame.time,
-                                  copy: event.altKey,
-                                  startX: event.clientX,
-                                  laneWidth: Math.max(1, lane?.width ?? 1),
-                                };
-                                event.currentTarget.setPointerCapture?.(event.pointerId);
-                                engine.selectExactly([node.id]);
-                                setProperty(key);
-                              }}
-                              onPointerMove={(event) => {
-                                const drag = keyDragRef.current;
-                                if (!drag) return;
-                                const delta = ((event.clientX - drag.startX) / drag.laneWidth) * duration;
-                                const raw = Math.min(duration, Math.max(0, drag.fromTime + delta));
-                                const targets = [
-                                  ...keyframes
-                                    .filter((item) => item.time !== drag.fromTime)
-                                    .map((item) => item.time),
-                                  time,
-                                  0,
-                                  duration,
-                                ];
-                                const threshold = (6 / drag.laneWidth) * duration;
-                                const snapped = event.shiftKey
-                                  ? raw
-                                  : snapMotionTime(raw, targets, threshold);
-                                const next = Math.min(
-                                  duration,
-                                  Math.max(0, Math.round(snapped * fps) / fps),
-                                );
-                                if (next === drag.time) return;
-                                drag.time = next;
-                                setDragFrame({ ...drag });
-                              }}
-                              onPointerUp={(event) => {
-                                const drag = keyDragRef.current;
-                                keyDragRef.current = null;
-                                setDragFrame(null);
-                                event.currentTarget.releasePointerCapture?.(event.pointerId);
-                                if (!drag) return;
-                                if (drag.time === drag.fromTime) seek(frame.time);
-                                else retimeFrame(drag);
-                              }}
-                              onPointerCancel={() => {
-                                keyDragRef.current = null;
-                                setDragFrame(null);
-                              }}
-                            >
-                              <Diamond size={10} fill="currentColor" />
-                            </button>
+                                  if (next === drag.time) return;
+                                  drag.time = next;
+                                  setDragFrame({ ...drag });
+                                }}
+                                onPointerUp={(event) => {
+                                  const drag = keyDragRef.current;
+                                  keyDragRef.current = null;
+                                  setDragFrame(null);
+                                  event.currentTarget.releasePointerCapture?.(event.pointerId);
+                                  if (!drag) return;
+                                  if (drag.time === drag.fromTime) seek(frame.time);
+                                  else retimeFrame(drag);
+                                }}
+                                onPointerCancel={() => {
+                                  keyDragRef.current = null;
+                                  setDragFrame(null);
+                                }}
+                              >
+                                <Diamond size={10} fill="currentColor" />
+                              </button>
+                            </EditorTooltip>
                           );
                         })}
                       </div>

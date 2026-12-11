@@ -41,6 +41,8 @@ export default {
   "storyboard.rippleDelete": "波纹删除镜头",
   "storyboard.videoReady": "片段",
   "storyboard.error.missingVideo": "拼接前每个镜头都需要真实视频片段；缩略图只用于预览。",
+  "storyboard.error.unsupportedVideo": "这个视频编码在当前环境无法渲染画面，请先转成 H.264 或 VP9。",
+  "storyboard.error.noVisual": "这个分镜没有可渲染的视频镜头。",
   "storyboard.error.render": "MP4 拼接失败。已完成的镜头会保留，可重试失败镜头。",
   "storyboard.error.generate": "镜头视频没有返回。可以重试生成，或手动接入片段。",
   "storyboard.approveHint": "请先逐个生成并审核所有镜头",

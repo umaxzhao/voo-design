@@ -1,4 +1,5 @@
 // Base canvas sizing and backdrop helpers for editor node rendering.
+import { boundedCanvasSize, viewportSize } from "./canvas_backing_store.js";
 
 export const PAGE_BACKGROUND = "#ffffff";
 
@@ -55,12 +56,24 @@ export function getCheckerboardSource() {
  * would otherwise be redundant.
  */
 export function resizeCanvas(canvas, width, height, dpr) {
-  const nextWidth = Math.max(1, Math.round(width * dpr));
-  const nextHeight = Math.max(1, Math.round(height * dpr));
-  if (canvas.width === nextWidth && canvas.height === nextHeight) return false;
-  canvas.width = nextWidth;
-  canvas.height = nextHeight;
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
+  // Live editor surfaces cover the viewport, never the content-driven height of
+  // their stage; the backing store is additionally hard-capped (see
+  // canvas_backing_store.js). File exports do not come through here.
+  const viewport = viewportSize();
+  const size = boundedCanvasSize(
+    Math.min(Number(width) || 1, viewport.width),
+    Math.min(Number(height) || 1, viewport.height),
+    dpr,
+  );
+  const style = canvas.style;
+  if (canvas.width === size.width && canvas.height === size.height &&
+      (!style || (style.width === `${size.cssWidth}px` &&
+        style.height === `${size.cssHeight}px`))) return false;
+  canvas.width = size.width;
+  canvas.height = size.height;
+  if (style) {
+    style.width = `${size.cssWidth}px`;
+    style.height = `${size.cssHeight}px`;
+  }
   return true;
 }

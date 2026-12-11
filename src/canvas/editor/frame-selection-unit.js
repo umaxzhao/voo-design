@@ -58,9 +58,15 @@ function clickUnit(doc, node, chain, fromIndex = 0) {
  * outermost frame; a click inside the current selection keeps it; a click in
  * a sibling branch selects that sibling. Deeper layers are a double-click.
  */
-export function canvasClickTarget(doc, node, { selectedIds = [], selectedGroupId = null } = {}) {
+export function canvasClickTarget(doc, node, { selectedIds = [], selectedGroupId = null, isolationGroupId = null } = {}) {
   if (!node) return null;
   const chain = ancestorChain(doc, node);
+  if (isolationGroupId) {
+    // Inside an isolated group the clickable unit is the direct child, not
+    // the group again: otherwise every click selects the whole group.
+    const isolated = chain.findIndex(item => item.id === isolationGroupId);
+    if (isolated >= 0 && chain[isolated + 1]) return chain[isolated + 1];
+  }
   if (selectedGroupId && chain.some(item => item.id === selectedGroupId)) {
     return chain.find(item => item.id === selectedGroupId);
   }

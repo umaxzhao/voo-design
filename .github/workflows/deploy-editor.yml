@@ -54,6 +54,8 @@ jobs:
           path: ${{ runner.temp }}/voo-window-evidence/
           if-no-files-found: ignore
       - run: npm test
+        env:
+          VOO_LEAK_CHECK_PATH: ${{ github.workspace }}
       - run: npm run accept:state
       - uses: actions/upload-artifact@v4
         with:
@@ -71,6 +73,37 @@ jobs:
           if [ -n "$LA2_SSH_KEY" ] && [ -n "$LA2_SSH_HOST" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
+
+  # Visual regression smoke: PRs only, never the full suite. Pixel baselines
+  # are captured on macOS, so the job runs where they replay deterministically.
+  # See tests/visual-baselines/README.md before changing the runner.
+  visual-regression:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - name: Compare key editor surfaces with their baselines
+        env:
+          VOO_VISUAL_OUTPUT_DIR: ${{ runner.temp }}/visual-regression
+        run: npm run test:visual
+      - name: Upload visual diffs and HTML report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-regression-diffs
+          path: |
+            ${{ runner.temp }}/visual-regression/
+            visual-report/
+          if-no-files-found: ignore
 
   deploy:
     needs: build

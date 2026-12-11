@@ -1,11 +1,14 @@
 // canvas_tools.js must evaluate before the HTML pipeline: it imports
 // canvas_tools_build_layout.js and reads BUILD_LAYOUT_SCHEMA at load time, which is
 // undefined if the import cycle starts from build_layout instead.
-import { AGENT_DEFAULTS } from "./canvas_tools.js";
+import { AGENT_DEFAULTS, READ_ONLY_TOOL_NAMES } from "./canvas_tools.js";
+import { readDocumentRevision } from "./document_revision.js";
 import { runHtmlPipeline, shouldUseHtmlPipeline, stripInjectedSelectionContext } from './html_pipeline/pipeline.js';
 import {
   DESIGN_ARCHETYPE,
+  classifyPrimitiveRequest,
   formatDesignPrejudgmentPrompt,
+  formatPrimitiveRoutingPrompt,
   normalizeAgentFrameNesting,
   prejudgeDesignBrief,
   selectToolsForTurn,
@@ -21,7 +24,9 @@ import { isCliAgentModel } from "./cli_agent_step.js";
 import { supportsVision } from "../../shared/providers.js";
 import { getSetting } from "../../shared/settings.js";
 import { t } from "../../shared/i18n.js";
+import { logAgentTool } from "./llm_turn_diagnostics.js";
 import { AGENT_SKILLS_KEY, formatEnabledSkillsPrompt, resolveAgentSkills } from "../../shared/agent_skills.js";
+import { detectOutOfScopeRequest, formatOutOfScopeRefusal } from "./request_guard.js";
 
 export const AGENT_ERROR = Object.freeze({
   STEP_LIMIT: "agentStepLimit",
@@ -154,11 +159,6 @@ Design quality: plan first. Default to auto-layout frames for UI and composed la
 7. Design quality: honor the Design quality block below — one style kit, tokens first, clear hierarchy, no AI-template smells. For UI generation use Lucide icons (create_icon), never emoji as icons. Photography & hero visuals: ALWAYS call generate_image (powered by local Qwen Image 2.1 / FLUX.2) for real photography, product shots, portraits, and rich hero artwork — NEVER fake photography with plain colored rectangles or crude SVG shapes. Vector artwork & logos: call generate_vector (automatically powered by local Unlimited-SVG for smooth, studio-grade editable vector logos, emblems, and illustrations!) or vectorize_image (unlimited-svg / rustorizer) to trace an existing image layer; use upscale_image for 2x/4x super-resolution, and edit_image for background removal/replacement. For HTML generation use Tailwind utility classes for layout and styling. Use short copy for on-canvas UI text: prefer concise labels, headlines and body text; avoid chatty paragraphs. When the user asks for code, call export_code (html | react | css) and report the file name plus warnings.
 Keep replies short.`;
 
-const READ_ONLY_TOOLS = new Set([
-  "lint_design", "inspect_layout", "export_code", "describe_selection",
-  "inspect_layer_tree", "select_layers", "list_styles", "list_variables",
-  "capture_canvas", "find_layers", "get_plan", "update_plan",
-]);
 
 function activeEditor() {
   return typeof window !== "undefined" ? window.__vooEditor ?? null : null;
@@ -173,6 +173,29 @@ function documentFingerprint(editor) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Tools whose receipt must be backed by a real document change. State-only
+ * tools (set_active_mode, bind_variable, …) are excluded: they can succeed
+ * without touching the serialised document.
+ */
+const WRITE_RECEIPT_RE =
+  /^(?:build_layout|create_|mutate_|batch_mutate|group_layers|ungroup_layers|reorder_layer|delete_|duplicate_|place_|generate_|align_layers|distribute_layers|boolean_combine)/;
+
+/**
+ * A write is only trusted when it either changed the document or returned a
+ * receipt. An empty result with an unchanged document is the silent no-op
+ * that made multi-step sessions look successful while writing nothing.
+ */
+export function classifyToolOutcome({ isWrite, before, after, result } = {}) {
+  if (!isWrite) return "ok";
+  if (before != null && after != null && before !== after) return "ok";
+  const empty =
+    result == null ||
+    result === "" ||
+    (typeof result === "object" && !Array.isArray(result) && Object.keys(result).length === 0);
+  return empty ? "noEffect" : "ok";
 }
 
 /** Temporarily silences per-call commit entry points (older test/engine hosts). */
@@ -206,14 +229,22 @@ export async function runAgentTurn({
   maxSteps = AGENT_DEFAULTS.maxSteps, styleNote = "", personaPrompt = "", styleId = null, sceneKind = null,
   designSystem = null, streamStep = streamChatTurn, htmlPipeline = true, onProgress,
   chooseDirection, onVariant, variantCount = 1, frame, visualReferences = [],
+  editor: targetEditor = null,
 }) {
+  // Requests for real account data or irreversible external actions are
+  // answered with a refusal before any model call: a plausible-looking
+  // fabricated answer is worse than an honest boundary.
+  const outOfScope = detectOutOfScopeRequest(userText);
+  if (outOfScope) return formatOutOfScopeRefusal(outOfScope, t);
   const promptParts = [SYSTEM_PROMPT];
+  const primitiveRouting = formatPrimitiveRoutingPrompt(classifyPrimitiveRequest(userText));
+  if (primitiveRouting) promptParts.push(primitiveRouting);
   if (personaPrompt && personaPrompt.trim()) promptParts.push(personaPrompt.trim());
   if (styleNote && styleNote.trim()) promptParts.push(`Style notes from the user: ${styleNote.trim()}`);
   const base = promptParts.join("\n\n");
   let qualityOff = globalThis.__VOO_DESIGN_QUALITY_OFF__ === true;
   try { qualityOff ||= globalThis.localStorage?.getItem("voo.designQuality") === "off"; } catch {}
-  const editor = activeEditor();
+  const editor = targetEditor ?? activeEditor();
   const initialDoc = editor?.getDocument?.() ?? editor?.getDoc?.() ?? null;
   const prejudgment = prejudgeDesignBrief(userText, initialDoc);
   // One signal per turn: CLI transports key their session on it and the HTML
@@ -397,7 +428,13 @@ export async function runAgentTurn({
         },
       }
     : null;
-  const toolContext = llm ? { signal: turnSignal, llm } : { signal: turnSignal };
+  const turnRevision = readDocumentRevision(editor);
+  const toolContext = {
+    signal: turnSignal,
+    ...(llm ? { llm } : {}),
+    ...(editor ? { editor } : {}),
+    ...(turnRevision !== null ? { documentRevision: turnRevision } : {}),
+  };
 
   const turnTools = selectToolsForTurn(tools, userText);
   const runSteps = async () => {
@@ -539,7 +576,7 @@ export async function runAgentTurn({
         if (turnSignal.aborted) {
           throw new DOMException("Aborted", "AbortError");
         }
-        if (!READ_ONLY_TOOLS.has(call.name)) mutated = true;
+        if (!READ_ONLY_TOOL_NAMES.has(call.name)) mutated = true;
         let args = {};
         try {
           args = call.arguments ? JSON.parse(call.arguments) : {};
@@ -547,18 +584,27 @@ export async function runAgentTurn({
           args = { raw: call.arguments };
         }
         onToolEvent?.({ id: call.id, name: call.name, arguments: args, status: "in_progress" });
+        const verifiesWrite = WRITE_RECEIPT_RE.test(call.name);
+        const beforeDoc = verifiesWrite ? documentFingerprint(editor) : null;
+        const toolStartedAt = Date.now();
         try {
           const result = await abortable(() => executeTool(call.name, args, toolContext), turnSignal);
           turnSignal.throwIfAborted();
           if (result?.isError || result?.error) throw new Error(JSON.stringify(result));
-          if (!READ_ONLY_TOOLS.has(call.name) && activeDesignSystem && editor) {
+          const afterDoc = verifiesWrite ? documentFingerprint(editor) : null;
+          const outcome = classifyToolOutcome({ isWrite: verifiesWrite, before: beforeDoc, after: afterDoc, result });
+          let resultChars = 0;
+          try { resultChars = JSON.stringify(result ?? null)?.length ?? 0; } catch {}
+          logAgentTool({ tool: call.name, outcome, durationMs: Date.now() - toolStartedAt, resultChars, changed: beforeDoc != null && afterDoc != null ? beforeDoc !== afterDoc : null });
+          if (outcome === "noEffect" && editor) throw Object.assign(new Error("toolNoEffect"), { code: "toolNoEffect" });
+          if (!READ_ONLY_TOOL_NAMES.has(call.name) && activeDesignSystem && editor) {
             const doc = editor.getDocument?.() ?? editor.getDoc?.();
             if (doc && !getActiveDesignSystem(doc)) setActiveDesignSystem(editor, activeDesignSystem);
           }
           failurePending = false;
           if (creationTools.has(call.name)) canvasCreated = true;
           if (call.name === "capture_canvas") writesSinceCapture = 0;
-          else if (!READ_ONLY_TOOLS.has(call.name)) { writesSinceCapture += 1; }
+          else if (!READ_ONLY_TOOL_NAMES.has(call.name)) { writesSinceCapture += 1; }
           const { dataUrl, ...rest } = result && typeof result === "object" ? result : {};
           const hasImage = typeof dataUrl === "string" && dataUrl.startsWith("data:image");
           let lintSummary = null;

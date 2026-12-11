@@ -163,11 +163,12 @@ export default function AppTitleBar() {
             </span>
           </button>
 
-          {
+          {/* Project tabs are an editor affordance; the welcome screen owns its own navigation. */}
+          {!welcomeOpen && (
             <div className="app-title-tabs flex min-w-0 flex-1 items-center pl-0.5">
               <CanvasTabBar />
             </div>
-          }
+          )}
         </div>
 
         <div
@@ -207,12 +208,12 @@ export default function AppTitleBar() {
             onClick={handleNewOrExport}
             title={
               welcomeOpen
-                ? t("welcome.header.new")
+                ? t("welcome.actions.newFile")
                 : t("editor.export")
             }
             aria-label={
               welcomeOpen
-                ? t("welcome.header.new")
+                ? t("welcome.actions.newFile")
                 : t("editor.export")
             }
           >

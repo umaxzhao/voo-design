@@ -7,6 +7,7 @@ import {
 } from "../../editor/scene_constraints.js";
 import { StaticSection } from "./property_section.jsx";
 import CustomSelect from "../custom_select.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 const FIELD_CLASS =
   "h-7 min-w-0 flex-1 cursor-pointer appearance-none rounded-xl bg-neutral-800 pl-2.5 text-[11px] font-mono tabular-nums text-neutral-100 uppercase outline-none transition-colors hover:bg-neutral-800/80 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
@@ -85,24 +86,28 @@ export default function ConstraintsSection({ object, editAndCommit }) {
             data-testid="editor-constraints-crosshair-horizontal"
             className={`pointer-events-none absolute left-1/2 top-1/2 h-[2px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-md transition-colors ${h === "center" ? "bg-[#a7ffd4]" : "bg-[#525252]"}`}
           />
-          <button
-            type="button"
-            data-testid="editor-constraints-center-vertical"
-            aria-label={t("editor.constraints.centerVertical")}
-            aria-pressed={v === "center"}
-            title={t("editor.constraints.centerVertical")}
-            onClick={() => change({ vertical: "center" })}
-            className="absolute left-[24px] top-[18px] h-3 w-3 rounded-md focus-visible:outline focus-visible:outline-1 focus-visible:outline-mint"
-          />
-          <button
-            type="button"
-            data-testid="editor-constraints-center-horizontal"
-            aria-label={t("editor.constraints.centerHorizontal")}
-            aria-pressed={h === "center"}
-            title={t("editor.constraints.centerHorizontal")}
-            onClick={() => change({ horizontal: "center" })}
-            className="absolute left-[18px] top-[30px] h-3 w-6 rounded-md focus-visible:outline focus-visible:outline-1 focus-visible:outline-mint"
-          />
+          <EditorTooltip title={t("editor.constraints.centerVertical")}>
+            <button
+              type="button"
+              data-testid="editor-constraints-center-vertical"
+              aria-label={t("editor.constraints.centerVertical")}
+              aria-pressed={v === "center"}
+              title={t("editor.constraints.centerVertical")}
+              onClick={() => change({ vertical: "center" })}
+              className="absolute left-[24px] top-[18px] h-3 w-3 rounded-md focus-visible:outline focus-visible:outline-1 focus-visible:outline-mint"
+            />
+          </EditorTooltip>
+          <EditorTooltip title={t("editor.constraints.centerHorizontal")}>
+            <button
+              type="button"
+              data-testid="editor-constraints-center-horizontal"
+              aria-label={t("editor.constraints.centerHorizontal")}
+              aria-pressed={h === "center"}
+              title={t("editor.constraints.centerHorizontal")}
+              onClick={() => change({ horizontal: "center" })}
+              className="absolute left-[18px] top-[30px] h-3 w-6 rounded-md focus-visible:outline focus-visible:outline-1 focus-visible:outline-mint"
+            />
+          </EditorTooltip>
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           {selectRow(

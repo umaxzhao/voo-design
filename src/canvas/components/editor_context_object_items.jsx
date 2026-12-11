@@ -31,7 +31,7 @@ export default function EditorContextObjectItems({ model }) {
         onClick={() => run(() => engine.cutSelected())}
       >
         <span>{t("editor.menu.cut")}</span>
-        <span className="text-[9px] text-neutral-500">
+        <span className="text-[9px] text-neutral-400">
           {formatShortcut("⌘X", isMac)}
         </span>
       </button>
@@ -42,7 +42,7 @@ export default function EditorContextObjectItems({ model }) {
         onClick={() => run(() => engine.duplicateSelected())}
       >
         <span>{t("editor.menu.duplicate")}</span>
-        <span className="text-[9px] text-neutral-500">
+        <span className="text-[9px] text-neutral-400">
           {formatShortcut("⌘D", isMac)}
         </span>
       </button>
@@ -66,7 +66,7 @@ export default function EditorContextObjectItems({ model }) {
         onClick={() => run(() => engine.frameSelection?.())}
       >
         <span>{t("editor.menu.frameSelection")}</span>
-        <span className="text-[9px] text-neutral-500">
+        <span className="text-[9px] text-neutral-400">
           {formatShortcut("⌥⌘G", isMac)}
         </span>
       </button>
@@ -79,7 +79,7 @@ export default function EditorContextObjectItems({ model }) {
         onClick={() => run(() => engine.groupSelection())}
       >
         <span>{t("editor.menu.group")}</span>
-        <span className="text-[9px] text-neutral-500">
+        <span className="text-[9px] text-neutral-400">
           {formatShortcut("⌘G", isMac)}
         </span>
       </button>
@@ -102,7 +102,7 @@ export default function EditorContextObjectItems({ model }) {
         onClick={() => run(() => engine.ungroupSelection())}
       >
         <span>{t("editor.menu.ungroup")}</span>
-        <span className="text-[9px] text-neutral-500">
+        <span className="text-[9px] text-neutral-400">
           {formatShortcut("⇧⌘G", isMac)}
         </span>
       </button>
@@ -152,7 +152,7 @@ export default function EditorContextObjectItems({ model }) {
           onClick={() => run(() => engine.copyStyle?.())}
         >
           <span>{t("editor.menu.copyProperties")}</span>
-          <span className="text-[9px] text-neutral-500">
+          <span className="text-[9px] text-neutral-400">
             {formatShortcut("⌥⌘C", isMac)}
           </span>
         </button>
@@ -165,7 +165,7 @@ export default function EditorContextObjectItems({ model }) {
           onClick={() => run(() => engine.pasteStyle?.())}
         >
           <span>{t("editor.menu.pasteProperties")}</span>
-          <span className="text-[9px] text-neutral-500">
+          <span className="text-[9px] text-neutral-400">
             {formatShortcut("⌥⌘V", isMac)}
           </span>
         </button>
@@ -182,7 +182,7 @@ export default function EditorContextObjectItems({ model }) {
           onClick={() => run(() => engine.bringForward?.())}
         >
           <span>{t("editor.menu.bringForward")}</span>
-          <span className="text-[9px] text-neutral-500">]</span>
+          <span className="text-[9px] text-neutral-400">]</span>
         </button>
         <button
           type="button"
@@ -191,7 +191,7 @@ export default function EditorContextObjectItems({ model }) {
           onClick={() => run(() => engine.sendBackward?.())}
         >
           <span>{t("editor.menu.sendBackward")}</span>
-          <span className="text-[9px] text-neutral-500">[</span>
+          <span className="text-[9px] text-neutral-400">[</span>
         </button>
 
         <div className="mx-1 my-0.5 h-px bg-white/10" />
@@ -203,7 +203,7 @@ export default function EditorContextObjectItems({ model }) {
           onClick={() => run(() => engine.bringToFront?.())}
         >
           <span>{t("editor.menu.bringToFront")}</span>
-          <span className="text-[9px] text-neutral-500">
+          <span className="text-[9px] text-neutral-400">
             {formatShortcut("⌘]", isMac)}
           </span>
         </button>
@@ -214,7 +214,7 @@ export default function EditorContextObjectItems({ model }) {
           onClick={() => run(() => engine.sendToBack?.())}
         >
           <span>{t("editor.menu.sendToBack")}</span>
-          <span className="text-[9px] text-neutral-500">
+          <span className="text-[9px] text-neutral-400">
             {formatShortcut("⌘[", isMac)}
           </span>
         </button>
@@ -243,7 +243,7 @@ export default function EditorContextObjectItems({ model }) {
               onClick={() => run(() => engine.releaseClippingMask?.())}
             >
               <span>{t("editor.menu.releaseClipMask")}</span>
-              <span className="text-[9px] text-neutral-500">
+              <span className="text-[9px] text-neutral-400">
                 {formatShortcut("⇧⌥⌘G", isMac)}
               </span>
             </button>
@@ -283,7 +283,7 @@ export default function EditorContextObjectItems({ model }) {
               onClick={() => run(onCreateComponent)}
             >
               <span>{t("editor.component.create")}</span>
-              <span className="text-[9px] text-neutral-500">
+              <span className="text-[9px] text-neutral-400">
                 {formatShortcut("⌘⌥K", isMac)}
               </span>
             </button>
@@ -299,7 +299,7 @@ export default function EditorContextObjectItems({ model }) {
               onClick={() => run(() => onDetachInstance(selectedNode.id))}
             >
               <span>{t("editor.component.detach")}</span>
-              <span className="text-[9px] text-neutral-500">
+              <span className="text-[9px] text-neutral-400">
                 {formatShortcut("⌘⌥B", isMac)}
               </span>
             </button>

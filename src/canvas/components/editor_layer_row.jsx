@@ -7,6 +7,7 @@ import EditorLayerSublists from "./editor_layer_sublists.jsx";
 import { layerIndentPx } from "./editor_layer_indent.js";
 import { layerPanelModelType } from "./editor_layers_contract.js";
 import { layerRowType } from "./editor_layers_contract.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 export default function EditorLayerRow({
   model,
   row
@@ -55,12 +56,13 @@ export default function EditorLayerRow({
   const isDropTarget = Boolean(draggedChip && draggedChip.sourceNodeId !== object.id && !isGroupNode(object) && !isBoolean && hoveredRowId === object.id);
   return <>
     <div
-      role="option"
+      role="treeitem"
       id={`layer-row-${object.id}`}
       aria-selected={rowSelected}
       aria-label={object.name || undefined}
       {...draggable ? {
         "data-layer-row": true,
+        "aria-keyshortcuts": "Meta+BracketRight Meta+BracketLeft Control+BracketRight Control+BracketLeft",
         "data-layer-row-id": object.id,
         "data-layer-row-position": position,
         "data-layer-parent-id": object.parentId ?? ""
@@ -104,7 +106,7 @@ export default function EditorLayerRow({
           setDraggedChip(null);
         }
       }}
-      className={`relative rounded-xl transition-colors ${isDropTarget ? "bg-emerald-500/10" : ""}`}
+      className={`relative rounded-xl transition-colors ${isDropTarget ? "bg-emerald-500/10 ring-1 ring-emerald-400" : ""}`}
     >
       {!overId && dragId && slot === position && position >= 0 && (dragScope === "siblings" ? depth > 0 && object.parentId === dragParentId : depth === 0) ? <div
         data-testid={`layer-drop-line-${object.id}`}
@@ -128,8 +130,8 @@ export default function EditorLayerRow({
           if (event.target.closest?.("button, input, textarea, select, [data-no-drag]")) return;
           pickRow?.(object, index, event);
         }}
-        className={`group/layer relative flex min-h-7 select-none items-center gap-1.5 rounded-lg py-0 transition-colors ${dragId === object.id ? "opacity-40 " : ""}${
-        overId === object.id ? "bg-[#a7ffd4]/15 text-neutral-100" : rowSelected ? "bg-neutral-800 text-neutral-100" : "bg-transparent text-neutral-300 hover:bg-white/[0.06]"} ${draggable ? (dragId ? "touch-none " : "touch-pan-y ") + "cursor-default" : ""}`}
+        className={`group/layer relative flex min-h-8 select-none items-center gap-1.5 rounded-lg py-1 transition-colors ${dragId === object.id ? "opacity-40 " : ""}${
+        overId === object.id ? "bg-[#a7ffd4]/15 text-neutral-100" : rowSelected ? "bg-neutral-800 text-neutral-100 shadow-[inset_2px_0_0_#a7ffd4]" : "bg-transparent text-neutral-300 hover:bg-white/[0.06]"} ${draggable ? (dragId ? "touch-none " : "touch-pan-y ") + "cursor-default" : ""}`}
         style={{
           paddingLeft: layerIndentPx(depth),
           paddingRight: 8
@@ -171,26 +173,28 @@ export default function EditorLayerRow({
           model={model}
           row={row}
         />
-        <button
-          type="button"
-          data-no-drag
-          onClick={() => onToggle(index)}
-          aria-label={t(object.visible ? "editor.hide" : "editor.show")}
-          title={t(object.visible ? "editor.hide" : "editor.show")}
-          className={`-mx-1 h-7 w-6 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100 disabled:cursor-default disabled:opacity-35 ${object.visible && !rowSelected ? "hidden group-hover/layer:flex" : "flex"}`}
-        >
-          {object.visible ? (
-            <IconEye
-              size={13}
-              className={`transition-opacity ${rowSelected ? "opacity-100" : "opacity-0 group-hover/layer:opacity-100"}`}
-            />
-          ) : (
-            <IconEyeOff
-              size={13}
-              className="text-neutral-400 opacity-85 group-hover/layer:opacity-100"
-            />
-          )}
-        </button>
+        <EditorTooltip title={t(object.visible ? "editor.hide" : "editor.show")} className="shrink-0">
+          <button
+            type="button"
+            data-no-drag
+            onClick={() => onToggle(index)}
+            aria-label={t(object.visible ? "editor.hide" : "editor.show")}
+            title={t(object.visible ? "editor.hide" : "editor.show")}
+            className={`-mx-1 h-7 w-6 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100 disabled:cursor-default disabled:opacity-35 ${object.visible && !rowSelected ? "hidden group-hover/layer:flex" : "flex"}`}
+          >
+            {object.visible ? (
+              <IconEye
+                size={13}
+                className={`transition-opacity ${rowSelected ? "opacity-100" : "opacity-0 group-hover/layer:opacity-100"}`}
+              />
+            ) : (
+              <IconEyeOff
+                size={13}
+                className="text-neutral-400 opacity-85 group-hover/layer:opacity-100"
+              />
+            )}
+          </button>
+        </EditorTooltip>
         {/* Lock buttons cluster: For group nodes, only show the master lock;
          For ordinary layers, master lock is visible on layer hover, and the 3 granular locks
          (transparency, pixels, position) fly out in an absolute floating toolbar without shifting the row layout. */}

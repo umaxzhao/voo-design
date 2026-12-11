@@ -20,6 +20,7 @@ const STORAGE_KEYS = [
   "agent.apiKey",
   "agent.baseUrl",
   "agent.model",
+  "agent.modelByBot",
   "agent.imageProviderId",
   "agent.imageModelId",
   "agent.text.providerId",
@@ -52,6 +53,7 @@ const STORAGE_KEYS = [
   "voo.agent.activePersonaId",
   "voo.agent.customPersonas",
   "voo.modelRoutes",
+  "voo.vector.qwenSvg.enabled",
   // The performance tier decides which default a new node gets, so both halves
   // are read synchronously while a node is built (contract §1.2): the user's
   // override and the cache the probe writes at startup.
@@ -84,6 +86,9 @@ const STORAGE_KEYS = [
   // Optional background draft saver for saved documents (crash recovery).
   "voo.editor.autoSaveDrafts",
   "voo.editor.versionHistory",
+  "voo.editor.vectorizeMode",
+  "voo.editor.vectorizeThreshold",
+  "voo.editor.vectorizeDetail",
   // User-created design systems; built-in presets are code, not settings.
   "voo.designSystems.custom",
   // Default design system for new generations ("auto" = crafted per brief).

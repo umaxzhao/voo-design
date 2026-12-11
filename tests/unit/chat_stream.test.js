@@ -105,3 +105,41 @@ it("discards an incomplete UTF-8 codepoint on abort and ignores a hanging cancel
   expect(cancel).toHaveBeenCalledOnce();
   expect(body.locked).toBe(false);
 });
+
+it("forces reasoning_effort none for gpt-6-luna when function tools are present", async () => {
+  const fetchMock = vi.fn(async () => new Response("data: [DONE]\n"));
+  vi.stubGlobal("fetch", fetchMock);
+  await streamChatTurn({
+    config: { apiKey: "mock-only", baseUrl: "https://qa.invalid/v1", model: "credits::gpt-6-luna", reasoningEffort: "high" },
+    messages: [],
+    tools: [{ type: "function", function: { name: "create_shape", parameters: { type: "object", properties: {} } } }],
+  });
+  const sent = JSON.parse(fetchMock.mock.calls[0][1].body);
+  expect(sent.model).toBe("credits::gpt-6-luna");
+  expect(sent.reasoning_effort).toBe("none");
+});
+
+it("keeps the requested reasoning_effort when no tools are sent", async () => {
+  const fetchMock = vi.fn(async () => new Response("data: [DONE]\n"));
+  vi.stubGlobal("fetch", fetchMock);
+  await streamChatTurn({
+    config: { apiKey: "mock-only", baseUrl: "https://qa.invalid/v1", model: "gpt-6-luna", reasoningEffort: "high" },
+    messages: [],
+    tools: [],
+  });
+  const sent = JSON.parse(fetchMock.mock.calls[0][1].body);
+  expect(sent.reasoning_effort).toBe("high");
+});
+
+it("blocks a known unpriced model before fetch with a readable error", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const error = await streamChatTurn({
+    config: { apiKey: "mock-only", baseUrl: "https://qa.invalid/v1", model: "gpt-6.2-sol" },
+    messages: [],
+    tools: [],
+  }).catch((caught) => caught);
+  expect(error.code).toBe("modelNotPriced");
+  expect(error.message).toContain("no price configured in the VOO Cloud gateway");
+  expect(fetchMock).not.toHaveBeenCalled();
+});

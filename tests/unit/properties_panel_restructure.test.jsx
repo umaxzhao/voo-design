@@ -80,6 +80,7 @@ describe("brush options live in the right panel", () => {
   it("shows the brush options with nothing selected", () => {
     const html = renderToStaticMarkup(<EditorProperties tool={TOOL.BRUSH} toolProps={toolProps} />);
     expect(html).toContain('data-testid="editor-properties-panel"');
+    expect(html).toContain('aria-label="editor.properties"');
     expect(html).toContain("editor.tool.brush");
     expect(html).not.toContain("image-context-toolbar");
   });

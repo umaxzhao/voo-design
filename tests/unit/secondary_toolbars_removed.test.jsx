@@ -10,15 +10,17 @@ vi.mock("../../src/canvas/use_i18n.js", () => ({
 }));
 
 describe("secondary editor bars", () => {
-  it("does not mount the removed tool subbar and keeps the contextual bar in the page", () => {
+  it("does not mount the removed tool subbar and keeps one docked contextual bar in the shell", () => {
     const editor = readFileSync("src/canvas/components/image_editor.jsx", "utf8");
     const page = ["editor_free_page.jsx", "editor_full_page.jsx"]
       .map(file => readFileSync(`src/canvas/components/${file}`, "utf8")).join("\n");
     expect(editor).not.toContain("EditorToolSubbar");
     expect(editor).not.toContain("editor-tool-subbar");
-    // The contextual bar is restored at its two render sites via the slot.
-    expect(page).toContain("EditorContextualTaskBarSlot");
+    // One dock instance lives in the editor shell, never per artboard.
+    expect(page).not.toContain("EditorContextualTaskBarSlot");
     expect(page).not.toContain("editor-contextual-taskbar");
+    expect(editor.match(/<EditorContextualTaskBarSlot/g)).toHaveLength(1);
+    expect(editor).toContain('data-testid="editor-zoom-position"');
   });
 
   it("removes layer actions from the properties component", () => {
@@ -37,6 +39,8 @@ describe("secondary editor bars", () => {
       expect(multiPanel).not.toContain(`data-testid="editor-taskbar-${action}"`);
     }
     expect(multiPanel).not.toContain("editor.props.combine");
+    // Alignment actions live in the properties panel now (align_section);
+    // what was removed is the duplicate taskbar layer-action row above.
     expect(multiPanel).toContain('aria-label="editor.props.alignShapes.left"');
     expect(multiPanel).toContain('aria-label="editor.props.align.gap"');
     const multiBar = renderToStaticMarkup(<Quickbar selected={nodes[0]} selectedIds={["a", "b"]} engine={{ canCombineSelection: () => true }} />);

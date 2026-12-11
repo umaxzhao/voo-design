@@ -10,6 +10,32 @@ import {
 import useLayerDrag from "./use_layer_drag.js";
 import { restoreLayerListFocus } from "./editor_layer_focus.js";
 import { isContainerNode, isGroupNode, isBooleanNode } from "../editor/scene_model.js";
+
+/** Context-menu size the floating menu is clamped to (see editor_layer_context_menu). */
+const LAYER_MENU_WIDTH = 176;
+const LAYER_MENU_HEIGHT = 132;
+
+/**
+ * The layer-row context menu state for a keyboard menu key, or null.
+ * Shift+F10 is the Windows/Linux menu key; ContextMenu is the dedicated key.
+ */
+export function layerContextMenuForKey(
+  event,
+  { index, object, rect, viewportWidth, viewportHeight } = {},
+) {
+  const isMenuKey =
+    event?.key === "ContextMenu" || (event?.key === "F10" && event?.shiftKey);
+  if (!isMenuKey || !object || index < 0) return null;
+  const width = viewportWidth ?? (typeof window === "undefined" ? 1440 : window.innerWidth);
+  const height = viewportHeight ?? (typeof window === "undefined" ? 900 : window.innerHeight);
+  return {
+    x: Math.min(rect?.left ?? 8, width - LAYER_MENU_WIDTH),
+    y: Math.min(rect?.bottom ?? 8, height - LAYER_MENU_HEIGHT),
+    index,
+    object,
+  };
+}
+
 export default function useEditorLayerInteractions(model) {
   const {
     activeCanvasId,
@@ -35,6 +61,7 @@ export default function useEditorLayerInteractions(model) {
     docIndexOf,
     onReorderGroup,
     setRenamingId,
+    setContextMenu,
     cancelRenameRef,
     onRename,
     effectiveActiveCanvasId,
@@ -233,6 +260,36 @@ export default function useEditorLayerInteractions(model) {
     }
   };
   const handleListKeyDown = event => {
+    // Keyboard menu key: the row itself may hold focus (its name button), so
+    // this runs before the "row controls own the key" guard below.
+    const menuKey =
+      event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
+    if (
+      menuKey &&
+      !event.target.closest?.("input, textarea, select, [contenteditable]") &&
+      (event.target === listRef.current || listRef.current?.contains(event.target))
+    ) {
+      const rowEl = event.target.closest?.("[data-layer-row-id]");
+      const activeDescendant = listRef.current?.getAttribute("aria-activedescendant") ?? "";
+      const layerId =
+        rowEl?.dataset.layerRowId ??
+        (activeDescendant.startsWith("layer-row-")
+          ? activeDescendant.slice("layer-row-".length)
+          : null);
+      const menuObject = layerId
+        ? objects.find(node => node.id === layerId)
+        : activeObject;
+      const menu = layerContextMenuForKey(event, {
+        index: menuObject ? objects.indexOf(menuObject) : -1,
+        object: menuObject,
+        rect: (rowEl ?? (layerId ? document.getElementById(`layer-row-${layerId}`) : null))?.getBoundingClientRect(),
+      });
+      if (menu) {
+        event.preventDefault();
+        setContextMenu(menu);
+        return;
+      }
+    }
     // Row controls own Enter/Space; otherwise the listbox consumes the key
     // and a keyboard user cannot hide or lock a layer.
     if (event.target.closest?.("button, input, textarea, select, [contenteditable]")) {

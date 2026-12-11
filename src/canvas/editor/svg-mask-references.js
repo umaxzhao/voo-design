@@ -3,6 +3,7 @@ import { number } from "./editor_svg_xml.js";
 import { paintedNodeBounds } from "./painted-node-bounds.js";
 import { paintsBeyondFill } from "./svg-stroke-paints.js";
 import { containerMaskNode } from "./container-opacity.js";
+import { maskBasePaint } from "./mask-base.js";
 
 const CLIP_SHAPE_KINDS = new Set([NODE_KIND.RECT, NODE_KIND.ELLIPSE, NODE_KIND.PATH]);
 const SINGLE_SHAPE_ELEMENT = /^<(rect|ellipse|path)\s[^<]*\/>$/;
@@ -61,14 +62,19 @@ function clipReference(base, markup, defs, id) {
 /** Parent mask chains contribute alpha before masking a complete container. */
 export function createSvgMaskReferences({ doc, byId, defs, nodeMarkup, opacityPlan }) {
   const references = new Map();
-  function referenceOf(base, isolated, seen = new Set()) {
+  function referenceOf(base, isolated, { seen = new Set(), skipClipId = null } = {}) {
     if (!base || base.visible === false || isHiddenByGroup(doc, base) || seen.has(base.id)) return null;
-    const key = JSON.stringify([base.id, [...isolated]]);
+    const key = JSON.stringify([base.id, [...isolated], skipClipId]);
     if (references.has(key)) return references.get(key);
-    const paint = containerMaskNode(base, isolated, opacityPlan);
+    const paint = maskBasePaint(containerMaskNode(base, isolated, opacityPlan));
     let markup = nodeMarkup(paint, isolated);
-    if (base.clipTo) {
-      const inherited = referenceOf(byId.get(base.clipTo), isolated, new Set([...seen, base.id]));
+    // skipClipId: the caller already wraps this mask in that clip group, so
+    // repeating it inside the mask both duplicates layers on reimport and
+    // loses the boolean's own clipTo.
+    if (base.clipTo && base.clipTo !== skipClipId) {
+      const inherited = referenceOf(byId.get(base.clipTo), isolated, {
+        seen: new Set([...seen, base.id]),
+      });
       if (!inherited) return null;
       markup = [`<g ${inherited}>${markup.join("")}</g>`];
     }

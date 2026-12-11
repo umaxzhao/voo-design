@@ -2,7 +2,6 @@ import React from "react";
 import PropTypes from "prop-types";
 import EditorCanvasPresets from "./editor_canvas_presets.jsx";
 import EditorPageTitle, { FRAME_TITLE_HIT_AREA } from "./editor_page_title.jsx";
-import EditorContextualTaskBarSlot from "./editor_contextual_taskbar_slot.jsx";
 import { EDITOR_PAGE_HEADER_INSET, EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
 import { IconAdd, IconFrame } from "../icons.jsx";
 import LoadingModal from "./loading_modal.jsx";
@@ -12,6 +11,7 @@ import {
   CANVAS_DOT_GRID_IMAGE,
   resolveDotGridStep,
 } from "./editor_hooks/use_editor_shared_camera.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /** Bounded-page DOM keeps independent full-mode canvases and camera-bound chrome. */
 export default function EditorFullPage({ page }) {
@@ -23,7 +23,7 @@ export default function EditorFullPage({ page }) {
     retryPage, readOnly, pageRingRef, titleRef,
     focused, startRename, iconTone, renaming,
     setRenaming, title, onRenamePage, componentUses,
-    pageSizeRef, engine, contextualTaskBarProps, onAddCanvas,
+    pageSizeRef, engine, onAddCanvas,
     isLast, canvasType, addCanvasRef, overlays,
     frameLabels,
   } = page;
@@ -188,31 +188,27 @@ export default function EditorFullPage({ page }) {
               <EditorCanvasPresets engine={engine} doc={doc} />
             </div>
 
-            <EditorContextualTaskBarSlot
-              {...contextualTaskBarProps}
-              focused={focused}
-              docRect={docRect}
-            />
-
             {/* The single 3D frame adds canvases from the unobstructed zoom toolbar. */}
             {onAddCanvas && isLast && canvasType !== "3d" ? (
-              <button
-                type="button"
-                ref={addCanvasRef}
-                data-testid="editor-add-canvas-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onAddCanvas(nodeId);
-                }}
-                title={t("editor.addCanvas")}
-                className="group/add-canvas absolute z-40 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-[#2a2a2a]/80 text-white/80 backdrop-blur-md transition-colors hover:bg-white hover:text-black"
-                style={{
-                  left: docRect.x + docRect.width + 24,
-                  top: docRect.y + docRect.height / 2,
-                }}
-              >
-                <IconAdd size={18} />
-              </button>
+              <EditorTooltip title={t("editor.addCanvas")}>
+                <button
+                  type="button"
+                  ref={addCanvasRef}
+                  data-testid="editor-add-canvas-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onAddCanvas(nodeId);
+                  }}
+                  title={t("editor.addCanvas")}
+                  className="group/add-canvas absolute z-40 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-[#2a2a2a]/80 text-white/80 backdrop-blur-md transition-colors hover:bg-white hover:text-black"
+                  style={{
+                    left: docRect.x + docRect.width + 24,
+                    top: docRect.y + docRect.height / 2,
+                  }}
+                >
+                  <IconAdd size={18} />
+                </button>
+              </EditorTooltip>
             ) : null}
           </>
         ) : null}

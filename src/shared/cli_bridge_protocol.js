@@ -14,6 +14,13 @@
  * Pure data — safe to import from Node and from browser code.
  */
 
+/**
+ * Ceiling for one `advance` / `runText` invoke. It matches the transport's
+ * inactivity watchdog, so a stalled turn can never sit for a quarter of an
+ * hour: whichever side notices first ends it with a readable error.
+ */
+export const CLI_BRIDGE_ADVANCE_TIMEOUT_MS = 180_000;
+
 /** Loopback port the bridge binds and the page dials unless overridden. */
 export const CLI_BRIDGE_DEFAULT_PORT = 4179;
 export const CLI_BRIDGE_SERVICE_ID = "voo-cli-bridge";

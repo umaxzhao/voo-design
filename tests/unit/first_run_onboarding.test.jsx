@@ -316,7 +316,7 @@ describe("first-run interactions", () => {
       .not.toContain("Open Agent setup guide (CLI detection and connection test)");
   });
   it("persists an existing custom model through the Agent model setting", () => {
-    vi.stubGlobal("localStorage", { getItem: key => key === "voo.custom_providers" ? JSON.stringify([{ id: "custom:studio", name: "Studio", models: [{ id: "model-a", label: "Model A" }] }]) : null, setItem: () => {}, removeItem: () => {} });
+    vi.stubGlobal("localStorage", { getItem: key => key === "voo.custom_providers" ? JSON.stringify([{ id: "custom:studio", name: "Studio", models: [{ id: "model-a", label: "Model A" }] }]) : null, setItem() {}, removeItem() {} });
     pick("custom");
     expect(inline().props.groups[0].models.map(model => model.id)).toEqual(["api:custom%3Astudio:model-a"]);
     inline().props.onSelectModel("api:custom%3Astudio:model-a");
@@ -351,7 +351,7 @@ describe("first-run interactions", () => {
   });
   it("re-reads the custom providers when the inline setup reports a stored provider", () => {
     const store = {};
-    vi.stubGlobal("localStorage", { getItem: key => store[key] ?? null, setItem: (key, value) => { store[key] = String(value); }, removeItem: (key) => { delete store[key]; } });
+    vi.stubGlobal("localStorage", { getItem: key => store[key] ?? null, setItem: (key, value) => { store[key] = value; }, removeItem: key => { delete store[key]; } });
     pick("custom");
     expect(elements(tree).find(el => el.type === AgentCardGrid).props.customConfigured).toBe(false);
     store["voo.custom_providers"] = JSON.stringify([{ id: "custom:studio", name: "Studio", models: [{ id: "model-a", label: "Model A" }] }]);

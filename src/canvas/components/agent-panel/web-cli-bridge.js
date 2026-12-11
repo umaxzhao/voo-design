@@ -1,4 +1,4 @@
-import { CLI_BRIDGE_CHANNEL, CLI_BRIDGE_EVENT, CLI_BRIDGE_MESSAGE } from "../../../shared/cli_bridge_protocol.js";
+import { CLI_BRIDGE_ADVANCE_TIMEOUT_MS, CLI_BRIDGE_CHANNEL, CLI_BRIDGE_EVENT, CLI_BRIDGE_MESSAGE } from "../../../shared/cli_bridge_protocol.js";
 const CONNECT_TIMEOUT_MS = 1500;
 const SOCKET_OPEN = 1;
 
@@ -103,7 +103,7 @@ export function createWebCliBridge({
       const timer = setTimeout(() => {
         pending.delete(id);
         reject(new Error("cli.bridgeTimeout"));
-      }, [CLI_BRIDGE_CHANNEL.ADVANCE, CLI_BRIDGE_CHANNEL.RUN_TEXT].includes(channel) ? 15 * 60 * 1000 :
+      }, [CLI_BRIDGE_CHANNEL.ADVANCE, CLI_BRIDGE_CHANNEL.RUN_TEXT].includes(channel) ? CLI_BRIDGE_ADVANCE_TIMEOUT_MS :
         channel === CLI_BRIDGE_CHANNEL.DSH_INSTALL ? 120000 : 15000);
       pending.set(id, { resolve, reject, timer });
       socket.send(

@@ -12,6 +12,8 @@ vi.mock("react", async (original) => {
       ? [hooks.expanded, (next) => { hooks.expanded = typeof next === "function" ? next(hooks.expanded) : next; }]
       : actual.useState(initial),
     useEffect: (effect, deps) => hooks.active ? hooks.effects.push(effect) : actual.useEffect(effect, deps),
+    useRef: (initial) => hooks.active ? { current: initial } : actual.useRef(initial),
+    useId: () => hooks.active ? "test-id" : actual.useId(),
   };
 });
 vi.mock("../../src/canvas/use_i18n.js", () => ({

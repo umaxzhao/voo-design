@@ -6,8 +6,6 @@ import { documentRenderListener } from "./render_notifications.js";
 import { evaluateMotionDocument } from "./scene-motion.js";
 import { releaseStagePictureCache, cancelStagePictureRefinement } from "./stage_picture_cache.js";
 import { TOOL } from "./editor_constants.js";
-import { HANDLE_GRAB_RADIUS } from "./render_canvas_base.js";
-import { gradientControlGrab } from "./editor_pointer_gradient.js";
 import { previewDirtyRect } from "./preview_dirty_rect.js";
 import { unionRect } from "./dirty_rect.js";
 /**
@@ -102,6 +100,7 @@ export function createEditor({
   canvas,
   stage,
   onChange,
+  onDirty = null,
   cameraMode = "page",
   sourceWorkflowNodeId = null,
   host = null,
@@ -121,7 +120,9 @@ export function createEditor({
   let marqueeRect = null;
   let textDraftRect = null;
   let gradientAdjusting = null;
-  let gradientEditor = null;
+  // The node whose fill editor is open in the properties panel. Gradient
+  // handles are an editing surface, so they only paint while this is set.
+  let gradientEditorNodeId = null;
   let bypassAdjustments = false;
   let frame = 0;
   let notifyFrame = 0;
@@ -304,6 +305,10 @@ export function createEditor({
             null,
         ),
       );
+      // Committed edits mark the host document dirty synchronously. The
+      // regular onChange notification is frame-batched, and a tab close that
+      // arrives before that frame must still see unsaved work.
+      onDirty?.();
     }
     historyState.refreshBitmapCachePins();
     requestRender();
@@ -440,7 +445,7 @@ export function createEditor({
       marqueeRect,
       textDraftRect,
       gradientAdjusting,
-      gradientEditorIndex: api.getGradientEditorIndex(api.getSelectedId()),
+      gradientEditorActive: gradientEditorNodeId != null && gradientEditorNodeId === selection.getId(),
       crop: ctrl.crop,
       annotations: ctrl.annotations,
       maskTools: ctrl.maskTools,
@@ -651,7 +656,9 @@ export function createEditor({
         ctrl.historyApi.commit?.("editor.tool.update");
       }, 250);
     },
-    getNode: (id) => getDoc()?.nodes?.find((n) => n.id === id) ?? null,
+    // Shares findNode's per-node-array id index; a linear scan here ran once
+    // per layer while scrolling a large document.
+    getNode: (id) => findNode(getDoc(), id),
     getDoc: () => getDoc(),
     // Selection state lives in the nodes controller; the selection controller
     // only owns pixel selections, so it must not shadow these readers.
@@ -967,28 +974,11 @@ export function createEditor({
       gradientAdjusting = Boolean(val);
       requestRender();
     },
-    openGradientEditor(nodeId, fillIndex) {
-      const target = { nodeId, fillIndex };
-      gradientEditor = target;
+    setGradientEditorNode(nodeId) {
+      const next = nodeId ?? null;
+      if (next === gradientEditorNodeId) return;
+      gradientEditorNodeId = next;
       requestRender();
-      return () => {
-        if (gradientEditor !== target) return;
-        gradientEditor = null;
-        requestRender();
-      };
-    },
-    getGradientEditorIndex(nodeId) {
-      const ids = api.getSelectedIds();
-      return gradientEditor?.nodeId === nodeId && ids.length === 1 && ids[0] === nodeId
-        ? gradientEditor.fillIndex : null;
-    },
-    isGradientEditorPoint(nodeId, fillIndex, clientX, clientY) {
-      if (api.getGradientEditorIndex(nodeId) !== fillIndex) return false;
-      const node = findNode(getPresentedDocument(), nodeId);
-      if (!node || node.locked) return false;
-      const point = viewportTools.toDocPoint(clientX, clientY);
-      return Boolean(gradientControlGrab(getEffectiveNode(node), point,
-        HANDLE_GRAB_RADIUS / (viewportTools.getViewport()?.zoom || 1), fillIndex));
     },
     getSelectedPuppetPin: () => selectedPuppetPinId,
     setSelectedPuppetPin(next) {

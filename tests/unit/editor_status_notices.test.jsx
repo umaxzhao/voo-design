@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import EditorStatusNotices from "../../src/canvas/components/editor_status_notices.jsx";
 
 const t = (key) => key;
-const base = { t, setPersistQuota: () => {}, setAiErrorText: () => {},
+const base = { t, engine: {}, setPersistQuota: () => {}, setAiErrorText: () => {},
   downloadMattingModel: () => {}, cancelMattingModelDownload: () => {} };
 
 describe("EditorStatusNotices import warnings", () => {
@@ -28,5 +28,26 @@ describe("EditorStatusNotices import warnings", () => {
   it("renders nothing when there is no notice", () => {
     const html = renderToStaticMarkup(<EditorStatusNotices {...base} />);
     expect(html).not.toContain("editor.importWarning");
+  });
+});
+
+describe("EditorStatusNotices", () => {
+  it("announces transient notices politely and errors assertively", () => {
+    const html = renderToStaticMarkup(
+      <EditorStatusNotices {...base} savedNotice="done" exportNotice="warn" applyError="true" persistQuota={{ source: "test" }} regionHint="hint" regionHintTone="error" imageActionPending />,
+    );
+    expect(html).toContain('role="status"');
+    expect(html).toContain('role="alert"');
+  });
+
+  it("offers a dismiss control for the notices that persist", () => {
+    const html = renderToStaticMarkup(<EditorStatusNotices {...base} persistQuota={{ source: "test" }} aiErrorText="failed" />);
+    expect(html).toContain("error.dismiss");
+    expect(html.match(/<button/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+  });
+
+  it("renders no notice when every notice is clear", () => {
+    const html = renderToStaticMarkup(<EditorStatusNotices {...base} />);
+    expect(html).not.toContain("error.dismiss");
   });
 });

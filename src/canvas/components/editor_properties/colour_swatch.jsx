@@ -1,5 +1,6 @@
 /** Swatch and HexField controls for picking and editing colours. */
 
+import { MOBILE_LAYOUT_MAX_WIDTH } from "../../../shared/viewport_breakpoints.js";
 import PropTypes from "prop-types";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -7,6 +8,7 @@ import FigmaColorPicker from "../../color_picker/FigmaColorPicker.jsx";
 import { fillTypeOf } from "../../color_picker/texture-fill.js";
 import { PopoverScopeContext, isOwnedPopoverTarget } from "../popover_scope.js";
 import { HEX_COLOUR } from "./paint_hex_field.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 export { HEX_COLOUR, HexField, parseHex } from "./paint_hex_field.jsx";
 export const NONE_PATTERN = "repeating-conic-gradient(#3a3a3a 0% 25%, #232323 0% 50%) 0 0 / 8px 8px";
 
@@ -34,7 +36,8 @@ export function Swatch({
   imageScaleMode = "fill",
   imagePaint = null,
   imageTools = null,
-  triggerRef = null
+  triggerRef = null,
+  onOpenChange = null
 }) {
   const [open, setOpen] = useState(false);
   const owner = useId();
@@ -43,6 +46,12 @@ export function Swatch({
   const popRef = useRef(null);
   const focused = useRef(false);
   const valid = HEX_COLOUR.test(value ?? "") || typeof value === "string" && value.includes("-gradient");
+  // Every close path (toggle, outside click, Escape, the picker's own close
+  // button) goes through here, so an owner always hears the real state.
+  const changeOpen = next => {
+    setOpen(next);
+    onOpenChange?.(next);
+  };
 
   // Anchored beside the properties panel, on the side with room, vertically
   // centred on the swatch row (Figma style).
@@ -57,7 +66,7 @@ export function Swatch({
       const panel = button.closest("aside")?.getBoundingClientRect();
       const gap = 12;
       let left;
-      const isMobile = window.innerWidth <= 640;
+      const isMobile = window.innerWidth <= MOBILE_LAYOUT_MAX_WIDTH;
       if (isMobile) {
         left = Math.max(8, Math.floor((window.innerWidth - box.width) / 2));
       } else if (panel && panel.left >= box.width + gap + 8) {
@@ -104,13 +113,13 @@ export function Swatch({
       if (buttonRef.current?.contains(event.target)) return;
       if (popRef.current?.contains(event.target)) return;
       if (isOwnedPopoverTarget(event.target, owner)) return;
-      setOpen(false);
+      changeOpen(false);
     };
     const onKey = event => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
       event.stopPropagation();
-      setOpen(false);
+      changeOpen(false);
       buttonRef.current?.focus();
     };
     document.addEventListener("pointerdown", onDown, true);
@@ -121,17 +130,19 @@ export function Swatch({
     };
   }, [open, owner]);
   return <div className="relative block shrink-0">
-      <button ref={node => {
-      buttonRef.current = node;
-      if (triggerRef) triggerRef.current = node;
-    }} type="button" aria-label={ariaLabel} title={ariaLabel} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)} onKeyDown={event => {
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        setOpen(true);
-      }
-    }} className="relative flex h-5 w-5 [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8 shrink-0 cursor-pointer overflow-hidden rounded-full outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40" style={{
-      background: isImage && previewImage ? `url(${previewImage}) center / cover no-repeat` : valid ? value : NONE_PATTERN
-    }} />
+      <EditorTooltip title={ariaLabel} className="shrink-0">
+        <button ref={node => {
+        buttonRef.current = node;
+        if (triggerRef) triggerRef.current = node;
+      }} type="button" aria-label={ariaLabel} title={ariaLabel} aria-haspopup="dialog" aria-expanded={open} onClick={() => changeOpen(!open)} onKeyDown={event => {
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          changeOpen(true);
+        }
+      }} className="relative flex h-5 w-5 [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8 shrink-0 cursor-pointer overflow-hidden rounded-full outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40" style={{
+        background: isImage && previewImage ? `url(${previewImage}) center / cover no-repeat` : valid ? value : NONE_PATTERN
+      }} />
+      </EditorTooltip>
 
       {open ? createPortal(<div ref={popRef} className="fixed z-[100]"
     // Parked off-screen for the first layout pass, then measured.
@@ -140,7 +151,7 @@ export function Swatch({
       top: 0
     }}>
               <PopoverScopeContext.Provider value={owner}><FigmaColorPicker dialogLabel={ariaLabel} color={value || (isImage ? "transparent" : "#FFFFFF")} imageUrl={previewImage} allowMedia={allowMedia} onPaintChange={onPaintChange} imageScaleMode={imageScaleMode} imagePaint={imagePaint} imageTools={imageTools} initialType={fillTypeOf(value) === "texture" ? "texture" : isImage ? "image" : undefined} onChange={nextColor => onPick(nextColor)} onClose={() => {
-          setOpen(false);
+          changeOpen(false);
           buttonRef.current?.focus();
         }} opacity={opacity} onOpacityChange={onOpacityChange} onOpacityCommit={onOpacityCommit} blendMode={blendMode} onBlendModeChange={onBlendModeChange} /></PopoverScopeContext.Provider>
             </div>, document.body) : null}
@@ -155,6 +166,7 @@ Swatch.propTypes = {
   imagePaint: PropTypes.object,
   imageTools: PropTypes.node,
   triggerRef: PropTypes.object,
+  onOpenChange: PropTypes.func,
   ariaLabel: PropTypes.string.isRequired,
   previewImage: PropTypes.string,
   isImage: PropTypes.bool,

@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { ArrowUp, Scan, X } from "lucide-react";
 import { useI18n } from "../../use_i18n.js";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Convert viewport client coordinates to canvas document coordinates. */
 export function clientToDocPoint(clientX, clientY, editor) {
@@ -494,20 +495,23 @@ export default function DesignBotCanvasDrop({
           className="min-w-0 flex-1 bg-transparent text-[11px] text-neutral-100 outline-none placeholder:text-neutral-400"
         />
 
-        <button
-          type="button"
-          data-testid="design-bot-draw-area-btn"
-          title={t("agent.bot.canvas.drawArea")}
-          aria-label={t("agent.bot.canvas.drawArea")}
-          onClick={() => onStartDrawArea?.()}
-          className={`flex size-7 shrink-0 items-center justify-center rounded-full transition-colors ${
-            hasArea
-              ? "bg-white/[0.14] text-neutral-100"
-              : "text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-100"
-          }`}
-        >
-          <Scan size={13} strokeWidth={1.75} />
-        </button>
+        <EditorTooltip title={t("agent.bot.canvas.drawArea")} className="shrink-0">
+
+          <button
+            type="button"
+            data-testid="design-bot-draw-area-btn"
+            title={t("agent.bot.canvas.drawArea")}
+            aria-label={t("agent.bot.canvas.drawArea")}
+            onClick={() => onStartDrawArea?.()}
+            className={`flex size-7 shrink-0 items-center justify-center rounded-full transition-colors ${
+              hasArea
+                ? "bg-white/[0.14] text-neutral-100"
+                : "text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-100"
+            }`}
+          >
+            <Scan size={13} strokeWidth={1.75} />
+          </button>
+        </EditorTooltip>
 
         <button
           type="submit"

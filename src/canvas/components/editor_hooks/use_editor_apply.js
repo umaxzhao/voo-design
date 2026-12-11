@@ -11,6 +11,7 @@ import { useDesignStore } from "../../../store/design_store.js";
 import { buildVooFile, exportSnapshotPackage, saveVooProject, openVooProject } from "../../store/project_io.js";
 import { classifySaveError, saveRecovery } from "../../store/save_error.js";
 import { useEditorExport } from "./use_editor_export.js";
+import { t } from "../../../shared/i18n.js";
 export { assertExportableDocument } from "./export_editor_image.js";
 import { isQuotaError } from "../../../shared/persistence_contract.js";
 import { flushEditorPendingWrites } from "./editor-autosave.js";
@@ -394,6 +395,8 @@ export function useEditorApply({
     resolveCanvas,
     onExportWarnings,
     setExportProgress,
+    // The status toast appends "Saved" unless the notice starts with a check.
+    onExported: () => setSavedNotice(`✓ ${t("editor.exportedFile", { name: pageTitle() })}`),
   });
 
   /**

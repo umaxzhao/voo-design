@@ -1,0 +1,80 @@
+{
+  "evaluatedAt": "2026-12-11",
+  "environment": {
+    "url": "https://voo.run/editor/",
+    "browser": "Google Chrome 159 (channel chrome, copied profile)",
+    "appVersion": "VOO Create 1.0.0-beta.16 (worktree)",
+    "machine": "Apple M4 Pro, 24 GB unified memory, macOS",
+    "rubric": ["layout", "typography", "color", "chineseText", "relevance", "editability"],
+    "scale": [1, 5]
+  },
+  "prompts": {
+    "p1-coffee": "极简咖啡海报",
+    "p2-tea": "茶饮店手机首页",
+    "p3-finance": "财经数据卡片",
+    "p4-kids": "儿童绘本封面",
+    "p5-chat": "深色模式聊天界面"
+  },
+  "models": {
+    "gemini": { "label": "Gemini", "tested": ["gemini-4-neon", "gemini-3.1-pro-preview", "gemini-2.5-flash via 302.AI"] },
+    "chatgpt": { "label": "ChatGPT", "tested": ["gpt-6-luna", "gpt-6.2-sol"] },
+    "local": { "label": "本地小模型", "tested": ["qwen4-35b-a3b-iq4xs"] }
+  },
+  "matrix": [
+    { "prompt": "p1-coffee", "model": "gemini", "status": "blocked", "reason": "geminiToolSchema400", "scores": null },
+    { "prompt": "p2-tea", "model": "gemini", "status": "blocked", "reason": "geminiToolSchema400 (deterministic, not re-run)", "scores": null },
+    { "prompt": "p3-finance", "model": "gemini", "status": "blocked", "reason": "geminiToolSchema400 (deterministic, not re-run)", "scores": null },
+    { "prompt": "p4-kids", "model": "gemini", "status": "blocked", "reason": "geminiToolSchema400 (deterministic, not re-run)", "scores": null },
+    { "prompt": "p5-chat", "model": "gemini", "status": "blocked", "reason": "geminiToolSchema400 (deterministic, not re-run)", "scores": null },
+    { "prompt": "p1-coffee", "model": "chatgpt", "status": "blocked", "reason": "gptReasoningEffort400 / gptModelNotPriced403", "scores": null },
+    { "prompt": "p2-tea", "model": "chatgpt", "status": "blocked", "reason": "same (deterministic, not re-run)", "scores": null },
+    { "prompt": "p3-finance", "model": "chatgpt", "status": "blocked", "reason": "same (deterministic, not re-run)", "scores": null },
+    { "prompt": "p4-kids", "model": "chatgpt", "status": "blocked", "reason": "same (deterministic, not re-run)", "scores": null },
+    { "prompt": "p5-chat", "model": "chatgpt", "status": "blocked", "reason": "same (deterministic, not re-run)", "scores": null },
+    { "prompt": "p1-coffee", "model": "local", "status": "blocked", "reason": "localEngine.runtimeTimeout (31GB weights / 24GB RAM)", "scores": null },
+    { "prompt": "p2-tea", "model": "local", "status": "blocked", "reason": "same (deterministic, not re-run)", "scores": null },
+    { "prompt": "p3-finance", "model": "local", "status": "blocked", "reason": "same (deterministic, not re-run)", "scores": null },
+    { "prompt": "p4-kids", "model": "local", "status": "blocked", "reason": "same (deterministic, not re-run)", "scores": null },
+    { "prompt": "p5-chat", "model": "local", "status": "blocked", "reason": "same (deterministic, not re-run)", "scores": null }
+  ],
+  "supplementary": [
+    {
+      "id": "p1-coffee__deepseek-v4.1-flash",
+      "prompt": "p1-coffee",
+      "model": "DeepSeek V4.1 Flash",
+      "provider": "VOO Cloud",
+      "status": "completed",
+      "scores": { "layout": 5, "typography": 5, "color": 5, "chineseText": 5, "relevance": 4, "editability": 5 },
+      "average": 4.83,
+      "metrics": { "nodes": 28, "textNodes": 8, "imageNodes": 0, "maxDepth": 5, "outOfBounds": 0 },
+      "artifacts": "coffee-deepseek/"
+    },
+    {
+      "id": "p1-coffee__qwen4-max",
+      "prompt": "p1-coffee",
+      "model": "Qwen4 Max",
+      "provider": "VOO Cloud",
+      "status": "completed",
+      "scores": { "layout": 2, "typography": 3, "color": 4, "chineseText": 5, "relevance": 3, "editability": 3 },
+      "average": 3.33,
+      "metrics": { "nodes": 14, "textNodes": 5, "imageNodes": 0, "maxDepth": 2, "outOfBounds": 0 },
+      "artifacts": "coffee-qwen4max/"
+    }
+  ],
+  "aggregates": {
+    "requiredMatrixCells": 15,
+    "requiredMatrixCompleted": 0,
+    "requiredMatrixAverageIfBlockedScoredAs1": 1.0,
+    "availableOutputsAverage": 4.08,
+    "availableOutputsDimensionAverage": {
+      "layout": 3.5,
+      "typography": 4.0,
+      "color": 4.5,
+      "chineseText": 5.0,
+      "relevance": 3.5,
+      "editability": 4.0
+    },
+    "worstScoredCombination": "p1-coffee × Qwen4 Max (3.33)",
+    "worstRequiredCombination": "Gemini × any prompt (hard integration failure, no output)"
+  }
+}

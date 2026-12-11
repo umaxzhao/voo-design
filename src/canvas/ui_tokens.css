@@ -1,0 +1,72 @@
+/*
+ * UI colour tokens - pilot.
+ *
+ * Tailwind needs literal class names, so the accent lives here as a CSS
+ * variable with the literal as its fallback. One component uses it so far;
+ * see docs/ui-color-tokens.md for the migration plan.
+ */
+:root {
+  --voo-accent: #a7ffd4;
+  --voo-focus-ring: rgb(167 255 212 / 0.4);
+}
+
+.voo-focus-ring {
+  outline: none;
+}
+
+.voo-focus-ring:focus-visible {
+  box-shadow: 0 0 0 2px var(--voo-focus-ring, rgb(167 255 212 / 0.4));
+}
+
+/* A stronger focus ring when the reader asks for more contrast. */
+@media (prefers-contrast: more) {
+  :root {
+    --voo-focus-ring: #a7ffd4;
+  }
+}
+
+/*
+ * Semantic state colours. The components still use Tailwind shades directly;
+ * these name the canonical value per meaning so new code has one source.
+ */
+:root {
+  --voo-error: #fb7185; /* rose-400 */
+  --voo-success: #b2ffd6;
+  --voo-warning: #fcd34d; /* amber-300 */
+}
+
+/* Honour the motion preference for the looping indicators (spinners,
+ * pulsing dots). One-shot transitions already use motion-reduce where it
+ * matters, and no animation flashes faster than three times a second. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin,
+  .animate-pulse {
+    animation: none;
+  }
+}
+
+/* Printing shows the workspace, not the app chrome. */
+@media print {
+  html,
+  body,
+  #root {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+
+  header,
+  nav,
+  aside,
+  button,
+  [role="toolbar"],
+  [data-testid*="taskbar"],
+  [data-testid*="titlebar"] {
+    display: none !important;
+  }
+
+  main {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+}

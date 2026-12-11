@@ -16,6 +16,7 @@ export {
   boundsOfPoints,
   combinedBounds,
   nodeAABB,
+  nodeStrokeOutset,
   nodesBounds,
   normaliseRect,
   rectsIntersect,

@@ -27,6 +27,7 @@ import {
 } from "./stroke_style_icons.jsx";
 import ScrubField from "../scrub_field.jsx";
 import CustomSelect from "../custom_select.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** One row of a segmented control: label plus mutually exclusive options. */
 function SegmentedRow({
@@ -46,24 +47,26 @@ function SegmentedRow({
         className={`grid flex-1 gap-1 ${columns === 4 ? "grid-cols-4" : "grid-cols-3"}`}
       >
         {options.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            disabled={disabled}
-            onClick={() => onPick(option.value)}
-            title={option.label}
-            aria-label={option.label}
-            aria-pressed={value === option.value}
-            className={`flex h-7 items-center justify-center rounded-lg text-[10px] font-mono transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400 ${
-              disabled
-                ? "cursor-not-allowed bg-neutral-900 text-neutral-500"
-                : value === option.value
-                  ? "bg-neutral-700 font-medium text-neutral-100 shadow-xs"
-                  : "bg-neutral-800 text-neutral-400 hover:bg-neutral-700 hover:text-neutral-200"
-            }`}
-          >
-            {option.icon ? option.icon : option.label}
-          </button>
+          <EditorTooltip title={option.label} key={option.value}>
+            <button
+              key={option.value}
+              type="button"
+              disabled={disabled}
+              onClick={() => onPick(option.value)}
+              title={option.label}
+              aria-label={option.label}
+              aria-pressed={value === option.value}
+              className={`flex h-7 items-center justify-center rounded-lg text-[10px] font-mono transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400 ${
+                disabled
+                  ? "cursor-not-allowed bg-neutral-900 text-neutral-500"
+                  : value === option.value
+                    ? "bg-neutral-700 font-medium text-neutral-100 shadow-xs"
+                    : "bg-neutral-800 text-neutral-400 hover:bg-neutral-700 hover:text-neutral-200"
+              }`}
+            >
+              {option.icon ? option.icon : option.label}
+            </button>
+          </EditorTooltip>
         ))}
       </div>
     </div>

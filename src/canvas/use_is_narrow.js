@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { MOBILE_LAYOUT_QUERY } from "../shared/viewport_breakpoints.js";
 
-const NARROW_VIEWPORT_QUERY = "(max-width: 640px)";
+const NARROW_VIEWPORT_QUERY = MOBILE_LAYOUT_QUERY;
 
 export function subscribeToNarrowViewport(onChange, media = window.matchMedia(NARROW_VIEWPORT_QUERY)) {
   const update = (event) => onChange(event.matches);

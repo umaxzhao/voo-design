@@ -37,8 +37,8 @@ function createDefaultPage(id = DEFAULT_PAGE_ID, label = "Design 1", canvasType 
 const DOCUMENT_FIELDS = [
   "nodes", "edges", "images", "editingNodeId", "editingNodeIds", "editingGroupId",
   "editorCamera", "editorArtboardLayouts", "editorPageCameras", "editorPageSession",
-  "pendingArtboardFitId", "filePath", "fileHandle", "fileName", "figSource", "psdSource",
-  "isDirty", "canvasBackgroundColor", "editingPresentationId",
+  "pendingArtboardFitId", "filePath", "fileHandle", "fileName", "fileFingerprint",
+  "fileStamp", "figSource", "psdSource", "isDirty", "canvasBackgroundColor", "editingPresentationId",
   "undoStack", "redoStack",
 ];
 let documentCounter = 0;
@@ -79,7 +79,7 @@ export const useDesignStore = create((set, get) => {
     const id = `document-${++documentCounter}`;
     set(state => ({ activeDocumentId: id, openDocuments: [...state.openDocuments, { id }],
       edges: [], images: {}, figSource: null, psdSource: null, canvasBackgroundColor: WORKSPACE_BACKGROUND,
-      pendingEditorCameraRestore: false,
+      fileFingerprint: null, fileStamp: null, pendingEditorCameraRestore: false,
       streamingPreview: null, streamingPreviewNodeId: null, undoStack: [], redoStack: [] }));
   },
   switchDocument: (id) => {
@@ -119,6 +119,8 @@ export const useDesignStore = create((set, get) => {
         fileName: null,
         filePath: null,
         fileHandle: null,
+        fileFingerprint: null,
+        fileStamp: null,
         isDirty: false,
         pendingEditorCameraRestore: false,
         undoStack: [],
@@ -162,6 +164,10 @@ export const useDesignStore = create((set, get) => {
   filePath: null,
   fileHandle: null,
   fileName: "Untitled.voo",
+  /** Content fingerprint of the bytes last loaded from / written to disk. */
+  fileFingerprint: null,
+  /** Cheap mtime+size pre-check for `fileFingerprint`; null when unavailable. */
+  fileStamp: null,
   canvasBackgroundColor: WORKSPACE_BACKGROUND,
   setCanvasBackgroundColor: (color) => set({ canvasBackgroundColor: color, isDirty: true }),
   /** The Figma envelope a `.fig` was opened from; saving writes back in the same schema. */
@@ -199,20 +205,28 @@ export const useDesignStore = create((set, get) => {
     const owner = ownerId ? current.nodes.find((node) => node.id === ownerId) : null;
     const editingPresentationId = owner?.data?.presentation ? ownerId : null;
     cameraBatcher.flush();
-    set((state) => ({
-      // A canvas click focuses what is already on screen. Restoring a page
-      // camera or fitting an unseen page there would move the artboard out
-      // from under the pointer between the press and the engine hit test.
-      editorPageCameras: preserveCamera
-        ? state.editorPageCameras
-        : { ...state.editorPageCameras, ...(rememberCamera && state.editingNodeId ? { [state.editingNodeId]: { ...state.editorCamera } } : {}) },
-      editorCamera: preserveCamera ? state.editorCamera : (state.editorPageCameras[id] || state.editorCamera),
-      pendingArtboardFitId: preserveCamera ? null : (state.editorPageCameras[id] ? null : id),
-      editingNodeId: id,
-      editingPresentationId,
-      // A page the canvas does not show yet replaces what is on it, so the switcher brings it in.
-      editingNodeIds: exclusive ? [id] : state.editingNodeIds.includes(id) ? state.editingNodeIds : [id],
-    }));
+    set((state) => {
+      // A tab that already has a camera keeps it; the fresh-canvas fit effect
+      // must not overwrite that restore on its next pass.
+      const restoredCamera =
+        !preserveCamera && Boolean(state.editorPageCameras[id]);
+      return {
+        // A canvas click focuses what is already on screen. Restoring a page
+        // camera or fitting an unseen page there would move the artboard out
+        // from under the pointer between the press and the engine hit test.
+        editorPageCameras: preserveCamera
+          ? state.editorPageCameras
+          : { ...state.editorPageCameras, ...(rememberCamera && state.editingNodeId ? { [state.editingNodeId]: { ...state.editorCamera } } : {}) },
+        editorCamera: preserveCamera ? state.editorCamera : (state.editorPageCameras[id] || state.editorCamera),
+        pendingArtboardFitId: preserveCamera ? null : (restoredCamera ? null : id),
+        pendingEditorCameraRestore:
+          restoredCamera || state.pendingEditorCameraRestore,
+        editingNodeId: id,
+        editingPresentationId,
+        // A page the canvas does not show yet replaces what is on it, so the switcher brings it in.
+        editingNodeIds: exclusive ? [id] : state.editingNodeIds.includes(id) ? state.editingNodeIds : [id],
+      };
+    });
   },
 
   openExistingEditorPage: (id) => {
@@ -691,6 +705,8 @@ export const useDesignStore = create((set, get) => {
   setFileName: (fileName) => set({ fileName }),
   setFilePath: (filePath) => set({ filePath }),
   setFileHandle: (fileHandle) => set({ fileHandle }),
+  setFileFingerprint: (fileFingerprint) => set({ fileFingerprint }),
+  setFileStamp: (fileStamp) => set({ fileStamp }),
   setIsDirty: (isDirty) => set({ isDirty }),
   // With no open document there is no canvas to go back to, so the welcome page stays.
   setWelcomeOpen: (welcomeOpen) => set(state => (!welcomeOpen && !state.activeDocumentId ? {} : { welcomeOpen })),
@@ -752,7 +768,7 @@ export const useDesignStore = create((set, get) => {
     });
   },
 
-  loadVooProject: ({ vooData, filePath = null, fileName = "Untitled.voo", fileHandle = null, figSource = null, psdSource = null }) => {
+  loadVooProject: ({ vooData, filePath = null, fileName = "Untitled.voo", fileHandle = null, fileFingerprint = null, fileStamp = null, figSource = null, psdSource = null }) => {
     const doc = vooData?.document;
     if (!doc) return;
     const incomingImages = {
@@ -829,6 +845,8 @@ export const useDesignStore = create((set, get) => {
         filePath,
         fileName,
         fileHandle,
+        fileFingerprint,
+        fileStamp,
         isDirty: false,
         welcomeOpen: false,
       });
@@ -856,6 +874,8 @@ export const useDesignStore = create((set, get) => {
         filePath,
         fileName,
         fileHandle,
+        fileFingerprint,
+        fileStamp,
         isDirty: false,
         welcomeOpen: false,
       });
@@ -912,6 +932,8 @@ export const useDesignStore = create((set, get) => {
       },
       filePath: null,
       fileHandle: null,
+      fileFingerprint: null,
+      fileStamp: null,
       fileName,
       isDirty: false,
       welcomeOpen: false,

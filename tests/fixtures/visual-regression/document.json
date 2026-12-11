@@ -1,0 +1,58 @@
+{
+  "name": "Visual regression fixture",
+  "description": "Fixed document used by scripts/visual-regression.mjs. Applied through the editor's build_layout tool so every screenshot state starts from the same layers.",
+  "nodes": [
+    {
+      "type": "frame",
+      "name": "Fixture artboard",
+      "x": 0,
+      "y": 0,
+      "width": 600,
+      "height": 400,
+      "fill": "#111827"
+    },
+    {
+      "type": "rect",
+      "name": "Fixture card",
+      "x": 40,
+      "y": 40,
+      "width": 240,
+      "height": 140,
+      "fill": "#4F7CFF",
+      "cornerRadius": 16
+    },
+    {
+      "type": "ellipse",
+      "name": "Fixture dot",
+      "x": 320,
+      "y": 56,
+      "width": 72,
+      "height": 72,
+      "fill": "#F59E0B"
+    },
+    {
+      "type": "text",
+      "name": "Fixture title",
+      "text": "Visual regression",
+      "x": 40,
+      "y": 210,
+      "width": 320,
+      "height": 44,
+      "fontSize": 28,
+      "fontFamily": "Inter",
+      "fill": "#F9FAFB"
+    },
+    {
+      "type": "text",
+      "name": "Fixture caption",
+      "text": "Fixed document · fixed viewport",
+      "x": 40,
+      "y": 262,
+      "width": 360,
+      "height": 28,
+      "fontSize": 16,
+      "fontFamily": "Inter",
+      "fill": "#9CA3AF"
+    }
+  ]
+}

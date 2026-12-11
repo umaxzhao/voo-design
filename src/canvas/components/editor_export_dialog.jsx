@@ -12,13 +12,17 @@ import ScrubField from "./scrub_field.jsx";
 import { IconAlertTriangle, IconChevronDown } from "../icons.jsx";
 
 export async function serializeVooToFig(doc, options = {}) {
-  const { buildFigContainer } = await import("../figma/voo-to-fig.js");
-  const { createFigmaExportTemplate } = await import("../figma/figma-schema.js");
-  const { serializeFigArchive } = await import("../figma/fig-file.js");
+  const [{ buildFigContainer }, { createFigmaExportTemplate }, { serializeFigArchive },
+    { collectFigmaImageAssets }, { readRequiredAsset }] = await Promise.all([
+    import("../figma/voo-to-fig.js"), import("../figma/figma-schema.js"),
+    import("../figma/fig-file.js"), import("../figma/figma-image-assets.js"),
+    import("../store/project_io.js")]);
   const template = await createFigmaExportTemplate();
   const name = options.name || doc?.name || "Page 1";
-  const container = buildFigContainer(doc, template, { pageName: name });
-  return serializeFigArchive(container, { name });
+  // A referenced picture must be written into the archive, not just named by a paint.
+  const imageAssets = await collectFigmaImageAssets(doc, readRequiredAsset);
+  const container = buildFigContainer(doc, template, { pageName: name, imageAssets });
+  return serializeFigArchive(container, { name, images: imageAssets });
 }
 
 export const FORMATS = [
@@ -201,7 +205,7 @@ export default function EditorExportDialog({
   return createPortal(
     <div
       data-testid="design-export-overlay"
-      className="fixed inset-0 z-[110] flex items-center justify-center sm:items-start sm:justify-end p-4 sm:pt-16"
+      className="editor-export-overlay fixed inset-0 z-[110] flex items-center justify-center sm:items-start sm:justify-end"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -212,7 +216,7 @@ export default function EditorExportDialog({
         aria-modal="true"
         aria-labelledby="design-export-title"
         data-testid="design-export-dialog"
-        className="ui-scroll flex max-h-[calc(100dvh-80px)] w-64 max-w-full flex-col gap-3 overflow-y-auto rounded-3xl bg-neutral-900 p-4 font-mono shadow-menu"
+        className="ui-scroll flex max-h-full w-64 max-w-full flex-col gap-3 overflow-y-auto rounded-3xl bg-neutral-900 p-4 font-mono shadow-menu"
       >
         <h2 id="design-export-title" className="text-xs text-neutral-200">
           {t("editor.exportTitle")}
@@ -261,6 +265,7 @@ export default function EditorExportDialog({
           disabled={busy}
           className="flex min-w-0 flex-col gap-3 disabled:opacity-40"
         >
+          <legend className="sr-only">{t("editor.exportFormat")}</legend>
           {formatGroups.filter(([, formats]) => formats.length).map(([group, formats]) => (
             <div key={group} role="group" aria-label={t(group)} className="flex flex-wrap gap-1">
               <span className="w-full text-[11px] text-neutral-400">{t(group)}</span>
@@ -381,7 +386,14 @@ export default function EditorExportDialog({
           </div>
         )}
         {video && busy && Number.isFinite(exportProgress) && (
-          <p role="status" className="text-[11px] text-neutral-300">
+          <p
+            role="progressbar"
+            aria-label={t("editor.export")}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(exportProgress * 100)}
+            className="text-[11px] text-neutral-300"
+          >
             {t("editor.motion.exportProgress", { percent: Math.round(exportProgress * 100) })}
           </p>
         )}

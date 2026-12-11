@@ -65,6 +65,11 @@ export function useWelcomeOpen({ setWelcomeOpen, setIsDragOver }) {
       isBitmapSourceName(f.name) ||
       /\.(voo|zip|json|psd|fig|pen|svg)$/i.test(f.name ?? ""),
     );
+    if (!sourceFile && files.length) {
+      // Unsupported drop: say so instead of doing nothing.
+      setOpenNotice({ key: "welcome.drop.unsupported" });
+      return;
+    }
     if (sourceFile) {
       setOpenNotice(null);
       try {

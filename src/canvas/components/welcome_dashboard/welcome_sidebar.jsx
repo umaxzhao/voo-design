@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { moveEditorMenuFocus } from "../editor_menu_navigation.js";
 import "./welcome_mobile_layout.css";
 import {
   File,
@@ -11,6 +12,7 @@ import {
   FolderOpen,
   MoreHorizontal,
 } from "lucide-react";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Left workspace navigation sidebar for the welcome dashboard. */
 export function WelcomeSidebar({
@@ -121,7 +123,7 @@ export function WelcomeSidebar({
                 : "text-neutral-400 hover:bg-neutral-800/50 hover:text-neutral-200"
             }`}
           >
-            <svg className="size-3.5 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+            <svg aria-hidden="true" className="size-3.5 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
               <circle cx="12" cy="12" r="10" />
               <polyline points="12 6 12 12 16 14" />
             </svg>
@@ -173,21 +175,23 @@ export function WelcomeSidebar({
         {/* Section: Project folders, created in the workspace (Figma-style sidebar) */}
         <div className="welcome-sidebar-folders space-y-0.5">
           <div className="flex items-center justify-between pt-2 pb-1 pl-2.5 pr-1.5">
-            <span className="text-[11px] font-semibold text-neutral-500 uppercase tracking-wider">
+            <span className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">
               {t("welcome.folders.title")}
             </span>
-            <button
-              type="button"
-              aria-label={t("welcome.folders.new")}
-              title={t("welcome.folders.new")}
-              onClick={() => {
-                setFolderError("");
-                setCreatingFolder(true);
-              }}
-              className="rounded-md p-0.5 text-neutral-400 hover:bg-neutral-800/60 hover:text-white transition-colors cursor-pointer"
-            >
-              <Plus size={12} />
-            </button>
+            <EditorTooltip title={t("welcome.folders.new")}>
+              <button
+                type="button"
+                aria-label={t("welcome.folders.new")}
+                title={t("welcome.folders.new")}
+                onClick={() => {
+                  setFolderError("");
+                  setCreatingFolder(true);
+                }}
+                className="rounded-md p-0.5 text-neutral-400 hover:bg-neutral-800/60 hover:text-white transition-colors cursor-pointer"
+              >
+                <Plus size={12} />
+              </button>
+            </EditorTooltip>
           </div>
 
           {creatingFolder && (
@@ -214,9 +218,12 @@ export function WelcomeSidebar({
                 }}
                 placeholder={t("welcome.folders.placeholder")}
                 aria-label={t("welcome.folders.placeholder")}
+                aria-required="true"
+                aria-invalid={folderError ? "true" : undefined}
+                aria-describedby={folderError ? "folder-name-error" : undefined}
                 className="w-full h-7 px-2 text-xs rounded-lg bg-neutral-900/80 text-neutral-200 placeholder-neutral-400 focus:outline-none focus:bg-neutral-800 transition-colors"
               />
-              {folderError && <p className="px-1 pt-1 text-[11px] text-rose-400">{folderError}</p>}
+              {folderError && <p id="folder-name-error" role="alert" className="px-1 pt-1 text-[11px] text-rose-400">{folderError}</p>}
             </form>
           )}
 
@@ -242,15 +249,17 @@ export function WelcomeSidebar({
                 <FolderOpen size={14} className="shrink-0 text-neutral-400" />
                 <span className="truncate">{folder.name}</span>
               </button>
-              <button
-                type="button"
-                aria-label={t("welcome.folders.manage", { name: folder.name })}
-                title={t("welcome.folders.manage", { name: folder.name })}
-                onClick={(event) => openFolderMenu(event, folder)}
-                className="shrink-0 rounded-lg p-1 text-neutral-500 hover:bg-neutral-700 hover:text-neutral-200 focus-visible:opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-              >
-                <MoreHorizontal size={14} />
-              </button>
+              <EditorTooltip title={t("welcome.folders.manage", { name: folder.name })} className="shrink-0">
+                <button
+                  type="button"
+                  aria-label={t("welcome.folders.manage", { name: folder.name })}
+                  title={t("welcome.folders.manage", { name: folder.name })}
+                  onClick={(event) => openFolderMenu(event, folder)}
+                  className="shrink-0 rounded-lg p-1 text-neutral-400 hover:bg-neutral-700 hover:text-neutral-200 focus-visible:opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                >
+                  <MoreHorizontal size={14} />
+                </button>
+              </EditorTooltip>
             </div>
           ))}
         </div>
@@ -258,9 +267,18 @@ export function WelcomeSidebar({
         <div role="separator" aria-orientation="horizontal" className="mx-2.5 my-1.5 h-px bg-white/[0.08]" />
 
         {folderMenu && createPortal(
+          <div role="region" aria-label={folderMenu.folder.name}>
           <div
             role="menu"
             data-testid="sidebar-folder-menu"
+            onKeyDown={(event) => {
+              if (moveEditorMenuFocus(event, event.currentTarget)) return;
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                setFolderMenu(null);
+              }
+            }}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
             style={{ top: folderMenu.top, left: folderMenu.left }}
@@ -269,6 +287,7 @@ export function WelcomeSidebar({
             <button
               type="button"
               role="menuitem"
+              autoFocus
               onClick={(event) => {
                 setFolderMenu(null);
                 handleDeleteFolder(event, folderMenu.folder);
@@ -278,13 +297,14 @@ export function WelcomeSidebar({
               <Trash2 size={12} />
               <span>{t("welcome.folders.delete", { name: folderMenu.folder.name })}</span>
             </button>
+          </div>
           </div>,
           document.body,
         )}
 
         {/* Section: Templates & Systems */}
         <div className="welcome-sidebar-library space-y-0.5">
-          <div className="pt-2 pb-1 px-2.5 text-[11px] font-semibold text-neutral-500 uppercase tracking-wider">
+          <div className="pt-2 pb-1 px-2.5 text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">
             {t("welcome.nav.templates")}
           </div>
 
@@ -297,7 +317,7 @@ export function WelcomeSidebar({
                 : "text-neutral-400 hover:bg-neutral-800/50 hover:text-neutral-200"
             }`}
           >
-            <svg className="size-3.5 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+            <svg aria-hidden="true" className="size-3.5 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
               <rect x="3" y="3" width="7" height="7" rx="1" />
               <rect x="14" y="3" width="7" height="7" rx="1" />
               <rect x="14" y="14" width="7" height="7" rx="1" />

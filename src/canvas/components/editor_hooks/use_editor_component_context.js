@@ -9,12 +9,14 @@ export function useEditorComponentContext({
   setSelectedInstanceChild, enginesRef, snapshotsRef, pageTitle,
 }) {
   const resolveCanvas = useCallback((sourceId) => {
+    // The page that *is* the source is authoritative. Other engines may hold
+    // an older copy of it in their components map, so check the live page first.
+    const fromLive = enginesRef.current.get(sourceId)?.engine?.getDocument?.();
+    if (fromLive) return fromLive;
     for (const entry of enginesRef.current.values()) {
       const component = entry?.engine?.getDocument?.()?.components?.[sourceId];
       if (component) return component;
     }
-    const fromLive = enginesRef.current.get(sourceId)?.engine?.getDocument?.();
-    if (fromLive) return fromLive;
     for (const entry of enginesRef.current.values()) {
       const doc = entry?.engine?.getDocument?.();
       if (doc && (doc.canvasId === sourceId || doc.id === sourceId)) {

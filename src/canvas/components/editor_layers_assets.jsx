@@ -5,6 +5,7 @@ import CustomSelect from "./custom_select.jsx";
 import { layerPanelModelType } from "./editor_layers_contract.js";
 import { useI18n } from "../use_i18n.js";
 import { workspaceStorage } from "../../services/workspace_storage.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /** One resource browser shared by file components, workspace assets and templates. */
 export default function EditorLayersAssets({ model }) {
@@ -131,8 +132,12 @@ export default function EditorLayersAssets({ model }) {
       <CustomSelect aria-label={t("editor.assets.source")} value={source} onChange={event => { setSource(event.target.value); setError(""); }} rootClassName="min-w-0 flex-1" className="w-full rounded-lg bg-neutral-900 px-2 py-2 text-[11px]">
         {["workspace", "current", "templates"].map(key => <option key={key} value={key}>{t(`editor.assets.${key}`)}</option>)}
       </CustomSelect>
-      <button type="button" aria-label={t("editor.assets.import")} title={t("editor.assets.import")} disabled={busy} onClick={() => picker.current?.click()} className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-neutral-900 disabled:opacity-40"><Plus size={14} strokeWidth={1.5} /></button>
-      <button type="button" aria-label={t("editor.assets.saveSelection")} title={t("editor.assets.saveSelection")} disabled={busy || !selectedIds.length} onClick={saveSelection} className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-neutral-900 disabled:opacity-40"><BookmarkPlus size={14} strokeWidth={1.5} /></button>
+      <EditorTooltip title={t("editor.assets.import")} className="shrink-0">
+        <button type="button" aria-label={t("editor.assets.import")} title={t("editor.assets.import")} disabled={busy} onClick={() => picker.current?.click()} className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-neutral-900 disabled:opacity-40"><Plus size={14} strokeWidth={1.5} /></button>
+      </EditorTooltip>
+      <EditorTooltip title={t("editor.assets.saveSelection")} className="shrink-0">
+        <button type="button" aria-label={t("editor.assets.saveSelection")} title={t("editor.assets.saveSelection")} disabled={busy || !selectedIds.length} onClick={saveSelection} className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-neutral-900 disabled:opacity-40"><BookmarkPlus size={14} strokeWidth={1.5} /></button>
+      </EditorTooltip>
     </div>
     <input ref={picker} type="file" multiple accept=".voo,.svg,.png,.jpg,.jpeg,.webp" className="hidden" aria-label={t("editor.assets.import")} onChange={event => {
       const files = [...event.target.files]; event.target.value = "";

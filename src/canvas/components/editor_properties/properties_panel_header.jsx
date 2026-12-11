@@ -201,7 +201,7 @@ export default function PropertiesPanelHeader({
           </button>
         )}
         {count > 1 || kind === "frame" ? null : (
-          <span className="shrink-0 text-[9px] font-mono uppercase tracking-wide text-neutral-500">
+          <span className="shrink-0 text-[9px] font-mono uppercase tracking-wide text-neutral-400">
             {t(typeKey) === typeKey ? kind : t(typeKey)}
           </span>
         )}
@@ -227,16 +227,18 @@ export default function PropertiesPanelHeader({
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {onMobileToggleExpanded && !tabsAtTop ? (
-          <button
-            type="button"
-            className="editor-mobile-panel-toggle hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg text-neutral-300 hover:bg-white/10"
-            aria-expanded={mobileExpanded}
-            aria-label={t(mobileExpanded ? "editor.mobile.panels.collapseProperties" : "editor.mobile.panels.expandProperties")}
-            title={t(mobileExpanded ? "editor.mobile.panels.collapseProperties" : "editor.mobile.panels.expandProperties")}
-            onClick={onMobileToggleExpanded}
-          >
-            <IconChevronDown size={16} className={mobileExpanded ? "" : "rotate-180"} />
-          </button>
+          <EditorTooltip title={t(mobileExpanded ? "editor.mobile.panels.collapseProperties" : "editor.mobile.panels.expandProperties")} className="shrink-0">
+            <button
+              type="button"
+              className="editor-mobile-panel-toggle hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg text-neutral-300 hover:bg-white/10"
+              aria-expanded={mobileExpanded}
+              aria-label={t(mobileExpanded ? "editor.mobile.panels.collapseProperties" : "editor.mobile.panels.expandProperties")}
+              title={t(mobileExpanded ? "editor.mobile.panels.collapseProperties" : "editor.mobile.panels.expandProperties")}
+              onClick={onMobileToggleExpanded}
+            >
+              <IconChevronDown size={16} className={mobileExpanded ? "" : "rotate-180"} />
+            </button>
+          </EditorTooltip>
         ) : null}
         {showMaskBtn ? (
           <EditorTooltip

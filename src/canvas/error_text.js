@@ -6,6 +6,7 @@ import { PROVIDER_ID } from "../shared/providers.js";
 const CODE_TO_KEY = {
   agentStepLimit: "agent.error.agentStepLimit",
   agentNotConfigured: "agent.error.agentNotConfigured",
+  localModelUnavailable: "agent.error.localModelUnavailable",
   notSignedIn: "user.error.notSignedIn",
   "agent.connection.desktopOnly": "agent.connection.desktopOnly",
   agentNoCanvasContent: "agent.error.agentNoCanvasContent",
@@ -13,6 +14,8 @@ const CODE_TO_KEY = {
   upscaleRunFailed: "editor.upscale.runFailed",
   networkInterrupted: "agent.error.networkInterrupted",
   streamInterrupted: "agent.error.streamInterrupted",
+  agentStreamStalled: "agent.error.agentStreamStalled",
+  agentNetworkError: "agent.error.agentNetworkError",
   noPlatform: "error.noPlatform",
   // A Batch node whose input has no runnable node wired into it.
   batchNoMembers: "node.batch.error.noMembers",
@@ -272,6 +275,11 @@ function resolveError(error) {
         ? "error.providerNotConfiguredDashScope"
         : (CODE_TO_KEY[code] ?? localBackendSentenceKey(code));
   return { code, message, key };
+}
+
+/** Every machine code this module has copy for (the guest hints mirror it). */
+export function knownErrorCodes() {
+  return Object.keys(CODE_TO_KEY);
 }
 
 export function errorText(error, { timeoutMs } = {}) {

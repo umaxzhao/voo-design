@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { expandStrokeToPathNode } from "../../src/canvas/editor/path_expand_stroke.js";
 
 /**
  * End-to-End & Unit Test Suite for Expand Stroke to Path Engine
@@ -9,23 +10,6 @@ import { describe, it, expect } from "vitest";
  *   - Output: Single closed NODE_KIND.PATH (pen: true) with fill = node.stroke, strokeWidth = 0
  */
 
-// Dynamically load module if present; skip gracefully if pending milestone implementation
-const expandStrokeEngine = await (async () => {
-  try {
-    return await import(/* @vite-ignore */ "../../src/canvas/editor/path_expand_stroke.js");
-  } catch {
-    return null;
-  }
-})();
-
-const isImplemented = Boolean(
-  expandStrokeEngine &&
-    typeof expandStrokeEngine.expandStrokeToPathNode === "function",
-);
-
-const {
-  expandStrokeToPathNode = () => null,
-} = expandStrokeEngine || {};
 
 // Helper constructors for test stroke nodes
 function makeStrokedLine(id, x1, y1, x2, y2, strokeWidth = 20, options = {}) {
@@ -124,19 +108,15 @@ function makeStrokedEllipse(id, x, y, width, height, strokeWidth = 10, options =
 }
 
 describe("path_expand_stroke Module Availability", () => {
-  it("verifies expandStrokeToPathNode contract export when module is implemented", () => {
-    if (isImplemented) {
-      expect(typeof expandStrokeToPathNode).toBe("function");
-    } else {
-      expect(true).toBe(true);
-    }
+  it("exposes the expandStrokeToPathNode contract export", () => {
+    expect(typeof expandStrokeToPathNode).toBe("function");
   });
 });
 
 // ============================================================================
 // TIER 1: Feature Tests (Caps, Joins, Alignments, Profiles, Open/Closed)
 // ============================================================================
-describe.skipIf(!isImplemented)("Expand Stroke - Tier 1: Stroke Caps", () => {
+describe("Expand Stroke - Tier 1: Stroke Caps", () => {
   it("expands a line with Butt caps into an exact rectangle with length L", () => {
     const line = makeStrokedLine("l1", 0, 0, 100, 0, 20, { strokeCap: "butt" });
     const result = expandStrokeToPathNode(line);
@@ -204,7 +184,7 @@ describe.skipIf(!isImplemented)("Expand Stroke - Tier 1: Stroke Caps", () => {
   });
 });
 
-describe.skipIf(!isImplemented)("Expand Stroke - Tier 1: Stroke Joins", () => {
+describe("Expand Stroke - Tier 1: Stroke Joins", () => {
   it("expands a 90-degree corner with Miter join into a sharp outer peak", () => {
     // Corner: (0, 100) -> (100, 100) -> (100, 0)
     const corner = makeStrokedPolyline("miter_corner", [
@@ -275,7 +255,7 @@ describe.skipIf(!isImplemented)("Expand Stroke - Tier 1: Stroke Joins", () => {
   });
 });
 
-describe.skipIf(!isImplemented)("Expand Stroke - Tier 1: Stroke Alignments", () => {
+describe("Expand Stroke - Tier 1: Stroke Alignments", () => {
   it("expands Center aligned stroke symmetrically about path centerline", () => {
     const rect = makeStrokedRect("r_center", 0, 0, 100, 100, 10, { strokeAlign: "center" });
     const result = expandStrokeToPathNode(rect);
@@ -333,7 +313,7 @@ describe.skipIf(!isImplemented)("Expand Stroke - Tier 1: Stroke Alignments", () 
   });
 });
 
-describe.skipIf(!isImplemented)("Expand Stroke - Tier 1: Open vs Closed & Profiles", () => {
+describe("Expand Stroke - Tier 1: Open vs Closed & Profiles", () => {
   it("expands an open polyline path into a single continuous closed ribbon outline", () => {
     const openPath = makeStrokedPolyline("open_poly", [
       { x: 0, y: 0, close: false },
@@ -415,7 +395,7 @@ describe.skipIf(!isImplemented)("Expand Stroke - Tier 1: Open vs Closed & Profil
 // ============================================================================
 // TIER 2: Boundary & Corner Cases (Degenerate, Zero-length, Hairpin, Collapse)
 // ============================================================================
-describe.skipIf(!isImplemented)("Expand Stroke - Tier 2: Boundary Cases", () => {
+describe("Expand Stroke - Tier 2: Boundary Cases", () => {
   it("handles zero-length line (p0 == p1) gracefully without throwing or NaN", () => {
     const zeroLine = makeStrokedLine("zero", 50, 50, 50, 50, 20, { strokeCap: "round" });
     const result = expandStrokeToPathNode(zeroLine);
@@ -505,7 +485,7 @@ describe.skipIf(!isImplemented)("Expand Stroke - Tier 2: Boundary Cases", () => 
 // ============================================================================
 // TIER 3: Pairwise Combinations (Cap x Join x Alignment)
 // ============================================================================
-describe.skipIf(!isImplemented)("Expand Stroke - Tier 3: Pairwise Combinations", () => {
+describe("Expand Stroke - Tier 3: Pairwise Combinations", () => {
   const caps = ["butt", "round", "square"];
   const joins = ["miter", "round", "bevel"];
   const aligns = ["center", "inside", "outside"];
@@ -562,7 +542,7 @@ describe.skipIf(!isImplemented)("Expand Stroke - Tier 3: Pairwise Combinations",
 // ============================================================================
 // TIER 4: Real-World Scenarios (TEST_INFRA.md)
 // ============================================================================
-describe.skipIf(!isImplemented)("Expand Stroke - Tier 4: Real-World Scenarios", () => {
+describe("Expand Stroke - Tier 4: Real-World Scenarios", () => {
   it("Scenario 1: Self-Intersection Swallowtail Loop Dissolution (Figure-8 Loop)", () => {
     // A figure-8 loop path where offset curve on inner waist produces a self-crossing swallowtail
     const figure8 = makeStrokedPolyline("fig8", [

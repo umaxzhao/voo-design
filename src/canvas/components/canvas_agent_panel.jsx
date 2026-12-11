@@ -7,13 +7,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import AgentPanelView from "./agent-panel/agent_panel_view.jsx";
 import { usePromptAttachments } from "./use_prompt_attachments.js";
+import { useRunningLocalModel } from "./agent-panel/use_running_local_model.js";
+import {
+  isLocalModelLoading,
+  localImageInputState,
+} from "./agent-panel/local_runtime_model.js";
 import { useI18n } from "../use_i18n.js";
 import { getSetting, onSettingChange, setSetting } from "../../shared/settings.js";
 import { DEFAULT_AGENT_MODEL } from "../../shared/agent-defaults.js";
 import { runAgentTurn } from "../agent/canvas_agent.js";
 import { errorText } from "../error_text.js";
 import { abortable } from "../agent/abortable.js";
-import { AGENT_DEFAULTS, AGENT_SETTING, CANVAS_TOOL_SCHEMAS, executeCanvasTool } from "../agent/canvas_tools.js";
+import { AGENT_DEFAULTS, AGENT_SETTING, CANVAS_TOOL_SCHEMAS, executeCanvasTool, resolveToolEditor } from "../agent/canvas_tools.js";
 import { CHAT_ERROR, streamChatTurn } from "../agent/chat_stream.js";
 import { isCliAgentModel, streamCliStep } from "../agent/cli_agent_step.js";
 import {
@@ -27,6 +32,9 @@ import {
 } from "../agent/session_history.js";
 import { createUnmountGuard } from "./agent-panel/unmount_guard.js";
 import { restoreDraft } from "./agent-panel/draft_recovery.js";
+import { readComposerDraft, saveComposerDraft } from "./agent-panel/composer_draft.js";
+import { composerKeyAction } from "./agent-panel/composer_keyboard.js";
+import { findRetryTarget, historyBeforeRetry, promptEditState } from "../agent/retry_target.js";
 import { CLI_MODEL_GROUPS, getModelDisplayLabel, getModelDisplayParts } from "./agent-panel/model_catalog.js";
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
 import { useUserStore } from "../store/user_store.js";
@@ -45,6 +53,7 @@ import { getCodexReasoningSettings, setStoredCodexReasoningEffort } from "../../
 import { useReasoningEffort } from "./agent-panel/use_reasoning_effort.js";
 import { useSessionRename } from "./agent-panel/use_session_rename.js";
 import { useActiveDesignBot } from "./agent-panel/use_active_design_bot.js";
+import { getModelForBot, setModelForBot } from "../agent/agent-model-selection.js";
 import { formatDesignBotPrompt } from "../../shared/agent_persona.js";
 import {
   clearAgentCursor,
@@ -58,6 +67,12 @@ import { workspaceStorage, guessCategory } from "../../services/workspace_storag
 import { addRecentFile, getRecentFiles } from "../store/recent_files.js";
 import { buildProjectVooFile } from "../store/project_io.js";
 import { encodeVooBinary } from "../store/voo_binary.js";
+
+// A model switch during a run: after this much silence the run is treated as
+// stalled and is aborted + re-sent on the new model; a live run just gets a note.
+const envModelSwitchStallMs = Number(import.meta.env?.VITE_MODEL_SWITCH_STALL_MS);
+const MODEL_SWITCH_STALL_MS =
+  Number.isFinite(envModelSwitchStallMs) && envModelSwitchStallMs > 0 ? envModelSwitchStallMs : 30000;
 export { CLI_MODEL_GROUPS, getModelDisplayLabel, getModelDisplayParts };
 
 async function persistGenerationIfHasLayers(generationIntent) {
@@ -97,8 +112,6 @@ export default function CanvasAgentPanel({ onClose }) {
   const { t, locale } = useI18n();
   const [activeBot, selectBot] = useActiveDesignBot();
   const [botMenuOpen, setBotMenuOpen] = useState(false);
-  const references = usePromptAttachments(t);
-  const { attachments, clearAttachments } = references;
   const [sessions, setSessions] = useState(() => loadStoredSessions());
   // Bootstrap once without an effect that calls changing session handlers.
   const initialSessionRef = useRef(null);
@@ -106,6 +119,13 @@ export default function CanvasAgentPanel({ onClose }) {
   const [activeId, setActiveId] = useState(initialSessionRef.current.id);
   const [transcript, setTranscript] = useState(() => initialSessionRef.current.messages ?? []);
   const [input, setInput] = useState("");
+  const persistInput = (value) => {
+    setInput(value);
+    saveComposerDraft(activeBot.id, value);
+  };
+  useEffect(() => {
+    setInput(readComposerDraft(activeBot.id));
+  }, [activeBot.id]);
   const [streamingText, setStreamingText] = useState("");
   const [pipelineProgress, setPipelineProgress] = useState(null);
   const [directions, setDirections] = useState([]);
@@ -115,19 +135,46 @@ export default function CanvasAgentPanel({ onClose }) {
   const [error, setError] = useState(null);
   const [configError, setConfigError] = useState(false);
   const [creditsError, setCreditsError] = useState(false);
+  /** Machine code of the last failure, for the guest hint under the message. */
+  const [errorCode, setErrorCode] = useState(null);
+  const creditsBalance = useUserStore((state) => state.creditsBalance);
+  const [staleNotice, setStaleNotice] = useState(null);
   const [cancelled, setCancelled] = useState(false);
   const [lastRequest, setLastRequest] = useState(null);
+  // A run stuck on an unreachable model queue: Retry aborts it and re-sends
+  // the same request as soon as the abort settles.
+  const pendingQueueRetryRef = useRef(null);
+  // Model switched while a request looked stalled: abort it, then re-send the
+  // same request on the new model once the abort settles.
+  const pendingModelRetryRef = useRef(null);
+  const lastAgentActivityRef = useRef(0);
+  // The kept partial reply and whether the next run continues it.
+  const partialReplyRef = useRef(null);
+  const continuingRef = useRef(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [selectedModel, setSelectedModel] = useState(
-    () => getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL,
+    () => getModelForBot(activeBot.id) || DEFAULT_AGENT_MODEL,
   );
+  // The engine can run a smaller model than the one requested; label that one
+  // and gate image input on what actually runs.
+  const localRuntime = useRunningLocalModel(selectedModel, { busy });
+  const runningLocalModelId = localRuntime.modelId;
+  const activeModelId = runningLocalModelId || selectedModel;
+  const imageInput = localImageInputState(activeModelId);
+  const references = usePromptAttachments(t, { canAttachImages: imageInput.supported });
+  const { attachments, clearAttachments } = references;
   const isVooCloudSignedIn = useUserStore((state) => Boolean(state.user?.isLoggedIn));
   const modelGroups = useModelGroups();
   useEffect(() => {
-    return onSettingChange(AGENT_SETTING.MODEL, () => {
-      setSelectedModel(getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL);
-    });
-  }, []);
+    const sync = () => setSelectedModel(getModelForBot(activeBot.id) || DEFAULT_AGENT_MODEL);
+    sync();
+    const offModel = onSettingChange(AGENT_SETTING.MODEL, sync);
+    const offByBot = onSettingChange(AGENT_SETTING.MODEL_BY_BOT, sync);
+    return () => {
+      offModel();
+      offByBot();
+    };
+  }, [activeBot.id]);
   useEffect(() => {
     const origin = typeof window !== "undefined" ? window.location.origin : "";
     const hosted =
@@ -142,7 +189,7 @@ export default function CanvasAgentPanel({ onClose }) {
       unsetOrPreviousDefault &&
       current !== VOO_CLOUD_DEFAULT_AGENT_MODEL
     ) {
-      setSetting(AGENT_SETTING.MODEL, VOO_CLOUD_DEFAULT_AGENT_MODEL);
+      void setModelForBot(activeBot.id, VOO_CLOUD_DEFAULT_AGENT_MODEL);
       setSelectedModel(VOO_CLOUD_DEFAULT_AGENT_MODEL);
       return;
     }
@@ -157,10 +204,20 @@ export default function CanvasAgentPanel({ onClose }) {
       (inLightweightVooCloud || hasOnlyVooCloud) &&
       !current
     ) {
-      setSetting(AGENT_SETTING.MODEL, VOO_CLOUD_DEFAULT_AGENT_MODEL);
+      void setModelForBot(activeBot.id, VOO_CLOUD_DEFAULT_AGENT_MODEL);
       setSelectedModel(VOO_CLOUD_DEFAULT_AGENT_MODEL);
     }
-  }, [isVooCloudSignedIn, modelGroups, selectedModel]);
+  }, [activeBot.id, isVooCloudSignedIn, modelGroups, selectedModel]);
+  useEffect(() => {
+    const onStaleDocument = (event) => setStaleNotice(event.detail ?? {});
+    window.addEventListener("voo:agent-stale-document", onStaleDocument);
+    return () => window.removeEventListener("voo:agent-stale-document", onStaleDocument);
+  }, []);
+  useEffect(() => {
+    if (!staleNotice) return undefined;
+    const timer = window.setTimeout(() => setStaleNotice(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [staleNotice]);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [activeContext, setActiveContext] = useSelectionContext();
   const turnRef = useRef(null);
@@ -184,6 +241,8 @@ export default function CanvasAgentPanel({ onClose }) {
   const sessionRename = useSessionRename(sessionsRef, setSessions, () => Boolean(turnRef.current));
   const transcriptRef = useRef([]);
   transcriptRef.current = transcript;
+  // Latest streamed text, so Stop can keep what already arrived.
+  const streamingTextRef = useRef("");
   const persist = (session) => {
     const existing = sessionsRef.current.find((entry) => entry.id === session.id);
     const next = upsertSession(sessionsRef.current, {
@@ -222,9 +281,23 @@ export default function CanvasAgentPanel({ onClose }) {
     setBotMenuOpen(false);
   };
   const handleSelectModel = (modelId) => {
-    setSetting(AGENT_SETTING.MODEL, modelId);
+    void setModelForBot(activeBot.id, modelId);
     setSelectedModel(modelId);
     setModelMenuOpen(false);
+    if (!turnRef.current) return;
+    // A stalled request must not keep the old model's spinner (or its late
+    // reply) alive next to the new one: abort it and resend on the new model.
+    const idleMs = Date.now() - (lastAgentActivityRef.current || Date.now());
+    if (idleMs >= MODEL_SWITCH_STALL_MS) {
+      pendingModelRetryRef.current = lastRequest;
+      turnRef.current.abort();
+      return;
+    }
+    // A live run keeps going; the switch applies to the next message.
+    setTranscript((prev) => [
+      ...prev,
+      { kind: "text", role: "assistant", content: t("agent.panel.modelSwitchQueued", { model: getModelDisplayLabel(modelId) }) },
+    ]);
   };
   const handleSelectBot = (botId) => {
     selectBot(botId);
@@ -237,8 +310,11 @@ export default function CanvasAgentPanel({ onClose }) {
     setSessions(next);
     saveStoredSessions(next);
     if (sessionId === activeId) {
+      const wasHistoryOpen = historyOpen;
       if (next[0]) openSession(next[0]);
       else startNewSession();
+      // Keep managing conversations after deleting the open one.
+      if (wasHistoryOpen) setHistoryOpen(true);
     }
   };
   useEffect(() => {
@@ -271,17 +347,17 @@ export default function CanvasAgentPanel({ onClose }) {
     setTranscript((prev) => {
       const index = prev.findIndex((item) => item.kind === "tool" && item.call.id === event.id);
       const call = { ...event };
-      if (index === -1) return [...prev, { kind: "tool", call }];
-      return prev.map((item, i) => (i === index ? { kind: "tool", call: { ...item.call, ...call } } : item));
+      if (index === -1) return [...prev, { kind: "tool", call, botId: activeBot.id }];
+      return prev.map((item, i) => (i === index ? { ...item, botId: item.botId ?? activeBot.id, call: { ...item.call, ...call } } : item));
     });
   };
   const send = useCallback(
-    async (overrideText, contextAttachment, recoveryRequest, generationIntent, imageAttachments) => {
+    async (overrideText, contextAttachment, recoveryRequest, generationIntent, imageAttachments, retry = null) => {
       const targetContext = contextAttachment !== undefined ? contextAttachment : activeContext;
       const images = generationIntent?.attachments ?? imageAttachments ?? (overrideText === undefined ? attachments : []);
       const text = (overrideText ?? input).trim() || (images.length ? t("welcome.prompt.recreatePrompt") : "");
       if (!text || busy || turnRef.current || (overrideText === undefined && references.isReading)) return;
-      let model = generationIntent?.modelId || selectedModel || getSetting(AGENT_SETTING.MODEL);
+      let model = generationIntent?.modelId || selectedModel || getModelForBot(activeBot.id);
       if (
         isVooCloudSignedIn &&
         isCliAgentModel(model) &&
@@ -289,19 +365,20 @@ export default function CanvasAgentPanel({ onClose }) {
         hasLightweightVooCloud(getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, null))
       ) {
         model = VOO_CLOUD_DEFAULT_AGENT_MODEL;
-        setSetting(AGENT_SETTING.MODEL, model);
+        void setModelForBot(activeBot.id, model);
         setSelectedModel(model);
       }
       if (generationIntent?.modelId && generationIntent.modelId !== selectedModel) {
-        setSetting(AGENT_SETTING.MODEL, generationIntent.modelId);
+        void setModelForBot(activeBot.id, generationIntent.modelId);
         setSelectedModel(generationIntent.modelId);
       }
       const controller = new AbortController();
+      if (!continuingRef.current) partialReplyRef.current = null;
       let succeeded = false;
       const presenceOwner = Symbol("agent-turn");
       turnRef.current = controller;
       useDesignStore.setState({ agentGenerating: true });
-      const liveEditor = typeof window !== "undefined" ? window.__vooEditor : null;
+      const liveEditor = typeof window !== "undefined" ? resolveToolEditor() : null;
       if (liveEditor) {
         const wa = targetContext?.workArea;
         const hasWorkRect =
@@ -342,10 +419,12 @@ export default function CanvasAgentPanel({ onClose }) {
           travelMs: wa ? 140 : 360,
         });
       }
-      setInput("");
+      if (!retry) persistInput("");
       if (overrideText === undefined) clearAttachments();
-      setError(null); setConfigError(false); setCreditsError(false); setCancelled(false);
+      setError(null); setErrorCode(null); setConfigError(false); setCreditsError(false); setCancelled(false);
       setLastRequest(recoveryRequest ?? { text, context: targetContext, generation: generationIntent ?? null, attachments: images });
+      lastAgentActivityRef.current = Date.now();
+      streamingTextRef.current = "";
       setBusy(true); setStreamingText(""); setCandidates([]);
       const variantCount = Math.max(1, Math.min(3, Number(generationIntent?.candidates) || 1));
       const sessionId = activeId ?? createSessionId();
@@ -354,7 +433,7 @@ export default function CanvasAgentPanel({ onClose }) {
         kind: "text", role: "user", content: text,
         contextBadge: generationIntent ? { label: generationBadgeText(generationIntent), modelId: model } : (targetContext ? `@${contextLabel(targetContext, t)}` : undefined),
       };
-      setTranscript((prev) => [...prev, userItem]);
+      if (!retry) setTranscript((prev) => [...prev, userItem]);
       try {
         const referenceNote = referenceImageContext(images);
         let promptWithContext = generationIntent ? `${generationContextText(generationIntent)}\n${text}` : promptWithSelection(text, targetContext);
@@ -369,6 +448,7 @@ export default function CanvasAgentPanel({ onClose }) {
         controller.signal.throwIfAborted();
         const reply = await runAgentTurn({
           signal: controller.signal, ...provider,
+          editor: liveEditor,
           maxSteps: Number(getSetting(AGENT_SETTING.MAX_STEPS)) || AGENT_DEFAULTS.maxSteps,
           styleNote: getSetting(AGENT_SETTING.STYLE_NOTE) ?? AGENT_DEFAULTS.styleNote,
           personaPrompt: formatDesignBotPrompt(activeBot, locale, t),
@@ -384,7 +464,11 @@ export default function CanvasAgentPanel({ onClose }) {
           userText: promptWithContext,
           tools: [...CANVAS_TOOL_SCHEMAS, ...external.tools],
           executeTool: (name, args, context) => name.startsWith("mcp__") ? external.execute(name, args, context) : executeCanvasTool(name, args, context),
-          onText: (text) => { if (!controller.signal.aborted) setStreamingText(text); },
+          onText: (text) => {
+            lastAgentActivityRef.current = Date.now();
+            streamingTextRef.current = text;
+            if (!controller.signal.aborted) setStreamingText(text);
+          },
           onProgress: (progress) => {
             setPipelineProgress(progress);
             if (!controller.signal.aborted && progress?.stage && progress?.status === "in_progress") {
@@ -409,17 +493,32 @@ export default function CanvasAgentPanel({ onClose }) {
                 signal?.addEventListener('abort', abort, { once: true });
                 if (signal?.aborted) abort();
               }),
-          onToolEvent: updateToolItem,
+          onToolEvent: (event) => {
+            lastAgentActivityRef.current = Date.now();
+            updateToolItem(event);
+          },
         });
         controller.signal.throwIfAborted();
         if (generationIntent) await persistGenerationIfHasLayers(generationIntent);
-        const replyItem = { kind: "text", role: "assistant", content: reply, botId: activeBot.id };
-        historyRef.current = [
-          ...historyRef.current,
-          { role: "user", content: promptWithContext },
-          { role: "assistant", content: reply },
-        ];
-        const messages = [...transcriptRef.current, replyItem];
+        let messages;
+        if (continuingRef.current && partialReplyRef.current) {
+          // Continue: append to the stopped reply instead of starting a new
+          // one, and keep the conversation history on that same turn.
+          const { id, content } = partialReplyRef.current;
+          const merged = `${content}\n\n${reply}`.trim();
+          messages = transcriptRef.current.map((item) => (item.id === id ? { ...item, content: merged, continued: true, partial: false } : item));
+          historyRef.current = [...historyRef.current.slice(0, -1), { role: "assistant", content: merged }];
+          continuingRef.current = false;
+          partialReplyRef.current = null;
+        } else {
+          const replyItem = { kind: "text", role: "assistant", content: reply, botId: activeBot.id };
+          historyRef.current = [
+            ...historyRef.current,
+            { role: "user", content: promptWithContext },
+            { role: "assistant", content: reply },
+          ];
+          messages = [...transcriptRef.current, replyItem];
+        }
         setTranscript(messages);
         persist({
           id: sessionId,
@@ -430,8 +529,35 @@ export default function CanvasAgentPanel({ onClose }) {
         succeeded = true;
       } catch (caught) {
         if (generationIntent) await persistGenerationIfHasLayers(generationIntent);
+        if (controller.signal.aborted) {
+          // Stop is not undo: whatever streamed so far stays in the conversation
+          // as a partial assistant reply.
+          const streamed = streamingTextRef.current.trim();
+          if (streamed) {
+            const existing = continuingRef.current ? partialReplyRef.current : null;
+            const merged = existing ? `${existing.content}\n\n${streamed}` : streamed;
+            const partialItem = { id: existing?.id ?? `partial_${Date.now()}`, kind: "text", role: "assistant", content: merged, botId: activeBot.id, partial: true };
+            partialReplyRef.current = { id: partialItem.id, content: merged };
+            if (existing) {
+              historyRef.current = [...historyRef.current.slice(0, -1), { role: "assistant", content: merged }];
+            } else {
+              historyRef.current = [
+                ...historyRef.current,
+                { role: "user", content: text },
+                { role: "assistant", content: merged },
+              ];
+            }
+            const messages = existing
+              ? transcriptRef.current.map((item) => (item.id === existing.id ? partialItem : item))
+              : [...transcriptRef.current, partialItem];
+            setTranscript(messages);
+            persist({ id: sessionId, messages, history: historyRef.current, createdAt: Date.now() });
+          }
+          continuingRef.current = false;
+        }
         if (!controller.signal.aborted) {
           const code = caught?.code ?? caught?.message;
+          setErrorCode(typeof code === "string" ? code : null);
           const isInsufficientCredits =
             code === "insufficientCredits" ||
             caught?.status === 402 ||
@@ -475,9 +601,22 @@ export default function CanvasAgentPanel({ onClose }) {
         }
       } finally {
         turnRef.current = null;
+        if (!succeeded && retry) {
+          // Put the previous prompt, answer and conversation history back.
+          historyRef.current = retry.history;
+          setTranscript((prev) => {
+            const base = prev.slice(0, (retry.userIndex ?? prev.length - 1) + 1);
+            if (retry.restoreUser && base.length) base[base.length - 1] = retry.restoreUser;
+            return [...base, ...retry.tail];
+          });
+        }
         // Every failure path keeps the user's draft; a success does not.
         if (!succeeded && !controller.signal.aborted && overrideText === undefined) {
-          setInput((current) => restoreDraft(current, text));
+          setInput((current) => {
+            const next = restoreDraft(current, text);
+            saveComposerDraft(activeBot.id, next);
+            return next;
+          });
         }
         if (controller.signal.aborted) {
           clearAgentCursor();
@@ -501,6 +640,68 @@ export default function CanvasAgentPanel({ onClose }) {
     },
     [busy, input, activeId, activeContext, selectedModel, activeBot, locale, t, attachments, clearAttachments, references.isReading],
   );
+  const continuePartial = useCallback(() => {
+    if (!partialReplyRef.current || !lastRequest) return false;
+    continuingRef.current = true;
+    // The switch may have happened after the stopped request: the generation
+    // intent still carries the old model id, so pin the current one.
+    const generation = lastRequest.generation
+      ? { ...lastRequest.generation, modelId: selectedModel || getSetting(AGENT_SETTING.MODEL) }
+      : undefined;
+    send(t("agent.panel.continuePrompt"), lastRequest.context, lastRequest, generation, lastRequest.attachments);
+    return true;
+  }, [lastRequest, selectedModel, send, t]);
+  const resumeLast = useCallback(() => {
+    if (continuePartial()) return;
+    if (!lastRequest) return;
+    send(`${lastRequest.text}\n\n${t("agent.panel.resumePrompt")}`, lastRequest.context, lastRequest, lastRequest.generation, lastRequest.attachments);
+  }, [continuePartial, lastRequest, send, t]);
+  const retryStuckQueue = useCallback(() => {
+    if (!lastRequest) return;
+    pendingQueueRetryRef.current = lastRequest;
+    turnRef.current?.abort();
+  }, [lastRequest]);
+  useEffect(() => {
+    if (busy) return;
+    const request = pendingQueueRetryRef.current;
+    if (!request) return;
+    pendingQueueRetryRef.current = null;
+    send(request.text, request.context, undefined, request.generation, request.attachments);
+  }, [busy, send]);
+  useEffect(() => {
+    if (busy) return;
+    const request = pendingModelRetryRef.current;
+    if (!request) return;
+    pendingModelRetryRef.current = null;
+    send(request.text, request.context, undefined, request.generation, request.attachments);
+  }, [busy, send]);
+  const retryLastReply = useCallback(async () => {
+    if (busy || turnRef.current) return;
+    const target = findRetryTarget(transcriptRef.current);
+    if (!target) return;
+    const truncated = transcriptRef.current.slice(0, target.userIndex + 1);
+    transcriptRef.current = truncated;
+    setTranscript(truncated);
+    const history = historyRef.current;
+    historyRef.current = historyBeforeRetry(history);
+    await send(target.prompt, undefined, undefined, undefined, undefined, { tail: target.tail, history, userIndex: target.userIndex });
+  }, [busy, send]);
+  const editLastPrompt = useCallback(async (text) => {
+    if (busy || turnRef.current) return false;
+    const state = promptEditState(transcriptRef.current, text);
+    if (!state) return false;
+    transcriptRef.current = state.edited;
+    setTranscript(state.edited);
+    const history = historyRef.current;
+    historyRef.current = historyBeforeRetry(history);
+    await send(state.text, undefined, undefined, undefined, undefined, {
+      tail: state.target.tail,
+      history,
+      userIndex: state.target.userIndex,
+      restoreUser: state.restoreUser,
+    });
+    return true;
+  }, [busy, send]);
   const keepCandidate = useCallback(async (candidate) => {
     const others = candidates
       .map((item) => item.frameId)
@@ -509,7 +710,7 @@ export default function CanvasAgentPanel({ onClose }) {
       if (others.length) await executeCanvasTool("delete_layers", { layerIds: others }, {});
       setTranscript((prev) => [
         ...prev,
-        { kind: "text", role: "assistant", content: t("agent.panel.variantKept", { n: candidate.index + 1 }) },
+        { kind: "text", role: "assistant", content: t("agent.panel.variantKept", { n: candidate.index + 1 }), botId: activeBot.id },
       ]);
     } catch (caught) {
       setError(errorText({ code: caught?.code ?? caught?.message, message: caught?.message }));
@@ -553,28 +754,54 @@ export default function CanvasAgentPanel({ onClose }) {
   }, [send]);
   const onSubmit = (event) => { event.preventDefault(); send(); };
   const onKeyDown = (event) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent?.isComposing) {
+    const action = composerKeyAction({
+      key: event.key,
+      shiftKey: event.shiftKey,
+      metaKey: event.metaKey,
+      ctrlKey: event.ctrlKey,
+      altKey: event.altKey,
+      isComposing: event.nativeEvent?.isComposing,
+      busy,
+    });
+    if (action === "send") {
       event.preventDefault();
       send();
     }
   };
   const isEmpty = transcript.length === 0 && !busy;
   const activeTitle = sessions.find((session) => session.id === activeId)?.title;
-  const currentModel = selectedModel || getSetting(AGENT_SETTING.MODEL);
+  const currentModel = selectedModel || getModelForBot(activeBot.id);
   const { reasoningEfforts, reasoningEffort, selectReasoningEffort } = useReasoningEffort(currentModel, modelGroups);
   return <AgentPanelView {...{
     t, activeTitle, activeBot, botMenuOpen, setBotMenuOpen, handleSelectBot,
     historyOpen, setHistoryOpen, setModelMenuOpen,
     startNewSession, onClose, modelMenuOpen, modelGroups, currentModel,
+    shownModelId: activeModelId,
+    imageInputSupported: imageInput.supported,
+    imageInputMessage: imageInput.supported ? "" : t(imageInput.messageKey),
+    localModelLoading: isLocalModelLoading({
+      busy,
+      modelId: activeModelId,
+      loadedModelId: localRuntime.loadedModelId,
+    }),
+    localModelName: getModelDisplayParts(activeModelId).modelName,
     handleSelectModel, sessions, activeId, openSession, removeSession,
     renamingSessionId: sessionRename.sessionId, renameDraft: sessionRename.draft,
     setRenameDraft: sessionRename.setDraft, setRenamingSessionId: sessionRename.setSessionId,
     renameSession: sessionRename.rename,
     reasoningEfforts, reasoningEffort, onSelectReasoningEffort: selectReasoningEffort,
-    isEmpty, setInput, transcript, directions, directionChoice, busy,
+    isEmpty, setInput: persistInput, transcript, directions, directionChoice, busy,
     pipelineProgress, streamingText, candidates, keepCandidate,
     activeContext, setActiveContext, cancelled, lastRequest, send,
-    error, configError, creditsError, onSubmit, input, onKeyDown, turnRef, references
+    error, errorCode, configError, creditsError, staleNotice,
+    signedIn: isVooCloudSignedIn,
+    creditsBalance,
+    onDismissStaleNotice: () => setStaleNotice(null),
+    onSubmit, input, onKeyDown, turnRef, references,
+    onRetryStuck: retryStuckQueue, onResume: resumeLast, canResume: transcript.some((item) => item.partial),
+    onCancelTurn: () => turnRef.current?.abort(),
+    onRetryLastReply: retryLastReply,
+    onEditLastPrompt: editLastPrompt,
   }} />;
 }
 CanvasAgentPanel.propTypes = { onClose: PropTypes.func };

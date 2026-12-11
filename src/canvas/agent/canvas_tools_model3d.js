@@ -10,10 +10,10 @@ import { normalizeModel3dNode } from "../editor/scene_model3d.js";
 import { changeMotionKeyframe, getMotionTimeline, MOTION_PATHS, MOTION_PROPERTIES } from "../editor/scene-motion.js";
 import { TOOL_ERROR } from "./canvas_tools_geometry.js";
 
-function requireEditor() {
-  let editor = typeof window !== "undefined"
+function requireEditor(context = {}) {
+  let editor = context?.editor ?? (typeof window !== "undefined"
     ? window.__vooEditor || Object.values(window.__vooEditors || {})[0] || null
-    : null;
+    : null);
   if (!editor && typeof window !== "undefined") {
     try {
       const store = useDesignStore.getState();
@@ -179,8 +179,8 @@ export const MODEL3D_TOOL_SCHEMAS = Object.freeze([
   },
 ]);
 
-export async function placeModel3d(args = {}) {
-  const editor = requireEditor();
+export async function placeModel3d(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const { filePath, glbBase64, url, replaceLayerId, formaScript, generator, parentId, name } = args;
   const hasSource =
     (typeof filePath === "string" && filePath.trim() !== "") ||
@@ -285,8 +285,8 @@ function readPath(value, path) {
 }
 
 /** Update model3d material/camera/rotation or write one Motion keyframe. */
-export async function editModel3d(args = {}) {
-  const editor = requireEditor();
+export async function editModel3d(args = {}, context = {}) {
+  const editor = requireEditor(context);
   if (typeof args.nodeId !== "string" || !args.nodeId.trim()) {
     invalidArgs('"nodeId" is required');
   }

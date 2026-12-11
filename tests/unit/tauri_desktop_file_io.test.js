@@ -47,11 +47,12 @@ describe("Tauri Desktop Bridge file dialog & binary I/O contract", () => {
       content: '{"ok":true}',
     });
     expect(saved).toBe("/Users/test/Desktop/doc.json");
-    const writeCall = invoke.mock.calls.find(([cmd]) => cmd === "write_file_text");
-    expect(writeCall?.[1]).toEqual({
+    // tauriInvoke always forwards Tauri's optional invoke options argument, so
+    // the third argument is an explicit undefined here.
+    expect(invoke).toHaveBeenCalledWith("write_file_text", {
       filePath: "/Users/test/Desktop/doc.json",
       content: '{"ok":true}',
-    });
+    }, undefined);
   });
 
   it("matches Electron openFileDialog contract: returns { filePath, bytes } or null", async () => {
@@ -78,24 +79,25 @@ describe("Tauri Desktop Bridge file dialog & binary I/O contract", () => {
     installTauriDesktopBridge();
     expect(await globalThis.window.vooDesktop.takePendingVooFiles()).toEqual(paths);
     expect(invoke).toHaveBeenCalledTimes(1);
-    expect(invoke.mock.calls[0].slice(0, 2)).toEqual(["take_pending_voo_files", {}]);
+    expect(invoke).toHaveBeenCalledWith("take_pending_voo_files", {}, undefined);
   });
 
-  it("serializes Uint8Array bytes cleanly in writeFileBytes", async () => {
+  it("streams Uint8Array bytes through write_start/write_chunk/write_finish", async () => {
     const invoke = globalThis.window.__TAURI_INTERNALS__.invoke;
-    invoke.mockResolvedValueOnce(7);
-    invoke.mockResolvedValueOnce(4);
-    invoke.mockResolvedValueOnce({ ok: true, bytes: 4 });
+    invoke.mockResolvedValueOnce(7); // write_start returns the session id
+    invoke.mockResolvedValueOnce(2); // write_chunk returns bytes written
+    invoke.mockResolvedValueOnce(2);
+    invoke.mockResolvedValueOnce({ ok: true, bytes: 4 }); // write_finish
 
     installTauriDesktopBridge();
 
     const bytes = new Uint8Array([1, 2, 3, 4]);
-    const result = await globalThis.window.electronAPI.writeFileBytes("/Users/test/a.voo", bytes);
+    const result = await globalThis.window.electronAPI.writeFileBytes("/Users/test/a.voo", bytes, { chunkSize: 2 });
     expect(result).toEqual({ ok: true, bytes: 4 });
-    expect(invoke.mock.calls.map(([cmd]) => cmd)).toEqual(["write_start", "write_chunk", "write_finish"]);
-    expect(invoke.mock.calls[0][1]).toEqual({ filePath: "/Users/test/a.voo" });
-    expect(Array.from(invoke.mock.calls[1][1])).toEqual([1, 2, 3, 4]);
-    expect(invoke.mock.calls[1][2]).toEqual({ headers: { "x-write-id": "7" } });
-    expect(invoke.mock.calls[2][1]).toEqual({ id: 7 });
+
+    expect(invoke).toHaveBeenNthCalledWith(1, "write_start", { filePath: "/Users/test/a.voo" }, undefined);
+    expect(invoke).toHaveBeenNthCalledWith(2, "write_chunk", bytes.subarray(0, 2), { headers: { "x-write-id": "7" } });
+    expect(invoke).toHaveBeenNthCalledWith(3, "write_chunk", bytes.subarray(2, 4), { headers: { "x-write-id": "7" } });
+    expect(invoke).toHaveBeenNthCalledWith(4, "write_finish", { id: 7 }, undefined);
   });
 });

@@ -29,6 +29,8 @@ export function createSelection(options = {}) {
   let kind = SELECTION_KIND.NONE;
   /** Ordered by when each node was picked; the last is the primary. */
   let ids = [];
+  /** Same membership as `ids`, for the per-node `isSelected` checks. */
+  let idSet = new Set();
   const onChange =
     typeof options === "function" ? options : options?.onChange;
 
@@ -47,6 +49,7 @@ export function createSelection(options = {}) {
     }
     kind = nextKind;
     ids = nextIds;
+    idSet = new Set(nextIds);
     onChange?.(ids);
     return true;
   };
@@ -70,7 +73,7 @@ export function createSelection(options = {}) {
     },
 
     isSelected(id) {
-      return kind === SELECTION_KIND.NODE && ids.includes(id);
+      return kind === SELECTION_KIND.NODE && idSet.has(id);
     },
 
     isBackground() {
@@ -126,7 +129,7 @@ export function createSelection(options = {}) {
      * @returns {boolean} true when the selection actually changed.
      */
     forgetNode(id) {
-      if (!ids.includes(id)) return false;
+      if (!idSet.has(id)) return false;
       return commit(ids.filter((each) => each !== id));
     },
 
@@ -135,6 +138,7 @@ export function createSelection(options = {}) {
       if (kind === SELECTION_KIND.BACKGROUND) return false;
       kind = SELECTION_KIND.BACKGROUND;
       ids = [];
+      idSet = new Set();
       onChange?.([]);
       return true;
     },

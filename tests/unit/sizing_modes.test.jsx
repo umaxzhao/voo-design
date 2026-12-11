@@ -55,8 +55,8 @@ describe("sizing modes", () => {
     expect(html).toContain("editor.props.sizingWidth");
     expect(html).toContain("editor.props.sizingHeight");
     expect(html).toContain("editor.sizing.hug");
-    expect(html).toContain('aria-label="editor.props.sizingWidth"');
-    expect(html).toContain('aria-label="editor.props.sizingHeight"');
+    expect(html).toContain('aria-label="editor.props.sizingWidth');
+    expect(html).toContain('aria-label="editor.props.sizingHeight');
   });
 
   it("shows fill/hug/fixed for an auto-layout child", () => {

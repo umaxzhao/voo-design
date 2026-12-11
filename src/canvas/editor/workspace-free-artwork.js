@@ -1,5 +1,6 @@
 import { artworkHitPath } from "./free-artwork-hit-regions.js";
 import { createArtworkPicture } from "./workspace-artwork-picture.js";
+import { viewportSize } from "./canvas_backing_store.js";
 import { TOOL } from "./editor_constants.js";
 
 const HIT_PATH_REBUILD_COUNTER =
@@ -69,6 +70,28 @@ export function attachFreeCanvasArtwork({
   stage.insertBefore(hits, canvas);
   let pendingFrame = 0;
   let previousDoc, previousPathKey;
+  // getBoundingClientRect forces layout and the stage can stay tall for a
+  // large layer list. The surface only depends on the element rects and zoom,
+  // so pan frames (camera moves, same zoom) reuse it; a resize invalidates it.
+  let surfaceCache = null;
+  const surfaceFor = (zoom) => {
+    if (surfaceCache?.zoom === zoom) return surfaceCache.surface;
+    // The workspace element can be millions of pixels tall because canvases
+    // used to size themselves from its content height. Only the visible
+    // viewport can receive pixels or pointer input, so bound the surface here
+    // instead of letting the raster grow with the document.
+    const workspaceRect = workspace.getBoundingClientRect();
+    const viewport = viewportSize();
+    const visibleWorkspace = {
+      left: Math.max(0, workspaceRect.left),
+      top: Math.max(0, workspaceRect.top),
+      right: Math.max(1, Math.min(workspaceRect.right, viewport.width)),
+      bottom: Math.max(1, Math.min(workspaceRect.bottom, viewport.height)),
+    };
+    const surface = freeCanvasSurface(stage.getBoundingClientRect(), visibleWorkspace, zoom);
+    surfaceCache = { zoom, surface };
+    return surface;
+  };
   // While a canvas gesture owns the pointer, the hit plane cannot be queried,
   // so rebuilding its 5k-node path every frame is wasted work. Refresh once
   // when the gesture ends.
@@ -87,7 +110,7 @@ export function attachFreeCanvasArtwork({
   const picture = paintArtwork ? createArtworkPicture(canvas, engine) : null;
   const paint = (forceExact = false) => {
     const zoom = store.getState?.().editorCamera?.zoom ?? engine.getViewport().zoom;
-    const surface = freeCanvasSurface(stage.getBoundingClientRect(), workspace.getBoundingClientRect(), zoom);
+    const surface = surfaceFor(zoom);
     const style = {
       left: `${surface.left}px`,
       top: `${surface.top}px`,
@@ -138,7 +161,10 @@ export function attachFreeCanvasArtwork({
   const unsubscribeStore = store.subscribe((state, previous) => {
     if (state.editorCamera !== previous.editorCamera) schedulePaint();
   });
-  const observer = new ResizeObserver(schedulePaint);
+  const observer = new ResizeObserver(() => {
+    surfaceCache = null;
+    schedulePaint();
+  });
   observer.observe(workspace);
   observer.observe(stage);
   paint();
