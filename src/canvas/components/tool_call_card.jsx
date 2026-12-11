@@ -2,6 +2,8 @@ import { useState } from "react";
 import PropTypes from "prop-types";
 import { Ban, Check, ChevronDown, ChevronRight, Circle, LoaderCircle, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
+import { useUserStore } from "../store/user_store.js";
+import { guestHintKey } from "./agent-panel/guest_hints.js";
 
 const STATUS_ICON = {
   in_progress: LoaderCircle,
@@ -46,6 +48,7 @@ function errorText(t, error) {
 /** One tool call from the assistant: name, status, and expandable arguments and result. */
 export default function ToolCallCard({ call }) {
   const { t } = useI18n();
+  const signedIn = useUserStore((state) => Boolean(state.user?.isLoggedIn));
   const [expanded, setExpanded] = useState(false);
   const failed = call.status === "failed";
   const running = call.status === "in_progress";
@@ -79,6 +82,12 @@ export default function ToolCallCard({ call }) {
       {call.statusLine && (
         <p className="mt-1 pl-5 text-[11px] text-neutral-400">{call.statusLine}</p>
       )}
+      {/* The next step stays visible while the card is collapsed. */}
+      {!signedIn && call.error && guestHintKey(call.error) ? (
+        <p data-testid="tool-call-guest-hint" className="mt-1 pl-5 text-[11px] text-amber-300/80">
+          {t(guestHintKey(call.error))}
+        </p>
+      ) : null}
       {expanded && (
         <div className="mt-2 flex flex-col gap-2">
           <Section label={t("agent.system.arguments")} value={call.arguments} />
