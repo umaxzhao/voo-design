@@ -1841,6 +1841,19 @@ describe("mentionsSkillName", () => {
     expect(mentionsSkillName("use οδος layout", "ΟΔΟΣ")).toBe(true);
   });
 
+  it("needs a word boundary around a non-ASCII word too", () => {
+    // A Latin or Cyrillic name is one word like an ASCII one: "Café" is not
+    // mentioned by "Caféine" and "Дизайн" is not mentioned by "Дизайнер".
+    expect(mentionsSkillName("order a Caféine latte", "Café")).toBe(false);
+    expect(mentionsSkillName("make it Дизайнер style", "Дизайн")).toBe(false);
+    expect(mentionsSkillName("make a Café poster", "Café")).toBe(true);
+    expect(mentionsSkillName("сделай Дизайн постер", "Дизайн")).toBe(true);
+    // CJK runs have no spaces between words, so they still match as substrings.
+    expect(mentionsSkillName("设计一张海报价", "海报")).toBe(true);
+    // A Latin name next to CJK is still a whole word.
+    expect(mentionsSkillName("做一个Poster海报", "Poster")).toBe(true);
+  });
+
   it("matches a name across a whitespace run, like the skill identity", () => {
     // The brief can be pasted with a no-break space or typed with a double
     // space; it names the same skill, so the explicit mention must count.

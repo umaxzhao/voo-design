@@ -1475,17 +1475,35 @@ function foldMention(value) {
   return foldSearchText(value).replace(/\s+/g, " ");
 }
 
+const CJK_CHAR_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const WORD_CHAR_RE = /[\p{L}\p{N}_]/u;
+
+/**
+ * True when a character binds to its neighbour as part of one word. CJK runs
+ * have no spaces between words, so a CJK character never blocks a mention.
+ */
+function isWordChar(char) {
+  if (!char || CJK_CHAR_RE.test(char)) return false;
+  return WORD_CHAR_RE.test(char);
+}
+
 /** True when a skill name is mentioned in the brief as a word, not inside one. */
 export function mentionsSkillName(text, name) {
   const haystack = foldMention(text);
   const needle = foldMention(name).trim();
   if (!needle) return false;
-  // Only ASCII word edges need a boundary: CJK names have no spaces and are
-  // expected to match as substrings ("海报" inside "设计一张海报价").
-  const lead = /^[a-z0-9_]/.test(needle) ? "(?:^|[^a-z0-9_])" : "";
-  const trail = /[a-z0-9_]$/.test(needle) ? "(?![a-z0-9_])" : "";
-  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`${lead}${escaped}${trail}`, "i").test(haystack);
+  // A word edge needs a boundary whatever the script: "Café" is not mentioned
+  // by "Caféine", and "UI" is not mentioned by "quick". CJK names have no
+  // spaces and are expected to match as substrings ("海报" in "设计一张海报价").
+  const needleChars = [...needle];
+  const needsLead = isWordChar(needleChars[0]);
+  const needsTrail = isWordChar(needleChars[needleChars.length - 1]);
+  for (let index = haystack.indexOf(needle); index !== -1; index = haystack.indexOf(needle, index + 1)) {
+    const before = [...haystack.slice(0, index)].at(-1);
+    const after = [...haystack.slice(index + needle.length)].at(0);
+    if ((!needsLead || !isWordChar(before)) && (!needsTrail || !isWordChar(after))) return true;
+  }
+  return false;
 }
 
 /**
