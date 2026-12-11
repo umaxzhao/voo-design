@@ -121,9 +121,10 @@ Measured 2026-12-10 (WSL2, Windows host with an NVIDIA RTX 3090):
 - The canvas FPS harness measures the same way with `VOO_FPS_HEADED=1`:
   at 1000 nodes pan/zoom/drag are 59.38 FPS each with p95 16.9 ms on the
   RTX 3090.
-- `glxinfo -B` on the WSLg display produced no output in this shell, so GLX
-  itself is unverified; the WebGL evidence above comes from Chromium's ANGLE
-  path.
+- `glxinfo -B` on the WSLg display (rechecked 2026-12-11) reports direct
+  rendering Yes, renderer `D3D12 (NVIDIA GeForce RTX 3090)`, accelerated yes,
+  OpenGL core profile 4.2 (Mesa 23.2.1). GLX is therefore available; the
+  earlier empty output came from the probe environment, not the driver.
 
 Canvas FPS at 1000 nodes, 2 s per scenario (same harness, `VOO_FPS_CHROMIUM_ARGS`
 selects the ANGLE flags):
