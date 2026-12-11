@@ -452,6 +452,8 @@ function EditorContextualTaskBar({
   const webGenBusyRef = useRef(false);
   webGenBusyRef.current = webGenBusy;
   useEffect(() => () => webGenRequest.current?.abort(), [engine]);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
   const barRef = useRef(null);
   const actionsRef = useRef(null);
   const rovingActionIdRef = useRef(null);
