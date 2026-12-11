@@ -64,8 +64,8 @@ import {
   updateSkill,
   validateSkillFields,
   resolveExternalSkillPacks,
+  saveExternalSkillPackVersion,
   setExternalSkillPackStatus,
-  setExternalSkillPackVersion,
   skillGroupCounts,
   SKILL_SOURCE_COLORS,
   shouldAnnounceEmptySearch,
@@ -644,18 +644,24 @@ export default function AgentSkillsSettings() {
 
   // The external install stays manual; refreshing records the version the
   // user has just installed and reports the outcome.
-  const handleRefreshPack = (pack) => {
+  const handleRefreshPack = async (pack) => {
     const info = packUpdateInfo(pack, externalPacks);
     if (info.state !== "outdated") {
       setPackNotice({ id: pack.id, key: "agent.skills.packCurrent" });
       return;
     }
     const previous = externalPacks;
-    const next = setExternalSkillPackVersion(externalPacks, pack.id, pack.version);
-    setExternalPacks(next);
-    persist(EXTERNAL_SKILL_PACKS_KEY, next, previous, setExternalPacks, (ok) =>
-      setPackNotice({ id: pack.id, key: packRefreshNotice(info, ok) }),
+    const { ok } = await saveExternalSkillPackVersion(
+      (next) =>
+        new Promise((resolve) => {
+          setExternalPacks(next);
+          persist(EXTERNAL_SKILL_PACKS_KEY, next, previous, setExternalPacks, resolve);
+        }),
+      externalPacks,
+      pack.id,
+      pack.version,
     );
+    setPackNotice({ id: pack.id, key: packRefreshNotice(info, ok) });
   };
 
   // Reconcile a stale pending entry when the installed list changes, for

@@ -1,7 +1,7 @@
 // Narrow-screen layout and keyboard reachability of the skills settings panel.
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { EXTERNAL_SKILL_PACKAGES } from "../../src/shared/agent_skills.js";
+import { EXTERNAL_SKILL_PACKAGES, getDefaultInstalledAgentSkills } from "../../src/shared/agent_skills.js";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
 const width = Number(process.env.VOO_E2E_WIDTH || 390);
@@ -96,6 +96,66 @@ await withEditorBrowser(
     await page.keyboard.press("Enter");
     await page.getByTestId(`agent-skill-external-status-${EXTERNAL_SKILL_PACKAGES[0].id}`).waitFor({ timeout: 5_000 });
     await packRow.getByRole("button", { name: /Cancel|取消/ }).click();
+
+    // A storage failure while refreshing a pack rolls the version back.
+    const packId = EXTERNAL_SKILL_PACKAGES[0].id;
+    await page.evaluate(
+      ([packId, defaults]) => {
+        const packName = document.querySelector(`[data-testid="agent-skill-external-${packId}"] span`)?.textContent?.trim();
+        const storedSkills = localStorage.getItem("agent.skills");
+        const skills = storedSkills ? JSON.parse(storedSkills) : [...defaults];
+        if (!skills.some((skill) => skill.id === packId)) {
+          skills.push({ id: packId, name: packName || "Appllama Skills", description: "", content: "pack body", enabled: true });
+        }
+        localStorage.setItem("agent.skills", JSON.stringify(skills));
+        localStorage.setItem(
+          "agent.externalSkillPacks",
+          JSON.stringify({ [packId]: { status: "installable", requestedAt: null, version: "1.0.0" } }),
+        );
+      },
+      [packId, getDefaultInstalledAgentSkills()],
+    );
+    await page.reload();
+    await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Settings" }).first().click();
+    await page.waitForTimeout(300);
+    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
+    await page.waitForTimeout(300);
+    await page.getByTestId("mcp-skills-tab-skills").focus();
+    await page.keyboard.press("Enter");
+    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    const versionLine = page.getByTestId(`agent-skill-external-version-${packId}`);
+    assert.match(await versionLine.textContent(), /v1\.0\.0/, "the outdated version is shown");
+    await page.evaluate(() => {
+      window.__originalSetItem = localStorage.setItem;
+      localStorage.setItem = () => {
+        throw new DOMException("quota", "QuotaExceededError");
+      };
+    });
+    await page.getByTestId(`agent-skill-external-refresh-${packId}`).click();
+    await page.getByTestId("agent-skills-error").waitFor({ timeout: 5_000 });
+    assert.match(await page.getByTestId("agent-skills-error").textContent(), /storage|存储/i);
+    assert.match(await versionLine.textContent(), /v1\.0\.0/, "the failed refresh keeps the old version");
+    await page.evaluate(() => {
+      localStorage.setItem = window.__originalSetItem;
+    });
+    await page.getByTestId("agent-skills-retry").click();
+    await page.waitForTimeout(300);
+    assert.equal(await page.getByTestId("agent-skills-error").count(), 0, "the retry clears the error");
+    assert.match(await versionLine.textContent(), /up to date|已是最新/, "the retry applies the update");
+    await page.evaluate((packId) => {
+      const skills = JSON.parse(localStorage.getItem("agent.skills") || "[]").filter((skill) => skill.id !== packId);
+      localStorage.setItem("agent.skills", JSON.stringify(skills));
+    }, packId);
+    await page.reload();
+    await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Settings" }).first().click();
+    await page.waitForTimeout(300);
+    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
+    await page.waitForTimeout(300);
+    await page.getByTestId("mcp-skills-tab-skills").focus();
+    await page.keyboard.press("Enter");
+    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
 
     const report = await page.evaluate(() => {
       const box = (el) => {

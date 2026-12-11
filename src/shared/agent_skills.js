@@ -55,6 +55,17 @@ export function setExternalSkillPackVersion(stored, id, version) {
   return next;
 }
 
+/** Persists a pack version through the supplied writer and reports the outcome. */
+export async function saveExternalSkillPackVersion(persistFn, stored, id, version) {
+  try {
+    const next = setExternalSkillPackVersion(stored, id, version);
+    const ok = await persistFn(next);
+    return { ok: Boolean(ok), state: next };
+  } catch {
+    return { ok: false, state: stored };
+  }
+}
+
 /** One message for the result of a manual pack refresh. */
 export function packRefreshNotice(info, ok) {
   if (!ok) return "agent.skills.packUpdateFailed";
