@@ -13,6 +13,9 @@ const SCENARIOS = [
   { label: "landscape-844x390", width: 844, height: 390 },
   { label: "portrait-390-notch", width: 390, height: 844, insets: { top: 47, bottom: 34 } },
   { label: "landscape-844x390-notch", width: 844, height: 390, insets: { left: 47, right: 47, bottom: 21 } },
+  { label: "boundary-640x1024", width: 640, height: 1024 },
+  { label: "boundary-641x1024", width: 641, height: 1024 },
+  { label: "boundary-767x1024", width: 767, height: 1024 },
   { label: "tablet-portrait-768x1024", width: 768, height: 1024 },
   { label: "tablet-landscape-1024x768", width: 1024, height: 768 },
 ];

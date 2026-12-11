@@ -202,3 +202,24 @@ was `w-full`, which squeezed the canvas shell to 4px and pushed the sheet 4px
 past the right edge; it now uses the same 376px column as the agent panel
 (canvas 392, sheet 376, no overflow). Both audits are green twice across all
 seven scenarios.
+
+## Breakpoint boundary (640/641/767/768)
+
+The mobile cutoff is now one 768px source of truth: `MOBILE_LAYOUT_MAX_WIDTH` in
+`src/shared/viewport_breakpoints.js` feeds `App.jsx` and `use_is_narrow.js`, and
+`editor_mobile_layout.css` uses the same number (a unit test keeps them in
+sync). `max-width` is inclusive, so 768 is mobile and 769 would be the first
+desktop width.
+
+| Width x height | Layout | Axe violations | Panel overflow | Touch targets |
+| --- | --- | ---: | --- | --- |
+| 640x1024 | mobile | 0 | none | pass |
+| 641x1024 | mobile | 0 | none | pass |
+| 767x1024 | mobile | 0 | none | pass |
+| 768x1024 | mobile (inclusive) | 0 | none | pass |
+| 1024x768 | desktop | 0 | none | pass |
+
+Before the alignment, 641-768 was a hybrid: JS used the mobile split while the
+CSS mobile-split block stopped at 640, leaving a row layout where the tools
+sheet could squeeze the canvas. Both boundary audits are green twice, and the
+layer row grows from 191px at 640 to 255px at 768.

@@ -1,3 +1,4 @@
+import { MOBILE_LAYOUT_QUERY } from "./shared/viewport_breakpoints.js";
 import React, { useEffect, useRef, useState, Suspense, lazy } from "react";
 import { Pencil } from "lucide-react";
 import ReleaseUI from "./release_ui.jsx";
@@ -64,7 +65,7 @@ export default function App() {
   const setMobileToolsOpen = useDesignStore((s) => s.setMobileToolsOpen);
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia("(max-width: 768px)").matches
+      ? window.matchMedia(MOBILE_LAYOUT_QUERY).matches
       : false,
   );
   const [mobileCanvasPct, setMobileCanvasPct] = useState(64);
@@ -72,7 +73,7 @@ export default function App() {
   const splitDragRef = useRef(null);
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
-    const mq = window.matchMedia("(max-width: 768px)");
+    const mq = window.matchMedia(MOBILE_LAYOUT_QUERY);
     const sync = () => setIsMobileViewport(mq.matches);
     sync();
     mq.addEventListener?.("change", sync);
@@ -450,7 +451,7 @@ export default function App() {
             </aside>
           )}
         {mobileEditSplit && (
-          <aside className="relative flex w-[376px] shrink-0 flex-col">
+          <aside className="relative flex w-full shrink-0 flex-col">
             <MobileEditSheet />
           </aside>
         )}
