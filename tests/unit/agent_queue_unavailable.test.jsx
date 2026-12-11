@@ -107,6 +107,14 @@ describe("credits notice for a signed-out visitor", () => {
     expect(html).toContain('data-testid="agent-credits-recharge-btn"');
     expect(html).not.toContain('data-testid="agent-credits-signin-btn"');
   });
+
+  it("brings the sign-in button with the credits hint on a quota failure", () => {
+    // The hint says the free trial is used up and asks the visitor to sign in,
+    // but a quota code never sets creditsError, so the button was missing.
+    const html = render({ error: "Something failed", errorCode: "providerQuota", signedIn: false });
+    expect(html).toContain("agent.guestHint.credits");
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+  });
 });
 
 describe("free trial quota and guest error hints", () => {
