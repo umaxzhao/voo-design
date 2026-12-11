@@ -381,6 +381,8 @@ export default {
   "editor.vectorize.mode.fill": "Fill",
   "editor.vectorize.mode.line": "Line",
   "editor.vectorize.advanced": "Advanced",
+  "editor.vectorize.hintUseFill": "Looks photo-like. Fill usually gives cleaner results.",
+  "editor.vectorize.hintUseLine": "Looks like flat line art. Line keeps it editable as strokes.",
   "editor.vectorize.partial": "Some layers could not be vectorized; the failed layers are selected.",
   "editor.vectorize.tooLarge": "Image is too large ({width}×{height}); downscale it before tracing.",
   "editor.vectorize.progressDetail": "Vectorizing {current}/{total}",

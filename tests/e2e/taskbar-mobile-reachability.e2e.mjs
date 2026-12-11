@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
+// At 390px the selection taskbar must stay reachable above the Bot split: one
+// dock, horizontally scrollable, with the extra actions inside its More menu.
 await withEditorBrowser(async ({ page, errors }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   // At 390px the mobile Bot split hides the contextual taskbar. Turning the
@@ -11,12 +13,14 @@ await withEditorBrowser(async ({ page, errors }) => {
     setAgentEnabled(false);
   });
 
+  // An image selection has the widest action set, so the bar really overflows.
   await page.evaluate(async () => {
-    const { createRectNode } = await import("/src/canvas/editor/scene_model.js");
+    const { createImageNode } = await import("/src/canvas/editor/scene_model.js");
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pS8AAAAASUVORK5CYII=";
     const e = window.__vooEditor;
-    const rect = { ...createRectNode({ x: 100, y: 100, width: 100, height: 100 }), id: "rect-1" };
-    e.setDoc({ ...e.getDocument(), nodes: [rect] });
-    e.select("rect-1");
+    const image = { ...createImageNode({ x: 100, y: 100, width: 100, height: 100, src: png }), id: "img-1" };
+    e.setDoc({ ...e.getDocument(), nodes: [image] });
+    e.select("img-1");
   });
 
   const taskbar = page.getByTestId("editor-contextual-taskbar");

@@ -6,7 +6,7 @@ import {
   EditorAiMenuSection,
   VectorizeModeToggle,
 } from "../../src/canvas/components/editor_ai_taskbar_buttons.jsx";
-import EditorContextualTaskbar from "../../src/canvas/components/editor_contextual_taskbar.jsx";
+import EditorContextualTaskbar, { VectorizeMenuItemRow } from "../../src/canvas/components/editor_contextual_taskbar.jsx";
 import { runVectorizeImageCommand, vectorizeRequestForMode } from "../../src/canvas/components/editor_hooks/use_vectorize_image_command.js";
 import { LINE_TRACE_DEFAULTS } from "../../src/canvas/agent/image_centerline_trace.js";
 import {
@@ -70,6 +70,53 @@ describe("Vectorize fill/line choice", () => {
     expect(html).toMatch(/data-testid="vectorize-detail-range"[^>]*value="6"/);
     // Reset is a no-op at the defaults, so it starts disabled.
     expect(html).toMatch(/data-testid="vectorize-advanced-reset"[^>]*disabled=""/);
+  });
+
+  it("shows a non-blocking hint when the source and mode disagree", () => {
+    updateEditorSetting(VECTORIZE_MODE_SETTING, "line");
+    let html = renderToStaticMarkup(
+      <EditorAiMenuSection onVectorize={() => {}} onDone={() => {}} sourceKind="photo" />,
+    );
+    expect(html).toContain('data-testid="vectorize-mode-hint"');
+    expect(html).toContain("editor.vectorize.hintUseFill");
+    // A hint must never take the action away.
+    expect(html).not.toMatch(/data-testid="more-vectorize"[^>]*disabled=""/);
+    html = renderToStaticMarkup(
+      <EditorAiMenuSection onVectorize={() => {}} onDone={() => {}} sourceKind="line-art" />,
+    );
+    expect(html).not.toContain('data-testid="vectorize-mode-hint"');
+
+    updateEditorSetting(VECTORIZE_MODE_SETTING, "fill");
+    html = renderToStaticMarkup(
+      <EditorAiMenuSection onVectorize={() => {}} onDone={() => {}} sourceKind="line-art" />,
+    );
+    expect(html).toContain('data-testid="vectorize-mode-hint"');
+    expect(html).toContain("editor.vectorize.hintUseLine");
+    expect(html).not.toMatch(/data-testid="more-vectorize"[^>]*disabled=""/);
+    html = renderToStaticMarkup(
+      <EditorAiMenuSection onVectorize={() => {}} onDone={() => {}} sourceKind="photo" />,
+    );
+    expect(html).not.toContain('data-testid="vectorize-mode-hint"');
+  });
+
+  it("shows the hint under the taskbar row without disabling the action", () => {
+    const props = {
+      item: { id: "ai-vectorize", label: "Vectorize", icon: <span /> },
+      onSelect: () => {},
+      mode: "line",
+      onModeChange: () => {},
+      threshold: VECTORIZE_THRESHOLD_DEFAULT,
+      detail: VECTORIZE_DETAIL_DEFAULT,
+      onThresholdChange: () => {},
+      onDetailChange: () => {},
+      disabled: false,
+    };
+    let html = renderToStaticMarkup(<VectorizeMenuItemRow {...props} hint="Looks photo-like." />);
+    expect(html).toContain('data-testid="editor-taskbar-vectorize-hint"');
+    expect(html).toContain("Looks photo-like.");
+    expect(html).not.toMatch(/data-testid="editor-taskbar-ai-vectorize"[^>]*disabled=""/);
+    html = renderToStaticMarkup(<VectorizeMenuItemRow {...props} />);
+    expect(html).not.toContain('data-testid="editor-taskbar-vectorize-hint"');
   });
 
   it("persists threshold and detail like the mode", () => {

@@ -33,7 +33,7 @@
   .app-root-frame:not([data-embed="true"])::before {
     content: "";
     position: absolute;
-    top: calc(42px + env(safe-area-inset-top, 0px));
+    top: calc(48px + env(safe-area-inset-top, 0px));
     left: env(safe-area-inset-left, 0px);
     z-index: 0;
     width: 22px;
@@ -217,7 +217,9 @@
     font-size: 11px;
   }
 
-  /* Keep desktop floating overlays off the mobile canvas in both Bot mode and native Mobile Edit Sheet mode. */
+  /* Keep desktop floating overlays off the mobile canvas in Bot mode, except
+     the selection taskbar: it stays docked above the split so one toolbar (not
+     a second AI button in the sheet) keeps every selection action reachable. */
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     [data-testid="editor-toolbar"],
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
@@ -228,8 +230,6 @@
     [data-testid="editor-properties-panel"],
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     [data-testid="editor-history-panel"],
-  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
-    [data-testid="editor-contextual-taskbar"],
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     [data-testid="page-switcher"],
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]

@@ -288,6 +288,7 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/scene_model_core.js", "src/canvas/editor/scene_styles.js",
       "tests/e2e/native-text-fidelity-checks.mjs", "tests/unit/figma/figma-text-fidelity.test.js", "tests/unit/figma/testing/native-text.js",
       "src/canvas/editor/editor_annotations.js", "src/canvas/editor/*text*", "src/canvas/editor/*font*", "src/canvas/editor/drawing_api_shapes.js",
+      "tests/unit/text_overlay_visibility.test.js", "tests/e2e/text-overlay-keyboard.e2e.mjs",
       "src/canvas/components/editor_text*", "src/canvas/components/editor_properties/text*", "tests/unit/text_section_compact.test.jsx",
       "tests/unit/tools_text_pen_shape.test.jsx", "tests/unit/affinity_tool_properties_panel.test.jsx", "tests/unit/text_on_path_engine_ops.test.js",
       "tests/unit/text-spacing-probe.test.js", "tests/e2e/text-ime-composition.e2e.mjs", "tests/e2e/text-multiline-edit.e2e.mjs", "tests/e2e/text-stroke-shadow-export.e2e.mjs",
@@ -301,7 +302,7 @@ export const EDITOR_MODULES = [
       "text.edit", "text.box-sizing", "text.typography", "text.font-loading", "text.placement-transactions", "text.spacing-probe",
     ],
     suites: [
-      "agent-paint-text", "text-creation-boundaries", "text-ime-composition", "text-multiline-edit", "text-stroke-shadow-export",
+      "agent-paint-text", "text-creation-boundaries", "text-overlay-keyboard", "text-ime-composition", "text-multiline-edit", "text-stroke-shadow-export",
     ],
     remaining: [
       "Physical IME composition, installed-font differences, RTL and arbitrary variable fonts need dedicated acceptance.",
@@ -321,7 +322,8 @@ export const EDITOR_MODULES = [
       "src/canvas/agent/rustorizer-layers.js", "src/canvas/editor/local_vectorize.js", "src/canvas/editor/rustorizer_*.js",
       "src/canvas/components/editor_hooks/use_vectorize_image_command.js", "tests/unit/rustorizer-layers.test.js",
       "tests/unit/*unlimited-svg*", "tests/e2e/image-agent-*", "tests/e2e/unlimited-svg-vectorization.mjs",
-      "tests/e2e/centerline-line-mode.e2e.mjs", "tests/e2e/vectorize-batch.e2e.mjs",
+      "tests/e2e/centerline-line-mode.e2e.mjs", "tests/e2e/vectorize-batch.e2e.mjs", "tests/e2e/vectorize-hint.e2e.mjs",
+      "src/canvas/editor/vectorize_source_classify.js", "tests/unit/vectorize_source_classify.test.js",
       "src/canvas/editor/model_asset_loader.js", "src/canvas/editor/model_cache_names.js",
       "src/canvas/components/editor_local_weights.jsx", "tests/unit/model_asset_loader.test.js", "tests/unit/model-endpoints.test.js",
       "tests/unit/ai-repair-worker-client.test.js", "tests/unit/ai-repair-tool.test.js", "tests/unit/ai-repair-backend.test.js", "tests/unit/healing-tool-menu.test.jsx",
@@ -342,7 +344,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "ai-repair-mask", "healing-responsiveness", "drawing-retouch", "raster-loading", "image-action-loading", "image-interaction-boundaries", "image-adjustments-complete",
-      "centerline-line-mode", "vectorize-batch",
+      "centerline-line-mode", "vectorize-batch", "vectorize-hint",
       "image-selections-warp", "image-toolbar-complete", "image-agent-complete", "image-inspector-core", "gl-spatial-parity", "generated-output",
       "image-export-formats", "image-document-roundtrip", "image-multi-roundtrip", "image-mask-mixed-roundtrip", "image-mask-combos-roundtrip", "image-mask-text-export",
     ],
@@ -408,6 +410,7 @@ export const EDITOR_MODULES = [
       "src/canvas/components/editor_export_dialog.jsx", "tests/unit/export_dialog.test.jsx",
       "tests/e2e/inspector-export-formats.e2e.mjs", "tests/e2e/export-raster-hint.e2e.mjs", "tests/e2e/numeric-field-interactions.e2e.mjs", "tests/e2e/transform-field-controls.e2e.mjs", "tests/e2e/numeric-field-keyboard-paste.e2e.mjs", "tests/e2e/special-values.e2e.mjs", "tests/e2e/selection-gated-controls.e2e.mjs", "tests/e2e/mixed-kinds-panel.e2e.mjs", "tests/e2e/sticky-sections.e2e.mjs", "tests/e2e/sticky-sections-stack.e2e.mjs", "tests/e2e/properties-search.e2e.mjs", "tests/unit/properties_search.test.js", "tests/e2e/props-zoom-200.e2e.mjs", "tests/e2e/align-toolbar.e2e.mjs", "tests/e2e/align-entry-parity.e2e.mjs",
       "src/index.css", "src/theme-light.css", "src/canvas/components/ui/*", "design/*", "eslint-rules/design-system.cjs", "scripts/check-design.mjs",
+      "tests/e2e/ui-audit.e2e.mjs", "tests/e2e/ui-screenshot-baseline.mjs", "tests/e2e/ui-layout-scanner.mjs", "tests/e2e/ui-baselines/README.md", "tests/unit/ui_screenshot_baseline.test.js",
     ],
     related: [
       "selection", "layers", "text", "images", "layout",
