@@ -63,34 +63,42 @@ function assetMapOf(vooFile) {
 const isNeutralAdjustments = (value) =>
   value === NEUTRAL_ADJUSTMENTS || isDefaultAdjustments(value);
 
-/**
- * A node list the encoder can safely restore: every node already carries an
- * adjustments field, so a missing one after decode unambiguously means the
- * neutral tree was omitted (never "this node never had one").
- */
-const canOmitAdjustments = (nodes) =>
-  nodes.length > 0 && nodes.every((node) => node && node.adjustments !== undefined);
+/** Bound on the per-document exception list; beyond it the list stays as-is. */
+const MAX_ABSENT_NODES = 512;
 
+/**
+ * Strips neutral adjustment trees from one node list. Nodes that never had an
+ * adjustments field are recorded as exceptions so decode can leave them
+ * exactly as they were; the marker is the list of their indices.
+ */
 function stripNodeList(nodes, cache) {
-  if (!canOmitAdjustments(nodes)) return nodes;
   if (cache.has(nodes)) return cache.get(nodes);
-  let stripped = false;
-  const next = nodes.map((node) => {
+  let omitted = 0;
+  const absent = [];
+  const next = nodes.map((node, index) => {
+    if (!node || node.adjustments === undefined) {
+      absent.push(index);
+      return node;
+    }
     if (!isNeutralAdjustments(node.adjustments)) return node;
     const { adjustments, ...rest } = node;
-    stripped = true;
+    omitted += 1;
     return rest;
   });
-  const result = stripped ? next : nodes;
+  const result =
+    omitted > 0 && absent.length <= MAX_ABSENT_NODES
+      ? { nodes: next, absent }
+      : { nodes, absent: null };
   cache.set(nodes, result);
   return result;
 }
 
-function restoreNodeList(nodes, cache) {
+function restoreNodeList(nodes, absent, cache) {
   if (cache.has(nodes)) return cache.get(nodes);
+  const keepAbsent = new Set(absent);
   let restored = false;
-  const next = nodes.map((node) => {
-    if (!node || node.adjustments !== undefined) return node;
+  const next = nodes.map((node, index) => {
+    if (!node || keepAbsent.has(index) || node.adjustments !== undefined) return node;
     restored = true;
     const out = {};
     let inserted = false;
@@ -113,8 +121,9 @@ function restoreNodeList(nodes, cache) {
  * Drops neutral adjustment trees from the nodes before writing. They are the
  * bulk of a large document's JSON and carry no signal; `deserialiseDocument`
  * (and decodeVooBinary below) restores the default for a missing field. Each
- * document that changed is marked so decode only restores what it wrote, and
- * page scene copies (draft snapshots) are walked as well.
+ * changed document records the nodes it did not touch, so decode restores
+ * exactly what was written, and page scene copies (draft snapshots) are
+ * walked as well.
  */
 function withoutNeutralAdjustments(document) {
   const cache = new Map();
@@ -122,8 +131,8 @@ function withoutNeutralAdjustments(document) {
     if (!value || typeof value !== "object") return value;
     let next = value;
     if (Array.isArray(value.nodes)) {
-      const nodes = stripNodeList(value.nodes, cache);
-      if (nodes !== value.nodes) next = { ...next, nodes, adjustmentsOmitted: true };
+      const { nodes, absent } = stripNodeList(value.nodes, cache);
+      if (absent) next = { ...next, nodes, adjustmentsOmitted: absent };
     }
     if (Array.isArray(value.pages)) {
       const pages = value.pages.map(strip);
@@ -151,9 +160,9 @@ function withNeutralAdjustments(document) {
   const restore = (value) => {
     if (!value || typeof value !== "object") return value;
     let next = value;
-    if (value.adjustmentsOmitted === true && Array.isArray(value.nodes)) {
+    if (Array.isArray(value.adjustmentsOmitted) && Array.isArray(value.nodes)) {
       const { adjustmentsOmitted, ...rest } = value;
-      next = { ...rest, nodes: restoreNodeList(value.nodes, cache) };
+      next = { ...rest, nodes: restoreNodeList(value.nodes, adjustmentsOmitted, cache) };
     }
     if (Array.isArray(next.pages)) {
       const pages = next.pages.map(restore);

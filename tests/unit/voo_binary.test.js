@@ -81,7 +81,7 @@ describe("binary .voo container", () => {
     const headerLength = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(8, true);
     const header = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + headerLength)));
 
-    expect(header.document.adjustmentsOmitted).toBe(true);
+    expect(header.document.adjustmentsOmitted).toEqual([]);
     expect(header.document.nodes[0].adjustments).toBeUndefined();
     expect(header.document.nodes[1].adjustments).toEqual(edited);
 

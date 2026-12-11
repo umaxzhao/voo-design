@@ -306,7 +306,8 @@ GC 后的值），依次测量 SVG 导出、FIG 导出、100 次编辑和保存�
 所以省略自动适用。draft 文档同时保存主文档与 `pages[].sceneDoc`（同一 nodes 数组）：
 起初只有顶层 nodes 被省略，现在 `withoutNeutralAdjustments` 递归 page 的
 `sceneDoc`/`document`，并按 nodes 数组身份 memoize；marker 也从 envelope 移到每个被省略的
-document 上，只有真正省略过的列表才会在解码时恢复。
+document 上，并记录“本来就没有 adjustments”的节点下标，只有真正省略过的列表才会在解码时
+恢复。
 
 50k 夹具，autosave 文档 = 主文档 + 一页 sceneDoc；窗口 = `buildVooFile` + `encodeVooBinary`：
 
@@ -326,8 +327,11 @@ document 上，只有真正省略过的列表才会在解码时恢复。
 - 约束：只有整份 node 列表都带 adjustments 时才省略；否则该列表保持原样，避免把
   “本来就没有 adjustments”的节点在解码时补出来。
 
-回归：55 个 SVG/布尔/渐变/adjustments/保存格式测试文件共 608 个用例，连续两次全部通过
-（5.03s / 4.28s）。
+崩溃恢复端到端（`tests/unit/draft_format_recovery_qa.test.js`）：用真实的
+`writeDraftSnapshot` 写入带省略的 draft，`vi.resetModules()` 丢弃进程内状态模拟崩溃，
+再通过真实的 `openVooProject` 重新打开；恢复后的 editorDoc hash 与编辑后的原文档一致，
+同时验证旧格式 draft（显式 adjustments、无 marker）解码后保持不变。回归：56 个文件
+609 个用例，连续两次全部通过（4.02s / 3.88s）。
 
 ## 改动文件
 
@@ -339,5 +343,6 @@ document 上，只有真正省略过的列表才会在解码时恢复。
 - `src/canvas/store/psd_to_voo.js`（adjustment 修改改为写时复制）
 - `src/canvas/store/voo_binary.js`（中性 adjustments 不写入，解码时插回）
 - `tests/unit/voo_binary.test.js`（省略/恢复与原始 JSON 一致性）
+- `tests/unit/draft_format_recovery_qa.test.js`（真实 autosave → 崩溃 → 重开）
 - `tests/unit/shared_neutral_adjustments.test.js`（共享/冻结/工厂仍返回可变副本）
 - `docs/qa/format-roundtrip-qa.md`（本报告）
