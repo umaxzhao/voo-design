@@ -32,6 +32,7 @@ function parseArgs(argv) {
     baseline: null,
     label: "run",
     profile: false,
+    zoomFactor: 1,
   };
   for (const arg of argv) {
     const [flag, ...rest] = arg.split("=");
@@ -44,10 +45,13 @@ function parseArgs(argv) {
     else if (flag === "--baseline") options.baseline = value;
     else if (flag === "--label") options.label = value;
     else if (flag === "--profile") options.profile = true;
+    else if (flag === "--zoom-factor") options.zoomFactor = Number(value);
+    else if (flag === "--zoom") options.zoomFactor = Number(value);
     else throw new Error(`Unknown option: ${flag}`);
   }
   if (options.nodes.some(n => !Number.isInteger(n) || n < 1)) throw new Error("--nodes must be positive integers");
   if (!Number.isFinite(options.sampleMs) || options.sampleMs <= 0) throw new Error("--sample-ms must be positive");
+  if (!Number.isFinite(options.zoomFactor) || options.zoomFactor <= 0) throw new Error("--zoom-factor must be positive");
   return options;
 }
 
@@ -64,8 +68,11 @@ async function runScenario({ scenario, sampleMs, nodeCount }) {
   let previous;
   let started;
   let selectIds;
-  // Same gesture marker as a real pointer drag: autosave defers while it is up.
-  window.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  // Same gesture marker as a real pointer drag: dispatched on the stage the
+  // pointer would hit, so gesture-scoped work (hit-plane rebuilds, autosave
+  // deferral) behaves as it does for a user, not as an idle repaint.
+  const gestureTarget = document.querySelector('[data-testid="editor-pages"]') ?? window;
+  gestureTarget.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
   await new Promise((done) => {
     function frame(now) {
       if (started === undefined) started = now;
@@ -179,7 +186,7 @@ async function main() {
     if (options.profile) await cdp.send("Profiler.enable");
     const metrics = async () => Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map(item => [item.name, item.value]));
     for (const nodeCount of options.nodes) {
-      await page.evaluate(async (nodeCount) => {
+      await page.evaluate(async ({ nodeCount, zoomFactor }) => {
         const { createRectNode } = await import("/src/canvas/editor/scene_model.js");
         const editor = window.__vooEditor;
         const columns = Math.ceil(Math.sqrt(nodeCount));
@@ -195,7 +202,14 @@ async function main() {
         }
         editor.setDoc({ ...editor.getDocument(), width: columns * 24, height: Math.ceil(nodeCount / columns) * 24, nodes }, { commit: false });
         editor.zoomToFit();
-      }, nodeCount);
+        if (zoomFactor !== 1) {
+          // Far zoom-out is where sub-pixel level of detail applies; the
+          // default fit keeps layers above one device pixel.
+          const { useDesignStore } = await import("/src/store/design_store.js");
+          const camera = useDesignStore.getState().editorCamera;
+          useDesignStore.setState({ editorCamera: { ...camera, zoom: camera.zoom * zoomFactor } });
+        }
+      }, { nodeCount, zoomFactor: options.zoomFactor });
       await page.waitForTimeout(800);
       for (const scenario of options.scenarios) {
         if (scenario === "layers") await page.getByTestId("editor-layers-panel").waitFor();
@@ -213,7 +227,7 @@ async function main() {
           heapUsedMB: heap,
           cpuMs: +cpuMs.toFixed(0),
           ...(profile ? (() => {
-            const summary = summarizeCpuProfile(profile, 12);
+            const summary = summarizeCpuProfile(profile, 40);
             return {
               hotspots: summary.self.map(row => ({ fn: row.function, url: row.url.replace(/^.*\/src\//, "src/"), line: row.line, selfMs: row.selfMs })),
               hotPaths: summary.inclusive.map(row => ({ fn: row.function, url: row.url.replace(/^.*\/src\//, "src/"), line: row.line, inclusiveMs: row.inclusiveMs })),
@@ -237,6 +251,7 @@ async function main() {
     browser: browserVersion,
     viewport: "1440x1000",
     sampleMs: options.sampleMs,
+    zoomFactor: options.zoomFactor,
     nodeCounts: options.nodes,
     scenarios: options.scenarios,
     environment: { node: process.version, platform: process.platform, arch: process.arch, cpu: os.cpus()[0]?.model ?? "unknown" },

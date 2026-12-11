@@ -5,6 +5,7 @@ import { WORKSPACE_BACKGROUND } from "./editor/render_canvas_base.js";
 import { THEME_CHANGED_EVENT } from "./theme_events.js";
 import { createLiveWorkspaceDocuments } from "./editor/workspace-live-documents.js";
 import { sameWorkspacePaint } from "./editor/workspace-render-identity.js";
+import { isCameraMoving, subscribeCameraSettled } from "./editor/camera_motion.js";
 
 /**
  * Paints one editor page through Skia instead of the 2D canvas (full mode / single page).
@@ -267,14 +268,17 @@ export function useWorkspaceSkia({
           pointer.x = (pointer.qx * 2 - panX) / (zoom > 0 ? zoom : 1);
           pointer.y = (pointer.qy * 2 - panY) / (zoom > 0 ? zoom : 1);
         }
+        // The moving frame may drop sub-pixel layers, so the settled repaint
+        // must not be skipped as "the same paint".
+        const cameraMoving = isCameraMoving();
         const paintIdentity = { docs: liveDocs, layouts: layoutSignature, panX, panY, zoom,
           width, height, dpr, backgroundColor: ground, transparencyGrid,
           pointerX: pointer?.x ?? null, pointerY: pointer?.y ?? null,
           revision: latest.revision,
-          spatialIndex: liveIndex, resolveImageUrl: latest.resolveImageUrl, hiddenNodeId };
+          spatialIndex: liveIndex, resolveImageUrl: latest.resolveImageUrl, hiddenNodeId, cameraMoving };
         if (sameWorkspacePaint(previousPaint, paintIdentity)) return;
         previousPaint = paintIdentity;
-        void host.draw({ ...latest, docs: liveDocs, spatialIndex: liveIndex, backgroundColor: ground, transparencyGrid, hiddenNodeId,
+        void host.draw({ ...latest, docs: liveDocs, spatialIndex: liveIndex, backgroundColor: ground, transparencyGrid, hiddenNodeId, cameraMoving,
           pointerPos: pointer ? { x: pointer.x, y: pointer.y } : null, viewport: {
           x: panX, y: panY, panX, panY, zoom, width, height, devicePixelRatio: dpr,
         } }).catch(fail);
@@ -321,6 +325,9 @@ export function useWorkspaceSkia({
     const unsubscribe = subscribeCamera ? useDesignStore.subscribe((state, previous) => {
       if (state.editorCamera !== previous.editorCamera) paint(state.editorCamera);
     }) : null;
+    // The last moving frame can be missing sub-pixel layers; repaint exactly
+    // once the camera settles so a still view never keeps the shortcut.
+    const unsubscribeSettle = subscribeCamera ? subscribeCameraSettled(() => paint()) : null;
     const unsubscribeEngine = liveEngine?.subscribeRender?.(() => paint());
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
       measure();
@@ -357,6 +364,7 @@ export function useWorkspaceSkia({
       if (frame !== null) cancelAnimationFrame(frame);
       scheduleRef.current = null;
       unsubscribe?.();
+      unsubscribeSettle?.();
       unsubscribeEngine?.();
       observer?.disconnect();
       stage.removeEventListener?.("pointermove", onPointerMove);

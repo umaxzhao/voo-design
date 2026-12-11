@@ -123,7 +123,7 @@ export const EDITOR_MODULES = [
       "tests/unit/skia-rect-scene-cache.test.js",
       "src/canvas/editor/stage_picture_cache.js", "tests/unit/raster_tiles.test.js", "tests/e2e/canvas-camera-parity.mjs",
       "tests/e2e/canvas-fps-gate.mjs", "tests/unit/canvas-fps-gate.test.js", "tests/e2e/canvas-pan-modes.e2e.mjs", "tests/e2e/canvas-touch-inertia.e2e.mjs",
-      "tests/e2e/editor-camera-driver.mjs", "tests/e2e/canvas-drag-camera.e2e.mjs", "tests/e2e/online-alt-group.smoke.mjs", "tests/e2e/online-editor-smoke.mjs", "tests/e2e/canvas-touch-pan.e2e.mjs", "tests/e2e/canvas-large-document.e2e.mjs", "tests/e2e/canvas-handle-boundary.e2e.mjs",
+      "tests/e2e/editor-camera-driver.mjs", "tests/e2e/canvas-drag-camera.e2e.mjs", "tests/e2e/camera-lod-settle.e2e.mjs", "src/canvas/editor/camera_motion.js", "tests/unit/camera_lod_scene.test.js", "tests/e2e/online-alt-group.smoke.mjs", "tests/e2e/online-editor-smoke.mjs", "tests/e2e/canvas-touch-pan.e2e.mjs", "tests/e2e/canvas-large-document.e2e.mjs", "tests/e2e/canvas-handle-boundary.e2e.mjs",
       "src/canvas/editor/workspace-free-artwork.js", "src/canvas/editor/workspace-artwork-picture.js",
       "src/canvas/editor/hit-region-path.js",
       "src/canvas/editor/workspace-artwork-stamp.js", "tests/unit/workspace-artwork-picture.test.js", "tests/unit/workspace-artwork-stamp.test.js",
@@ -152,7 +152,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "editor-canvas-navigation", "editor-snapping", "drag-outside-canvas", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
-      "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "canvas-drag-camera", "canvas-touch-pan", "canvas-touch-inertia", "canvas-large-document", "canvas-handle-boundary",
+      "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "camera-lod-settle", "canvas-drag-camera", "canvas-touch-pan", "canvas-touch-inertia", "canvas-large-document", "canvas-handle-boundary",
       "editor-motion-timeline", "four-corner-handles", "resume-export", "editor-grid-panels",
     ],
     remaining: [
