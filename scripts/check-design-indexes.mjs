@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Validates the Stringers and getdesign catalog indexes: duplicate ids or
- * slugs, missing required fields, and malformed entries.
+ * Validates the Stringers, getdesign and cn-* community catalog indexes:
+ * duplicate ids or slugs, missing required fields, and malformed entries.
  *
  *   npm run check:indexes
  *
@@ -12,6 +12,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { STRINGERS_APP_TYPES, STRINGERS_STYLES } from "../src/canvas/stringers_styles_index.js";
 import { GETDESIGN_MD_CATEGORIES, GETDESIGN_MD_SYSTEMS } from "../src/canvas/getdesign_md_index.js";
+import { CN_STYLES } from "../src/canvas/cn_styles_index.js";
 
 const ROOT = resolve(import.meta.dirname ?? new URL("..", import.meta.url).pathname, "..");
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -72,15 +73,58 @@ export function checkGetdesign() {
   return { entries: entries.length, uniqueIds: new Set(entries.map((entry) => entry.id)).size, uniqueSlugs: new Set(entries.map(slugOf)).size, withoutSpec: entries.filter((entry) => !entry.cardUrl).length, problems };
 }
 
+export function checkCn(entries = CN_STYLES) {
+  const families = new Set(STRINGERS_APP_TYPES.map((item) => item.slug));
+  const problems = [];
+  for (const slug of duplicates(entries.map((entry) => entry.id))) problems.push(`duplicate id ${slug}`);
+  for (const slug of duplicates(entries.map((entry) => entry.slug))) problems.push(`duplicate slug ${slug}`);
+  for (const entry of entries) {
+    if (!entry.name) problems.push(`${entry.id}: no name`);
+    if (!entry.nameZh) problems.push(`${entry.id}: no Chinese name`);
+    if (!entry.font) problems.push(`${entry.id}: no font`);
+    if (!["light", "dark"].includes(entry.mode)) problems.push(`${entry.id}: bad mode`);
+    for (const role of ["paper", "ink", "brand"]) if (!HEX.test(entry.colors?.[role] ?? "")) problems.push(`${entry.id}: bad ${role}`);
+    if (!(entry.appTypes ?? []).length) problems.push(`${entry.id}: no appTypes`);
+    for (const type of entry.appTypes ?? []) if (!families.has(type)) problems.push(`${entry.id}: unknown family ${type}`);
+    const spec = localSpec(entry.slug);
+    if (!spec) {
+      problems.push(`${entry.id}: no DESIGN.md`);
+    } else {
+      const name = spec.match(/^name:\s*"?([^"\n]+)"?$/m)?.[1]?.trim();
+      if (name && name !== entry.slug) problems.push(`${entry.id}: DESIGN.md name ${name}`);
+      const heading = spec.match(/^#\s+(.+?)\s+·\s+设计规范/m)?.[1];
+      if (heading && entry.nameZh && heading !== entry.nameZh) problems.push(`${entry.id}: DESIGN.md heading ${heading}`);
+    }
+    const references = [
+      entry.coverImage,
+      entry.cardPreview,
+      `community/brand-references/${entry.slug}-cn-mobile.avif`,
+      `community/brand-references/${entry.slug}-cn-web.avif`,
+    ];
+    for (const file of references) if (file && !existsSync(resolve(ROOT, "public", file))) problems.push(`${entry.id}: missing reference ${file}`);
+  }
+  return { entries: entries.length, uniqueIds: new Set(entries.map((entry) => entry.id)).size, uniqueSlugs: new Set(entries.map((entry) => entry.slug)).size, problems };
+}
+
 export function checkDesignIndexes() {
   const stringers = checkStringers();
   const getdesign = checkGetdesign();
-  return { stringers, getdesign, problems: [...stringers.problems.map((p) => `stringers: ${p}`), ...getdesign.problems.map((p) => `getdesign: ${p}`)] };
+  const cn = checkCn();
+  return {
+    stringers,
+    getdesign,
+    cn,
+    problems: [
+      ...stringers.problems.map((p) => `stringers: ${p}`),
+      ...getdesign.problems.map((p) => `getdesign: ${p}`),
+      ...cn.problems.map((p) => `cn: ${p}`),
+    ],
+  };
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop())) {
   const report = checkDesignIndexes();
-  for (const [name, index] of [["stringers", report.stringers], ["getdesign", report.getdesign]]) {
+  for (const [name, index] of [["stringers", report.stringers], ["getdesign", report.getdesign], ["cn", report.cn]]) {
     console.log(`${name}: ${index.entries} entries · ${index.uniqueIds} unique ids · ${index.uniqueSlugs} unique slugs · ${index.problems.length} problems`);
     for (const problem of index.problems.slice(0, 10)) console.log(`  - ${problem}`);
   }
