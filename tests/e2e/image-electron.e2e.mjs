@@ -40,7 +40,7 @@ try {
   assert.ok(config.path.startsWith(`${profile}/documents/`), "Native test must never use the user's workspace");
   assert.equal(await page.evaluate(() => Boolean(window.electronAPI?.isElectron)), true);
   await page.getByTestId("editor-top-bar").getByRole("button", {
-    name: "New",
+    name: "New File",
     exact: true
   }).click();
   await page.waitForFunction(() => window.__vooEditor && document.querySelector('[data-open-guard="off"]'));

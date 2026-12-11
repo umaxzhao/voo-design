@@ -12,7 +12,7 @@ await withEditorBrowser(async ({ page }) => {
   await page.addInitScript(() => performance.setResourceTimingBufferSize(10000));
   await page.reload({ waitUntil: "networkidle" });
   const resources = () => page.evaluate(() => performance.getEntriesByType("resource").map(entry => entry.name));
-  const brand = page.getByTestId("editor-top-bar").getByRole("button", { name: "VOO Design", exact: true });
+  const brand = page.getByTestId("editor-top-bar").getByRole("button", { name: "VOO Create", exact: true });
   await page.locator(".welcome-prompt-root textarea").waitFor({ state: "visible" });
   assert.equal(await page.evaluate(() => Boolean(window.__vooEditor)), false);
   const welcomeResources = await resources();
