@@ -526,3 +526,14 @@ Right-clicking a control inside the properties panel (e.g. the constraint Left/T
 **Follow-up (fixed):** right-clicking a control inside the properties panel no longer opens the canvas object menu. The canvas handler now ignores events whose target is inside the inspector (shared selector `CANVAS_CONTEXT_MENU_EXCLUSIONS` in `src/canvas/editor/canvas_context_target.js`), while right-clicking the canvas still opens it. `tests/unit/canvas_context_target.test.js` covers the inspector, form fields, editable text and the canvas itself; commit `f1e12826`.
 
 **Follow-up (extended):** the shared exclusion selector now also covers the layers panel, page switcher, agent panel and contextual taskbar, so right-clicks (and touch long-press, which dispatches the same `contextmenu` event) inside any floating panel no longer open the canvas object menu. `tests/unit/canvas_context_target.test.js` checks each panel selector (5 tests, green twice); browser verification: layers-panel background, page switcher and agent panel open no canvas menu, while the canvas menu and the layer-row menu still open. Commit `24a21f41`.
+
+## Keyboard behaviour of the canvas object menu and layer-row menu (local branch)
+
+| Behaviour | Canvas object menu | Layer-row menu |
+|---|---|---|
+| Arrow keys move between items | PASS (wraps) | PASS (shared `moveEditorMenuFocus`, skips disabled/hidden items) |
+| Home / End | PASS | PASS |
+| Enter activates the focused item | PASS (native menuitem) | PASS (Rename opened the rename input) |
+| Escape closes and returns focus | PASS (returns to the control focused before the pointer gesture) | PASS (returns to the row button that opened it) |
+
+The layer menu had no focus management at all (only a document-level Escape) and the canvas menu closed without restoring focus. Both now use `closeMenuOnEscape`, and the layer menu also uses the existing `moveEditorMenuFocus`; the canvas menu records the invoker on pointerdown so a right-click does not lose the last focused control. `tests/unit/editor_menu_navigation.test.js` covers the shared Escape contract (4 tests) and the related menu tests pass 12/12 twice. Commit `19d1ec63`.
