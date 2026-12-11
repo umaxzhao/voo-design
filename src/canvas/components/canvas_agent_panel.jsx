@@ -28,6 +28,7 @@ import {
 import { createUnmountGuard } from "./agent-panel/unmount_guard.js";
 import { restoreDraft } from "./agent-panel/draft_recovery.js";
 import { readComposerDraft, saveComposerDraft } from "./agent-panel/composer_draft.js";
+import { composerKeyAction } from "./agent-panel/composer_keyboard.js";
 import { CLI_MODEL_GROUPS, getModelDisplayLabel, getModelDisplayParts } from "./agent-panel/model_catalog.js";
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
 import { useUserStore } from "../store/user_store.js";
@@ -583,7 +584,16 @@ export default function CanvasAgentPanel({ onClose }) {
   }, [send]);
   const onSubmit = (event) => { event.preventDefault(); send(); };
   const onKeyDown = (event) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent?.isComposing) {
+    const action = composerKeyAction({
+      key: event.key,
+      shiftKey: event.shiftKey,
+      metaKey: event.metaKey,
+      ctrlKey: event.ctrlKey,
+      altKey: event.altKey,
+      isComposing: event.nativeEvent?.isComposing,
+      busy,
+    });
+    if (action === "send") {
       event.preventDefault();
       send();
     }
@@ -606,6 +616,7 @@ export default function CanvasAgentPanel({ onClose }) {
     activeContext, setActiveContext, cancelled, lastRequest, send,
     error, configError, creditsError, staleNotice,
     onDismissStaleNotice: () => setStaleNotice(null),
+    onCancelTurn: () => turnRef.current?.abort(),
     onSubmit, input, onKeyDown, turnRef, references
   }} />;
 }

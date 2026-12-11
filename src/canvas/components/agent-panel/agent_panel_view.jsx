@@ -17,6 +17,7 @@ import DesignBotMenu from "./design_bot_menu.jsx";
 import StaleDocumentNotice from "./stale_document_notice.jsx";
 import MessageBotBadge from "./message_bot_badge.jsx";
 import ComposerBotIdentity from "./composer_bot_identity.jsx";
+import { composerKeyAction } from "./composer_keyboard.js";
 
 /** Starter prompts shown on an empty conversation; each fills the composer. */
 const SUGGESTION_KEYS = [
@@ -66,7 +67,7 @@ export default function AgentPanelView({
   pipelineProgress, streamingText, candidates, keepCandidate,
   activeContext, setActiveContext, cancelled, lastRequest, send,
   error, configError, creditsError, staleNotice, onDismissStaleNotice,
-  onSubmit, input, onKeyDown, turnRef, references
+  onSubmit, input, onKeyDown, turnRef, references, onCancelTurn
 }) {
   const composerRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -80,6 +81,29 @@ export default function AgentPanelView({
     if (!el) return;
     el.scrollTop = el.scrollHeight;
   }, [transcript.length, busy, streamingText, pipelineProgress?.stage, pipelineProgress?.status]);
+  // Cmd/Ctrl+K focuses the composer from anywhere in the panel.
+  useEffect(() => {
+    const onShortcut = (event) => {
+      const action = composerKeyAction({
+        key: event.key,
+        metaKey: event.metaKey,
+        ctrlKey: event.ctrlKey,
+        altKey: event.altKey,
+        shiftKey: event.shiftKey,
+      });
+      if (action !== "focus") return;
+      event.preventDefault();
+      composerRef.current?.querySelector("textarea")?.focus();
+    };
+    document.addEventListener("keydown", onShortcut);
+    return () => document.removeEventListener("keydown", onShortcut);
+  }, []);
+  // After a reply the composer gets the focus back for the next prompt.
+  const wasBusyRef = useRef(busy);
+  useEffect(() => {
+    if (wasBusyRef.current && !busy) composerRef.current?.querySelector("textarea")?.focus();
+    wasBusyRef.current = busy;
+  }, [busy]);
   const gpuQueue = useGpuQueue({ active: busy });
   const resolvedBot = activeBot ?? getDesignBotById("general");
   const suggestionKeys = resolvedBot.bot?.suggestionKeys ?? SUGGESTION_KEYS;
@@ -87,6 +111,17 @@ export default function AgentPanelView({
     <section
       data-testid="agent-panel"
       aria-label={t("agent.panel.title")}
+      onKeyDown={(event) => {
+        if (event.defaultPrevented) return;
+        const action = composerKeyAction({ key: event.key, busy });
+        if (action === "cancel") {
+          event.preventDefault();
+          onCancelTurn?.();
+        } else if (action === "close") {
+          event.preventDefault();
+          onClose?.();
+        }
+      }}
       className="relative flex h-full w-full flex-col overflow-hidden rounded-3xl bg-black text-neutral-100 shadow-panel"
     >
       <header className="flex h-12 shrink-0 items-center gap-1.5 px-3">
@@ -454,4 +489,5 @@ AgentPanelView.propTypes = {
   input: PropTypes.string,
   onKeyDown: PropTypes.func.isRequired,
   turnRef: PropTypes.object.isRequired,
+  onCancelTurn: PropTypes.func,
 };

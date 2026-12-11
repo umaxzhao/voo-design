@@ -311,3 +311,14 @@ e2e 新增场景：同一窗口里 Voo 输入 `draft for Voo`，切到 Hex 时�
 - Agent 面板在 320×844 下重复 9.13 的全部断言：消息徽标和输入框指示器的 codename 以 ellipsis 截断、头像可见、`aria-label` 保留完整名称、指示器不超出视口、面板无水平滚动。全部通过，无需新的修复。
 - 欢迎页模型选择器（`WelcomeModelSelect` → `FlatSelect`）在 320px 下用同一个超长名称作为 mock 模型 label：触发器文本以 ellipsis 截断、保留 `aria-label="Model"` 和 `aria-haspopup="listbox"`；下拉面板（200px 宽，x=85..285）完整落在视口内；选项文本在 DOM 中保留完整名称、视觉上截断；页面无水平滚动（`scrollWidth === innerWidth`）。
 - e2e 连续两次 PASS：`PASS welcome model picker at 320px: trigger and option truncate, full name kept, no overflow`。
+
+### 9.15 Agent 面板键盘模型
+
+新增 `src/canvas/components/agent-panel/composer_keyboard.js`（纯函数 `composerKeyAction`）并接入面板：
+
+- **Enter** 发送；**Shift+Enter** 保留换行；输入法组合中（`isComposing`）不发送。
+- **Escape**：有进行中的 turn 时取消（abort），空闲时关闭面板；已经 `preventDefault` 的菜单（模型菜单、Bot 菜单、reasoning 下拉）优先处理，不会被面板再关闭一次。
+- **Cmd/Ctrl+K** 聚焦输入框。注意 Chrome 把真实快捷键留给地址栏（实测只收到 modifier 的 keydown），该快捷键在桌面 shell 中可用；e2e 用派发的 KeyboardEvent 验证页面处理器。
+- 回复结束后（busy true→false）焦点自动回到输入框。
+
+测试：`tests/unit/agent_composer_keyboard.test.js` 覆盖三种按键分支；e2e 新场景验证 Shift+Enter 不发送、Cmd/Ctrl+K 聚焦、Enter 发送并在回复后回焦、Escape 取消进行中的 turn 且不关闭面板、空闲 Escape 关闭面板。相关单测连续两次 41 文件 / 390 用例通过；e2e 连续两次 PASS（`PASS keyboard model: ...`）。

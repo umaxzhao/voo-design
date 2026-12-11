@@ -747,6 +747,87 @@ async function runWelcomePickerNarrow(browser, width = 320) {
   }
 }
 
+/** Enter/Shift+Enter/Escape/Cmd+K and focus return, against a mocked model. */
+async function runKeyboardModel(browser) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  try {
+    await context.addInitScript((user) => {
+      localStorage.setItem("voo.auth.token", "qa-mock-token");
+      localStorage.setItem("voo.credits.available", "true");
+      localStorage.setItem("voo.user.account", JSON.stringify(user));
+      localStorage.setItem("agent.modelByBot", JSON.stringify({ general: "credits::gpt-6-luna" }));
+      localStorage.setItem("voo.agent.activePersonaId", "general");
+      localStorage.setItem("voo.agent.dockBotIds", JSON.stringify(["general"]));
+    }, MOCK_USER);
+    await context.route("https://voo.run/**", (route) => route.fulfill({ status: 404, body: "" }));
+    await context.route("https://voo.run/v1/ai/openai/**", async (route) => {
+      // Keep the turn running long enough to exercise Escape.
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await route.fulfill({
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+        body: 'data: {"id":"mock","choices":[{"index":0,"delta":{"content":"mock reply"}}]}\n\ndata: [DONE]\n\n',
+      }).catch(() => {});
+    });
+
+    const page = await context.newPage();
+    page.on("pageerror", (error) => pageErrors.push(error.stack ?? String(error)));
+    await page.goto(`${origin}/?voo-test=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await page.waitForTimeout(2500);
+    await openEditorAndPanel(page);
+    const panel = page.locator('[data-testid="agent-panel"]');
+    const textarea = panel.locator("textarea");
+    const cancel = page.locator('[data-testid="agent-cancel"]');
+    const focusedTag = () => page.evaluate(() => document.activeElement?.tagName ?? "");
+
+    // Shift+Enter keeps a newline and does not send.
+    await textarea.click();
+    await textarea.type("line one");
+    await page.keyboard.press("Shift+Enter");
+    await textarea.type("line two");
+    assert.equal(await textarea.inputValue(), "line one\nline two");
+    assert.equal(await cancel.count(), 0, "Shift+Enter must not send");
+
+    // Cmd+K focuses the composer from elsewhere in the panel.
+    // Chrome reserves the real Cmd/Ctrl+K for its address bar, so the page
+    // handler is exercised with a dispatched event (it is not reserved in the
+    // desktop shell).
+    for (const modifier of ["metaKey", "ctrlKey"]) {
+      await page.evaluate(() => document.activeElement?.blur());
+      await page.evaluate((modifierName) => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", [modifierName]: true, bubbles: true, cancelable: true }));
+      }, modifier);
+      assert.equal(await focusedTag(), "TEXTAREA", `${modifier}+K should focus the composer`);
+    }
+
+    // Enter sends, and focus comes back after the reply.
+    await textarea.fill("keyboard send");
+    await page.keyboard.press("Enter");
+    await cancel.waitFor({ timeout: 5000 });
+    await page.waitForFunction(() => !document.querySelector('[data-testid="agent-cancel"]'), null, { timeout: 60000 });
+    await page.waitForTimeout(400);
+    assert.match(await panel.innerText(), /mock reply/);
+    assert.equal(await focusedTag(), "TEXTAREA", "focus should return to the composer after a reply");
+
+    // Escape cancels a running turn instead of closing the panel.
+    await textarea.fill("cancel this one");
+    await page.keyboard.press("Enter");
+    await cancel.waitFor({ timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await cancel.waitFor({ state: "detached", timeout: 5000 });
+    await page.waitForTimeout(1600);
+    assert.match(await panel.innerText(), /Cancelled/i, "the turn should be reported as cancelled");
+    assert.equal(await panel.count(), 1, "Escape during a turn must not close the panel");
+
+    // Escape when idle closes the panel.
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "detached", timeout: 5000 });
+    console.log("PASS keyboard model: Enter sends, Shift+Enter newlines, Escape cancels/closes, Cmd+K and reply focus");
+  } finally {
+    await context.close();
+  }
+}
+
 try {
   browser = await launchBrowser();
   const windowA = await openWindow("general");
@@ -817,6 +898,9 @@ try {
 
   // 12. The welcome model picker with the same long name.
   await runWelcomePickerNarrow(browser, 320);
+
+  // 13. The composer keyboard model.
+  await runKeyboardModel(browser);
 
   assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join("\n")}`);
   console.log("agent_multi_bot_models: PASS");
