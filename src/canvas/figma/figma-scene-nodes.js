@@ -165,6 +165,10 @@ function buildLeaf(node, box, ctx) {
     }
     // Text is always laid out from the top; there is no vertical align field.
     if (node.raw.textAlignVertical && node.raw.textAlignVertical !== "TOP") note(ctx, "text-vertical-align-dropped");
+    // The editor has only an underline flag; other decorations have no field.
+    if (node.raw.textDecoration && node.raw.textDecoration !== "NONE" && node.raw.textDecoration !== "UNDERLINE") {
+      note(ctx, "text-decoration-dropped");
+    }
     // Only left/center/right exist; justified text is imported as left.
     if (node.raw.textAlignHorizontal && !["LEFT", "CENTER", "RIGHT"].includes(node.raw.textAlignHorizontal)) {
       note(ctx, "text-align-dropped");

@@ -994,6 +994,17 @@ it("warns when a text align cannot be kept", () => {
   expect(kept.warnings.map((w) => w.message)).not.toContain("text-align-dropped");
 });
 
+it("warns when a text decoration cannot be kept", () => {
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT",
+    textData: { characters: "Hi" }, textDecoration: "STRIKETHROUGH" })] }, new Map());
+  expect(out.pages[0].nodes[0].underline).toBe(false);
+  expect(out.warnings.map((w) => w.message)).toContain("text-decoration-dropped");
+  const kept = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT",
+    textData: { characters: "Hi" }, textDecoration: "UNDERLINE" })] }, new Map());
+  expect(kept.pages[0].nodes[0].underline).toBe(true);
+  expect(kept.warnings.map((w) => w.message)).not.toContain("text-decoration-dropped");
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
