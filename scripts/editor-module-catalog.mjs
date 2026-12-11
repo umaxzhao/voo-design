@@ -135,7 +135,7 @@ export const EDITOR_MODULES = [
       "src/canvas/storyboard/*", "src/canvas/components/storyboard_review.jsx", "src/canvas/components/bezier_easing_editor.jsx",
       "tests/unit/storyboard_*.test.*", "tests/unit/motion_*.test.*", "tests/unit/video_output_presets.test.js", "tests/unit/bezier_easing_editor.test.jsx",
       "src/canvas/components/editor_zoom.jsx", "src/canvas/editor/node-hit-test.js",
-      "tests/unit/scene_motion_timeline.test.js", "tests/unit/selection_transform_chrome.test.js", "tests/e2e/editor-motion-timeline.e2e.mjs",
+      "tests/unit/scene_motion_timeline.test.js", "tests/unit/motion_retime_multi.test.js", "tests/unit/selection_transform_chrome.test.js", "tests/e2e/editor-motion-timeline.e2e.mjs",
       "src/canvas/components/editor_hooks/editor_camera_restore.js",
       "tests/unit/document_tab_camera_restore.test.js",
       "tests/unit/free-artwork-hit-regions.test.js", "src/canvas/editor/frame-canvas-labels.js", "tests/unit/frame-canvas-labels.test.js",
@@ -153,7 +153,7 @@ export const EDITOR_MODULES = [
     suites: [
       "editor-canvas-navigation", "editor-snapping", "drag-outside-canvas", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
       "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "canvas-drag-camera", "canvas-touch-pan", "canvas-touch-inertia", "canvas-large-document", "canvas-handle-boundary",
-      "editor-motion-timeline", "four-corner-handles", "resume-export", "editor-grid-panels",
+      "editor-motion-timeline", "motion-multi-retime-undo", "four-corner-handles", "resume-export", "editor-grid-panels",
     ],
     remaining: [
       "Hardware FPS/memory gates run separately; passing geometry tests does not establish performance parity.",
