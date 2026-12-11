@@ -80,7 +80,7 @@ function exportPresetOf(setting) {
     ...(type === "image/jpeg" && Number.isFinite(quality) ? { quality: String(Math.round(quality * 100) / 100) } : {}) };
 }
 
-export function applyFigmaNodeProperties(raw, layer, { outlinedStroke = false } = {}) {
+export function applyFigmaNodeProperties(raw, layer, { outlinedStroke = false, ctx = null } = {}) {
   if (Array.isArray(raw.exportSettings)) {
     const presets = raw.exportSettings.map(exportPresetOf).filter(Boolean);
     if (presets.length) layer.exportPresets = presets;
@@ -107,6 +107,10 @@ export function applyFigmaNodeProperties(raw, layer, { outlinedStroke = false } 
     if (cap) layer.strokeCap = cap;
     if (raw.miterLimit > 0) layer.strokeMiterLimit = raw.miterLimit;
     if (raw.dashPattern?.length) layer.strokeDash = raw.dashPattern.filter(value => Number.isFinite(value) && value >= 0);
+    // A custom cap size has no editor field.
+    if (raw.strokeCapSize && Number(raw.strokeCapSize.value) > 0) {
+      ctx?.warnings?.set("stroke-cap-size-dropped", (ctx.warnings.get("stroke-cap-size-dropped") ?? 0) + 1);
+    }
   }
   if (layer.kind === "text") {
     if (raw.textDecoration === "UNDERLINE") layer.underline = true;

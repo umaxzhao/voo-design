@@ -47,7 +47,7 @@ function imageStrokeOf(raw, ctx) {
 function applyCommon(node, ctx, layer) {
   applyFigmaGeometry(node, layer);
   const outlinedStroke = VECTOR_TYPES.has(node.type) && asArray(node.raw.strokeGeometry).length > 0;
-  applyFigmaNodeProperties(node.raw, layer, { outlinedStroke });
+  applyFigmaNodeProperties(node.raw, layer, { outlinedStroke, ctx });
   const opacity = asNumber(node.raw.opacity, 1);
   if (opacity < 1) layer.opacity = Math.max(0, opacity);
   if (node.raw.visible === false) layer.visible = false;

@@ -963,6 +963,14 @@ it("keeps an outline mask through maskIsOutline", async () => {
   expect(out.pages[0].nodes[0]).toMatchObject({ maskBase: true, maskType: "outline" });
 });
 
+it("warns when a stroke cap size cannot be kept", () => {
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ strokeWeight: 2,
+    strokePaints: [{ type: "SOLID", color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+    strokeCapSize: { value: 150, units: "PERCENT" } })] }, new Map());
+  expect(out.pages[0].nodes[0].strokeWidth).toBe(2);
+  expect(out.warnings.map((w) => w.message)).toContain("stroke-cap-size-dropped");
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
