@@ -95,6 +95,14 @@ function exportSettingOf(preset) {
     ...(imageType === "JPEG" && preset.quality != null && Number.isFinite(quality) ? { quality } : {}) };
 }
 
+/** Every stroke paint, like the fill list: primary first, then the stacked extras. */
+function strokePaintsOf(node) {
+  if (Array.isArray(node.strokes) && node.strokes.length) {
+    return node.strokes.flatMap((stroke) => paintOf(stroke.stroke, stroke.strokeOpacity ?? 1, stroke.visible !== false, stroke.blendMode));
+  }
+  return node.strokeWidth > 0 ? solidPaints(node.stroke) : [];
+}
+
 function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", imageAsset = null, imageStyle = null) {
   const blend = figmaBlendMode(blendMode);
   if (imageAsset) {
@@ -346,7 +354,7 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
     transform: nativeLayerTransform(placed, frame),
     ...(node.strokeWidth > 0 ? { strokeWeight: node.strokeWidth } : {}),
     fillPaints: fillsOf(node, imageAssets),
-    strokePaints: node.strokeWidth > 0 ? solidPaints(node.stroke) : [],
+    strokePaints: strokePaintsOf(node),
     ...(exportSettings.length ? { exportSettings } : {}),
   };
   // Optional fields are set only when present: no empty spread object per layer.

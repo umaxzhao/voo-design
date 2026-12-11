@@ -731,6 +731,18 @@ it("warns when a vertical text align cannot be kept", () => {
   expect(out.warnings.map((w) => w.message)).toContain("text-vertical-align-dropped");
 });
 
+it("keeps stacked stroke paints", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ff0000", stroke: "#000000", strokeWidth: 2,
+    strokes: [{ stroke: "#000000", strokeWidth: 2 }, { stroke: "#0000ff", strokeWidth: 2, strokeOpacity: 0.5, blendMode: "multiply" }] }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  expect(container.message.nodeChanges.at(-1).strokePaints).toEqual([
+    { type: "SOLID", color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true, blendMode: "NORMAL" },
+    { type: "SOLID", color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 0.5, visible: true, blendMode: "MULTIPLY" },
+  ]);
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes[0].strokes).toMatchObject([{ stroke: "#000000" }, { stroke: "#0000ff", strokeOpacity: 0.5, blendMode: "multiply" }]);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
