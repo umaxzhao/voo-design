@@ -1282,7 +1282,9 @@ export function createLocalEngineServer({
       });
     } catch (error) {
       writeStream.destroy();
-      if (fileTotal > 0 && fileDownloaded < fileTotal) {
+      // A user cancel keeps the .part so a later Download resumes from it;
+      // only a truncated upstream response is discarded.
+      if (!signal?.aborted && fileTotal > 0 && fileDownloaded < fileTotal) {
         fs.rmSync(partPath, { force: true });
         fs.rmSync(destPath, { force: true });
         throw Object.assign(

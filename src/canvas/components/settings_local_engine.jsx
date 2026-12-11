@@ -37,6 +37,7 @@ import {
   resolveHfEndpoint,
 } from "../../shared/hf_endpoint_preference.js";
 import { useI18n } from "../use_i18n.js";
+import LocalModelDownloadProgress from "./local_model_download_progress.jsx";
 import {
   IconAlertTriangle,
   IconCheck,
@@ -148,7 +149,7 @@ export default function SettingsLocalEngine() {
   const [activeCategory, setActiveCategory] = useState("all");
   const [hfEndpoint, setHfEndpoint] = useState(readStoredHfEndpoint);
   const [progressByModel, setProgressByModel] = useState({});
-  const pollTimerRef = useRef(null);
+  const pollTimersRef = useRef(new Map());
   const hfTouchedRef = useRef(false);
 
   const pickHfEndpoint = (next) => {
@@ -209,23 +210,26 @@ export default function SettingsLocalEngine() {
 
   useEffect(() => {
     void refresh({ ensureDesktopRunning: hasDesktopBridge });
+    const timers = pollTimersRef.current;
     return () => {
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+      for (const timer of timers.values()) clearInterval(timer);
+      timers.clear();
     };
   }, []);
 
   const pollDownload = useCallback(
     (modelId) => {
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-      pollTimerRef.current = setInterval(async () => {
+      const timers = pollTimersRef.current;
+      if (timers.has(modelId)) return;
+      const timer = setInterval(async () => {
         try {
           const res = await getVooEngineModelProgress(modelId, { endpoint });
           const progress = res?.progress;
           if (!progress) return;
           setProgressByModel((prev) => ({ ...prev, [modelId]: progress }));
           if (progress.status !== "downloading") {
-            clearInterval(pollTimerRef.current);
-            pollTimerRef.current = null;
+            clearInterval(timer);
+            timers.delete(modelId);
             if (progress.status === "failed") {
               setNotice(
                 t("localEngine.panel.installFailedReason", {
@@ -236,13 +240,21 @@ export default function SettingsLocalEngine() {
             void refresh({ targetEndpoint: endpoint });
           }
         } catch {
-          clearInterval(pollTimerRef.current);
-          pollTimerRef.current = null;
+          clearInterval(timer);
+          timers.delete(modelId);
         }
       }, 600);
+      timers.set(modelId, timer);
     },
     [endpoint, refresh, t],
   );
+
+  // A download can already be running when the panel opens (or several at once).
+  useEffect(() => {
+    for (const model of state.models) {
+      if (model.download?.status === "downloading") pollDownload(model.id);
+    }
+  }, [pollDownload, state.models]);
 
   async function handleStartOrReconnect() {
     setNotice("");
@@ -356,6 +368,7 @@ export default function SettingsLocalEngine() {
   }
 
   async function handleCancelInstall(modelId) {
+    setNotice("");
     try {
       await cancelVooEngineModelInstall(modelId, { endpoint });
       setProgressByModel((prev) => {
@@ -363,9 +376,15 @@ export default function SettingsLocalEngine() {
         delete next[modelId];
         return next;
       });
+      // The partial .part file is kept, so Download resumes instead of restarting.
+      setNotice(t("localEngine.panel.downloadCancelled"));
       await refresh({ targetEndpoint: endpoint });
-    } catch {
-      // ignore
+    } catch (error) {
+      setNotice(
+        t("localEngine.panel.installFailedReason", {
+          reason: error?.code || error?.message || "cancel_failed",
+        }),
+      );
     }
   }
 
@@ -802,12 +821,14 @@ export default function SettingsLocalEngine() {
                       </div>
 
                       {isDownloading ? (
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
-                          <div
-                            className="h-full rounded-full bg-[#a7ffd4] transition-all"
-                            style={{ width: `${Math.max(4, Math.min(100, pct))}%` }}
-                          />
-                        </div>
+                        <LocalModelDownloadProgress percent={pct} t={t} />
+                      ) : null}
+                      {live?.status === "failed" ? (
+                        <p role="alert" className="text-[11px] leading-4 text-rose-300">
+                          {t("localEngine.panel.installFailedReason", {
+                            reason: live.error || "unknown",
+                          })}
+                        </p>
                       ) : null}
                     </div>
                   );

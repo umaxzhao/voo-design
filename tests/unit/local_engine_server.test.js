@@ -59,6 +59,41 @@ async function startRangeFileServer(payloadBuffer) {
   return { url: `http://127.0.0.1:${port}/model.bin`, requests };
 }
 
+async function startSlowRangeFileServer(payloadBuffer, holdMs = 400) {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    requests.push({ range: req.headers.range ?? null });
+    const range = req.headers.range;
+    const match = range && /^bytes=(\d+)-/.exec(range);
+    const start = match ? Number(match[1]) : 0;
+    if (start >= payloadBuffer.length) {
+      res.statusCode = 416;
+      res.setHeader("Content-Range", `bytes */${payloadBuffer.length}`);
+      res.end();
+      return;
+    }
+    const slice = payloadBuffer.subarray(start);
+    res.statusCode = range ? 206 : 200;
+    if (range) {
+      res.setHeader("Content-Range", `bytes ${start}-${payloadBuffer.length - 1}/${payloadBuffer.length}`);
+    }
+    res.setHeader("Content-Length", slice.length);
+    const first = slice.subarray(0, Math.min(200, slice.length));
+    res.write(first);
+    setTimeout(() => {
+      try {
+        res.end(slice.subarray(first.length));
+      } catch {
+        // client cancelled
+      }
+    }, holdMs);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  cleanups.push(() => new Promise((resolve) => server.close(() => resolve())));
+  return { url: `http://127.0.0.1:${port}/model.bin`, requests };
+}
+
 async function startTruncatedFileServer(payloadBuffer) {
   const server = http.createServer((req, res) => {
     res.statusCode = 200;
@@ -574,6 +609,64 @@ describe("VOO Local Engine unified daemon", () => {
     expect(source.requests[0].range).toBe(`bytes=${payload.length + 16}-`);
     expect(source.requests.at(-1).range).toBeNull();
     expect(fs.readFileSync(path.join(assetsDir, "rustorizer.wasm")).equals(payload)).toBe(true);
+  });
+
+  it("keeps the .part on cancel and resumes from it on the next download", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const payload = Buffer.from("CANCEL-RESUME-PAYLOAD-".repeat(200));
+    const expectedSha = crypto.createHash("sha256").update(payload).digest("hex");
+    const slow = await startSlowRangeFileServer(payload);
+
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    const auth = { "Content-Type": "application/json", Authorization: `Bearer ${started.token}` };
+    const install = (sourceUrl) =>
+      fetch(`${started.endpoint}/models/rustorizer/install`, {
+        method: "POST",
+        headers: auth,
+        body: JSON.stringify({ sourceUrl, expectedSha256: expectedSha }),
+      });
+    const progress = async () =>
+      (await (await fetch(`${started.endpoint}/models/rustorizer/progress`)).json()).progress;
+
+    expect((await install(slow.url)).status).toBe(202);
+    const partPath = path.join(modelsRoot, "assets", "rustorizer.wasm.part");
+    for (let i = 0; i < 200 && !(fs.existsSync(partPath) && fs.statSync(partPath).size > 0); i += 1) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(fs.statSync(partPath).size).toBeGreaterThan(0);
+
+    const cancelRes = await fetch(`${started.endpoint}/models/rustorizer/cancel`, {
+      method: "POST",
+      headers: auth,
+    });
+    expect(cancelRes.status).toBe(200);
+    for (let i = 0; i < 100 && (await progress()).status === "downloading"; i += 1) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect((await progress()).status).toBe("cancelled");
+    const keptBytes = fs.statSync(partPath).size;
+    expect(keptBytes).toBeGreaterThan(0);
+
+    // The next install resumes at the kept offset instead of starting over.
+    const complete = await startRangeFileServer(payload);
+    expect((await install(complete.url)).status).toBe(202);
+    let finalProgress;
+    for (let i = 0; i < 200; i += 1) {
+      finalProgress = await progress();
+      if (finalProgress.status !== "downloading") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(finalProgress.status).toBe("completed");
+    expect(complete.requests[0].range).toBe(`bytes=${keptBytes}-`);
+    expect(fs.readFileSync(path.join(modelsRoot, "assets", "rustorizer.wasm")).equals(payload)).toBe(true);
   });
 
   it("serializes jobs in a single FIFO queue, supports cancellation, and unloads idle models", async () => {

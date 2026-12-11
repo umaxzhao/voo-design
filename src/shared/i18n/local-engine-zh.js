@@ -29,6 +29,7 @@ export default {
   "localEngine.panel.downloading": "正在下载… {percent}%",
   "localEngine.panel.download": "下载",
   "localEngine.panel.cancel": "取消",
+  "localEngine.panel.downloadCancelled": "已取消下载，已保留部分文件，点击「下载」可继续。",
   "localEngine.panel.remove": "移除",
   "localEngine.panel.delete": "删除",
   "localEngine.panel.highMemory": "高内存",

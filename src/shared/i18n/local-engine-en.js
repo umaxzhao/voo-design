@@ -29,6 +29,7 @@ export default {
   "localEngine.panel.downloading": "Downloading… {percent}%",
   "localEngine.panel.download": "Download",
   "localEngine.panel.cancel": "Cancel",
+  "localEngine.panel.downloadCancelled": "Download cancelled. Partial data is kept - Download resumes it.",
   "localEngine.panel.remove": "Remove",
   "localEngine.panel.delete": "Delete",
   "localEngine.panel.highMemory": "High RAM",
