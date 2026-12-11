@@ -104,3 +104,19 @@ export function guestHintKey(errorCode) {
   return GUEST_HINT[errorCode] ?? null;
 }
 
+/**
+ * Hints whose next step is a VOO account: the trial is over, or the route
+ * needs a sign-in. Every surface that shows them must offer that action too,
+ * or the line is a dead end.
+ */
+export const ACCOUNT_REQUIRED_HINTS = new Set([
+  "agent.guestHint.credits",
+  "agent.guestHint.signIn",
+]);
+
+/** Whether the hint for `errorCode` ends in "sign in". */
+export function guestHintNeedsAccount(errorCode) {
+  const key = guestHintKey(errorCode);
+  return key != null && ACCOUNT_REQUIRED_HINTS.has(key);
+}
+

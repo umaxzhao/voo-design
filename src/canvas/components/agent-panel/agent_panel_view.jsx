@@ -62,7 +62,7 @@ HeaderButton.propTypes = {
 };
 
 /** Presentation for the Design Bot conversation and its single model-picker entry. */
-import { guestHintKey } from "./guest_hints.js";
+import { ACCOUNT_REQUIRED_HINTS, guestHintKey } from "./guest_hints.js";
 
 export { guestHintKey };
 
@@ -76,14 +76,6 @@ const SIGN_IN_ERROR_CODES = new Set([
   "providerUnauthorized",
 ]);
 
-/**
- * Hints that already say an account is required or the trial is over. The
- * first-use greeting promises account-free use, so it must not stack on them.
- */
-const ACCOUNT_REQUIRED_HINTS = new Set([
-  "agent.guestHint.credits",
-  "agent.guestHint.signIn",
-]);
 
 export default function AgentPanelView({
   t, activeTitle, activeBot, botMenuOpen, setBotMenuOpen, handleSelectBot,
