@@ -6,6 +6,7 @@ import { figBytesToVooFileStreaming, figmaMessageToPages } from "../../../src/ca
 import { buildFigContainer, figSaveLosses } from "../../../src/canvas/figma/voo-to-fig.js";
 import { createFigmaExportTemplate, loadFigmaSchema } from "../../../src/canvas/figma/figma-schema.js";
 import { encodeBinarySchema, encodeKiwiMessage } from "../../../src/canvas/figma/fig-kiwi-writer.js";
+import { collectFigmaImageAssets } from "../../../src/canvas/figma/figma-image-assets.js";
 import { parseGradient } from "../../../src/canvas/color_picker/gradient_fill.js";
 import { parseFigFile, serializeFigArchive, serializeFigFile } from "../../../src/canvas/figma/fig-file.js";
 
@@ -908,6 +909,25 @@ it("reports stacked strokes with differing widths", async () => {
   expect(figSaveLosses({ nodes })).toContainEqual({ key: "fig.save.lossStrokeWidths", params: { count: 1 } });
   expect(figSaveLosses({ nodes: [{ ...nodes[0], strokes: [{ stroke: "#000000", strokeWidth: 2 }, { stroke: "#0000ff", strokeWidth: 2 }] }] }))
     .not.toContainEqual(expect.objectContaining({ key: "fig.save.lossStrokeWidths" }));
+});
+
+it("records an image's original dimensions from its bytes", async () => {
+  // Minimal PNG header: signature + IHDR length/type + 640x480.
+  const png = new Uint8Array(33);
+  png.set([137, 80, 78, 71, 13, 10, 26, 10], 0);
+  const view = new DataView(png.buffer);
+  view.setUint32(8, 13, false);
+  png.set([73, 72, 68, 82], 12); // IHDR
+  view.setUint32(16, 640, false);
+  view.setUint32(20, 480, false);
+  png[24] = 8; png[25] = 2;
+  const scene = { nodes: [{ id: "n", name: "N", kind: "image", imageId: "cover", x: 0, y: 0, width: 50, height: 50 }] };
+  const assets = await collectFigmaImageAssets(scene, async () => "data:image/png;base64," + Buffer.from(png).toString("base64"));
+  expect(assets.get("cover")).toMatchObject({ width: 640, height: 480 });
+  const container = buildFigContainer(scene, await createFigmaExportTemplate(), { imageAssets: assets });
+  const paint = container.message.nodeChanges.at(-1).fillPaints[0];
+  expect(paint.originalImageWidth).toBe(640);
+  expect(paint.originalImageHeight).toBe(480);
 });
 
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
