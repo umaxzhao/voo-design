@@ -105,6 +105,19 @@ export function handleTreeNavigationKeyDown({
 
   const currentItem = currentIndex >= 0 ? items[currentIndex] : null;
 
+  /** Select the row a navigation key landed on. */
+  const focusItem = (item) => {
+    if (item.type === "canvas") callbacks.onSelectCanvas?.(item.canvasId);
+    else if (item.type === "layer") callbacks.onSelectLayer?.(item.index);
+    else if (item.type === "inactive-layer") callbacks.onSelectCanvasLayer?.(item.canvasId, item.layerId);
+    else if (item.type === "background") callbacks.onSelectBackground?.();
+    return { handled: true, nextFocusedKey: item.key };
+  };
+
+  if (key === "Home" || key === "End") {
+    return focusItem(key === "Home" ? items[0] : items[items.length - 1]);
+  }
+
   if (key === "ArrowDown" || key === "ArrowUp") {
     const step = key === "ArrowDown" ? 1 : -1;
     const start =
@@ -139,17 +152,7 @@ export function handleTreeNavigationKeyDown({
     }
 
     // Normal Arrow navigation
-    if (nextItem.type === "canvas") {
-      callbacks.onSelectCanvas?.(nextItem.canvasId);
-    } else if (nextItem.type === "layer") {
-      callbacks.onSelectLayer?.(nextItem.index);
-    } else if (nextItem.type === "inactive-layer") {
-      callbacks.onSelectCanvasLayer?.(nextItem.canvasId, nextItem.layerId);
-    } else if (nextItem.type === "background") {
-      callbacks.onSelectBackground?.();
-    }
-
-    return { handled: true, nextFocusedKey: nextItem.key };
+    return focusItem(nextItem);
   }
 
   if (key === "ArrowRight") {
