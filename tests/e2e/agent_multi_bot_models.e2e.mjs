@@ -919,6 +919,80 @@ async function runKeyboardModel(browser) {
   }
 }
 
+/** Conversations list: search, rename, delete confirmation, keyboard paths. */
+async function runConversationManagement(browser) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  try {
+    await context.addInitScript(() => {
+      localStorage.setItem("voo_design_agent_sessions_v1", JSON.stringify([
+        { id: "qa-s1", title: "Alpha design", createdAt: 1, updatedAt: 3, messages: [], history: [] },
+        { id: "qa-s2", title: "Beta poster", createdAt: 2, updatedAt: 2, messages: [], history: [] },
+        { id: "qa-s3", title: "Gamma layout", createdAt: 3, updatedAt: 1, messages: [], history: [] },
+      ]));
+    });
+    const page = await context.newPage();
+    page.on("pageerror", (error) => pageErrors.push(error.stack ?? String(error)));
+    await page.goto(`${origin}/?voo-test=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await page.waitForTimeout(2500);
+    await openEditorAndPanel(page);
+
+    await page.getByRole("button", { name: "Conversations" }).click();
+    const list = page.locator('[data-testid="agent-session-history"]');
+    await list.waitFor({ timeout: 10000 });
+    const opens = page.locator('[data-testid="agent-session-open"]');
+    assert.equal(await opens.count(), 3);
+
+    // Search filters, reports no matches and clears.
+    const search = page.locator('[data-testid="agent-session-search"]');
+    await search.fill("beta");
+    assert.equal(await opens.count(), 1);
+    assert.match(await opens.first().innerText(), /Beta poster/);
+    await search.fill("zzz");
+    await page.locator('[data-testid="agent-session-no-matches"]').waitFor();
+    await page.getByRole("button", { name: "Clear search" }).click();
+    assert.equal(await opens.count(), 3);
+
+    // Rename with Enter; Escape cancels.
+    await page.locator('[data-testid="agent-session-rename"]').nth(1).click();
+    const renameInput = page.locator('[data-testid="agent-session-rename-input"]');
+    assert.equal(await renameInput.inputValue(), "Beta poster");
+    await renameInput.fill("Beta renamed");
+    await renameInput.press("Enter");
+    assert.match(await opens.nth(1).innerText(), /Beta renamed/);
+    await page.locator('[data-testid="agent-session-rename"]').nth(0).click();
+    await page.locator('[data-testid="agent-session-rename-input"]').press("Escape");
+    assert.equal(await page.locator('[data-testid="agent-session-rename-input"]').count(), 0);
+
+    // Delete asks first: Escape, cancel, then confirm.
+    await page.locator('[data-testid="agent-session-delete"]').nth(2).click();
+    const confirm = page.locator('[data-testid="agent-session-delete-confirm"]');
+    await confirm.waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "agent-session-delete-confirm-button");
+    await page.keyboard.press("Escape");
+    assert.equal(await confirm.count(), 0);
+    assert.equal(await opens.count(), 3);
+    await page.locator('[data-testid="agent-session-delete"]').nth(2).click();
+    await page.locator('[data-testid="agent-session-delete-cancel"]').click();
+    assert.equal(await opens.count(), 3);
+    await page.locator('[data-testid="agent-session-delete"]').nth(2).click();
+    await page.locator('[data-testid="agent-session-delete-confirm-button"]').click();
+    assert.equal(await opens.count(), 2);
+    const storedTitles = await page.evaluate(() => JSON.parse(localStorage.getItem("voo_design_agent_sessions_v1") || "[]").map((session) => session.title));
+    assert.deepEqual(storedTitles, ["Alpha design", "Beta renamed"]);
+
+    // Escape clears the query, then closes the list.
+    await search.fill("alpha");
+    await search.press("Escape");
+    assert.equal(await search.inputValue(), "");
+    assert.equal(await opens.count(), 2);
+    await page.keyboard.press("Escape");
+    await list.waitFor({ state: "detached", timeout: 5000 });
+    console.log("PASS conversation management: search, rename (Enter/Escape), delete with confirm (Escape/cancel/confirm)");
+  } finally {
+    await context.close();
+  }
+}
+
 try {
   browser = await launchBrowser();
   const windowA = await openWindow("general");
@@ -992,6 +1066,9 @@ try {
 
   // 13. The composer keyboard model.
   await runKeyboardModel(browser);
+
+  // 14. Conversation management.
+  await runConversationManagement(browser);
 
   assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join("\n")}`);
   console.log("agent_multi_bot_models: PASS");

@@ -235,6 +235,7 @@ export default function AgentPanelView({
 
       {historyOpen && <AgentSessionHistory {...{
         t, sessions, activeId, openSession, removeSession,
+        onClose: () => setHistoryOpen(false),
         renamingSessionId, renameDraft, setRenameDraft, setRenamingSessionId, renameSession,
       }} />}
 

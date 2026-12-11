@@ -373,3 +373,20 @@ e2e 新增场景：同一窗口里 Voo 输入 `draft for Voo`，切到 Hex 时�
 - 单测 `agent_retry_target.test.js`：`promptEditState` 替换最后一条提示词、截断 tail、返回 restoreUser、拒绝空文本、没有配对时返回 null。
 - e2e：编辑 `keyboard send` 为 `keyboard send edited` 后重发，持久化 session 恰好是 `[["user","keyboard send edited"],["assistant","mock reply 3"]]`，history 仍为一对，画布历史增量 ≤1；随后再编辑为 `this edit will fail`，mock 返回 500，面板恢复 `keyboard send edited` + `mock reply 3`，不残留失败文本，存储与 history 不变。
 - 相关单测连续两次 44 文件 / 400 用例通过；e2e 连续两次 PASS。
+
+### 9.20 Conversations 列表：重命名、删除、搜索
+
+**状态表**
+
+| 功能 | 之前 | 现在 |
+| --- | --- | --- |
+| 重命名 | 有：铅笔按钮 → 输入框 → 保存/取消 | 保留；增加 Escape 取消、`data-testid` |
+| 删除 | 有，但点击垃圾桶立即删除，没有确认 | 先显示 `role="alertdialog"` 确认（删除/取消），确认按钮自动聚焦；Escape 取消 |
+| 搜索 | 无 | 新增按标题过滤（大小写不敏感）、无匹配提示、清除按钮；Escape 先清空搜索，再按一次关闭列表 |
+| 键盘 | 按钮可 Tab，但没有 Escape 关闭，也没有确认焦点 | 原生 button/input；Escape 优先级为“确认框 → 重命名 → 关闭列表”；确认按钮 `autoFocus` |
+| 测试 | 无 | 单测 `filterSessions` + 列表 markup；e2e 覆盖搜索、重命名 Enter/Escape、删除 Escape/取消/确认 |
+
+测试：
+- `tests/unit/agent_session_history_management.test.jsx`：过滤（空查询/大小写/无匹配）和初始 markup（搜索框、每条的重命名/删除按钮、无待确认框、`aria-current`）。
+- e2e 新场景：3 条预置会话 → 搜索 beta 只剩 1 条、搜索 zzz 显示无匹配、清除；重命名 Beta 并 Enter 生效、Escape 取消；删除 Gamma 时 Escape、取消都不删除，确认后才删除且 localStorage 同步。
+- 相关单测连续两次 45 文件 / 402 用例通过；e2e 连续两次 PASS。
