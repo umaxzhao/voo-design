@@ -19,8 +19,8 @@ export default {
           hover: tokens.SURFACE.hover,
         },
         line: {
-          DEFAULT: "rgba(255, 255, 255, 0.06)",
-          strong: "rgba(255, 255, 255, 0.14)",
+          DEFAULT: tokens.LINE.default,
+          strong: tokens.LINE.strong,
         },
         accent: {
           purple: "#E5B2FF",

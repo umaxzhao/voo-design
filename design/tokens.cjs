@@ -32,6 +32,17 @@ const SURFACE = {
 };
 
 /**
+ * The sanctioned hairlines (Design.md §4), named `border-line` /
+ * `border-line-strong` in Tailwind. Registered here because they are part of
+ * the visual scale: the gate reads this file, not the Tailwind theme, so a
+ * value living only in tailwind.config.js is invisible to it.
+ */
+const LINE = {
+  default: "rgba(255, 255, 255, 0.06)",
+  strong: "rgba(255, 255, 255, 0.14)",
+};
+
+/**
  * Overlay shadows — three steps, one per "how far off the canvas is this".
  *
  * Depth in this UI is otherwise expressed as lightness (Design.md §0.1);
@@ -326,6 +337,7 @@ module.exports = {
   NODE_CARD,
   shadowStepFor,
   SHADOW,
+  LINE,
   CONTROL_EXEMPT,
   SURFACE,
   STATUS_DOT,
