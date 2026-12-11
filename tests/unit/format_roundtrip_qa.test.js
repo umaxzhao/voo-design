@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { initializeCanvas } from "ag-psd";
 import { svgBytesToVooFile, svgSaveLosses } from "../../src/canvas/store/svg_document_io.js";
 import { documentToSvg } from "../../src/canvas/editor/editor_svg.js";
+import { booleanRingChain, orderRingsForChain } from "../../src/canvas/editor/svg-boolean.js";
 import { psdBytesToVooFile } from "../../src/canvas/store/psd_to_voo.js";
 import { buildPsd, encodePsd } from "../../src/canvas/editor/psd_export.js";
 import { importFigFile } from "../../src/canvas/figma/figma_import_client.js";
@@ -320,6 +321,74 @@ describe("format import/export roundtrip", () => {
       expect(secondNodes.filter((node) => node.maskBase && !node.clipTo)).toHaveLength(1);
     });
   }
+
+  it("rebuilds a nested even-odd chain from the operation sequence", async () => {
+    // Union of a square frame plus a centre square: outer ring, hole, island.
+    const nestedSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120">
+      <defs><clipPath id="frame">
+        <rect x="0" y="0" width="100" height="20"/>
+        <rect x="0" y="80" width="100" height="20"/>
+        <rect x="0" y="0" width="20" height="100"/>
+        <rect x="80" y="0" width="20" height="100"/>
+        <rect x="40" y="40" width="20" height="20"/>
+      </clipPath></defs>
+      <rect x="0" y="0" width="100" height="100" fill="#00ff00" clip-path="url(#frame)"/>
+    </svg>`;
+    const first = svgBytesToVooFile(new TextEncoder().encode(nestedSvg));
+    const booleanBefore = allNodes(first.document).find(
+      (node) => node.kind === "boolean",
+    );
+    expect(booleanBefore).toBeDefined();
+    const chain = booleanRingChain(booleanBefore);
+    expect(chain.rings).toHaveLength(3);
+    expect(chain.operations).toEqual(["subtract", "union"]);
+    expect(svgSaveLosses({ pageCount: 1, sceneDoc: first.document })).toEqual([]);
+
+    const exported = documentToSvg(first.document, {});
+    expect(exported).toContain('data-voo-boolean="subtract,union"');
+    const second = svgBytesToVooFile(new TextEncoder().encode(exported));
+    const booleanAfter = allNodes(second.document).find(
+      (node) => node.kind === "boolean",
+    );
+    expect(booleanAfter).toBeDefined();
+    expect(allNodes(second.document)).toHaveLength(
+      allNodes(first.document).length,
+    );
+    expect(booleanAfter.operation).toBe("union");
+    expect(booleanAfter.sources).toHaveLength(2);
+    expect(booleanAfter.sources[0]).toMatchObject({
+      type: "boolean",
+      booleanOperation: "subtract",
+    });
+    expect(
+      allNodes(second.document).find((node) => node.clipTo === booleanAfter.id),
+    ).toBeDefined();
+  });
+
+  it("orders sibling holes and islands in containment pre-order", () => {
+    const square = (x, y, size) => [
+      { x, y },
+      { x: x + size, y },
+      { x: x + size, y: y + size },
+      { x, y: y + size },
+    ];
+    const outer = square(0, 0, 100);
+    const holeA = square(10, 10, 30);
+    const islandA = square(15, 15, 10);
+    const holeB = square(60, 60, 30);
+    const islandB = square(65, 65, 10);
+    // A depth sort would reorder this to outer, holeA, holeB, islandA, islandB
+    // and union holeB into the filled region; pre-order keeps each subtree whole.
+    const ordered = orderRingsForChain([outer, holeA, islandA, holeB, islandB]);
+    expect(ordered.map((entry) => entry.depth)).toEqual([0, 1, 2, 1, 2]);
+    expect(ordered.map((entry) => entry.ring)).toEqual([
+      outer,
+      holeA,
+      islandA,
+      holeB,
+      islandB,
+    ]);
+  });
 
   // The tagged two-ring subtract mask is rebuilt as a boolean group.
   for (const name of SVG) {

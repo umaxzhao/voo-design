@@ -34,13 +34,14 @@
 
 `svgSaveLosses()` 只对**无法保留身份**的布尔图层报告 `svg.save.lossBoolean`：
 
-- 可保留的情况（maskBase + subtract + 两个环）会被打上 `data-voo-boolean` 并在重开时重建，
-  不再告警；
-- 其余布尔（多环嵌套、无 maskBase 等）仍告警，因为单一 operation 无法表达嵌套 even-odd；
+- 来自 mask/clip 的布尔（`maskBase`）只要合并出至少两个环，就会被打上完整的
+  `data-voo-boolean` 操作序列并在重开时重建，不再告警；
+- 仍告警的是无法表达为布尔链的情况：没有 `maskBase`（普通布尔图层的来源树不随
+  outline 导出）、或合并结果不足两个环；
 - 原先的 `svg.save.lossMaskGroup` 已移除：clip 引用去重且布尔组可重建后，没有对应的真实损失。
 
 测试在合成文档上断言“不可保留的布尔会告警、普通 clip 组不告警”，并在真实
-`graphic-*.svg` 夹具上断言 `[]`。
+`graphic-*.svg` 夹具与合成的嵌套 even-odd 夹具上断言 `[]`。
 
 ## 导出保留尝试
 
@@ -56,13 +57,16 @@
 
 随后的布尔身份重试成功：
 
-- 两环 subtract mask 的合并 outline 额外写出 `data-voo-boolean="subtract"`（非标准属性，
-  其他消费者会忽略）；
-- 导入器识别该属性，把 path 的各个子路径环拆成两个 pen source，用 `createBooleanNode`
-  重建布尔组，outline 不变；
-- 重开后 `kind: boolean`、`operation: subtract`、`sources >= 2`，`clipTo` 与图层数均保持。
-  因此该用例转为普通通过测试，`it.fails` 已移除。
-- 只有两环 subtract 会被标记：更多环的嵌套 even-odd 无法用单个 operation 表达，仍保留告警。
+- 合并 outline 额外写出 `data-voo-boolean="<operation,...>"`（非标准属性，其他消费者会忽略），
+  例如两环 subtract 为 `subtract`，外层-孔-岛的嵌套为 `subtract,union`；
+- 环按包含树的前序排列（父环、它的孔、孔里的岛，再下一个兄弟），因此左结合的布尔链
+  与 even-odd 填充完全等价；只按深度排序会把兄弟孔交错进来，导致孔被 union 成实心；
+- 导入器识别该属性，把 path 的各个子路径环拆成 pen source，按序列用 `createBooleanNode`
+  逐级重建布尔组，outline 不变；缺少序列项时按环的嵌套深度奇偶回退；
+- 重开后 `kind: boolean`、`operation` 为链的最后一步、`sources >= 2`，`clipTo` 与图层数均保持。
+  两环用例与嵌套用例都是普通通过测试。
+- 仍然只有 `maskBase` 布尔会被标记：普通布尔图层的 `sources` 可能包含文字、图片或分组，
+  合并 outline 只能保留外观，无法还原原始来源树，因此继续告警。
 
 ## 失败测试
 
@@ -80,21 +84,35 @@
 ## 两次运行结果（连续）
 
 ```
-RUN 1: ✓ tests/unit/svg_document_io.test.js (9 tests) 6ms
-       ✓ tests/unit/format_roundtrip_qa.test.js (15 tests) 89ms
-       Tests 24 passed (24) | Duration 612ms
+RUN 1: ✓ tests/unit/svg_document_io.test.js (9 tests) 7ms
+       ✓ tests/unit/svg-scene-raster.test.js (3 tests) 4ms
+       ✓ tests/unit/svg_defs_import.test.js (9 tests) 15ms
+       ✓ tests/unit/container-opacity.test.js (8 tests) 6ms
+       ✓ tests/unit/boolean-outline.test.js (15 tests) 9ms
+       ✓ tests/unit/format_roundtrip_qa.test.js (17 tests) 133ms
+       ✓ tests/unit/stroke-paint-consistency.test.js (9 tests) 10ms
+       ✓ tests/unit/fill_none_and_svg_fidelity.test.js (11 tests) 11ms
+       ✓ tests/unit/roundtrip.test.js (16 tests) 87ms
+       Test Files 9 passed (9) | Tests 97 passed (97) | Duration 1.15s
 
-RUN 2: ✓ tests/unit/svg_document_io.test.js (9 tests) 7ms
-       ✓ tests/unit/format_roundtrip_qa.test.js (15 tests) 92ms
-       Tests 24 passed (24) | Duration 651ms
+RUN 2: ✓ tests/unit/svg_document_io.test.js (9 tests) 8ms
+       ✓ tests/unit/svg-scene-raster.test.js (3 tests) 4ms
+       ✓ tests/unit/svg_defs_import.test.js (9 tests) 17ms
+       ✓ tests/unit/container-opacity.test.js (8 tests) 6ms
+       ✓ tests/unit/boolean-outline.test.js (15 tests) 8ms
+       ✓ tests/unit/format_roundtrip_qa.test.js (17 tests) 130ms
+       ✓ tests/unit/stroke-paint-consistency.test.js (9 tests) 11ms
+       ✓ tests/unit/fill_none_and_svg_fidelity.test.js (11 tests) 13ms
+       ✓ tests/unit/roundtrip.test.js (16 tests) 79ms
+       Test Files 9 passed (9) | Tests 97 passed (97) | Duration 1.13s
 ```
 
-15 个往返用例 = 6 个 FIG/PSD 无损用例 + 3 个 SVG 内容用例 + 3 个 SVG clip/`clipTo` 用例
-+ 3 个 SVG 布尔身份用例。
+17 个往返用例 = 6 个 FIG/PSD 无损用例 + 3 个 SVG 内容用例 + 3 个 SVG clip/`clipTo` 用例
++ 3 个 SVG 布尔身份用例 + 1 个嵌套 even-odd 重建用例 + 1 个包含树前序用例。
 
-相关回归（71 个既有用例全部通过）：`svg-scene-raster`(3)、`svg_defs_import`(9)、
-`fill_none_and_svg_fidelity`(11)、`roundtrip`(16)、`boolean-outline`(15)、
-`container-opacity`(8)、`stroke-paint-consistency`(9)。
+相关回归（97 个用例两次全部通过）：`svg_document_io`(9)、`svg-scene-raster`(3)、
+`svg_defs_import`(9)、`container-opacity`(8)、`boolean-outline`(15)、
+`stroke-paint-consistency`(9)、`fill_none_and_svg_fidelity`(11)、`roundtrip`(16)。
 
 ## 限制
 
@@ -105,5 +123,7 @@ RUN 2: ✓ tests/unit/svg_document_io.test.js (9 tests) 7ms
 
 ## 改动文件
 
-- `tests/unit/format_roundtrip_qa.test.js`（新增）
+- `src/canvas/editor/svg-boolean.js`（包含树前序 + 完整操作序列）
+- `src/canvas/editor/editor_svg_import.js`（按序列重建布尔链）
+- `tests/unit/format_roundtrip_qa.test.js`（嵌套 even-odd 与包含树前序用例）
 - `docs/qa/format-roundtrip-qa.md`（本报告）

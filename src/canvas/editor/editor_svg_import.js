@@ -15,6 +15,7 @@ import {
   createTextNode,
   NODE_KIND,
 } from "./scene_model.js";
+import { orderRingsForChain } from "./svg-boolean.js";
 import { parseSvgPath } from "./editor_svg_parse.js";
 import {
   measureSvgTextWidth,
@@ -594,11 +595,15 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       if (groupId) penNode.parentId = groupId;
       if (clipId) penNode.clipTo = clipId;
 
-      // A tagged boolean outline carries its rings as subpaths: rebuild the
-      // boolean group instead of a plain path (one operation, ring order
-      // outer first then holes, so subtract reproduces the merged outline).
-      const booleanOperation = attrs["data-voo-boolean"];
-      if (["union", "subtract", "intersect", "exclude"].includes(booleanOperation)) {
+      // A tagged boolean outline carries its rings as subpaths and the
+      // operation sequence that rebuilds the same even-odd chain.
+      const booleanOperations = String(attrs["data-voo-boolean"] ?? "")
+        .split(",")
+        .map((operation) => operation.trim())
+        .filter((operation) =>
+          ["union", "subtract", "intersect", "exclude"].includes(operation),
+        );
+      if (booleanOperations.length) {
         const rings = [];
         let current = [];
         for (const anchor of anchors) {
@@ -613,16 +618,31 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           }
         }
         if (current.length) rings.push(current);
-        const usable = rings.filter((ring) => ring.length > 1);
+        const usable = orderRingsForChain(
+          rings.filter((ring) => ring.length > 1),
+        );
         if (usable.length >= 2) {
-          const ringNodes = usable.map((ring) =>
-            createPenNode(ring, penNode.stroke, penNode.strokeWidth),
+          let boolean = createPenNode(
+            usable[0].ring,
+            penNode.stroke,
+            penNode.strokeWidth,
           );
-          const boolean = createBooleanNode(
-            ringNodes,
-            booleanOperation,
-            groupId ?? null,
-          );
+          for (let index = 1; index < usable.length; index++) {
+            const operation =
+              booleanOperations[index - 1] ??
+              (usable[index].depth % 2 === 1 ? "subtract" : "union");
+            boolean = createBooleanNode(
+              [
+                boolean,
+                createPenNode(
+                  usable[index].ring,
+                  penNode.stroke,
+                  penNode.strokeWidth,
+                ),
+              ],
+              operation,
+            );
+          }
           boolean.fill = penNode.fill;
           boolean.opacity = penNode.opacity;
           boolean.stroke = penNode.stroke;
@@ -630,6 +650,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           boolean.strokeCap = penNode.strokeCap;
           boolean.strokeJoin = penNode.strokeJoin;
           boolean.strokeDash = penNode.strokeDash;
+          boolean.parentId = groupId ?? null;
           if (clipId) boolean.clipTo = clipId;
           return boolean;
         }
