@@ -101,6 +101,16 @@ describe("cn DESIGN.md and index agree", () => {
     expect(tokens.type.desktop).toMatchObject({ display: 44, body: 17 });
   });
 
+  it("derives the muted surface and hover roles instead of aliasing their base", () => {
+    // surfaceMuted is the raised/soft surface and actionHover is the pressed
+    // brand; copying canvas and brand into them makes both roles no-ops, so a
+    // board or button that uses them renders flat.
+    for (const style of CN_STYLES) {
+      expect(style.colors.soft, style.slug).not.toBe(style.colors.paper);
+      expect(style.colors.brandHover, style.slug).not.toBe(style.colors.brand);
+    }
+  });
+
   it("uses a declared gallery family for every style", () => {
     const families = new Set(STRINGERS_APP_TYPES.map((item) => item.slug));
     for (const style of CN_STYLES) expect(families, style.slug).toContain(style.appTypes[0]);

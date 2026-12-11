@@ -40,9 +40,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#7A6472",
       "line": "#F5DDD8",
       "brand": "#FF6B81",
-      "brandHover": "#FF6B81",
+      "brandHover": "#DB5C6F",
       "brandInk": "#000000",
-      "soft": "#FFF5F2"
+      "soft": "#F2E8E6"
     },
     "font": "PingFang SC"
   },
@@ -83,9 +83,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#6B6480",
       "line": "#EBDDEA",
       "brand": "#8B5CF6",
-      "brandHover": "#8B5CF6",
+      "brandHover": "#784FD4",
       "brandInk": "#000000",
-      "soft": "#FFF0F6"
+      "soft": "#F2E3EA"
     },
     "font": "PingFang SC"
   },
@@ -126,9 +126,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#7B6E66",
       "line": "#E9DED2",
       "brand": "#E8664F",
-      "brandHover": "#E8664F",
+      "brandHover": "#C85844",
       "brandInk": "#000000",
-      "soft": "#FBF6EF"
+      "soft": "#EEE9E3"
     },
     "font": "PingFang SC"
   },
@@ -169,9 +169,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#6E6790",
       "line": "#E4DEF2",
       "brand": "#FF9EC7",
-      "brandHover": "#FF9EC7",
+      "brandHover": "#DB88AB",
       "brandInk": "#000000",
-      "soft": "#F7F4FF"
+      "soft": "#EAE7F3"
     },
     "font": "PingFang SC"
   },
@@ -212,9 +212,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#7A6A58",
       "line": "#F0E2CC",
       "brand": "#FF7A1A",
-      "brandHover": "#FF7A1A",
+      "brandHover": "#DB6916",
       "brandInk": "#000000",
-      "soft": "#FFF6E8"
+      "soft": "#F2E9DB"
     },
     "font": "PingFang SC"
   },
@@ -255,9 +255,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#5C5C5C",
       "line": "#F2DED8",
       "brand": "#FF3B2F",
-      "brandHover": "#FF3B2F",
+      "brandHover": "#DB3328",
       "brandInk": "#000000",
-      "soft": "#FFF4EC"
+      "soft": "#F1E7DF"
     },
     "font": "PingFang SC"
   },
@@ -298,9 +298,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#5C6B5F",
       "line": "#DCE6D6",
       "brand": "#D9482B",
-      "brandHover": "#D9482B",
+      "brandHover": "#BB3E25",
       "brandInk": "#000000",
-      "soft": "#F3F7EE"
+      "soft": "#E6EBE2"
     },
     "font": "PingFang SC"
   },
@@ -341,9 +341,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#8FA3BF",
       "line": "#1F2C44",
       "brand": "#2DE2FF",
-      "brandHover": "#2DE2FF",
+      "brandHover": "#4AE6FF",
       "brandInk": "#000000",
-      "soft": "#0B1220"
+      "soft": "#2A313F"
     },
     "font": "PingFang SC"
   },
@@ -384,9 +384,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#9DAF9A",
       "line": "#263026",
       "brand": "#C8FF2E",
-      "brandHover": "#C8FF2E",
+      "brandHover": "#D0FF4B",
       "brandInk": "#000000",
-      "soft": "#101410"
+      "soft": "#30352F"
     },
     "font": "PingFang SC"
   },
@@ -427,9 +427,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#9A9AA8",
       "line": "#26262F",
       "brand": "#B6FF3B",
-      "brandHover": "#B6FF3B",
+      "brandHover": "#C0FF56",
       "brandInk": "#000000",
-      "soft": "#0B0B0F"
+      "soft": "#2C2C2F"
     },
     "font": "PingFang SC"
   },
@@ -470,9 +470,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#7A6A5E",
       "line": "#F1E3D6",
       "brand": "#FF7A1A",
-      "brandHover": "#FF7A1A",
+      "brandHover": "#DB6916",
       "brandInk": "#000000",
-      "soft": "#FFF8F0"
+      "soft": "#F2EBE3"
     },
     "font": "PingFang SC"
   },
@@ -513,9 +513,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#B99AA8",
       "line": "#382028",
       "brand": "#FF2E63",
-      "brandHover": "#FF2E63",
+      "brandHover": "#FF4B79",
       "brandInk": "#000000",
-      "soft": "#140D12"
+      "soft": "#352D32"
     },
     "font": "PingFang SC"
   },
@@ -556,9 +556,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#5B7183",
       "line": "#DCEAF5",
       "brand": "#3FA9F5",
-      "brandHover": "#3FA9F5",
+      "brandHover": "#3691D3",
       "brandInk": "#000000",
-      "soft": "#F2F9FF"
+      "soft": "#E5EDF3"
     },
     "font": "PingFang SC"
   },
@@ -599,9 +599,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#7B6A55",
       "line": "#EADCC4",
       "brand": "#C9A24B",
-      "brandHover": "#C9A24B",
+      "brandHover": "#AD8B41",
       "brandInk": "#000000",
-      "soft": "#FBF7F0"
+      "soft": "#EEEAE3"
     },
     "font": "PingFang SC"
   },
@@ -642,9 +642,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#5E687D",
       "line": "#EADFCB",
       "brand": "#E8B64C",
-      "brandHover": "#E8B64C",
+      "brandHover": "#C89D41",
       "brandInk": "#000000",
-      "soft": "#FBF6EA"
+      "soft": "#EEE9DF"
     },
     "font": "PingFang SC"
   },
@@ -686,9 +686,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#A79FC4",
       "line": "#2A2344",
       "brand": "#B6FF3C",
-      "brandHover": "#B6FF3C",
+      "brandHover": "#C0FF57",
       "brandInk": "#000000",
-      "soft": "#0E0A1A"
+      "soft": "#2E2A3A"
     },
     "font": "PingFang SC"
   },
@@ -729,9 +729,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#80695C",
       "line": "#F3E2D9",
       "brand": "#FFB59B",
-      "brandHover": "#FFB59B",
+      "brandHover": "#DB9C85",
       "brandInk": "#000000",
-      "soft": "#FFF7F2"
+      "soft": "#F3EAE5"
     },
     "font": "PingFang SC"
   },
@@ -772,9 +772,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#5C6B67",
       "line": "#DDE9E5",
       "brand": "#0FA98D",
-      "brandHover": "#0FA98D",
+      "brandHover": "#0D9179",
       "brandInk": "#000000",
-      "soft": "#F2F7F6"
+      "soft": "#E5EAE9"
     },
     "font": "PingFang SC"
   },
@@ -815,9 +815,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#555555",
       "line": "#E9E4B8",
       "brand": "#E4FF3A",
-      "brandHover": "#E4FF3A",
+      "brandHover": "#C4DB32",
       "brandInk": "#000000",
-      "soft": "#FFF9D6"
+      "soft": "#F1EBCA"
     },
     "font": "PingFang SC"
   },
@@ -858,9 +858,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#7A5C4B",
       "line": "#F0DCD2",
       "brand": "#D7262E",
-      "brandHover": "#D7262E",
+      "brandHover": "#B92128",
       "brandInk": "#FFFFFF",
-      "soft": "#FFF3EE"
+      "soft": "#F2E6E1"
     },
     "font": "PingFang SC"
   },
@@ -901,9 +901,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#66708C",
       "line": "#E2E8F4",
       "brand": "#3D6BFF",
-      "brandHover": "#3D6BFF",
+      "brandHover": "#345CDB",
       "brandInk": "#000000",
-      "soft": "#F6F8FC"
+      "soft": "#E9EBF1"
     },
     "font": "PingFang SC"
   },
@@ -944,9 +944,9 @@ export const CN_STYLES = Object.freeze([
       "secondary": "#5F7267",
       "line": "#E0EBE3",
       "brand": "#1FBF75",
-      "brandHover": "#1FBF75",
+      "brandHover": "#1BA465",
       "brandInk": "#000000",
-      "soft": "#F4F8F5"
+      "soft": "#E7EBE8"
     },
     "font": "PingFang SC"
   }

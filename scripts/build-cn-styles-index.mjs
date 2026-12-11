@@ -72,6 +72,19 @@ function readableInk(hex) {
   return withWhite >= withBlack ? "#FFFFFF" : "#000000";
 }
 
+/** Linear mix of two hex colours, rounded per channel (0 = a, 1 = b). */
+function mixHex(a, b, ratio) {
+  const channels = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const [r1, g1, b1] = channels(a);
+  const [r2, g2, b2] = channels(b);
+  return `#${[r1 + (r2 - r1) * ratio, g1 + (g2 - g1) * ratio, b1 + (b2 - b1) * ratio]
+    .map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0"))
+    .join("")}`.toUpperCase();
+}
+
 /** The colour the token table labels as the primary action, if the spec names one. */
 const ACTION_LABEL = /行动|按钮|CTA|主色/;
 
@@ -95,11 +108,17 @@ function roleColors(own, md = "") {
   // first (paper tape, lilac) would become the button colour.
   const accent = actionColor(md, own) ?? Object.entries(own).find(([name]) => !ROLE_MAP[name])?.[1];
   out.brand = out.brand ?? accent ?? own.ink ?? "#000000";
-  out.brandHover = out.brand;
-  out.brandInk = readableInk(out.brand);
   out.paper = out.paper ?? own.canvas ?? "#FFFFFF";
+  // The hover state is the pressed tint of the brand, not the brand again: a
+  // spec rarely declares a separate hover colour, and copying the base makes
+  // actionHover a no-op. Darken on light surfaces, lighten on dark ones.
+  const darkSurface = relativeLuminance(out.paper) < 0.25;
+  out.brandHover = out.brandHover ?? mixHex(out.brand, darkSurface ? "#FFFFFF" : "#000000", 0.14);
+  out.brandInk = readableInk(out.brand);
   out.white = out.white ?? own.surface ?? "#FFFFFF";
-  out.soft = out.soft ?? own.raised ?? out.paper;
+  // Raised surface: a tint of the canvas toward the ink, so a muted card or
+  // chip reads as a layer above the page instead of vanishing into it.
+  out.soft = out.soft ?? own.raised ?? mixHex(out.paper, out.ink ?? own.ink ?? "#000000", darkSurface ? 0.14 : 0.06);
   out.ink = out.ink ?? own.ink ?? "#000000";
   out.secondary = out.secondary ?? own["ink-2"] ?? out.ink;
   // Prefer the explicit hairline from the spec; never borrow the secondary text colour.
