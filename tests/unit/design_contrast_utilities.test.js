@@ -25,4 +25,39 @@ describe("contrast on translucent surfaces", () => {
   it("keeps a compliant tone on the wash clean", () => {
     expect(contrastViolations("text-[#a3a3a3] bg-white/[0.08]")).toEqual([]);
   });
+
+  it("measures an allowed named tone against the wash it sits on", () => {
+    // neutral-500 is the floor for auxiliary text because it clears 3:1 on the
+    // panel (3.78:1). The wash is lighter than the panel, and on bg-white/10
+    // the same tone is 2.86:1, so the named-tone rule has the exact hole the
+    // arbitrary-hex rule just closed: it assumes one ground for every surface.
+    const [violation] = contrastViolations("text-neutral-500 bg-white/10");
+    expect(violation).toBeDefined();
+    expect(violation.messageId).toBe("contrastTextTone");
+    expect(Number.parseFloat(violation.data.ratio)).toBeLessThan(3);
+    expect(violation.data.replacement).toBe("text-neutral-400");
+  });
+
+  it("leaves named tones to the static rule where it already rejects them", () => {
+    // neutral-600 is reported by DARK_TEXT_NEUTRAL; measuring it here too would
+    // double every finding the gate already makes.
+    expect(contrastViolations("text-neutral-600")).toEqual([]);
+  });
+
+  it("keeps named tones that clear the floor on the wash clean", () => {
+    expect(contrastViolations("text-neutral-500")).toEqual([]);
+    expect(contrastViolations("text-neutral-400 bg-white/10")).toEqual([]);
+  });
+
+  it("lets a state background replace the resting one instead of stacking on it", () => {
+    // `disabled:bg-white/[0.08]` overrides `bg-white` on the same element; it
+    // does not paint a wash on top of it. Compositing over the resting colour
+    // measured disabled:text-neutral-400 against white (2.52:1) rather than
+    // the wash it actually sits on (5.69:1).
+    expect(
+      contrastViolations(
+        "bg-white disabled:bg-white/[0.08] disabled:text-neutral-400",
+      ),
+    ).toEqual([]);
+  });
 });
