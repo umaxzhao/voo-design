@@ -282,9 +282,12 @@ describe("first use as a guest", () => {
     expect(html).toContain("agent.firstUse.guest");
   });
 
-  it("adds what is left when the balance is known", () => {
+  it("shows what is left instead of the first-use greeting when the balance is known", () => {
     const html = render({ isEmpty: true, signedIn: false, transcript: [], shownModelId: "credits::voo-trial", creditsBalance: 12 });
     expect(html).toContain("agent.creditsRemaining");
+    // The trial is already in use, so "you can try it" would be stale, and two
+    // trial lines must not stack on one screen.
+    expect(html).not.toContain('data-testid="agent-first-use-hint"');
   });
 
   it("does not greet a signed-in user as a guest", () => {
