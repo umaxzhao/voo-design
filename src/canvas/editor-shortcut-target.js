@@ -1,5 +1,6 @@
 import { isTextEditingTarget, shortcutBlockedByTarget } from '../shared/dom_targets.js';
 import { TOOL } from './editor/tool_ids.js';
+import { layerDragOwnsEscape } from './editor/layer_drag_keyboard.js';
 
 /** A pointer-opened menu can leave focus on its trigger outside the portal. */
 function hasVisibleEscapeSurface(event) {
@@ -120,6 +121,10 @@ function isSidebarSingleKeyEvent(event) {
 /** Resolve keyboard ownership before running gesture or canvas commands. */
 export function shortcutTargetContext(event, context) {
   const { engine, toolRef, modalOpen, currentCanvasType, onTool } = context;
+  // A live layer drag owns Escape: it cancels the drag and keeps the selection
+  // it started from. The drag's listener is registered later than this one, so
+  // it cannot stop the key itself.
+  if (layerDragOwnsEscape(event)) return null;
   // A capture listener sees events before a dialog's DOM handlers. Pause
   // editor actions explicitly so export controls, dialogs, drawers, and menus retain their native keys.
   if (
