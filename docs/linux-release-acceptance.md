@@ -351,3 +351,34 @@ re-applies the caller's `text` after the style spread.
 - Live browser retest on `0a31e2606` (editor confirmed mounted, Vite stable):
   text/pen/select all store `docText = 中文验收` and `getNodeText = 中文验收`,
   twice (two runs). Before the fix the same probe returned `null`. PASS.
+
+## Windows + WSL matrix (2026-12-11, `0a31e2606`)
+
+Windows reached from WSL via `powershell.exe`/`cmd.exe`:
+`whoami = umax\root`, 102,940,545,024 B RAM, Windows build 10.0.26300,
+RTX 3090 24,576 MiB. Windows Chrome (headless, CDP 9334) drove
+`https://voo.run/editor/` from a Windows Node script
+(`C:\Data\win-accept\win-matrix.cjs`); the installed Tauri app
+(`C:\Program Files\VOO Design\voo-design-tauri.exe`) was also launched.
+
+| Step | Windows Chrome (voo.run) | Windows native app | WSL (headless browser, local build) |
+| --- | --- | --- | --- |
+| Open editor | PASS | SKIP | PASS |
+| New document | PASS | SKIP | PASS (reset doc) |
+| Draw rectangle | PASS | SKIP | PASS |
+| Select and move | PASS | SKIP | PASS |
+| Undo | PASS | SKIP | FAIL |
+| Export PNG | PASS (`Design 1.png`, 21,916 B) | SKIP | PASS |
+| Chinese input | PASS (`insertText`) | SKIP | PASS (`addTextAt`, two runs) |
+| IME | SKIP (headless) | SKIP | synthetic composition PASS; real IME SKIP |
+
+- Windows native is SKIP: the SSH session is session 0, WebView2 cannot create
+  a window (`MainWindowTitle` empty after 20 s, `EBWebView` absent afterwards).
+  There was no `EBWebView` to rename.
+- WSL `undo` FAIL here is a probe artifact: `addRectAt` uses `commit: false`,
+  so `undo()` has nothing to undo in that fixture; the Windows run used real
+  pointer gestures and its undo passed.
+- GPU FPS (WSL, RTX 3090, headed): this run reports the hardware renderer
+  (`ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 3090))`) but the
+  harness exits 1 before completing; earlier full runs measured
+  pan/zoom/drag 59.38 FPS, p95 16.9 ms.
