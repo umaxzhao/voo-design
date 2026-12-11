@@ -182,6 +182,36 @@ describe("parseSkillPreview escaped link destinations", () => {
   });
 });
 
+describe("parseSkillPreview angle-bracket link destinations", () => {
+  it("links a destination wrapped in angle brackets", () => {
+    const [block] = parseSkillPreview("See [docs](<https://example.com/a>) now");
+    expect(block.segments).toEqual([
+      { type: "text", text: "See " },
+      { type: "link", label: "docs", href: "https://example.com/a" },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  it("keeps a space inside an angle-bracket destination", () => {
+    const [block] = parseSkillPreview("[docs](<https://example.com/a b>)");
+    expect(block.segments).toEqual([
+      { type: "link", label: "docs", href: "https://example.com/a b" },
+    ]);
+  });
+
+  it("links an angle-bracket destination that carries a title", () => {
+    const [block] = parseSkillPreview('[docs](<https://example.com/a> "Docs")');
+    expect(block.segments).toEqual([
+      { type: "link", label: "docs", href: "https://example.com/a" },
+    ]);
+  });
+
+  it("never turns an unsafe angle-bracket destination into a link", () => {
+    const [block] = parseSkillPreview("[bad](<javascript:alert(1)>)");
+    expect(block.segments.every((segment) => segment.type === "text")).toBe(true);
+  });
+});
+
 describe("parseSkillPreview escaped link labels", () => {
   it("links a label with a backslash-escaped closing bracket", () => {
     const [block] = parseSkillPreview("See [a \\] b](https://example.com/x) now");

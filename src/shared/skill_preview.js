@@ -20,17 +20,21 @@ export function isSafePreviewUrl(url) {
 // like .../Foo_(bar)), so stop at the closing paren only when it is unmatched.
 // A backslash-escaped parenthesis (\)) is a literal character, not a delimiter,
 // so it is consumed as one atom and unescaped before the URL is used.
+// A destination wrapped in angle brackets (<...>) is the CommonMark form that
+// may contain spaces; the brackets are delimiters, not part of the URL.
 // An optional title ("Docs", 'Docs' or (Docs)) may follow the destination, as
 // in CommonMark; it is display-only, so it is matched but not captured. Only
 // spaces and tabs are allowed around it, so a link never spans two lines.
 // A label may hold a backslash-escaped bracket (\[ or \]); an unescaped bracket
 // still ends it, so a stray escaped bracket cannot swallow a later link.
 const LINK_PATTERN =
-  /\[((?:\\[\[\]]|[^\[\]])+)\]\(((?:\\[()]|[^()\s]|\([^()\s]*\))+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*\)/g;
+  /\[((?:\\[\[\]]|[^\[\]])+)\]\((<[^<>\n]*>|(?:\\[()]|[^()\s]|\([^()\s]*\))+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*\)/g;
 
 /** Resolves CommonMark backslash escapes in a link destination. */
 function unescapeDestination(destination) {
-  return destination.replace(/\\([()])/g, "$1");
+  const angled = destination.startsWith("<") && destination.endsWith(">");
+  const inner = angled ? destination.slice(1, -1) : destination;
+  return inner.replace(/\\([()])/g, "$1");
 }
 
 /** Resolves CommonMark backslash escapes in a link label. */
