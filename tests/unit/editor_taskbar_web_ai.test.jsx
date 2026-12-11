@@ -62,8 +62,8 @@ describe("bottom AI taskbar ChatGPT & Gemini web extension buttons", () => {
     expect(chatgptIdx).toBeGreaterThan(-1);
     expect(geminiIdx).toBeGreaterThan(chatgptIdx);
     expect(primaryIdx).toBeGreaterThan(geminiIdx);
-    expect(removeBgIdx).toBeGreaterThan(primaryIdx);
-    expect(html).not.toContain('data-testid="editor-taskbar-ai-tools-guide"');
+    expect(html.indexOf('data-testid="editor-taskbar-ai-remove-bg"', primaryIdx)).toBeGreaterThan(primaryIdx);
+    expect(html).toContain('data-testid="editor-taskbar-ai-tools-guide"');
   });
 
   it("renders ChatGPT, Gemini, and AI redesign tools for a selected frame with purple default and white hover", () => {
@@ -80,12 +80,13 @@ describe("bottom AI taskbar ChatGPT & Gemini web extension buttons", () => {
     const timelineIdx = html.indexOf('data-testid="editor-taskbar-frame-timeline"');
     const previewIdx = html.indexOf('data-testid="editor-taskbar-frame-preview"');
     const moreIdx = html.indexOf('data-testid="editor-taskbar-more"');
-    expect(chatgptIdx).toBeGreaterThan(-1);
+    const toolsIdx = html.indexOf('data-testid="editor-taskbar-ai-tools"');
+    // Web AI now lives in the AI menu, after the type actions.
+    expect(chatgptIdx).toBeGreaterThan(toolsIdx);
     expect(geminiIdx).toBeGreaterThan(chatgptIdx);
-    expect(redesignIdx).toBeGreaterThan(geminiIdx);
+    expect(redesignIdx).toBeGreaterThan(toolsIdx);
     expect(layoutIdx).toBeGreaterThan(redesignIdx);
     expect(restyleIdx).toBeGreaterThan(layoutIdx);
-    const toolsIdx = html.indexOf('data-testid="editor-taskbar-ai-tools"');
     expect(timelineIdx).toBeGreaterThan(toolsIdx);
     expect(html).not.toContain('data-testid="editor-taskbar-frame-play"');
     expect(previewIdx).toBeGreaterThan(timelineIdx);

@@ -200,14 +200,6 @@ export function freezeSharedAdjustments(document) {
   }
 }
 
-/** Freeze a value and everything below it, so sharing it is safe. */
-function deepFreeze(value) {
-  if (!value || typeof value !== "object" || Object.isFrozen(value)) return value;
-  Object.freeze(value);
-  for (const child of Object.values(value)) deepFreeze(child);
-  return value;
-}
-
 export function getBaseDefaults() {
   return {
     opacity: 1,

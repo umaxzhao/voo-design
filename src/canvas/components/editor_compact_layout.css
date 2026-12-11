@@ -214,7 +214,7 @@
   box-sizing: border-box;
   overflow: hidden;
   transform: translateX(-50%) !important;
-  touch-action: pan-x;
+  touch-action: manipulation;
 }
 
 [data-testid="design-editor"].editor-narrow
@@ -224,14 +224,8 @@
   max-width: 100%;
   min-width: 0;
   flex-wrap: nowrap;
-  overscroll-behavior-x: contain;
-  touch-action: pan-x;
-  scrollbar-width: none;
-}
-
-[data-testid="design-editor"].editor-narrow
-  [data-testid^="editor-taskbar-"][data-testid$="-actions"]::-webkit-scrollbar {
-  display: none;
+  overflow: hidden;
+  touch-action: manipulation;
 }
 
 [data-testid="design-editor"].editor-narrow

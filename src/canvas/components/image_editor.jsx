@@ -42,6 +42,7 @@ import {
 } from "../editor/editor_export_selection.js";
 import { alignNodes, distributeNodes } from "../editor/align_ops.js";
 import EditorPage from "./editor_page.jsx";
+import EditorContextualTaskBarSlot from "./editor_contextual_taskbar_slot.jsx";
 import LoadingModal from "./loading_modal.jsx";
 import EditorProperties from "./deferred_editor_properties.jsx";
 import { usePresentationHistory } from "./presentation/use_presentation_history.js";
@@ -3400,6 +3401,73 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             />
           </Suspense>
         )}
+        <EditorContextualTaskBarSlot
+          focused={Boolean(focusedId && doc)}
+          engine={engine}
+          doc={doc}
+          selected={selected}
+          selectedIds={selectedIds}
+          tool={tool}
+          onRepaintNode={(target, prompt, options) => {
+            if (target) void runRepaint(target, prompt, options);
+          }}
+          onRepaintSelection={(prompt) => void runSelectionRepaint(prompt)}
+          repaintBusy={repaintBusy || selectionRepaintBusy}
+          onOutpaintSubmit={(target, grownRect) => {
+            if (target) void runOutpaint(target, grownRect);
+          }}
+          onAutoMask={removeBackground}
+          autoMaskBusy={maskBusy}
+          onAddAdjustmentLayer={(kind, isEffect) => {
+            const target =
+              engine?.getSelected?.() ||
+              doc?.nodes?.find((item) => item.kind === "image");
+            if (isEffect && target) {
+              const starter = starterEffect(kind);
+              engine?.updateNode(target.id, {
+                effects: { ...(target.effects ?? {}), [kind]: starter },
+              });
+              engine?.commit?.();
+            } else if (target && target.kind !== "region") {
+              const starter = starterAdjustment(kind);
+              engine?.updateNode(target.id, {
+                adjustments: { ...(target.adjustments ?? {}), [kind]: starter },
+              });
+              engine?.commit?.();
+              requestOpenEffectPopover({ kind, isEffect: false });
+            } else {
+              const starter = starterAdjustment(kind);
+              engine?.addAdjustmentLayer(kind, { [kind]: starter }, t(adjustmentLabelKey(kind)));
+              requestOpenEffectPopover({ kind, isEffect: false });
+            }
+          }}
+          onApplyPreset={(preset) => {
+            const target =
+              engine?.getSelected?.() ||
+              doc?.nodes?.find((item) => item.kind === "image");
+            if (!target || !engine) return;
+            const presetAdjustments = preset?.adjustments
+              ? structuredClone(preset.adjustments)
+              : structuredClone(preset);
+            engine.updateNode(target.id, {
+              adjustments: { ...(target.adjustments ?? {}), ...presetAdjustments },
+            });
+            engine.commit?.();
+          }}
+          getBitmap={getNodeBitmap}
+          onUpscale={(scale) => void upscaleImage(scale)}
+          upscaleBusy={upscaleBusy}
+          onAutoEnhance={() => runAutoEnhance(focusedId)}
+          onPortraitRetouch={(strengths) => runPortraitRetouch(focusedId, strengths)}
+          portraitRetouchBusy={retouchBusy}
+          onSplitLayers={splitLayers}
+          splitLayersBusy={splitLayersBusy}
+          onVectorize={vectorizeLocal}
+          vectorizeBusy={vectorizingLocal}
+          onImageTo3d={() => void runDirectImageTo3d()}
+          onImageTo3dSettings={openImageTo3dSettings}
+          imageTo3dBusy={imageTo3dBusy}
+        />
         <div
           data-testid="editor-zoom-position"
           className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-0"

@@ -103,10 +103,11 @@ describe("Phase 2 & 3: 3D snapshot & video contextual taskbar", () => {
     const primaryIdx = html.indexOf('data-testid="editor-taskbar-image-primary"');
     expect(primaryIdx).toBeGreaterThan(-1);
     for (const id of ["ai-remove-bg", "ai-repaint-btn", "ai-outpaint", "ai-upscale"]) {
-      expect(html.indexOf(`data-testid="editor-taskbar-${id}"`)).toBeGreaterThan(primaryIdx);
+      expect(html.indexOf(`data-testid="editor-taskbar-${id}"`, primaryIdx)).toBeGreaterThan(primaryIdx);
     }
-    // Secondary tools (vectorize, image-to-3D, image-to-video) moved into More.
-    expect(html).not.toContain('data-testid="editor-taskbar-ai-tools"');
+    // The AI split owns the full AI menu; More keeps the edit actions.
+    expect(html).toContain('data-testid="editor-taskbar-ai-tools"');
+    expect(html).toContain('data-testid="editor-taskbar-ai-menu"');
     expect(html).toContain('data-testid="editor-taskbar-more"');
   });
 });

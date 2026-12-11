@@ -164,16 +164,20 @@ describe("selection quickbar", () => {
     for (const id of ["ai-remove-bg", "ai-repaint-btn", "ai-outpaint", "ai-upscale"]) {
       expect(find(primary, id)).toBeTruthy();
     }
-    expect(find(tree, "editor-taskbar-ai-group")).toBeFalsy();
+    expect(find(tree, "editor-taskbar-ai-group")).toBeTruthy();
 
     find(tree, "more").props.onClick();
     tree = render(props);
     const moreMenu = find(tree, "editor-taskbar-more-menu");
     expect(moreMenu).toBeTruthy();
     const moreHtml = renderToStaticMarkup(moreMenu);
-    expect(moreHtml).toContain('data-testid="editor-taskbar-ai-enhance"');
-    expect(moreHtml).toContain('data-testid="editor-taskbar-image-to-video"');
-    expect(moreHtml).not.toContain('data-testid="editor-taskbar-ai-remove-bg"');
+    // AI actions have one home: the AI menu, never More.
+    expect(moreHtml).not.toContain('data-testid="editor-taskbar-ai-enhance"');
+    expect(moreHtml).not.toContain('data-testid="editor-taskbar-image-to-video"');
+    expect(moreHtml).toContain('data-testid="editor-taskbar-crop"');
+    const aiMenuHtml = renderToStaticMarkup(find(tree, "editor-taskbar-ai-tools-menu"));
+    expect(aiMenuHtml).toContain('data-testid="editor-taskbar-ai-enhance"');
+    expect(aiMenuHtml).toContain('data-testid="editor-taskbar-image-to-video"');
   });
 
   it("clamps horizontally without pushing the bar over a frame near the viewport bottom", () => {

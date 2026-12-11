@@ -2,7 +2,6 @@ import React from "react";
 import PropTypes from "prop-types";
 import EditorCanvasPresets from "./editor_canvas_presets.jsx";
 import EditorPageTitle, { FRAME_TITLE_HIT_AREA } from "./editor_page_title.jsx";
-import EditorContextualTaskBarSlot from "./editor_contextual_taskbar_slot.jsx";
 import { EDITOR_PAGE_HEADER_INSET, EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { IconAdd, IconFrame } from "../icons.jsx";
@@ -18,7 +17,7 @@ export default function EditorFreePage({ page }) {
     pageTitleActions, titlePanHandlers, startRename, t,
     iconTone, renaming, setRenaming, title,
     onRenamePage, componentUses, ready, engine,
-    contextualTaskBarProps, onAddCanvas, isLast,
+    onAddCanvas, isLast,
     sharedTool, tool,
   } = page;
   // Page chrome follows the one toolbar tool, even before this page's own
@@ -165,17 +164,6 @@ export default function EditorFreePage({ page }) {
             <EditorCanvasPresets engine={engine} doc={doc} />
           </div>
         ) : null}
-        {doc?.isCanvasRoot ? (
-          <EditorContextualTaskBarSlot {...contextualTaskBarProps} focused={focused} floating />
-        ) : (
-          <div
-            data-testid="editor-page-toolbar"
-            className="absolute left-1/2 z-40 flex -translate-x-1/2 items-center gap-1"
-            style={{ top: "calc(100% + 8px)" }}
-          >
-            <EditorContextualTaskBarSlot {...contextualTaskBarProps} focused={focused} />
-          </div>
-        )}
         {/* Add Canvas Button in Free Mode - only on the right of the last canvas */}
         {onAddCanvas && isLast && !doc?.isCanvasRoot ? (
           <button

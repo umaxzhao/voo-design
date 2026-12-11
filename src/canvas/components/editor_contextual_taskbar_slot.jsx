@@ -1,18 +1,15 @@
 import PropTypes from "prop-types";
 import EditorContextualTaskBar from "./editor_contextual_taskbar.jsx";
-import { useContextualTaskbarRect } from "./editor_hooks/use_contextual_taskbar_rect.js";
 
 /**
- * Wires EditorPage's selection and AI handlers into the contextual task bar.
- * Bounded free pages use a bottom row; root canvases dock the bar above the
- * zoom controls, and full mode supplies its viewport docRect. Each mode shares
- * this wiring and mounts one bar, keeping the action handlers in one place.
+ * Wires the focused page's selection and AI handlers into the one docked
+ * contextual taskbar. The bar is mounted once by the editor shell, above the
+ * zoom controls, instead of once per artboard, so every page shares the same
+ * stable dock.
  */
 export default function EditorContextualTaskBarSlot({
-  focused,
+  focused = true,
   doc,
-  docRect = null,
-  floating = false,
   engine,
   selectedIds,
   tool,
@@ -39,9 +36,7 @@ export default function EditorContextualTaskBarSlot({
   onImageTo3dSettings,
   imageTo3dBusy,
 }) {
-  const floatingRect = useContextualTaskbarRect(engine, floating && focused);
   if (!doc || !focused) return null;
-  if (floating && !floatingRect) return null;
 
   // A pixel selection repaints the selected region; otherwise an image layer
   // repaints itself. Any other selection has no repaint target.
@@ -52,7 +47,7 @@ export default function EditorContextualTaskBarSlot({
       ? (prompt) => onRepaintNode?.(selected, prompt)
       : null;
 
-  // Expand in the More menu asks EditorPage to open the grow-frame overlay for
+  // Expand in the More menu asks the editor to open the grow-frame overlay for
   // the selected image through its window listener, the same path the
   // properties panel uses.
   const onOutpaint =
@@ -92,8 +87,7 @@ export default function EditorContextualTaskBarSlot({
       onAddAdjustmentLayer={onAddAdjustmentLayer}
       onApplyPreset={onApplyPreset}
       getBitmap={getBitmap}
-      docked={floating}
-      docRect={floating ? floatingRect : docRect}
+      docked
     />
   );
 }
@@ -101,13 +95,6 @@ export default function EditorContextualTaskBarSlot({
 EditorContextualTaskBarSlot.propTypes = {
   focused: PropTypes.bool,
   doc: PropTypes.object,
-  floating: PropTypes.bool,
-  docRect: PropTypes.shape({
-    x: PropTypes.number,
-    y: PropTypes.number,
-    width: PropTypes.number,
-    height: PropTypes.number,
-  }),
   engine: PropTypes.object,
   selectedIds: PropTypes.arrayOf(PropTypes.string),
   tool: PropTypes.string,

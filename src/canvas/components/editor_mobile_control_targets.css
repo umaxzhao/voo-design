@@ -17,6 +17,12 @@
     min-height: 48px !important;
   }
 
+  [data-testid="editor-contextual-taskbar"] input:not([type="color"]),
+  [data-testid="editor-contextual-taskbar"] textarea,
+  [data-testid="editor-contextual-taskbar"] select {
+    min-height: 44px !important;
+  }
+
   [data-testid="editor-panel-tabs"],
   [data-testid="editor-layers-tabs"] {
     overflow-x: auto;
@@ -102,5 +108,13 @@
   .welcome-file-actions > div > button {
     min-width: 48px;
     min-height: 48px;
+  }
+}
+
+/* Under 480px the identity chip yields its width to the AI quick actions. */
+@media (max-width: 480px) {
+  [data-testid="editor-contextual-taskbar"]
+    [data-testid="editor-taskbar-identity"] {
+    display: none;
   }
 }
