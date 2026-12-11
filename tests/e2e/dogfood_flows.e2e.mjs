@@ -1395,6 +1395,11 @@ await withEditorBrowser(async ({ page, errors }) => {
     await step("delete page", async () => {
       await openSwitcher();
       await page.locator(`[data-page-id="${newPage.id}"] button[aria-label*="Delete page"]`).click();
+      // A dirty page asks in-app before it is deleted.
+      const confirm = page.getByTestId("confirm-delete-canvas");
+      if (await confirm.isVisible().catch(() => false)) {
+        await page.getByTestId("confirm-delete-canvas-confirm").click();
+      }
       await page.waitForFunction((id) => !window.__liveStore.getState().nodes.some((node) => node.id === id), newPage.id, { timeout: 10000 });
     });
     await step("undo delete", async () => {
