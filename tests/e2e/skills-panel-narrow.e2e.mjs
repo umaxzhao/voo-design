@@ -121,6 +121,27 @@ await withEditorBrowser(
     await installAfterReload.waitFor({ timeout: 5_000 });
     assert.equal(await active(), `agent-skill-install-${packIdForFocus}`, "cancelling returns focus to install");
 
+    // A storage failure while installing rolls the row back and retry works.
+    await page.evaluate(() => {
+      window.__originalSetItemForInstall = localStorage.setItem;
+      localStorage.setItem = () => {
+        throw new DOMException("quota", "QuotaExceededError");
+      };
+    });
+    await page.getByTestId(`agent-skill-install-${packIdForFocus}`).click();
+    await page.getByTestId("agent-skills-error").waitFor({ timeout: 5_000 });
+    assert.equal(
+      await page.getByTestId(`agent-skill-external-status-${packIdForFocus}`).count(),
+      0,
+      "a failed install rolls back to installable",
+    );
+    await page.evaluate(() => {
+      localStorage.setItem = window.__originalSetItemForInstall;
+    });
+    await page.getByTestId("agent-skills-retry").click();
+    await page.getByTestId(`agent-skill-external-status-${packIdForFocus}`).waitFor({ timeout: 5_000 });
+    await page.getByTestId(`agent-skill-external-${packIdForFocus}`).getByRole("button", { name: /Cancel|取消/ }).click();
+
     // A storage failure while refreshing a pack rolls the version back.
     const packId = EXTERNAL_SKILL_PACKAGES[0].id;
     await page.evaluate(
