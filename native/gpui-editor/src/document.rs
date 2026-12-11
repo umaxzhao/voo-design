@@ -1679,6 +1679,47 @@ impl Document {
         Ok(())
     }
 
+    /// Rotate every selected root by `degrees` about the selection centre.
+    ///
+    /// Mirrors the web editor's multi-rotate: each root's centre orbits the
+    /// shared centre and its own rotation gains the same delta. Descendants
+    /// keep their local geometry untouched — the root's own origin/rotation
+    /// carries them, exactly as a group frame does in the web model. A single
+    /// selection rotates in place, matching `rotate_node`.
+    #[allow(dead_code)] // exercised through the multi-select rotate drag
+    pub fn rotate_selection(&mut self, ids: &HashSet<String>, degrees: f32) -> Result<(), String> {
+        if !degrees.is_finite() { return Err("rotation must be finite".into()); }
+        let roots = self.selection_roots(ids);
+        if roots.is_empty() { return Err("nothing selected".into()); }
+        let bounds: Vec<(String, f32, f32, f32, f32)> = self.nodes.iter()
+            .filter(|node| roots.contains(&node.id))
+            .map(|node| (node.id.clone(), node.x, node.y, node.width, node.height))
+            .collect();
+        if bounds.is_empty() { return Err("nothing selected".into()); }
+        let left = bounds.iter().map(|node| node.1).fold(f32::INFINITY, f32::min);
+        let top = bounds.iter().map(|node| node.2).fold(f32::INFINITY, f32::min);
+        let right = bounds.iter().map(|node| node.1 + node.3).fold(f32::NEG_INFINITY, f32::max);
+        let bottom = bounds.iter().map(|node| node.2 + node.4).fold(f32::NEG_INFINITY, f32::max);
+        let center_x = (left + right) / 2.0;
+        let center_y = (top + bottom) / 2.0;
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        // Normalize the accumulated rotation into [0, 360) like set_rotation.
+        let wrap = |angle: f64| ((angle % 360.0) + 360.0) % 360.0;
+        for (id, x, y, width, height) in bounds {
+            let node = self.nodes.iter_mut().find(|node| node.id == id)
+                .ok_or_else(|| format!("missing node {id}"))?;
+            let dx = (x + width / 2.0) - center_x;
+            let dy = (y + height / 2.0) - center_y;
+            let new_cx = center_x + dx * cos - dy * sin;
+            let new_cy = center_y + dx * sin + dy * cos;
+            node.x = new_cx - width / 2.0;
+            node.y = new_cy - height / 2.0;
+            let current = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0);
+            node.extra.insert("rotation".into(), Value::from(wrap(current + f64::from(degrees))));
+        }
+        Ok(())
+    }
+
     pub fn align_nodes(&mut self, ids: &HashSet<String>, edge: &str) -> Result<(), String> {
         let roots = self.selection_roots(ids);
         let bounds: Vec<(String, f32, f32, f32, f32)> = self.nodes.iter()
@@ -2835,6 +2876,56 @@ mod tests {
         assert_eq!(node.extra["rotation"], 270.0);
         assert!(document.set_fill(&id, "  ").is_err());
         assert!(document.set_opacity(&id, f32::NAN).is_err());
+    }
+
+    #[test]
+    fn rotating_a_multi_selection_orbits_roots_about_the_selection_center() {
+        let mut document = Document::new(800.0, 600.0);
+        // Two 20x20 boxes whose union is (10,10,110,20): centre (65,20).
+        let left_id = document.add(Node::rect(10.0, 10.0, 20.0, 20.0));
+        let right_id = document.add(Node::rect(100.0, 10.0, 20.0, 20.0));
+        // Rotating +90 degrees about (65,20) moves the right box's centre
+        // (110,20) to (65,65), so its origin becomes (55,55) with a 90 degree
+        // rotation; the left box's centre (20,20) lands at (65,-25) -> (55,-35).
+        document.rotate_selection(&HashSet::from([left_id.clone(), right_id.clone()]), 90.0).unwrap();
+        let node = |id: &str| document.nodes.iter().find(|node| node.id == id).unwrap().clone();
+        let left = node(&left_id);
+        let right = node(&right_id);
+        let approx = |a: f32, b: f32| (a - b).abs() < 0.001;
+        assert!(approx(right.x, 55.0) && approx(right.y, 55.0), "right box at ({}, {})", right.x, right.y);
+        assert!(approx(left.x, 55.0) && approx(left.y, -35.0), "left box at ({}, {})", left.x, left.y);
+        assert_eq!(right.extra["rotation"], 90.0);
+        assert_eq!(left.extra["rotation"], 90.0);
+        // A rotation of 360 degrees is a no-op position-wise.
+        let mut fresh = Document::new(800.0, 600.0);
+        let a = fresh.add(Node::rect(10.0, 10.0, 20.0, 20.0));
+        let b = fresh.add(Node::rect(100.0, 10.0, 20.0, 20.0));
+        fresh.rotate_selection(&HashSet::from([a.clone(), b.clone()]), 360.0).unwrap();
+        let na = fresh.nodes.iter().find(|node| node.id == a).unwrap();
+        let nb = fresh.nodes.iter().find(|node| node.id == b).unwrap();
+        assert!(approx(na.x, 10.0) && approx(na.y, 10.0) && approx(nb.x, 100.0) && approx(nb.y, 10.0));
+        // Missing ids and non-finite angles are rejected without edits.
+        assert!(document.rotate_selection(&HashSet::from(["missing".to_string()]), 45.0).is_err());
+        assert!(document.rotate_selection(&HashSet::from([left_id]), f32::NAN).is_err());
+    }
+
+    #[test]
+    fn rotating_a_selection_keeps_nested_children_inside_their_root() {
+        let mut document = Document::new(800.0, 600.0);
+        let frame_id = document.add(Node::frame(0.0, 0.0, 110.0, 20.0));
+        let child_id = document.add_to(Node::rect(10.0, 10.0, 20.0, 20.0), &frame_id).unwrap();
+        let before = document.nodes.iter().find(|node| node.id == child_id).unwrap().clone();
+        document.rotate_selection(&HashSet::from([frame_id.clone()]), 90.0).unwrap();
+        let frame = document.nodes.iter().find(|node| node.id == frame_id).unwrap();
+        let child = document.nodes.iter().find(|node| node.id == child_id).unwrap();
+        // The frame root orbits its own centre (55,10) in place; its rotation
+        // is set, and the child keeps its local geometry: only the root
+        // origin/rotation change, descendants are carried by the root.
+        let approx = |a: f32, b: f32| (a - b).abs() < 0.001;
+        assert!(approx(frame.x, 0.0) && approx(frame.y, 0.0));
+        assert_eq!(frame.extra["rotation"], 90.0);
+        assert!(approx(child.x, before.x) && approx(child.y, before.y));
+        assert!(child.extra.get("rotation").is_none());
     }
 
     #[test]

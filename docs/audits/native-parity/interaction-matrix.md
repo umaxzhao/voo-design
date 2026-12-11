@@ -16,7 +16,7 @@ cd native/gpui-editor && cargo test
 | --- | --- | --- | --- |
 | 点选 / Shift 加选 / 框选 | `editor/move-gesture-start.js`、`editor_pointer_marquee.js` | `view.rs::on_mouse_down`、`click_selection`、`on_mouse_up` | 已覆盖；Cmd/Ctrl 深层选择缺 |
 | 四角变换 | `editor_pointer_shapes.js`、`components/editor_resize_handles.jsx` | `view.rs::resize_box` + `Handle` | 已修：Shift 锁比例、Alt 中心缩放 |
-| 角点旋转 | Figma 手感（Web 由交互层处理） | `view.rs::rotation_zone`、`rotation_handle_at` | 已加四角旋转区；多选旋转缺 |
+| 角点旋转 | Figma 手感（Web 由交互层处理） | `view.rs::rotation_zone`、`rotation_handle_at` | 已加四角旋转区；多选以整体选择框为中心旋转（`Document::rotate_selection`） |
 | 智能对齐 / 等距吸附 | `editor/scene_snapping.js`、`shape_snapping.js` | `document.rs::snap_move`、`SpacingGuide` | 边对齐与等距已覆盖；网格吸附缺 |
 | Alt 测量 | `editor/alt_distance_guides.js` | `document.rs::measure_gaps`、`view.rs::alt_measures` | 已加拖拽时 Alt 测量；悬停测量缺 |
 | 深层选择 / 进组 | `move-gesture-start.js`（meta/ctrl）、`editor_pointer_events.js`（双击进组）、`frame-selection-unit.js` | `document.rs::hit_test`、`view.rs::on_mouse_down`（双击仅进文本） | **不一致，未修** |
@@ -42,7 +42,11 @@ cd native/gpui-editor && cargo test
 - 测试：`view::tests::resize_handles_follow_alt_and_shift`（四角、Alt、Shift、最小尺寸）。
 - 原生 `rotation_zone`：顶边旋转手柄 + 四角外侧 16px 区域，旋转中心为选择框中心。
 - 测试：`view::tests::rotation_zones_cover_the_top_handle_and_corners`。
-- 差异：`rotation_handle_at` 仍只在单选时生效，多选旋转未实现（Web/Figma 以整体选择框旋转）。
+- 多选旋转：`rotation_handle_at` 以整体选择框命中旋转区，`Document::rotate_selection`
+  让每个根节点绕选择框中心公转并累加自身旋转（子节点本地几何不动，由根节点携带）；
+  Alt+,/. 的 15 度步进同样走多选路径。
+- 测试：`document::tests::rotating_a_multi_selection_orbits_roots_about_the_selection_center`、
+  `document::tests::rotating_a_selection_keeps_nested_children_inside_their_root`。
 
 ### 3. 智能对齐与等距吸附
 
@@ -94,4 +98,4 @@ cd native/gpui-editor && cargo test
 
 - 本矩阵是代码与单测级证据，**不证明 GPU 窗口下的专业手感**；当前机器无法在
   Windows session 0 打开 DirectX 窗口，帧时间与真实指针手感仍需在有桌面会话的机器上验证。
-- 深层选择、多选旋转、网格吸附、悬停 Alt 测量仍与 Web 编辑器不一致，按上表继续。
+- 深层选择、网格吸附、悬停 Alt 测量仍与 Web 编辑器不一致，按上表继续。
