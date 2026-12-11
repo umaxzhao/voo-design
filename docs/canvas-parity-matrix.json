@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "environment": {
-    "generatedAt": "2026-12-11T19:10:44.276Z",
+    "generatedAt": "2026-12-11T19:31:58.720Z",
     "node": "v24.22.3",
     "platform": "darwin",
     "arch": "arm64"
@@ -13,7 +13,7 @@
       "figma": "Click selects the topmost visible, unlocked layer under the pointer; Shift toggles; a marquee selects everything it touches.",
       "suite": "marquee-zoom-pan",
       "status": "pass",
-      "durationMs": 9190,
+      "durationMs": 9946,
       "detail": ""
     },
     {
@@ -21,18 +21,18 @@
       "action": "Double-click into a group / frame",
       "figma": "Double-click enters the container and selects the child under the pointer; Escape exits one level.",
       "suite": "group-enter-edit",
-      "status": "fail",
-      "durationMs": 67045,
-      "detail": "  log: [\n    \"  - waiting for getByRole('button', { name: 'New', exact: true })\"\n  ],\n  name: 'TimeoutError'\n}\nNode.js v24.22.3"
+      "status": "pass",
+      "durationMs": 8021,
+      "detail": ""
     },
     {
       "id": "double-click-text",
       "action": "Double-click a text layer",
       "figma": "Double-click edits the text in place; empty space inside a frame creates a new text layer.",
       "suite": "canvas-double-click",
-      "status": "fail",
-      "durationMs": 38651,
-      "detail": "  log: [\n    `  - waiting for locator('textarea[aria-label=\"title\"]') to be visible`\n  ],\n  name: 'TimeoutError'\n}\nNode.js v24.22.3"
+      "status": "pass",
+      "durationMs": 13583,
+      "detail": ""
     },
     {
       "id": "multi-select-transform",
@@ -40,7 +40,7 @@
       "figma": "A selection of N layers moves, resizes and rotates as one box, preserving relative offsets.",
       "suite": "duplicate-selection-offset",
       "status": "pass",
-      "durationMs": 9723,
+      "durationMs": 9515,
       "detail": ""
     },
     {
@@ -49,7 +49,7 @@
       "figma": "While dragging, edges and centres snap to peers and show red guides; Alt shows distance measurements.",
       "suite": "editor-snapping",
       "status": "pass",
-      "durationMs": 8190,
+      "durationMs": 8816,
       "detail": ""
     },
     {
@@ -58,7 +58,7 @@
       "figma": "Option/Alt-drag leaves the original in place and drags a copy; one undo removes the copy.",
       "suite": "alt-drag-duplicate-undo",
       "status": "pass",
-      "durationMs": 8877,
+      "durationMs": 8139,
       "detail": ""
     },
     {
@@ -67,7 +67,7 @@
       "figma": "Arrows move 1px, Shift+Arrows 10px; a burst of presses is one undo step.",
       "suite": "nudge-undo-step",
       "status": "pass",
-      "durationMs": 8402,
+      "durationMs": 8230,
       "detail": ""
     },
     {
@@ -76,7 +76,7 @@
       "figma": "Cmd/Ctrl+G groups, Cmd/Ctrl+Shift+G ungroups; both are single undo steps.",
       "suite": "group-undo",
       "status": "pass",
-      "durationMs": 8306,
+      "durationMs": 8455,
       "detail": ""
     },
     {
@@ -85,7 +85,7 @@
       "figma": "Cmd/Ctrl+] and [ reorder inside the parent; the layer tree follows instantly.",
       "suite": "shortcut-audit-reorder",
       "status": "pass",
-      "durationMs": 9031,
+      "durationMs": 8643,
       "detail": ""
     },
     {
@@ -94,7 +94,7 @@
       "figma": "The eye hides, the lock (Cmd/Ctrl+Shift+L) locks; a locked layer cannot be selected or dragged on the canvas.",
       "suite": "lock-batch-undo",
       "status": "pass",
-      "durationMs": 8246,
+      "durationMs": 8505,
       "detail": ""
     },
     {
@@ -103,7 +103,7 @@
       "figma": "Hover and selection travel both ways, and the tree keeps its scroll position without re-rendering on hover.",
       "suite": "layer-canvas-hover",
       "status": "pass",
-      "durationMs": 9181,
+      "durationMs": 8915,
       "detail": ""
     },
     {
@@ -112,7 +112,7 @@
       "figma": "Right-click on the canvas opens a context menu with paste, arrange, group and frame actions.",
       "suite": "editor-context",
       "status": "pass",
-      "durationMs": 8705,
+      "durationMs": 8479,
       "detail": ""
     },
     {
@@ -121,7 +121,7 @@
       "figma": "Space+drag, middle-drag and trackpad pan; wheel zooms around the pointer; empty-canvas left drag marquees.",
       "suite": "canvas-pan-modes",
       "status": "pass",
-      "durationMs": 8013,
+      "durationMs": 8264,
       "detail": ""
     }
   ]
