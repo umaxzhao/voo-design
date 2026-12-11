@@ -566,6 +566,21 @@ export default function AgentSkillsSettings() {
     return () => clearTimeout(timer);
   }, [highlightId]);
 
+  // Cmd/Ctrl+F jumps to the search field while this panel is visible.
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.repeat || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "f") return;
+      if (composingRef.current) return;
+      const input = searchRef.current;
+      if (!input || !input.getClientRects().length) return;
+      event.preventDefault();
+      input.focus();
+      input.select();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, []);
+
   // The copy confirmation is transient.
   useEffect(() => {
     if (!copiedPack) return undefined;

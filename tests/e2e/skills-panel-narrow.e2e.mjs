@@ -652,6 +652,11 @@ await withEditorBrowser(
     assert.equal(await page.getByTestId(`agent-skill-item-${id}`).count(), 0, "keyboard removes the skill");
     assert.match(await page.getByTestId("agent-skills-announcer").textContent(), /removed|已移除/, "removal is announced");
 
+    // Cmd/Ctrl+F focuses the search field from anywhere in the panel.
+    await page.getByTestId("agent-skills-group-builtin").focus();
+    await page.keyboard.press("Control+f");
+    assert.equal(await active(), "agent-skills-search", "Cmd/Ctrl+F focuses the search field");
+
     // IME composition must not filter until the text is committed.
     const ensureExpanded = async (group) => {
       const header = page.getByTestId(`agent-skills-group-${group}`);
