@@ -539,3 +539,13 @@ CLI 会话为什么停止产出事件（子进程卡住、上游模型无响应�
 3. 断言持久化会话里只有一条包含 partial 的 assistant 消息，内容为 `partial one … and the rest`，且 DOM 中没有重复的 partial。
 
 连续两次运行通过；`agent_stop_button` 也两次通过，15 个相关单元用例通过。
+
+## 第二十三轮："继续"的边界情况
+
+| 边界 | 修复前 | 修复后 |
+|------|--------|--------|
+| Stop 时没有部分回复 | 仍然显示"继续"按钮（可能指向更早的旧 partial） | 按钮隐藏（`canResume` 由 transcript 中是否真的存在 partial 决定） |
+| 连续两次 Stop 再继续 | 第一次的 partial 可能被当作续写目标 | 新回合开始时清除过期 partial；续写中再次 Stop 会把新文本合并进同一条消息（历史也替换为该合并文本） |
+| 切换模型后继续 | 续写沿用旧模型（generation intent 里带的旧 modelId） | 续写时把 generation 的 modelId 固定为当前选中的模型（或当前设置） |
+
+测试：`tests/e2e/agent_continue_edge_cases.e2e.mjs` 覆盖三种情况：无 partial 时按钮数为 0；两次 Stop 后继续会合并到**最新**的 partial，且第一条 partial 不被改动；切换模型后继续，最后一次 advance 的 model 与当前选择一致。连续两次运行通过；`agent_continue_partial`、`agent_stop_button` 也再次通过，25 个相关单元用例通过。

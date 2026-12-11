@@ -329,6 +329,7 @@ export default function CanvasAgentPanel({ onClose }) {
         setSelectedModel(generationIntent.modelId);
       }
       const controller = new AbortController();
+      if (!continuingRef.current) partialReplyRef.current = null;
       let succeeded = false;
       const presenceOwner = Symbol("agent-turn");
       turnRef.current = controller;
@@ -460,7 +461,7 @@ export default function CanvasAgentPanel({ onClose }) {
           // one, and keep the conversation history on that same turn.
           const { id, content } = partialReplyRef.current;
           const merged = `${content}\n\n${reply}`.trim();
-          messages = transcriptRef.current.map((item) => (item.id === id ? { ...item, content: merged, continued: true } : item));
+          messages = transcriptRef.current.map((item) => (item.id === id ? { ...item, content: merged, continued: true, partial: false } : item));
           historyRef.current = [...historyRef.current.slice(0, -1), { role: "assistant", content: merged }];
           continuingRef.current = false;
           partialReplyRef.current = null;
@@ -486,19 +487,28 @@ export default function CanvasAgentPanel({ onClose }) {
         if (controller.signal.aborted) {
           // Stop is not undo: whatever streamed so far stays in the conversation
           // as a partial assistant reply.
-          const partial = streamingTextRef.current.trim();
-          if (partial) {
-            const partialItem = { id: `partial_${Date.now()}`, kind: "text", role: "assistant", content: partial, botId: activeBot.id };
-            partialReplyRef.current = { id: partialItem.id, content: partial };
-            historyRef.current = [
-              ...historyRef.current,
-              { role: "user", content: text },
-              { role: "assistant", content: partial },
-            ];
-            const messages = [...transcriptRef.current, partialItem];
+          const streamed = streamingTextRef.current.trim();
+          if (streamed) {
+            const existing = continuingRef.current ? partialReplyRef.current : null;
+            const merged = existing ? `${existing.content}\n\n${streamed}` : streamed;
+            const partialItem = { id: existing?.id ?? `partial_${Date.now()}`, kind: "text", role: "assistant", content: merged, botId: activeBot.id, partial: true };
+            partialReplyRef.current = { id: partialItem.id, content: merged };
+            if (existing) {
+              historyRef.current = [...historyRef.current.slice(0, -1), { role: "assistant", content: merged }];
+            } else {
+              historyRef.current = [
+                ...historyRef.current,
+                { role: "user", content: text },
+                { role: "assistant", content: merged },
+              ];
+            }
+            const messages = existing
+              ? transcriptRef.current.map((item) => (item.id === existing.id ? partialItem : item))
+              : [...transcriptRef.current, partialItem];
             setTranscript(messages);
             persist({ id: sessionId, messages, history: historyRef.current, createdAt: Date.now() });
           }
+          continuingRef.current = false;
         }
         if (!controller.signal.aborted) {
           const code = caught?.code ?? caught?.message;
@@ -574,9 +584,14 @@ export default function CanvasAgentPanel({ onClose }) {
   const continuePartial = useCallback(() => {
     if (!partialReplyRef.current || !lastRequest) return false;
     continuingRef.current = true;
-    send(t("agent.panel.continuePrompt"), lastRequest.context, lastRequest, lastRequest.generation, lastRequest.attachments);
+    // The switch may have happened after the stopped request: the generation
+    // intent still carries the old model id, so pin the current one.
+    const generation = lastRequest.generation
+      ? { ...lastRequest.generation, modelId: selectedModel || getSetting(AGENT_SETTING.MODEL) }
+      : undefined;
+    send(t("agent.panel.continuePrompt"), lastRequest.context, lastRequest, generation, lastRequest.attachments);
     return true;
-  }, [lastRequest, send, t]);
+  }, [lastRequest, selectedModel, send, t]);
   const resumeLast = useCallback(() => {
     if (continuePartial()) return;
     if (!lastRequest) return;
@@ -675,7 +690,7 @@ export default function CanvasAgentPanel({ onClose }) {
     pipelineProgress, streamingText, candidates, keepCandidate,
     activeContext, setActiveContext, cancelled, lastRequest, send,
     error, configError, creditsError, onSubmit, input, onKeyDown, turnRef, references,
-    onRetryStuck: retryStuckQueue, onResume: resumeLast,
+    onRetryStuck: retryStuckQueue, onResume: resumeLast, canResume: transcript.some((item) => item.partial),
   }} />;
 }
 CanvasAgentPanel.propTypes = { onClose: PropTypes.func };
