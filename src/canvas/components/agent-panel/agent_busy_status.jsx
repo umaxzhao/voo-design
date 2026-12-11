@@ -24,7 +24,11 @@ export default function AgentBusyStatus({
       )
     : "";
   return (
-    <li className="flex items-center gap-2 text-[12px] text-neutral-400">
+    <li
+      data-testid="agent-busy-status"
+      data-local-loading={localModelLoading ? "true" : "false"}
+      className="flex items-center gap-2 text-[12px] text-neutral-400"
+    >
       <DesignBotAvatar bot={bot} size={20} mood="thinking" />
       {localModelLoading ? (
         <span className="flex min-w-0 items-center gap-1.5">
