@@ -394,7 +394,11 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
     const alignSelf = ({ start: "MIN", center: "CENTER", end: "MAX", stretch: "STRETCH" })[node.layoutAlign];
     if (alignSelf) base.stackChildAlignSelf = alignSelf;
   }
-  if (node.maskBase) Object.assign(base, { mask: true, maskType: node.maskType === "luminance" ? "LUMINANCE" : node.maskType === "outline" ? "OUTLINE" : "ALPHA" });
+  if (node.maskBase) {
+    Object.assign(base, { mask: true, maskType: node.maskType === "luminance" ? "LUMINANCE" : node.maskType === "outline" ? "OUTLINE" : "ALPHA" });
+    // Newer files carry the outline flag separately from the legacy enum.
+    if (node.maskType === "outline") base.maskIsOutline = true;
+  }
   if (isText) {
     const curve = node.textPath && figmaTextCurve(node);
     if (curve) base.size = { x: Math.max(1, node.width), y: Math.max(1, node.height) };

@@ -162,6 +162,20 @@ it("keeps a vector network's handles and a luminance image mask", async () => {
     { x: 100, y: 0, in: null, out: [0, 50], close: false }, { x: 100, y: 80, in: [0, -30], out: null, close: true }]);
 });
 
+it("keeps an outline mask's separate flag", async () => {
+  const nodes = [
+    { id: "m", name: "Mask", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#000000", maskBase: true, maskType: "outline" },
+    { id: "c", name: "Clipped", kind: "rect", x: 10, y: 10, width: 20, height: 20, fill: "#ff0000", clipTo: "m" },
+  ];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  expect(container.message.nodeChanges.find((n) => n.name === "Mask")).toMatchObject({ mask: true, maskType: "OUTLINE", maskIsOutline: true });
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes.find((n) => n.name === "Mask")).toMatchObject({ maskBase: true, maskType: "outline" });
+  // Newer files mark an outline mask with maskIsOutline instead of the enum.
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ name: "OutlineOnly", mask: true, maskIsOutline: true })] }, new Map());
+  expect(out.pages[0].nodes[0]).toMatchObject({ maskBase: true, maskType: "outline" });
+});
+
 it("stores identical blob bytes once", async () => {
   const curve = (id) => ({ id, name: id, kind: "path", x: 0, y: 0, width: 100, height: 80, fill: "#ff0000",
     points: [{ x: 0, y: 0 }, { x: 100, y: 0, out: [0, 50] }, { x: 100, y: 80, in: [0, -30], close: true }] });
