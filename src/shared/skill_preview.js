@@ -49,13 +49,55 @@ function isEscaped(text, index) {
   return backslashes % 2 === 1;
 }
 
+/**
+ * Half-open ranges of inline code spans, where markdown is literal. A span
+ * opens on a backtick run and closes on a run of the same length (CommonMark),
+ * so ``a ` b`` is one span; an unmatched run is plain text and covers nothing.
+ */
+function inlineCodeRanges(text) {
+  const ranges = [];
+  for (let i = 0; i < text.length; ) {
+    if (text[i] !== "`") {
+      i += 1;
+      continue;
+    }
+    let run = 0;
+    while (text[i + run] === "`") run += 1;
+    let close = -1;
+    for (let j = i + run; j < text.length && close < 0; ) {
+      if (text[j] !== "`") {
+        j += 1;
+        continue;
+      }
+      let length = 0;
+      while (text[j + length] === "`") length += 1;
+      if (length === run) close = j;
+      j += length;
+    }
+    if (close < 0) {
+      i += run;
+      continue;
+    }
+    ranges.push([i, close + run]);
+    i = close + run;
+  }
+  return ranges;
+}
+
+function inRanges(ranges, index) {
+  return ranges.some(([start, end]) => index >= start && index < end);
+}
+
 function withSegments(block) {
   if (block.type !== "text") return block;
   const segments = [];
+  const codeRanges = inlineCodeRanges(block.text);
   let last = 0;
   for (const match of block.text.matchAll(LINK_PATTERN)) {
     // \[ is a literal bracket, not the start of a link.
     if (isEscaped(block.text, match.index)) continue;
+    // A link inside an inline code span is sample text, not a link.
+    if (inRanges(codeRanges, match.index)) continue;
     if (match.index > last) segments.push({ type: "text", text: block.text.slice(last, match.index) });
     const href = unescapeDestination(match[2]);
     if (isSafePreviewUrl(href)) segments.push({ type: "link", label: unescapeLabel(match[1]), href });

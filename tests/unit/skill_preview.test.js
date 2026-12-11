@@ -237,3 +237,35 @@ describe("parseSkillPreview escaped link labels", () => {
     ]);
   });
 });
+
+describe("parseSkillPreview inline code spans", () => {
+  it("keeps a link inside an inline code span literal", () => {
+    const [block] = parseSkillPreview("Use `[docs](https://example.com)` literally");
+    expect(block.segments).toEqual([
+      { type: "text", text: "Use `[docs](https://example.com)` literally" },
+    ]);
+  });
+
+  it("keeps a link inside a multi-backtick code span literal", () => {
+    const [block] = parseSkillPreview("Write ``[a](https://example.com)`` to link");
+    expect(block.segments).toEqual([
+      { type: "text", text: "Write ``[a](https://example.com)`` to link" },
+    ]);
+  });
+
+  it("still links after a closed code span", () => {
+    const [block] = parseSkillPreview("`x` then [y](https://example.com/y)");
+    expect(block.segments).toEqual([
+      { type: "text", text: "`x` then " },
+      { type: "link", label: "y", href: "https://example.com/y" },
+    ]);
+  });
+
+  it("links after an unmatched backtick, which is literal text", () => {
+    const [block] = parseSkillPreview("`x then [y](https://example.com/y)");
+    expect(block.segments).toEqual([
+      { type: "text", text: "`x then " },
+      { type: "link", label: "y", href: "https://example.com/y" },
+    ]);
+  });
+});
