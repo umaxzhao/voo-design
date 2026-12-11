@@ -141,3 +141,39 @@ largest merges), all green except the known base failures.
 - The four pre-existing base failures are untouched.
 
 No branch was merged into `main`, and nothing was deployed.
+
+## Round 3 - finishing the merge and the full Mac run
+
+Started from `e25f57d1c` (the previous round's local HEAD, 27 commits ahead of
+the pushed `a1a2bfeca`). `origin/release/consolidate-3` is an ancestor, so the
+first push was a plain fast-forward (`a1a2bfeca..fadc3ff1d`), no force.
+
+### Branches merged this round
+
+| Branch | Diff vs HEAD | Result |
+|---|---|---|
+| `fix/visual-qa-a11y` | 4 files, +5/-5 | conflict in `info_hint.jsx`: kept HEAD's neutral-400 and the branch's 11px floor |
+| `codex/voo-homepage-gallery` | 6 files, +96/-194 | conflict in `docs/quality-progress.md`: kept both appended sections |
+| `fix/welcome-cover-retry` | 4 files, +63/-7 | conflict in the module catalog: kept HEAD's superset list and added `welcome-cover-retry` |
+| `fix/tab-hide-panels` | 3 files, +102/-32 | resolved to HEAD: `7faea0511` deliberately lets Tab move focus and moved panel toggling to Cmd/Ctrl+backslash, so the branch's Tab capture is superseded |
+
+Already contained (patch-equivalent, `git cherry` shows them applied):
+`fix/agent-composer-model-left`, `fix/text-edit-shadow`, `work/fig-fidelity`.
+
+Skipped:
+
+- Branches checked out in other worktrees (`interaction/consolidate-3-fixes`,
+  `editor/fig-roundtrip-3`, `skills-unified-list`, `ui5-consolidate`,
+  `review/cn-styles-v2`, `review/cn-styles`, `codex/savant-contest-readme`,
+  `codex/subq-cloud-editor`), per the task's worktree exclusion.
+  `codex/voo-homepage-gallery` was also in a (stale, 2026-12-10) Codex
+  worktree but both handoff notes asked for it to be finished, so it was
+  merged.
+- `rc/pptx-native-sync` and `tmp/pr161-merge`: their only new commits are
+  main-side merges (they would bring `main` into the release branch).
+- `/tmp/preserved-other-work` was not applied; it holds a saved index of the
+  interrupted merge and the merged catalog now covers the same suites.
+
+Related tests after these merges: 5 files / 26 tests green
+(`load_project_cover`, `use_editor_shortcuts_tab`, `dark_surface_text_contrast`,
+`icon_contrast`, `locale_theme_contrast`).
