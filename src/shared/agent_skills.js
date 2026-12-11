@@ -473,15 +473,16 @@ export function installSkill(skills, entry) {
 
 /** Final file-name base for a skill name: composed, sanitised, Windows-safe and lowercased. */
 function exportSkillBase(name) {
-  // Compose first: a decomposed name has a combining mark that the sanitizer
-  // would treat as a separator, turning "Cafe\u0301" into "cafe-". The skill
-  // identity and the search fold already compose, so the export must too.
+  // Fold first, like the identity does: a decomposed name has a combining mark
+  // that the sanitizer would treat as a separator, turning "Cafe\u0301" into
+  // "cafe-", and lowercasing turns a trailing "Σ" into a final sigma that
+  // would otherwise split one skill into two file names. The skill identity and
+  // the search fold already compose and collapse both sigmas, so the export
+  // must too.
   const base =
-    String(name ?? "")
-      .normalize("NFC")
+    foldSearchText(name)
       .replace(/[^\p{L}\p{N}._-]+/gu, "-")
-      .replace(/^-+|-+$/g, "")
-      .toLowerCase() || "skill";
+      .replace(/^-+|-+$/g, "") || "skill";
   return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(base) ? `skill-${base}` : base;
 }
 

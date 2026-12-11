@@ -1263,12 +1263,15 @@ describe("exportSkillFileName", () => {
   });
 
   it("folds a final sigma like the skill identity", () => {
-    expect(exportSkillFileName({ name: "ΟΔΟΣ" })).toBe(exportSkillFileName({ name: "οδος" }));
+    // The identity collapses both sigmas, so a name ending in a final sigma
+    // after lowercasing and one ending in a non-final sigma are one skill.
+    expect(exportSkillFileName({ name: "ΟΔΟΣ" })).toBe(exportSkillFileName({ name: "οδοσ" }));
     const sigma = [
       { id: "a", name: "ΟΔΟΣ" },
-      { id: "b", name: "οδος" },
+      { id: "b", name: "οδοσ" },
     ];
-    expect(exportSkillFileName(sigma[0], sigma)).toBe(exportSkillFileName(sigma[1], sigma).replace(/-2\.md$/, "-1.md"));
+    expect(exportSkillFileName(sigma[0], sigma)).toBe("οδοσ-1.md");
+    expect(exportSkillFileName(sigma[1], sigma)).toBe("οδοσ-2.md");
   });
 
   it("disambiguates names that sanitise to the same file name", () => {
