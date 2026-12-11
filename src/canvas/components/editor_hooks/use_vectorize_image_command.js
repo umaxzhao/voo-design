@@ -53,6 +53,17 @@ export async function runVectorizeQueue({ layerIds, run, signal, onProgress }) {
   };
 }
 
+/** Readable toast text for a failed vectorize call. */
+export function vectorizeErrorHint(error, translate = t) {
+  if (error?.code === "VECTORIZE_IMAGE_TOO_LARGE") {
+    return {
+      message: translate("editor.vectorize.tooLarge", { width: error.width, height: error.height }),
+      tone: "error",
+    };
+  }
+  return { message: translate("editor.vectorize.failed"), tone: "error" };
+}
+
 /**
  * Surfaces the batch outcome and leaves the failed layers selected for retry.
  * `translate` is injected so the helper stays testable without i18n state.
@@ -142,9 +153,10 @@ export function useVectorizeImageCommand(engine, imageIds) {
           }),
       });
       if (!controller.signal.aborted) applyVectorizeOutcome(engine, outcome, t);
-    } catch {
+    } catch (error) {
       if (controller.signal.aborted) return;
-      engine.setRegionHint?.("editor.vectorize.failed", "error");
+      const hint = vectorizeErrorHint(error);
+      engine.setRegionHint?.(hint.message, hint.tone);
     } finally {
       job.current = null;
       setRunning(false);

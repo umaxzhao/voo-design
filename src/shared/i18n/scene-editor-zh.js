@@ -378,6 +378,7 @@ export default {
   "editor.vectorize.mode.line": "线条",
   "editor.vectorize.advanced": "高级",
   "editor.vectorize.partial": "部分图层矢量化失败，已选中失败图层。",
+  "editor.vectorize.tooLarge": "图片过大（{width}×{height}），请先缩小后再矢量化。",
   "editor.vectorize.progressDetail": "正在矢量化 {current}/{total}",
   "editor.vectorize.summary": "成功 {succeeded} 个，失败 {failed} 个",
   "editor.vectorize.progress": "正在矢量化",

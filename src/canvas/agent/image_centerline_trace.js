@@ -198,10 +198,15 @@ export function traceBitmapToCenterlines(input, options = {}) {
 export function assertSourceSize(width, height, limit = MAX_SOURCE_PIXELS) {
   const pixels = width * height;
   if (pixels <= limit) return;
-  throw new RangeError(
+  const error = new RangeError(
     `traceBitmapToCenterlines: ${width}x${height} is too large (${pixels} pixels); ` +
       `the line tracer supports up to ${limit} pixels. Downscale the image before tracing.`,
   );
+  error.code = "VECTORIZE_IMAGE_TOO_LARGE";
+  error.width = width;
+  error.height = height;
+  error.limit = limit;
+  throw error;
 }
 
 /* ------------------------------------------------------- option normalization */

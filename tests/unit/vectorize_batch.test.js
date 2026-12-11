@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   applyVectorizeOutcome,
   runVectorizeQueue,
+  vectorizeErrorHint,
 } from "../../src/canvas/components/editor_hooks/use_vectorize_image_command.js";
+import sceneEditorEn from "../../src/shared/i18n/scene-editor-en.js";
 
 describe("batch vectorize queue", () => {
   it("runs every selected layer in selection order", async () => {
@@ -70,6 +72,24 @@ describe("batch vectorize queue", () => {
     applyVectorizeOutcome(engine, { succeeded: ["img-1"], failed: [], summary: "1 succeeded, 0 failed" });
     expect(engine.selectExactly).not.toHaveBeenCalled();
     expect(engine.setRegionHint).toHaveBeenCalledWith("editor.vectorize.summary");
+  });
+
+  it("turns an oversized-image RangeError into a readable toast", () => {
+    const error = Object.assign(new RangeError("too large"), {
+      code: "VECTORIZE_IMAGE_TOO_LARGE",
+      width: 8192,
+      height: 8192,
+    });
+    const translate = (key, params) => (params ? `${key}:${params.width}x${params.height}` : key);
+    expect(vectorizeErrorHint(error, translate)).toEqual({
+      message: "editor.vectorize.tooLarge:8192x8192",
+      tone: "error",
+    });
+    expect(vectorizeErrorHint(new Error("boom"), translate)).toEqual({
+      message: "editor.vectorize.failed",
+      tone: "error",
+    });
+    expect(sceneEditorEn["editor.vectorize.tooLarge"]).toMatch(/downscale/i);
   });
 
   it("stops the queue when cancelled mid-run", async () => {

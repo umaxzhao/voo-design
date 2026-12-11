@@ -81,6 +81,19 @@ describe("traceBitmapToCenterlines input contract", () => {
   it("guards oversized sources with a clear message", () => {
     expect(() => assertSourceSize(4096, 4096)).not.toThrow();
     expect(() => assertSourceSize(8192, 8192)).toThrow(/8192x8192 is too large/);
+    let thrown;
+    try {
+      assertSourceSize(8192, 8192);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({
+      name: "RangeError",
+      code: "VECTORIZE_IMAGE_TOO_LARGE",
+      width: 8192,
+      height: 8192,
+      limit: MAX_SOURCE_PIXELS,
+    });
     expect(() => assertSourceSize(8192, 8192, 64 * 1024 * 1024)).not.toThrow();
     expect(MAX_SOURCE_PIXELS).toBe(32 * 1024 * 1024);
     expect(() =>

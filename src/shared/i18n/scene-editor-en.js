@@ -382,6 +382,7 @@ export default {
   "editor.vectorize.mode.line": "Line",
   "editor.vectorize.advanced": "Advanced",
   "editor.vectorize.partial": "Some layers could not be vectorized; the failed layers are selected.",
+  "editor.vectorize.tooLarge": "Image is too large ({width}×{height}); downscale it before tracing.",
   "editor.vectorize.progressDetail": "Vectorizing {current}/{total}",
   "editor.vectorize.summary": "{succeeded} succeeded, {failed} failed",
   "editor.vectorize.progress": "Vectorizing",
