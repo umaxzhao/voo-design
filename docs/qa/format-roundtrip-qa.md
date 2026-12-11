@@ -142,6 +142,24 @@ RUN 2: ✓ tests/unit/path_boolean_engine.test.js (14 tests) 5ms
 - 布尔图层只保留合并后的外观与布尔 kind：原始来源树（文字、图片、分组等）不往返，
   重开是 pen 环组成的布尔链；单环/空 outline 与包含关系成环的 outline 仍以 path 导出并告警。
 
+## SVG boolean roundtrip: supported / not supported
+
+**可往返（写出 `data-voo-boolean` 操作序列）**
+
+- 普通布尔、mask/clip 基座布尔、嵌套 even-odd：只要合并 outline 至少两个环且包含关系
+  是一棵森林，就写出完整序列（如 `subtract`、`subtract,union`），重开时按包含树前序
+  逐级重建为布尔链；布尔 `kind`、`clipTo`/`parentId`、mask 的 `maskType` 与外观保持。
+
+**仍为 path + `svg.save.lossBoolean` 告警**
+
+- 少于两个环的 outline（单个轮廓或空结果）：无法构成至少两级布尔链；
+- 包含关系成环的 outline（重合/交叉轮廓）：包含树不成立，重建会丢环，因此导入器保留 path。
+
+**只保外观、不保结构**
+
+- 重开后的布尔由 pen 环组成，原始来源树（文字、图片、分组）与原 `operation` 名称不还原
+  （`operation` 是链的最后一步）。外观与布尔 kind 保留，来源可编辑性丢失。
+
 ## 改动文件
 
 - `src/canvas/editor/svg-boolean.js`（包含树前序 + 完整操作序列，所有布尔可标记）
