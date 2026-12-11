@@ -116,6 +116,14 @@ describe("Level-by-level canvas selection", () => {
     expect(canvasClickTarget(noPage, title, {}).id).toBe("card");
   });
 
+  it("selects the direct child, not the whole group, while a group is isolated", () => {
+    const isolatedDoc = { nodes: [frame, group, inner, sibling] };
+    expect(canvasClickTarget(isolatedDoc, sibling, { isolationGroupId: group.id }).id).toBe("sibling");
+    expect(canvasClickTarget(isolatedDoc, inner, { isolationGroupId: group.id }).id).toBe("inner");
+    // A node outside the isolated subtree keeps its normal click target.
+    expect(canvasClickTarget(isolatedDoc, first, { isolationGroupId: group.id }).id).toBe("first");
+  });
+
   it("moves one level closer on each double-click, then edits the leaf", () => {
     expect(canvasDrillTarget(doc, title, {}).node.id).toBe("page");
     expect(canvasDrillTarget(doc, title, { selectedIds: ["page"] })).toEqual({ action: "select", node: section });

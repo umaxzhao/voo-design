@@ -51,6 +51,7 @@ export function startNodeMoveGesture({ api, event, point, setGesture }) {
     const target = canvasClickTarget(doc, actualHit, {
       selectedIds: api.getSelectedIds?.() ?? [],
       selectedGroupId: api.getSelectedGroup?.()?.id ?? api.getSelectedGroupId?.() ?? null,
+      isolationGroupId: api.getIsolationGroupId?.() ?? null,
     });
     if (target) actualHit = target;
   }
@@ -105,7 +106,11 @@ export function startNodeMoveGesture({ api, event, point, setGesture }) {
   const frame = captureMoveGestureFrame(docNow, setIds);
 
   if (frame.origins.length > 0) {
-    const directTarget = frameSelectionUnit(docNow, directHit);
+    // Inside an isolated group the direct target is the child, not the group
+    // the pointer happened to land in.
+    const directTarget = canvasClickTarget(docNow, directHit, {
+      isolationGroupId: api.getIsolationGroupId?.() ?? null,
+    });
     setGesture({
       kind: "move",
       clickTargetId: directTarget && directTarget.id !== target.id ? directTarget.id : null,
