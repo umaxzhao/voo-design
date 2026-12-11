@@ -565,6 +565,7 @@ export const EDITOR_MODULES = [
       "export-dialog-axe",
       "command-palette-focus",
       "settings-dialog-focus",
+      "design-system-delete-focus",
       "dialog-axe",
       "skill-removal-confirm",
       "skills-panel-a11y",

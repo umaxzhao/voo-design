@@ -1,5 +1,5 @@
 import PropTypes from "prop-types";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../use_i18n.js";
 import { MAX_DESIGN_SYSTEM_NAME_LENGTH } from "../editor/design_system_registry.js";
 import { SETTINGS_INPUT_CLASS } from "./settings_section.jsx";
@@ -54,6 +54,17 @@ export default function DesignSystemActions({
   boardColors = null,
 }) {
   const { t } = useI18n();
+  const cancelRef = useRef(null);
+  const deleteRef = useRef(null);
+  const wasConfirming = useRef(false);
+  const confirming = !system.builtIn && confirmingDelete;
+  // The Delete button unmounts when the row swaps to Confirm/Cancel: move focus
+  // into the row, and put it back on Delete when the row closes.
+  useEffect(() => {
+    if (confirming && !wasConfirming.current) cancelRef.current?.focus();
+    if (!confirming && wasConfirming.current) deleteRef.current?.focus();
+    wasConfirming.current = confirming;
+  }, [confirming]);
   if (renaming) {
     return <RenameRow initialName={name} onSubmit={onRename} onCancel={() => onRenameToggle(false)} />;
   }
@@ -80,19 +91,28 @@ export default function DesignSystemActions({
         </button>
       )}
       {!system.builtIn && !confirmingDelete && (
-        <button type="button" onClick={() => onDeleteToggle(true)} className={btnClass} style={secondaryStyle}>
+        <button ref={deleteRef} type="button" onClick={() => onDeleteToggle(true)} className={btnClass} style={secondaryStyle}>
           {t("designSystems.delete")}
         </button>
       )}
       {!system.builtIn && confirmingDelete && (
-        <>
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            // Cancel only this confirmation; the Settings drawer keeps its own Escape.
+            event.preventDefault();
+            event.stopPropagation();
+            onDeleteToggle(false);
+          }}
+        >
           <button type="button" onClick={onDelete} className={btnClass} style={primaryStyle}>
             {t("designSystems.confirmDelete")}
           </button>
-          <button type="button" onClick={() => onDeleteToggle(false)} className={btnClass} style={secondaryStyle}>
+          <button ref={cancelRef} type="button" onClick={() => onDeleteToggle(false)} className={btnClass} style={secondaryStyle}>
             {t("designSystems.cancel")}
           </button>
-        </>
+        </div>
       )}
     </div>
   );
