@@ -14,7 +14,7 @@ await withEditorBrowser(
       );
     await page
       .getByTestId("editor-top-bar")
-      .getByRole("button", { name: "New", exact: true })
+      .getByRole("button", { name: "New File", exact: true })
       .click();
     await page.waitForFunction(
       () => window.__vooEditor?.getDocument()?.isCanvasRoot,

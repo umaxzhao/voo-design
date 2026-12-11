@@ -5,6 +5,7 @@ import { IconChevronUp, IconFrame, IconImage, IconLayers, IconSection } from "..
 import { isSectionNode } from "../editor/frame-selection-unit.js";
 import { isComposingEvent } from "../../shared/ime.js";
 import { useI18n } from "../use_i18n.js";
+import { isComposingEvent } from "../../shared/ime.js";
 
 /**
  * Extracts normalized node context for Agent dispatch.
