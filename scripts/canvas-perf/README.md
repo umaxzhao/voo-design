@@ -18,6 +18,10 @@ node scripts/canvas-perf/bench.mjs --nodes=5000 --scenarios=zoom,drag --profile
 # docs/performance/canvas-camera-lod.md).
 node scripts/canvas-perf/bench.mjs --nodes=5000 --scenarios=pan,zoom --zoom-factor=0.02
 
+# Hardware GPU (headless Chromium with --enable-gpu); the JSON records the
+# WebGL renderer string so a software fallback is never mistaken for a GPU run.
+node scripts/canvas-perf/bench.mjs --nodes=5000 --scenarios=pan,zoom --zoom-factor=0.02 --gpu
+
 # Figma-alignment matrix: runs the real-browser suite behind each canvas action.
 node scripts/canvas-perf/parity.mjs --json=docs/canvas-parity-matrix.json --markdown=docs/canvas-parity-matrix.md
 ```
