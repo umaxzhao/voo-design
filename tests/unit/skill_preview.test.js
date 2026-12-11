@@ -181,3 +181,29 @@ describe("parseSkillPreview escaped link destinations", () => {
     ]);
   });
 });
+
+describe("parseSkillPreview escaped link labels", () => {
+  it("links a label with a backslash-escaped closing bracket", () => {
+    const [block] = parseSkillPreview("See [a \\] b](https://example.com/x) now");
+    expect(block.segments).toEqual([
+      { type: "text", text: "See " },
+      { type: "link", label: "a ] b", href: "https://example.com/x" },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  it("unescapes a backslash-escaped opening bracket in a label", () => {
+    const [block] = parseSkillPreview("[a \\[b](https://example.com/x)");
+    expect(block.segments).toEqual([
+      { type: "link", label: "a [b", href: "https://example.com/x" },
+    ]);
+  });
+
+  it("still links a later link after an escaped opening bracket", () => {
+    const [block] = parseSkillPreview("\\[x\\] then [y](https://example.com/y)");
+    expect(block.segments).toEqual([
+      { type: "text", text: "\\[x\\] then " },
+      { type: "link", label: "y", href: "https://example.com/y" },
+    ]);
+  });
+});

@@ -23,12 +23,19 @@ export function isSafePreviewUrl(url) {
 // An optional title ("Docs", 'Docs' or (Docs)) may follow the destination, as
 // in CommonMark; it is display-only, so it is matched but not captured. Only
 // spaces and tabs are allowed around it, so a link never spans two lines.
+// A label may hold a backslash-escaped bracket (\[ or \]); an unescaped bracket
+// still ends it, so a stray escaped bracket cannot swallow a later link.
 const LINK_PATTERN =
-  /\[([^\]]+)\]\(((?:\\[()]|[^()\s]|\([^()\s]*\))+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*\)/g;
+  /\[((?:\\[\[\]]|[^\[\]])+)\]\(((?:\\[()]|[^()\s]|\([^()\s]*\))+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*\)/g;
 
 /** Resolves CommonMark backslash escapes in a link destination. */
 function unescapeDestination(destination) {
   return destination.replace(/\\([()])/g, "$1");
+}
+
+/** Resolves CommonMark backslash escapes in a link label. */
+function unescapeLabel(label) {
+  return label.replace(/\\([\[\]])/g, "$1");
 }
 
 /** True when the character at `index` is escaped by an odd run of backslashes. */
@@ -47,7 +54,7 @@ function withSegments(block) {
     if (isEscaped(block.text, match.index)) continue;
     if (match.index > last) segments.push({ type: "text", text: block.text.slice(last, match.index) });
     const href = unescapeDestination(match[2]);
-    if (isSafePreviewUrl(href)) segments.push({ type: "link", label: match[1], href });
+    if (isSafePreviewUrl(href)) segments.push({ type: "link", label: unescapeLabel(match[1]), href });
     else segments.push({ type: "text", text: match[0] });
     last = match.index + match[0].length;
   }
