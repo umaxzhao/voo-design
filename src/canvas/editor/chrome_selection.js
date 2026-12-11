@@ -175,6 +175,9 @@ export function drawSelection(
 
   let screenHandles;
   let screenCorners;
+  // The axis-aligned on-screen rect: its extent judges the handle-span
+  // threshold in both branches below.
+  const screenRect = docToScreenRect(rect, viewport);
   if (rotated) {
     ctx.beginPath();
     screenCorners = nodeCorners(node).map(corner => docToScreenPoint(corner, viewport));
@@ -198,8 +201,10 @@ export function drawSelection(
   }
 
   // Figma hides the resize handles once the selection is too small on screen to
-  // grab one without hitting its neighbours. The outline and size label stay.
-  if (withHandles && selectionHandlesVisible(screenHandles)) {
+  // grab one without hitting its neighbours. Judge the node's on-screen rect,
+  // not the snapped painted centrelines, which sit a pixel inside the rect:
+  // a 36px selection's centrelines are only 35px apart.
+  if (withHandles && selectionHandlesVisible(handlePoints(screenRect))) {
     screenHandles.forEach((point) => paintHandle(ctx, point, strokeColor));
 
     // Render Figma-style inner corner radius dot handles for RECT nodes when hovered

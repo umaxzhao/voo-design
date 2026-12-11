@@ -41,6 +41,16 @@ export function createResilientLoader(loader) {
   };
 }
 
+/**
+ * One cached load per attempt. A rejected attempt stays rejected (React.lazy
+ * never retries), so the retry button moves to a new attempt instead of
+ * clearing the user's document.
+ */
+export function moduleForAttempt(load, cache, attempt) {
+  if (!cache.has(attempt)) cache.set(attempt, load());
+  return cache.get(attempt);
+}
+
 class LazyModuleBoundary extends Component {
   constructor(props) {
     super(props);
