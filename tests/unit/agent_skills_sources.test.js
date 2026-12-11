@@ -322,6 +322,14 @@ describe("skillRelevance", () => {
     expect(skillRelevance({ name: "Café" }, "Cafe\u0301")).toBe(3);
     expect(skillRelevance({ name: "ΟΔΟΣ" }, "οδος")).toBe(3);
   });
+
+  it("scores one search with the same words in another order the same", () => {
+    // Matching and history already treat word order and a repeated word as no
+    // change, so the ranking must not demote the same search either.
+    expect(skillRelevance({ name: "Swiss Grid" }, "grid swiss")).toBe(skillRelevance({ name: "Swiss Grid" }, "swiss grid"));
+    expect(skillRelevance({ name: "Design" }, "design design")).toBe(skillRelevance({ name: "Design" }, "design"));
+    expect(skillRelevance({ name: "Design Systems" }, " systems  design ")).toBe(skillRelevance({ name: "Design Systems" }, "design systems"));
+  });
 });
 
 describe("unified list edge states", () => {

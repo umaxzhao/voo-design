@@ -321,10 +321,7 @@ function foldSearchText(value) {
 
 /** Case-insensitive match of a search query against any display field. */
 export function skillMatchesQuery(query, ...fields) {
-  const tokens = foldSearchText(query)
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+  const tokens = searchTokens(query);
   if (!tokens.length) return true;
   const haystack = fields.map((field) => foldSearchText(field));
   // Every token must appear somewhere: "swiss grid" matches "Swiss International Grid".
@@ -336,14 +333,7 @@ const COMBINING_MARK_RE = /\p{M}/u;
 /** Splits text into matched/unmatched segments for the search highlight. */
 export function highlightMatches(text, query) {
   const source = String(text ?? "");
-  const tokens = [
-    ...new Set(
-      foldSearchText(query)
-        .trim()
-        .split(/\s+/)
-        .filter(Boolean),
-    ),
-  ];
+  const tokens = searchTokens(query);
   if (!source || !tokens.length) return [{ text: source, match: false }];
   // Lowercasing can change the length ("İ" -> "i" + combining dot), and so can
   // composing a base with its combining marks, so keep a map from every folded
@@ -404,11 +394,13 @@ export function highlightMatches(text, query) {
 
 /** 3 exact name, 2 prefix / all tokens in the name, 1 name hit, 0 description-only. */
 export function skillRelevance(skill, query) {
-  const tokens = foldSearchText(query).trim().split(/\s+/).filter(Boolean);
+  const tokens = searchTokens(query);
   if (!tokens.length) return 0;
   const name = foldSearchText(skill?.name);
   const joined = tokens.join(" ");
-  if (name === joined) return 3;
+  // Compare word identity, not order: "grid swiss" is the same search as
+  // "swiss grid", so an exact name must not rank lower for it.
+  if (searchTokens(name).join(" ") === joined) return 3;
   if (name.startsWith(joined) || (tokens.length > 1 && tokens.every((token) => name.includes(token)))) return 2;
   if (tokens.some((token) => name.includes(token))) return 1;
   return 0;
