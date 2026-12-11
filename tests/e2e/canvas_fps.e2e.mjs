@@ -173,6 +173,12 @@ try {
     useDesignStore.getState().newVooProject({ label: "PerformanceAudit", width: 1440, height: 900 });
   });
   await page.waitForFunction(() => !!window.__vooEditor, null, { timeout: 60000 });
+  if (process.env.VOO_FPS_SAVED_FILE === "1") await page.evaluate(async () => {
+    // A document with a file path is not mirrored to the draft store, which
+    // isolates autosave cost from rendering in the FPS sample.
+    const { useDesignStore } = await import("/src/store/design_store.js");
+    useDesignStore.setState({ filePath: "/tmp/fps-benchmark.voo" });
+  });
   if (process.env.VOO_WASM_ENGINE === '1') {
     await page.waitForFunction(() => window.__vooEditor?.getWasmEngineStatus?.() === 'ready', null, { timeout: 30000 });
   }
