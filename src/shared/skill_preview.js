@@ -42,7 +42,7 @@ function unescapeDestination(destination) {
 
 /** Resolves CommonMark backslash escapes in a link label. */
 function unescapeLabel(label) {
-  return label.replace(/\\([\[\]])/g, "$1");
+  return label.replace(/\\([\\[\]])/g, "$1");
 }
 
 /** True when the character at `index` is escaped by an odd run of backslashes. */

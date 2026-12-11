@@ -229,6 +229,20 @@ describe("parseSkillPreview escaped link labels", () => {
     ]);
   });
 
+  it("unescapes a backslash-escaped backslash in a label", () => {
+    const [block] = parseSkillPreview("[a \\\\ b](https://example.com/x)");
+    expect(block.segments).toEqual([
+      { type: "link", label: "a \\ b", href: "https://example.com/x" },
+    ]);
+  });
+
+  it("unescapes an escaped backslash before the closing label bracket", () => {
+    const [block] = parseSkillPreview("[a \\\\](https://example.com/x)");
+    expect(block.segments).toEqual([
+      { type: "link", label: "a \\", href: "https://example.com/x" },
+    ]);
+  });
+
   it("still links a later link after an escaped opening bracket", () => {
     const [block] = parseSkillPreview("\\[x\\] then [y](https://example.com/y)");
     expect(block.segments).toEqual([
