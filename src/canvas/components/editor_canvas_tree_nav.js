@@ -163,6 +163,8 @@ export function computeActiveDescendantId(items = [], focusedKey = null) {
 export function handleTreeNavigationKeyDown({
   key,
   shiftKey = false,
+  metaKey = false,
+  ctrlKey = false,
   items = [],
   currentFocusedKey = null,
   anchorLayerId = null,
@@ -213,6 +215,11 @@ export function handleTreeNavigationKeyDown({
   }
 
   if (key === "ArrowDown" || key === "ArrowUp") {
+    // ⌘/Ctrl+↑↓ reorders the stack in the editor shortcut stage; the tree
+    // must not also move focus and selection for the same keydown.
+    if (metaKey || ctrlKey) {
+      return { handled: false, nextFocusedKey: currentFocusedKey };
+    }
     const step = key === "ArrowDown" ? 1 : -1;
     const start =
       currentIndex < 0 ? (step === 1 ? -1 : items.length) : currentIndex;

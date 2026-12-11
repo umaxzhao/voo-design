@@ -319,6 +319,8 @@ export default function useEditorLayerInteractions(model) {
     const res = handleTreeNavigationKeyDown({
       key: event.key,
       shiftKey: event.shiftKey,
+      metaKey: event.metaKey,
+      ctrlKey: event.ctrlKey,
       items: visibleTreeItems,
       currentFocusedKey: currentTreeKey,
       anchorLayerId: anchorIdRef.current || (selectedIds.length > 0 ? selectedIds[0] : null) || (activeIndex >= 0 ? objects[activeIndex]?.id : null),
