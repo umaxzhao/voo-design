@@ -10,6 +10,27 @@ export const ACTION_CLASS =
 const COMPACT_ACTION_CLASS =
   "inline-flex h-7 items-center rounded-lg px-2.5 text-[11px] font-medium outline-none transition-opacity hover:opacity-85 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 disabled:opacity-40";
 
+const channel = (value) => {
+  const c = value / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+
+const contrast = (a, b) => {
+  const luminance = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
+  };
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+/** Keep the design system's own text colour when it clears AA on the button; otherwise use black or white. */
+export function readableActionText(background, preferred) {
+  if (!background?.startsWith("#") || !preferred?.startsWith("#")) return preferred;
+  if (contrast(preferred, background) >= 4.5) return preferred;
+  return contrast("#000000", background) >= contrast("#ffffff", background) ? "#000000" : "#ffffff";
+}
+
 /** Inline name field shared by Rename; the draft resets whenever it remounts. */
 function RenameRow({ initialName, onSubmit, onCancel }) {
   const { t } = useI18n();
@@ -71,7 +92,7 @@ export default function DesignSystemActions({
   const compact = Boolean(boardColors);
   const btnClass = compact ? COMPACT_ACTION_CLASS : ACTION_CLASS;
   const primaryStyle = compact
-    ? { backgroundColor: boardColors.primary, color: boardColors.primaryText }
+    ? { backgroundColor: boardColors.primary, color: readableActionText(boardColors.primary, boardColors.primaryText) }
     : undefined;
   const secondaryStyle = compact
     ? { backgroundColor: boardColors.surfaceMuted, color: boardColors.text }
