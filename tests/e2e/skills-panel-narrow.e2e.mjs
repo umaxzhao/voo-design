@@ -468,12 +468,14 @@ await withEditorBrowser(
     await page.getByTestId("agent-skills-group-builtin").click();
     await page.getByTestId("agent-skills-search").fill("zzz-no-such-skill");
     await page.getByTestId("agent-skills-empty").waitFor({ timeout: 5_000 });
-    await page.getByTestId("agent-skills-show-all").click();
+    await page.getByTestId("agent-skills-show-all").focus();
+    await page.keyboard.press("Enter");
     assert.equal(
       await page.getByTestId("agent-skills-group-builtin").getAttribute("aria-expanded"),
       "true",
       "showing all sources expands the groups",
     );
+    assert.equal(await active(), "agent-skills-search", "showing all sources returns focus to the search field");
 
     await page.getByTestId("agent-skills-search").fill("");
     await page.getByTestId("agent-skills-groups-toggle-all").click();

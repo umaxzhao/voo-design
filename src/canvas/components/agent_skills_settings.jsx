@@ -1478,6 +1478,7 @@ export default function AgentSkillsSettings() {
                   setQuery("");
                   setCollapsedGroups([]);
                   persist("agent.skillGroupCollapsed", []);
+                  searchRef.current?.focus();
                 }}
               >
                 {t("agent.skills.showAllSources")}
