@@ -574,6 +574,103 @@ async function runSharedHistory(browser) {
   }
 }
 
+/** Attribution at 390px with a maximum-length custom bot name. */
+const LONG_BOT_ID = "custom-bot-qa-long";
+const LONG_BOT_NAME = "超长名称测试机器人用于验证归属标签在窄屏下能否干净截断而不溢出";
+
+async function runAttributionNarrow(browser) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    await context.addInitScript(({ botId, botName }) => {
+      localStorage.setItem("voo.agent.customPersonas", JSON.stringify([{
+        id: botId,
+        name: botName,
+        desc: "QA",
+        instructions: "",
+        bot: { codename: botName, role: "QA", shape: "hexagon", color: "#FF6B00", eyeStyle: "square" },
+      }]));
+      localStorage.setItem("voo.agent.activePersonaId", botId);
+      localStorage.setItem("voo.agent.dockBotIds", JSON.stringify([botId]));
+      localStorage.setItem("agent.modelByBot", JSON.stringify({ [botId]: "credits::voo-trial" }));
+      localStorage.setItem("voo_design_agent_sessions_v1", JSON.stringify([{
+        id: "session_qa", title: "QA", createdAt: 1, updatedAt: 1, history: [],
+        messages: [{ kind: "text", role: "assistant", content: "hello", botId }],
+      }]));
+    }, { botId: LONG_BOT_ID, botName: LONG_BOT_NAME });
+
+    const page = await context.newPage();
+    page.on("pageerror", (error) => pageErrors.push(error.stack ?? String(error)));
+    await page.goto(`${origin}/?voo-test=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await page.waitForTimeout(2500);
+    await openEditorAndPanel(page);
+
+    const measured = await page.evaluate((botId) => {
+      const badge = document.querySelector(`[data-testid="message-bot-badge"][data-bot-id="${botId}"]`);
+      const badgeName = badge?.querySelector("span");
+      const avatar = badge?.querySelector("svg");
+      const composer = document.querySelector('[data-testid="agent-composer-bot-identity"]');
+      const composerName = composer?.querySelector("span");
+      const panel = document.querySelector('[data-testid="agent-panel"]');
+      const rect = (element) => {
+        if (!element) return null;
+        const box = element.getBoundingClientRect();
+        return { x: box.x, right: box.right, width: box.width };
+      };
+      const style = (element) => {
+        if (!element) return null;
+        const computed = getComputedStyle(element);
+        return { overflow: computed.overflow, textOverflow: computed.textOverflow, whiteSpace: computed.whiteSpace };
+      };
+      return {
+        badgeAria: badge?.getAttribute("aria-label") ?? "",
+        badgeText: badgeName?.textContent ?? "",
+        badgeNameStyle: style(badgeName),
+        badgeNameTruncated: badgeName ? badgeName.scrollWidth > badgeName.clientWidth : false,
+        badgeBox: rect(badge),
+        avatarWidth: avatar?.getBoundingClientRect().width ?? 0,
+        composerAria: composer?.getAttribute("aria-label") ?? "",
+        composerBox: rect(composer),
+        composerNameStyle: style(composerName),
+        composerNameTruncated: composerName ? composerName.scrollWidth > composerName.clientWidth : false,
+        panelBox: rect(panel),
+        panelOverflow: panel ? panel.scrollWidth - panel.clientWidth : null,
+        overflowing: panel
+          ? [...panel.querySelectorAll("*")]
+              .map((element) => ({ element, box: element.getBoundingClientRect() }))
+              .filter(({ box }) => box.right > rect(panel).right + 1 || box.width > rect(panel).width + 1)
+              .slice(0, 8)
+              .map(({ element, box }) => ({
+                tag: element.tagName,
+                testid: element.getAttribute("data-testid"),
+                className: String(element.getAttribute("class") ?? "").slice(0, 80),
+                right: Math.round(box.right),
+                width: Math.round(box.width),
+              }))
+          : [],
+        viewport: window.innerWidth,
+      };
+    }, LONG_BOT_ID);
+
+    const expectedName = LONG_BOT_NAME.slice(0, 40);
+    assert.match(measured.badgeAria, new RegExp(expectedName), "aria-label keeps the full name");
+    assert.equal(measured.badgeNameStyle.textOverflow, "ellipsis");
+    assert.equal(measured.badgeNameStyle.overflow, "hidden");
+    assert.equal(measured.badgeNameStyle.whiteSpace, "nowrap");
+    assert.equal(measured.badgeNameTruncated, true, "the codename should truncate");
+    assert.ok(measured.avatarWidth > 0, "the avatar should stay visible");
+    assert.ok(measured.badgeBox.right <= measured.panelBox.right + 0.5, "the badge should stay inside the panel");
+    assert.match(measured.composerAria, new RegExp(expectedName), "the composer aria-label keeps the full name");
+    assert.ok(measured.composerBox.x >= 0 && measured.composerBox.right <= measured.viewport + 0.5, `the composer indicator should stay in the viewport: ${JSON.stringify(measured.composerBox)}`);
+    assert.equal(measured.composerNameStyle.textOverflow, "ellipsis");
+    assert.equal(measured.composerNameTruncated, true, "the composer name should truncate");
+    if (measured.panelOverflow > 1) console.log("OVERFLOW DIAG", JSON.stringify(measured.overflowing, null, 1));
+    assert.ok(measured.panelOverflow <= 1, `the panel should not scroll horizontally: ${measured.panelOverflow}`);
+    console.log(`PASS attribution at 390px: badge and composer truncate "${measured.badgeText.slice(0, 12)}…", aria keeps ${expectedName.length} chars`);
+  } finally {
+    await context.close();
+  }
+}
+
 try {
   browser = await launchBrowser();
   const windowA = await openWindow("general");
@@ -637,6 +734,9 @@ try {
 
   // 10. Conversation history is panel-level and shared across bots.
   await runSharedHistory(browser);
+
+  // 11. Attribution at 390px with a maximum-length bot name.
+  await runAttributionNarrow(browser);
 
   assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join("\n")}`);
   console.log("agent_multi_bot_models: PASS");

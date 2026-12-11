@@ -24,10 +24,10 @@ export default function MessageBotBadge({ item, t }) {
       data-testid="message-bot-badge"
       data-bot-id={bot.id}
       aria-label={t("agent.message.byBot", { bot: name })}
-      className="flex items-center gap-1.5 px-1 text-[11px] font-medium text-neutral-400"
+      className="flex min-w-0 max-w-full items-center gap-1.5 px-1 text-[11px] font-medium text-neutral-400"
     >
       <DesignBotAvatar bot={bot} size={16} />
-      <span>{name}</span>
+      <span className="truncate" title={name}>{name}</span>
     </div>
   );
 }

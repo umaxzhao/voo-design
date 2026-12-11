@@ -295,3 +295,13 @@ e2e 新增场景：同一窗口里 Voo 输入 `draft for Voo`，切到 Hex 时�
 - `tests/unit/agent_message_bot_badge.test.jsx`：消息显示自己的 Bot 名称/头像/aria-label；旧消息回退 Voo；composer 显示 Hex 将回答。
 - e2e 共享历史场景：Voo 发消息后切到 Hex，Voo 消息仍标记为 Voo，composer 变为 Hex；Hex 发消息后标记 Hex；切回 Voo 后两种作者标记都保留。
 - 相关单测连续两次 40 文件 / 387 用例通过；e2e 连续两次 PASS。
+
+### 9.13 390px 与超长 Bot 名称下的归属显示
+
+用 31 个中文字符的自定义 Bot 名称在 390×844 视口实测：
+
+- 消息归属徽标：头像仍可见，codename 使用 `truncate`（`overflow:hidden`、`text-overflow:ellipsis`、`white-space:nowrap`）并确实被截断；`aria-label` 保留完整名称（“Produced by …”）。
+- 输入框指示器：完整落在视口内（left≥0、right≤390），名称同样截断，`aria-label` 保留完整名称。
+- 面板没有水平滚动（`scrollWidth === clientWidth`）。首次运行时发现面板横向溢出 237px，原因是 Agent 面板头部的 Bot 切换按钮 `shrink-0` 且 codename 没有截断（按钮宽 417px）；已改为 `min-w-0` + `truncate` 并让 chevron `shrink-0`。
+
+相关单测连续两次 40 文件 / 387 用例通过；e2e 连续两次 PASS（`PASS attribution at 390px: badge and composer truncate "超长名称测试机器人用于验…", aria keeps 31 chars`）。

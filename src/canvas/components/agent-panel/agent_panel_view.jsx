@@ -104,12 +104,12 @@ export default function AgentPanelView({
           aria-expanded={Boolean(botMenuOpen)}
           aria-controls={botMenuOpen ? "design-bot-menu" : undefined}
           data-testid="design-bot-trigger"
-          className={`flex shrink-0 items-center gap-2 rounded-xl px-2 py-1 text-left transition-colors hover:bg-white/[0.08] ${
+          className={`flex min-w-0 shrink items-center gap-2 rounded-xl px-2 py-1 text-left transition-colors hover:bg-white/[0.08] ${
             botMenuOpen ? "bg-white/[0.08]" : ""
           }`}
         >
           <DesignBotAvatar bot={resolvedBot} size={20} />
-          <span className="text-[12px] font-semibold text-neutral-100">
+          <span className="truncate text-[12px] font-semibold text-neutral-100" title={resolvedBot.bot.codename}>
             {resolvedBot.bot.codename}
           </span>
           <ChevronDown
