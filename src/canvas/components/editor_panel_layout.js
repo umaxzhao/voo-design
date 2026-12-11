@@ -84,6 +84,8 @@ const SCENE_RAIL_MIN_WIDTH = 640;
  *   measured engine stage has a different width.
  *   `reserveBothPanels` keeps both side bands clear when both panels are shown
  *   in a narrow editor.
+ *   `commentsOpen` disables the compact rails: the comments drawer restores
+ *   the regular floating columns, so Fit must reserve them again.
  * @returns {{ wide: boolean, insets: { left: number, right: number, top: number, bottom: number } }}
  *   `wide`: both panel columns fit at this width. It remains false when the
  *   caller reserves both panels explicitly in a narrower stage.
@@ -96,6 +98,7 @@ export function editorPanelLayout({
   panelWide,
   reserveBothPanels = false,
   compactRail = false,
+  commentsOpen = false,
 }) {
   const width = Number(stageWidth) || 0;
   const vertical = {
@@ -103,8 +106,10 @@ export function editorPanelLayout({
     bottom: EDITOR_ZOOM_INSET,
   };
   // Both panels are slim rails at the stage edges: nothing to reserve for a
-  // full inspector, so the artboard keeps the middle of the stage.
-  if (compactRail) {
+  // full inspector, so the artboard keeps the middle of the stage. The rail
+  // CSS is inactive while the comments drawer is open, so the regular
+  // columns come back in that state.
+  if (compactRail && !commentsOpen) {
     return {
       wide: false,
       insets: {
@@ -201,6 +206,7 @@ export function editorPageFitInsets({
   swapped = false,
   panelWide,
   compactRail = false,
+  commentsOpen = false,
   layersPanelShown = false,
   propertiesOpen = false,
   historyOpen = false,
@@ -212,6 +218,7 @@ export function editorPageFitInsets({
     swapped,
     panelWide,
     compactRail,
+    commentsOpen,
     reserveBothPanels: shouldReserveBothPanelInsets({
       layersPanelShown,
       propertiesOpen,

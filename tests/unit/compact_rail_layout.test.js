@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { COMPACT_RAIL_QUERY, subscribeToCompactRail } from "../../src/canvas/use_is_compact_rail.js";
 import {
+  ADD_CANVAS_ALLOWANCE,
   COMPACT_RAIL_INSET,
+  EDITOR_PANEL_INSET,
+  editorPageFitInsets,
   editorPanelLayout,
   editorPanelVisibility,
 } from "../../src/canvas/components/editor_panel_layout.js";
@@ -47,6 +50,31 @@ describe("compact rail layout (tablet band)", () => {
     expect(insets.left).toBeLessThan(80);
   });
 
+  it("opens the full panel column while comments are open", () => {
+    // The rail CSS only applies while comments are closed; opening the
+    // comments drawer restores the regular floating columns. Fit must follow
+    // that state instead of reserving two 44px pills under a 256px panel.
+    const { insets } = editorPanelLayout({
+      stageWidth: 900,
+      compactRail: true,
+      commentsOpen: true,
+    });
+    expect(insets.left).toBe(EDITOR_PANEL_INSET);
+    expect(insets.right).toBe(ADD_CANVAS_ALLOWANCE);
+  });
+
+  it("reserves both full columns for Fit while comments are open", () => {
+    const insets = editorPageFitInsets({
+      stageWidth: 900,
+      compactRail: true,
+      commentsOpen: true,
+      layersPanelShown: true,
+      propertiesOpen: true,
+    });
+    expect(insets.left).toBe(EDITOR_PANEL_INSET);
+    expect(insets.right).toBe(EDITOR_PANEL_INSET + ADD_CANVAS_ALLOWANCE);
+  });
+
   it("fits the artboard with the rail insets, not the full inspector", () => {
     // The editor only puts the camera on the rail layout when the shared
     // camera hook knows the band: without it, Fit reserves two 256px panel
@@ -59,11 +87,19 @@ describe("compact rail layout (tablet band)", () => {
     expect(hook).toContain("compactRail");
     const calls = [...hook.matchAll(/editorPanelLayout\(\{([\s\S]*?)\}\)/g)];
     expect(calls.length).toBeGreaterThan(0);
-    for (const call of calls) expect(call[1]).toContain("compactRail");
+    for (const call of calls) {
+      expect(call[1]).toContain("compactRail");
+      // The rail band is inactive while the comments drawer is open.
+      expect(call[1]).toContain("commentsOpen");
+    }
     const editor = readFileSync("src/canvas/components/image_editor.jsx", "utf8");
     const start = editor.indexOf("useEditorSharedCamera({");
     const callSite = editor.slice(start, editor.indexOf("});", start));
     expect(callSite).toContain("compactRail");
+    expect(callSite).toContain("commentsOpen");
+    const fitStart = editor.indexOf("editorPageFitInsets({");
+    const fitCall = editor.slice(fitStart, editor.indexOf("})", fitStart));
+    expect(fitCall).toContain("commentsOpen");
   });
 
   it("renders Layers as well as the inspector in the rail band", () => {
