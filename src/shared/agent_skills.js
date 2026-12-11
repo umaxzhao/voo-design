@@ -311,6 +311,11 @@ export function highlightMatches(text, query) {
   }
   // A start boundary maps to the start of its character; an end boundary maps
   // to the end, so a one-unit query on "İ" highlights "İ" instead of nothing.
+  // Lowercasing is also context-sensitive ("ΟΔΟΣ" ends in a final sigma), so
+  // prefer the whole-string fold skillMatchesQuery uses when the unit counts
+  // still line up; otherwise keep the per-character fold that the map describes.
+  const wholeLower = source.toLowerCase();
+  if (wholeLower.length === foldedUnits.length) lower = wholeLower;
   const sourceStart = (boundary) => foldedUnits[boundary]?.start ?? source.length;
   const sourceEnd = (boundary) => (boundary > 0 ? foldedUnits[Math.min(boundary, foldedUnits.length) - 1].end : 0);
   const ranges = [];

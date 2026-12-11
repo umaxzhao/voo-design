@@ -1034,6 +1034,16 @@ describe("highlightMatches", () => {
     expect(segments.every((segment) => segment.text.length > 0)).toBe(true);
   });
 
+  it("folds context-sensitive lowercase the same way as the list filter", () => {
+    // "ΟΔΟΣ".toLowerCase() ends in a final sigma ("οδος"), while folding each
+    // character gives "οδοσ". skillMatchesQuery matches the whole-string fold,
+    // so a listed skill must not lose its highlight.
+    expect(skillMatchesQuery("οδος", "ΟΔΟΣ")).toBe(true);
+    const segments = highlightMatches("ΟΔΟΣ", "οδος");
+    expect(segments.map((segment) => segment.text).join("")).toBe("ΟΔΟΣ");
+    expect(segments.filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["ΟΔΟΣ"]);
+  });
+
   it("returns one plain segment without a query or match", () => {
     expect(highlightMatches("Anything", "")).toEqual([{ text: "Anything", match: false }]);
     expect(highlightMatches("Anything", "zzz")).toEqual([{ text: "Anything", match: false }]);
