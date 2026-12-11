@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { checkCn, checkCnIndexSync, checkDesignIndexes, checkGetdesign, checkGetdesignIndexSync, checkStringers } from "../../scripts/check-design-indexes.mjs";
+import { checkCatalog, checkCn, checkCnIndexSync, checkDesignIndexes, checkGetdesign, checkGetdesignIndexSync, checkScreenbench, checkStringers, checkStringersBrands } from "../../scripts/check-design-indexes.mjs";
 import { buildGetdesignSystems } from "../../scripts/build-getdesign-index.mjs";
 import { CN_STYLES } from "../../src/canvas/cn_styles_index.js";
 import { STRINGERS_STYLES } from "../../src/canvas/stringers_styles_index.js";
+import { STRINGERS_BRANDS } from "../../src/canvas/stringers_brands_index.js";
+import { SCREENBENCH_STYLES } from "../../src/canvas/screenbench_styles_index.js";
 import { GETDESIGN_MD_SYSTEMS } from "../../src/canvas/getdesign_md_index.js";
 
 describe("design index check", () => {
@@ -23,6 +25,48 @@ describe("design index check", () => {
     expect(cn.uniqueIds).toBe(cn.entries);
     expect(cn.uniqueSlugs).toBe(cn.entries);
     expect(cn.problems).toEqual([]);
+  });
+
+  it("gates the ScreenBench and Stringers brand indexes too", () => {
+    // CATALOG_DESIGN_SYSTEMS ships all five catalog sources, but only
+    // Stringers, getdesign and cn had a check. A duplicate id or an
+    // unregistered hue in the 300-brand or 28-style index passed the gate
+    // unnoticed because nothing ever read those two files.
+    const screenbench = checkScreenbench();
+    expect(screenbench.entries).toBe(SCREENBENCH_STYLES.length);
+    expect(screenbench.uniqueIds).toBe(screenbench.entries);
+    expect(screenbench.problems).toEqual([]);
+    const brands = checkStringersBrands();
+    expect(brands.entries).toBe(STRINGERS_BRANDS.length);
+    expect(brands.uniqueIds).toBe(brands.entries);
+    expect(brands.problems).toEqual([]);
+    // The registry gate behind checkSection is what makes the two new checks
+    // part of `npm run check:indexes`, not just standalone functions.
+    const report = checkCatalog();
+    expect(report.problems).toEqual([]);
+  });
+
+  it("fails a ScreenBench or brand entry with a duplicate, a bad palette or an unknown family", () => {
+    const sb = SCREENBENCH_STYLES[0];
+    const sbReport = checkScreenbench([
+      { ...sb, id: "sb-broken", appTypes: ["not-a-family"], colors: { ...sb.colors, brand: "red" } },
+      { ...sb, id: "sb-broken" },
+    ]);
+    expect(sbReport.problems).toEqual(expect.arrayContaining([
+      "sb-broken: unknown family not-a-family",
+      "sb-broken: bad brand",
+      "duplicate id sb-broken",
+    ]));
+    const brand = STRINGERS_BRANDS[0];
+    const brandReport = checkStringersBrands([
+      { ...brand, id: "brand-broken", appTypes: ["not-a-family"], colors: { ...brand.colors, ink: "#12345" } },
+      { ...brand, id: "brand-broken" },
+    ]);
+    expect(brandReport.problems).toEqual(expect.arrayContaining([
+      "brand-broken: unknown family not-a-family",
+      "brand-broken: bad ink",
+      "duplicate id brand-broken",
+    ]));
   });
 
   it("fails a cn index with a duplicate, a bad palette or an unknown family", () => {

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Validates the Stringers, getdesign and cn-* community catalog indexes:
- * duplicate ids or slugs, missing required fields, and malformed entries.
+ * Validates every community catalog index the registry ships (Stringers
+ * styles, Stringers brands, getdesign, ScreenBench and cn-*): duplicate ids or
+ * slugs, missing required fields, and malformed entries.
  *
  *   npm run check:indexes
  *
@@ -11,6 +12,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { STRINGERS_APP_TYPES, STRINGERS_STYLES } from "../src/canvas/stringers_styles_index.js";
+import { STRINGERS_BRAND_TYPES, STRINGERS_BRANDS } from "../src/canvas/stringers_brands_index.js";
+import { SCREENBENCH_STYLES } from "../src/canvas/screenbench_styles_index.js";
 import { GETDESIGN_MD_CATEGORIES, GETDESIGN_MD_SYSTEMS } from "../src/canvas/getdesign_md_index.js";
 import { CN_STYLES } from "../src/canvas/cn_styles_index.js";
 import { buildCnEntries } from "./build-cn-styles-index.mjs";
@@ -22,7 +25,7 @@ const HEX = /^#[0-9A-Fa-f]{6}$/;
 
 /**
  * Every palette role the semantic tokens resolve (surfaceMuted, textMuted,
- * divider, actionHover, actionText), shared by all three catalog checks: a
+ * divider, actionHover, actionText), shared by every catalog check: a
  * per-check list is how Stringers and getdesign kept validating only
  * paper/ink/brand after the cn check was widened.
  */
@@ -63,6 +66,42 @@ export function checkStringers(entries = Object.values(STRINGERS_STYLES)) {
     }
   }
   return { entries: entries.length, uniqueIds: new Set(entries.map((entry) => entry.id)).size, uniqueSlugs: new Set(entries.map(slugOf)).size, problems };
+}
+
+/**
+ * The ScreenBench and Stringers brand indexes share the Stringers entry shape
+ * (and CATALOG_DESIGN_SYSTEMS ships both), so they get the same structural
+ * gate. `slugOf` differs per index: ScreenBench has no per-entry slug field,
+ * while a brand's spec lives under its own slug.
+ */
+export function checkScreenbench(entries = SCREENBENCH_STYLES) {
+  return checkCatalogIndex("ScreenBench", entries, {
+    families: new Set(STRINGERS_APP_TYPES.map((item) => item.slug)),
+    slugOf: (entry) => entry.id,
+  });
+}
+
+export function checkStringersBrands(entries = STRINGERS_BRANDS) {
+  return checkCatalogIndex("Stringers brands", entries, {
+    families: new Set(STRINGERS_BRAND_TYPES.map((item) => item.slug)),
+    slugOf: (entry) => entry.slug ?? entry.id,
+  });
+}
+
+/** Shared shape check for the two catalog indexes built like Stringers. */
+function checkCatalogIndex(label, entries, { families, slugOf }) {
+  const problems = [];
+  for (const slug of duplicates(entries.map((entry) => entry.id))) problems.push(`duplicate id ${slug}`);
+  for (const slug of duplicates(entries.map(slugOf))) problems.push(`duplicate slug ${slug}`);
+  for (const entry of entries) {
+    if (!entry.name) problems.push(`${entry.id}: no name`);
+    if (!entry.font) problems.push(`${entry.id}: no font`);
+    if (!["light", "dark"].includes(entry.mode)) problems.push(`${entry.id}: bad mode`);
+    for (const role of PALETTE_ROLES) if (!HEX.test(entry.colors?.[role] ?? "")) problems.push(`${entry.id}: bad ${role}`);
+    if (!(entry.appTypes ?? []).length) problems.push(`${entry.id}: no appTypes`);
+    for (const type of entry.appTypes ?? []) if (!families.has(type)) problems.push(`${entry.id}: unknown family ${type}`);
+  }
+  return { label, entries: entries.length, uniqueIds: new Set(entries.map((entry) => entry.id)).size, uniqueSlugs: new Set(entries.map(slugOf)).size, problems };
 }
 
 export function checkGetdesign(entries = Object.values(GETDESIGN_MD_SYSTEMS)) {
@@ -191,29 +230,38 @@ export function checkGetdesignIndexSync(entries = Object.values(GETDESIGN_MD_SYS
   return { entries: entries.length, problems };
 }
 
-export function checkDesignIndexes() {
-  const stringers = checkStringers();
-  const getdesign = checkGetdesign();
-  getdesign.problems.push(...checkGetdesignIndexSync().problems);
-  const cn = checkCn();
-  cn.problems.push(...checkCnIndexSync().problems);
-  return {
-    stringers,
-    getdesign,
-    cn,
-    problems: [
-      ...stringers.problems.map((p) => `stringers: ${p}`),
-      ...getdesign.problems.map((p) => `getdesign: ${p}`),
-      ...cn.problems.map((p) => `cn: ${p}`),
-    ],
+/**
+ * Every catalog index the registry serves, keyed by the name the CLI prints.
+ * One list so a newly shipped index cannot be added to the registry but
+ * forgotten by the gate (which is exactly how ScreenBench and the brand index
+ * stayed unchecked while their entries reached the design system).
+ */
+export function checkCatalog() {
+  const indexes = {
+    stringers: checkStringers(),
+    "stringers-brands": checkStringersBrands(),
+    screenbench: checkScreenbench(),
+    getdesign: checkGetdesign(),
+    cn: checkCn(),
   };
+  indexes.getdesign.problems.push(...checkGetdesignIndexSync().problems);
+  indexes.cn.problems.push(...checkCnIndexSync().problems);
+  const problems = Object.entries(indexes).flatMap(([name, index]) =>
+    index.problems.map((problem) => `${name}: ${problem}`),
+  );
+  return { indexes, problems };
+}
+
+export function checkDesignIndexes() {
+  const { indexes, problems } = checkCatalog();
+  return { ...indexes, problems };
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop())) {
-  const report = checkDesignIndexes();
-  for (const [name, index] of [["stringers", report.stringers], ["getdesign", report.getdesign], ["cn", report.cn]]) {
+  const { indexes, problems } = checkCatalog();
+  for (const [name, index] of Object.entries(indexes)) {
     console.log(`${name}: ${index.entries} entries · ${index.uniqueIds} unique ids · ${index.uniqueSlugs} unique slugs · ${index.problems.length} problems`);
     for (const problem of index.problems.slice(0, 10)) console.log(`  - ${problem}`);
   }
-  process.exitCode = report.problems.length ? 1 : 0;
+  process.exitCode = problems.length ? 1 : 0;
 }
