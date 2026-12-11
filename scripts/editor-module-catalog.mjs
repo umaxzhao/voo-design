@@ -153,7 +153,7 @@ export const EDITOR_MODULES = [
     suites: [
       "editor-canvas-navigation", "editor-snapping", "drag-outside-canvas", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
       "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "canvas-drag-camera", "canvas-touch-pan", "canvas-touch-inertia", "canvas-large-document", "canvas-handle-boundary",
-      "editor-motion-timeline", "motion-multi-retime-undo", "four-corner-handles", "resume-export", "editor-grid-panels",
+      "editor-motion-timeline", "motion-multi-retime-undo", "bezier-keyboard", "four-corner-handles", "resume-export", "editor-grid-panels",
     ],
     remaining: [
       "Hardware FPS/memory gates run separately; passing geometry tests does not establish performance parity.",
