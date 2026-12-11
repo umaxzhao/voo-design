@@ -794,6 +794,29 @@ welcome 标题在 88 ms 可见，first paint 24 ms。
   常量；若双击保护要更保守，可提高到 500 ms（`editorInteractive` 会相应增加约
   200 ms）。本轮不做代码改动。
 
+### 5.28 后续：长会话内存（100 次编辑、20 次导入、20 次导出）
+
+一个 Node 会话，10k FIG 夹具，每轮 20 次 `updateNodes`（20 个节点）+ 4 次
+`figBytesToVooFileStreaming` + 4 次 `buildFigContainer`/`serializeFigFile`，
+共 5 轮（100 次编辑、20 次导入、20 次导出），每次检查点前强制 `gc()`：
+
+| 检查点 | 保留堆 MB | RSS MB |
+| --- | ---: | ---: |
+| start | 21.9 | 150.3 |
+| round 1 | 24.0 | 309.7 |
+| round 2 | 23.9 | 328.2 |
+| round 3 | 24.1 | 330.4 |
+| round 4 | 22.9 | 331.7 |
+| round 5 | 22.6 | 331.9 |
+| 增长 | **+0.7** | +181.6 |
+
+第二次运行结果相同（堆 +0.9 MB，RSS 同样在第 2 轮后趋平）。
+
+- 保留 JS 堆稳定在约 22–24 MB，增长远低于阈值：**没有发现泄漏**，因此没有做
+  “定位保留对象并修复”的步骤，也没有新增测试。
+- RSS 的 +182 MB 是 V8/分配器保留的页（堆本身是平的，且第 2 轮后不再增长），
+  不是仍被引用的对象。`arrayBuffers` 增长 +0.1 MB。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
