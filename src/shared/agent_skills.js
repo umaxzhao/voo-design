@@ -140,6 +140,11 @@ function normalizeSearchHistoryEntry(value) {
   return String(value ?? "").trim().replace(/\s+/g, " ");
 }
 
+/** The identity matching gives a search: every word counts once, in any order. */
+function searchHistoryKey(value) {
+  return [...new Set(String(value ?? "").toLowerCase().split(/\s+/).filter(Boolean))].sort().join(" ");
+}
+
 /** Cleans a stored search history: strings only, trimmed, unique, capped. */
 export function resolveSearchHistory(stored) {
   const list = Array.isArray(stored) ? stored : [];
@@ -148,8 +153,9 @@ export function resolveSearchHistory(stored) {
   for (const entry of list) {
     if (typeof entry !== "string") continue;
     const value = normalizeSearchHistoryEntry(entry);
-    if (!value || seen.has(value.toLowerCase())) continue;
-    seen.add(value.toLowerCase());
+    const key = searchHistoryKey(value);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
     out.push(value);
     if (out.length >= MAX_SEARCH_HISTORY) break;
   }
