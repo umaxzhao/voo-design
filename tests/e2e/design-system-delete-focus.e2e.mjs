@@ -53,5 +53,32 @@ await withEditorBrowser(async ({ page }) => {
   if (!afterConfirm.inDrawer) throw new Error(`Focus left Settings after confirming delete: ${afterConfirm.active}`);
   if (afterConfirm.role !== "tab") throw new Error(`Focus should land on the selected system tab: ${afterConfirm.active}`);
   if (!afterConfirm.drawerOpen) throw new Error("Deleting a system must not close Settings");
+
+  // Rename replaces the actions row with an input: cancelling or submitting
+  // must hand focus back to the Rename button, not to body.
+  const activeInDrawer = () => page.evaluate(() => ({
+    text: document.activeElement?.innerText?.trim().slice(0, 40) ?? document.activeElement?.tagName,
+    inDrawer: Boolean(document.activeElement?.closest('[data-testid="settings-drawer"]')),
+  }));
+  // The delete above left Auto selected, which has no actions row: pick a preset
+  // and duplicate it so a custom system with Rename is selected again.
+  await page.getByTestId("design-system-item-gd-anthropic").click();
+  await page.waitForTimeout(400);
+  await page.getByRole("button", { name: "Duplicate" }).first().click();
+  await page.waitForTimeout(500);
+  await page.getByRole("button", { name: "Rename" }).first().click();
+  await page.waitForTimeout(300);
+  await page.getByRole("button", { name: "Cancel", exact: true }).first().click();
+  await page.waitForTimeout(300);
+  const afterRenameCancel = await activeInDrawer();
+  console.log(JSON.stringify({ afterRenameCancel }));
+  if (!afterRenameCancel.inDrawer) throw new Error(`Focus left Settings after cancelling rename: ${afterRenameCancel.text}`);
+  await page.getByRole("button", { name: "Rename" }).first().click();
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(500);
+  const afterRenameSubmit = await activeInDrawer();
+  console.log(JSON.stringify({ afterRenameSubmit }));
+  if (!afterRenameSubmit.inDrawer) throw new Error(`Focus left Settings after renaming: ${afterRenameSubmit.text}`);
   console.log("design system delete focus e2e passed");
 }, { mcpLink: false, openDocument: false });

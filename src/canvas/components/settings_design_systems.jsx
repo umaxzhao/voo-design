@@ -206,7 +206,18 @@ export default function SettingsDesignSystems() {
     await commit(list);
     dispatch({ type: "rename", value: false });
     setStatus(t("designSystems.renamed"));
+    focusRename();
   });
+
+  // The rename row replaces the actions row (a different element tree), so the
+  // Rename trigger remounts: hand focus back to it once React committed.
+  const focusRename = () => {
+    requestAnimationFrame(() => document.querySelector('[data-testid="design-system-rename"]')?.focus());
+  };
+  const toggleRename = (value) => {
+    dispatch({ type: "rename", value });
+    if (!value) focusRename();
+  };
 
   const remove = () => run(async () => {
     await commit(deleteDesignSystem(custom, selected.id));
@@ -357,7 +368,7 @@ export default function SettingsDesignSystems() {
                 confirmingDelete={state.confirmingDelete}
                 onUse={use}
                 onDuplicate={duplicate}
-                onRenameToggle={(value) => dispatch({ type: "rename", value })}
+                onRenameToggle={toggleRename}
                 onRename={rename}
                 onDeleteToggle={(value) => dispatch({ type: "confirmDelete", value })}
                 onDelete={remove}
@@ -377,7 +388,7 @@ export default function SettingsDesignSystems() {
                   confirmingDelete={state.confirmingDelete}
                   onUse={use}
                   onDuplicate={duplicate}
-                  onRenameToggle={(value) => dispatch({ type: "rename", value })}
+                  onRenameToggle={toggleRename}
                   onRename={rename}
                   onDeleteToggle={(value) => dispatch({ type: "confirmDelete", value })}
                   onDelete={remove}

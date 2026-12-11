@@ -36,6 +36,7 @@ entries and what was measured (1440x1000, dark theme, axe 4.10.2).
 Notes:
 
 - `meta-viewport` is the known product decision (the editor keeps zoom disabled).
+- The inline rename row in the Design systems tab returns focus to Rename on cancel and on submit (`design-system-delete-focus`).
 - The "In use" badge contrast (`design_system_cards.jsx` `BADGE_CLASS`, 4.24:1)
   was raised from `neutral-400` to `neutral-300` in the same pass.
 - Remaining: the two confirm-button contrast nodes.

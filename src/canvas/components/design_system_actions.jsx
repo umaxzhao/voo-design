@@ -86,7 +86,7 @@ export default function DesignSystemActions({
         {t("designSystems.use")}
       </button>
       {!system.builtIn && (
-        <button type="button" onClick={() => onRenameToggle(true)} className={btnClass} style={secondaryStyle}>
+        <button data-testid="design-system-rename" type="button" onClick={() => onRenameToggle(true)} className={btnClass} style={secondaryStyle}>
           {t("designSystems.rename")}
         </button>
       )}
