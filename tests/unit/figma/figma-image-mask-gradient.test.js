@@ -25,12 +25,14 @@ describe("native FIG images, image masks and gradients", () => {
       "Overlay",
       "BallMask Background",
       "IconImage",
+      "RotatedImage",
+      "FilteredImage",
     ]);
     for (const node of imageNodes) expect(node.imageId).toMatch(/^img-/);
     // Ellipses keep their shape but still carry the native image paint.
     expect(byName(nodes, "Ball")).toMatchObject({ kind: "ellipse", imageScaleMode: "fill" });
     expect(byName(nodes, "Ball").imageId).toMatch(/^img-/);
-    expect(Object.keys(result.assets)).toHaveLength(1);
+    expect(Object.keys(result.assets)).toHaveLength(2);
   });
 
   it("uses a frame with an image fill as a mask for the layers above it", async () => {
@@ -48,6 +50,23 @@ describe("native FIG images, image masks and gradients", () => {
     const mask = byName(reopened.nodes, "BallMask");
     expect(mask.maskBase).toBe(true);
     expect(byName(reopened.nodes, "Shade").clipTo).toBe(mask.id);
+  });
+
+  it("maps image strokes, region image fills, paint rotation and filters", async () => {
+    const nodes = (await importFixture()).pages[0].nodes;
+    const stroke = byName(nodes, "StrokeImage");
+    expect(stroke.strokeWidth).toBe(8);
+    expect(stroke.stroke).toMatch(/^data:image\/png;base64,/);
+    expect(stroke.strokeImageId).toMatch(/^img-/);
+
+    const regionIcon = byName(nodes, "RegionIcon");
+    const regions = nodes.filter((node) => node.parentId === regionIcon.id);
+    expect(regions).toHaveLength(2);
+    expect(regions[0].fill).toBe("#ff0000");
+    expect(regions[1].imageId).toMatch(/^img-/);
+
+    expect(byName(nodes, "RotatedImage")).toMatchObject({ imageRotation: 90, imageScaleMode: "fill" });
+    expect(byName(nodes, "FilteredImage").adjustments.exposure).toMatchObject({ enabled: true, value: 1 });
   });
 
   it("maps a radial gradient's native scale into the editor geometry", async () => {
@@ -81,7 +100,7 @@ describe("native FIG images, image masks and gradients", () => {
     const result = await figBytesToVooFileStreaming(await fixtureBytes(), {
       onAsset: ({ assetId, buffer }) => assets.push({ assetId, bytes: buffer.byteLength }),
     });
-    expect(assets).toHaveLength(1);
+    expect(assets).toHaveLength(2);
     expect(assets[0].assetId).toMatch(/^img-/);
     expect(assets[0].bytes).toBeGreaterThan(0);
     expect(result.layerCount).toBeGreaterThan(0);

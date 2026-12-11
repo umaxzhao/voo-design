@@ -10,5 +10,10 @@ export function figmaImagePaint(paint) {
     if (Math.abs(determinant) > 1e-10) fields.imageTransform = matrix;
   }
   if (mode === "TILE") fields.imageTileScale = paint.scale > 0 ? paint.scale : 1;
+  // Native rotation (degrees, +90 steps) applies to Fill/Fit/Tile; a crop bakes
+  // it into the sampling transform instead. The renderer rotates about the box centre.
+  if (!["STRETCH", "CROP"].includes(mode) && Number.isFinite(paint.rotation) && paint.rotation !== 0) {
+    fields.imageRotation = paint.rotation;
+  }
   return fields;
 }

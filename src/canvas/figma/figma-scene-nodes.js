@@ -15,10 +15,39 @@ import { importedTextSignature } from "../editor/imported-text-cache.js";
 import { blendModeOf, effectsOf } from "./figma-effects.js";
 import { imageBytesToDataUrl } from "./fig-file.js";
 import { CONTAINER_TYPES, VECTOR_TYPES, RECT_TYPES, ELLIPSE_TYPES } from "./figma-node-types.js";
-import { fillPaintsOf, solidPaintHex, gradientPaintFill, imagePaint } from "./figma-scene-paints.js";
+import { fillPaintsOf, solidPaintHex, gradientPaintFill, imagePaint, imageFilterAdjustments } from "./figma-scene-paints.js";
+import { figmaImagePaint } from "./figma-image-paint.js";
+
+/** A native image stroke paint, in the editor's stroke fields. */
+function imageStrokeOf(raw, ctx) {
+  const paint = imagePaint(raw.strokePaints);
+  if (!paint || !(asNumber(raw.strokeWeight) > 0)) return null;
+  const hash = hashHex(asObject(paint.image)?.hash);
+  if (!hash || !ctx.imageHashes.has(hash)) return null;
+  const imageId = `img-${hash}`;
+  let stroke = "transparent";
+  if (!ctx.externalAssets) {
+    const bytes = ctx.images.get(hash);
+    if (!bytes) return null;
+    ctx.assets[imageId] = imageBytesToDataUrl(bytes);
+    stroke = ctx.assets[imageId];
+  }
+  const mapped = figmaImagePaint(paint);
+  return {
+    stroke,
+    strokeImageId: imageId,
+    strokeWidth: asNumber(raw.strokeWeight),
+    strokeImageScaleMode: mapped.imageScaleMode,
+    ...(mapped.imageTransform ? { strokeImageTransform: mapped.imageTransform } : {}),
+    ...(mapped.imageTileScale ? { strokeImageTileScale: mapped.imageTileScale } : {}),
+    ...(mapped.imageRotation ? { strokeImageRotation: mapped.imageRotation } : {}),
+  };
+}
+
 function applyCommon(node, ctx, layer) {
   applyFigmaGeometry(node, layer);
-  applyFigmaNodeProperties(node.raw, layer, { outlinedStroke: VECTOR_TYPES.has(node.type) && asArray(node.raw.strokeGeometry).length > 0 });
+  const outlinedStroke = VECTOR_TYPES.has(node.type) && asArray(node.raw.strokeGeometry).length > 0;
+  applyFigmaNodeProperties(node.raw, layer, { outlinedStroke });
   const opacity = asNumber(node.raw.opacity, 1);
   if (opacity < 1) layer.opacity = Math.max(0, opacity);
   if (node.raw.visible === false) layer.visible = false;
@@ -35,6 +64,7 @@ function applyCommon(node, ctx, layer) {
         layer.imageScaleMode = first.imageScaleMode;
         if (first.imageTransform) layer.imageTransform = first.imageTransform;
         if (first.imageTileScale) layer.imageTileScale = first.imageTileScale;
+        if (first.imageRotation) layer.imageRotation = first.imageRotation;
       }
       if (paints.length > 1) layer.fills = paints;
       else layer.fillBlendMode = first.blendMode;
@@ -45,6 +75,12 @@ function applyCommon(node, ctx, layer) {
   if (layerBlur > 0) layer.layerBlur = layerBlur;
   if (backgroundBlur > 0) layer.backgroundBlur = backgroundBlur;
   if (noise) layer.noise = noise;
+  const filters = imageFilterAdjustments(node.raw);
+  if (filters) layer.adjustments = filters;
+  if (!outlinedStroke) {
+    const imageStroke = imageStrokeOf(node.raw, ctx);
+    if (imageStroke) Object.assign(layer, imageStroke);
+  }
   return layer;
 }
 
@@ -166,7 +202,7 @@ function vectorColors(raw) {
 }
 
 function hasOwnPaint(node) {
-  return gradientPaintFill(node.raw.fillPaints) !== null || solidPaintHex(node.raw.fillPaints) !== null || solidPaintHex(node.raw.strokePaints) !== null || imagePaint(node.raw.fillPaints) !== null;
+  return gradientPaintFill(node.raw.fillPaints) !== null || solidPaintHex(node.raw.fillPaints) !== null || solidPaintHex(node.raw.strokePaints) !== null || imagePaint(node.raw.fillPaints) !== null || imagePaint(node.raw.strokePaints) !== null;
 }
 
 function isFrameContainer(type) {

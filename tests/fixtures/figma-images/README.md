@@ -7,6 +7,9 @@ no downloaded material.
 It deliberately packs the FIG features that ordinary shape fixtures do not:
 
 - an image fill on a rectangle, an ellipse and a frame background;
+- an image paint used as a stroke, and a multi-region vector whose regions carry
+  a solid fill and an image fill;
+- a rotated image paint (`rotation: 90`) and native image filter sliders;
 - a Frame with an image fill marked `mask: true`, with a child shape, and a
   shadow rectangle above it that the mask must clip;
 - a rectangle with two fills, image first and a linear gradient over it;
