@@ -40,3 +40,21 @@ describe("delete confirmation", () => {
     expect(html).toContain("frees about 0 B");
   });
 });
+
+describe("delete confirmation while a download runs", () => {
+  it("disables the delete action and explains why", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(LocalModelDeleteConfirm, {
+        modelName: "Qwen 4 35B A3B",
+        sizeBytes: 1024,
+        disabledReason: "Pause or cancel the download before deleting this model.",
+        onConfirm: () => {},
+        onKeep: () => {},
+        t,
+      }),
+    );
+    expect(html).toContain("Pause or cancel the download before deleting this model.");
+    expect(html).toContain('disabled=""');
+    expect(html).toContain('role="note"');
+  });
+});

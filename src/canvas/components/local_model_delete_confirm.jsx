@@ -9,6 +9,7 @@ import { formatDownloadSize } from "./local_model_download_progress.jsx";
 export default function LocalModelDeleteConfirm({
   modelName,
   sizeBytes = 0,
+  disabledReason = "",
   onConfirm,
   onKeep,
   t,
@@ -28,11 +29,21 @@ export default function LocalModelDeleteConfirm({
         <div className="text-rose-200/80">
           {t("localEngine.panel.deleteConfirmBody", { size })}
         </div>
+        {disabledReason ? (
+          <div role="note" className="text-amber-300/90">
+            {disabledReason}
+          </div>
+        ) : null}
       </div>
       <Button type="button" variant="ghost" onClick={onKeep}>
         {t("localEngine.panel.deleteKeep")}
       </Button>
-      <Button type="button" onClick={onConfirm}>
+      <Button
+        type="button"
+        disabled={Boolean(disabledReason)}
+        title={disabledReason || undefined}
+        onClick={onConfirm}
+      >
         {t("localEngine.panel.deleteConfirm")}
       </Button>
     </div>
@@ -42,6 +53,7 @@ export default function LocalModelDeleteConfirm({
 LocalModelDeleteConfirm.propTypes = {
   modelName: PropTypes.string.isRequired,
   sizeBytes: PropTypes.number,
+  disabledReason: PropTypes.string,
   onConfirm: PropTypes.func.isRequired,
   onKeep: PropTypes.func.isRequired,
   t: PropTypes.func.isRequired,

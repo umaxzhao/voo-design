@@ -39,6 +39,7 @@ import {
 } from "../../shared/hf_endpoint_preference.js";
 import { useI18n } from "../use_i18n.js";
 import LocalModelDeleteConfirm from "./local_model_delete_confirm.jsx";
+import { deleteBlockedReason, freedBytesForModel } from "./local_model_management.js";
 import LocalModelDownloadProgress, {
   downloadSpeedBytesPerSecond,
   smoothSpeedBytesPerSecond,
@@ -424,7 +425,24 @@ export default function SettingsLocalEngine() {
   async function handleRemove(modelId) {
     if (busy) return;
     const model = state.models.find((entry) => entry.id === modelId);
-    const freedBytes = Number(model?.sizeBytes || model?.expectedBytes) || 0;
+    const live = progressByModel[modelId] || model?.download;
+    const blocked = deleteBlockedReason({
+      busy: Boolean(busy),
+      downloading: live?.status === "downloading",
+      connected: state.connected,
+      hasDesktopBridge,
+    });
+    if (blocked) {
+      setNotice(
+        blocked === "downloading"
+          ? t("localEngine.panel.deleteBlockedDownloading")
+          : blocked === "disconnected"
+            ? t("localEngine.panel.statusDisconnected")
+            : t("localEngine.panel.deleteBlockedBusy"),
+      );
+      return;
+    }
+    const freedBytes = freedBytesForModel(model);
     setBusy(`remove:${modelId}`);
     setNotice("");
     setConfirmRemoveId(null);
@@ -759,6 +777,20 @@ export default function SettingsLocalEngine() {
                   const isDownloading = live?.status === "downloading";
                   const isPaused = live?.status === "paused";
                   const pct = live?.percent ?? 0;
+                  const deleteBlocked = deleteBlockedReason({
+                    busy: Boolean(busy),
+                    downloading: isDownloading,
+                    connected: state.connected,
+                    hasDesktopBridge,
+                  });
+                  const deleteBlockedText =
+                    deleteBlocked === "downloading"
+                      ? t("localEngine.panel.deleteBlockedDownloading")
+                      : deleteBlocked === "busy"
+                        ? t("localEngine.panel.deleteBlockedBusy")
+                        : deleteBlocked === "disconnected"
+                          ? t("localEngine.panel.statusDisconnected")
+                          : "";
                   const isBundled = model.tier === "bundled";
                   return (
                     <div
@@ -865,7 +897,8 @@ export default function SettingsLocalEngine() {
                                   type="button"
                                   variant="ghost"
                                   data-testid={`local-engine-delete-${model.id}`}
-                                  disabled={Boolean(busy) || (!state.connected && !hasDesktopBridge)}
+                                  disabled={Boolean(deleteBlocked)}
+                                  title={deleteBlockedText || undefined}
                                   onClick={() => setConfirmRemoveId(model.id)}
                                 >
                                   {t("localEngine.panel.delete")}
@@ -912,7 +945,8 @@ export default function SettingsLocalEngine() {
                       {confirmRemoveId === model.id ? (
                         <LocalModelDeleteConfirm
                           modelName={model.name}
-                          sizeBytes={Number(model.sizeBytes || model.expectedBytes) || 0}
+                          sizeBytes={freedBytesForModel(model)}
+                          disabledReason={deleteBlockedText}
                           onConfirm={() => void handleRemove(model.id)}
                           onKeep={() => setConfirmRemoveId(null)}
                           t={t}
