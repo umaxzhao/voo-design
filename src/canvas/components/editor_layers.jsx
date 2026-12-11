@@ -185,14 +185,9 @@ export default function EditorLayers({
     t,
     panelTab
   } = model;
-  const rail = useRailA11y("editor-layers-list");
-  return <aside
-    ref={panelRef}
-    tabIndex={0}
-    {...rail.railProps}
-    data-testid="editor-layers-panel"
-    data-rail-label={t(panelTab === "assets" ? "editor.assets" : "editor.layers")}
-    aria-label={t(panelTab === "assets" ? "editor.assets" : "editor.layers")}
+  return <LayersRail
+    panelRef={panelRef}
+    label={t(panelTab === "assets" ? "editor.assets" : "editor.layers")}
     onPointerEnter={onPointerEnter ?? undefined}
     onPointerLeave={onPointerLeave ?? undefined}
     onPointerOver={(event) => {
@@ -230,6 +225,43 @@ export default function EditorLayers({
         model={model}
       />
     </>}
+  </LayersRail>;
+}
+
+/**
+ * The panel's outer rail owns the hover/focus a11y state, so flipping
+ * `aria-expanded` re-renders only this wrapper. The rows arrive as `children`
+ * elements created by `EditorLayers`; React sees the same element identities
+ * and skips their subtree, which keeps a pointer entering the panel from
+ * re-rendering the layer tree.
+ */
+function LayersRail({
+  panelRef,
+  label,
+  onPointerEnter,
+  onPointerLeave,
+  onPointerOver,
+  onPointerOut,
+  className,
+  style,
+  children
+}) {
+  const rail = useRailA11y("editor-layers-list");
+  return <aside
+    ref={panelRef}
+    tabIndex={0}
+    {...rail.railProps}
+    data-testid="editor-layers-panel"
+    data-rail-label={label}
+    aria-label={label}
+    onPointerEnter={onPointerEnter}
+    onPointerLeave={onPointerLeave}
+    onPointerOver={onPointerOver}
+    onPointerOut={onPointerOut}
+    className={className}
+    style={style}
+  >
+    {children}
   </aside>;
 }
 EditorLayers.propTypes = editorLayersPropTypes;
