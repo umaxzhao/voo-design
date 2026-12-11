@@ -153,6 +153,16 @@ function buildLeaf(node, box, ctx) {
     }
     // The editor has paragraph spacing but no first-line indent.
     if (asNumber(node.raw.paragraphIndent) > 0) note(ctx, "paragraph-indent-dropped");
+    // Font features beyond the export defaults (ligatures on, no variations) have no field.
+    const rawText = node.raw;
+    const featureNames = ["fontVariantDiscretionaryLigatures", "fontVariantHistoricalLigatures", "fontVariantOrdinal", "fontVariantSlashedZero"];
+    const numericFeatures = ["fontVariantNumericFigure", "fontVariantNumericSpacing", "fontVariantNumericFraction", "fontVariantCaps", "fontVariantPosition"];
+    if (featureNames.some((name) => rawText[name] === true)
+      || numericFeatures.some((name) => rawText[name] && rawText[name] !== "NORMAL")
+      || rawText.fontVariantCommonLigatures === false || rawText.fontVariantContextualLigatures === false
+      || asArray(rawText.fontVariations).length > 0 || (rawText.textBidiVersion !== undefined && rawText.textBidiVersion !== 1)) {
+      note(ctx, "text-features-dropped");
+    }
     // Text is always laid out from the top; there is no vertical align field.
     if (node.raw.textAlignVertical && node.raw.textAlignVertical !== "TOP") note(ctx, "text-vertical-align-dropped");
     if (!text) {

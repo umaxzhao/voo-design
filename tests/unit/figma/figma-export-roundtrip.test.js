@@ -937,6 +937,16 @@ it("keeps a conic gradient's start angle", async () => {
   expect(String(back.document.nodes[0].fill)).toContain("from 45deg");
 });
 
+it("warns when text font features cannot be kept", () => {
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT",
+    textData: { characters: "Hi" }, fontVariantOrdinal: true, fontVariantNumericSpacing: "TABULAR" })] }, new Map());
+  expect(out.pages[0].nodes[0].text).toBe("Hi");
+  expect(out.warnings.map((w) => w.message)).toContain("text-features-dropped");
+  const plain = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT",
+    textData: { characters: "Hi" }, fontVariantCommonLigatures: true, fontVariantNumericSpacing: "NORMAL" })] }, new Map());
+  expect(plain.warnings.map((w) => w.message)).not.toContain("text-features-dropped");
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
