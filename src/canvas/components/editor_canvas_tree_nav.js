@@ -158,7 +158,7 @@ export function computeActiveDescendantId(items = [], focusedKey = null) {
 }
 
 /**
- * Handles keyboard events on the unified tree listbox (ArrowUp/Down, Left/Right, Home/End, Enter, F2, Space, Delete).
+ * Handles keyboard events on the unified tree listbox (ArrowUp/Down, Left/Right, Home/End, PageUp/Down, Enter, F2, Space, Delete).
  */
 export function handleTreeNavigationKeyDown({
   key,
@@ -166,6 +166,7 @@ export function handleTreeNavigationKeyDown({
   metaKey = false,
   ctrlKey = false,
   items = [],
+  pageSize = 10,
   currentFocusedKey = null,
   anchorLayerId = null,
   activeCanvasId = null,
@@ -212,6 +213,44 @@ export function handleTreeNavigationKeyDown({
       return { handled: true, nextFocusedKey: currentFocusedKey };
     }
     return focusItem(key === "Home" ? items[0] : items[items.length - 1]);
+  }
+
+  if (key === "PageDown" || key === "PageUp") {
+    // Same ownership as the arrow keys: ⌘/Ctrl variants belong to the
+    // editor shortcut stage, not to tree navigation.
+    if (metaKey || ctrlKey) {
+      return { handled: false, nextFocusedKey: currentFocusedKey };
+    }
+    const step = key === "PageDown" ? pageSize : -pageSize;
+    const nextIndex =
+      currentIndex < 0
+        ? step > 0
+          ? 0
+          : items.length - 1
+        : Math.max(0, Math.min(items.length - 1, currentIndex + step));
+    const nextItem = items[nextIndex];
+
+    if (shiftKey) {
+      // Shift range selection spans layers of the active canvas only, like
+      // Shift+Arrow; a page jump that lands on a canvas or background row
+      // keeps the selection where it is.
+      const currentCanvas = currentItem?.canvasId || activeCanvasId;
+      if (
+        nextItem.type !== "layer" ||
+        nextItem.canvasId !== currentCanvas ||
+        nextItem.canvasId !== activeCanvasId
+      ) {
+        return { handled: true, nextFocusedKey: currentFocusedKey };
+      }
+      if (callbacks.onSelectRange && anchorLayerId) {
+        callbacks.onSelectRange(anchorLayerId, nextItem.layerId);
+      } else if (callbacks.onToggleSelect && nextItem.index != null) {
+        callbacks.onToggleSelect(nextItem.index);
+      }
+      return { handled: true, nextFocusedKey: nextItem.key };
+    }
+
+    return focusItem(nextItem);
   }
 
   if (key === "ArrowDown" || key === "ArrowUp") {
