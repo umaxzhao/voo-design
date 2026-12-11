@@ -73,9 +73,11 @@ export function applyFigmaGeometry(node, layer) {
   layer.y = b * cx + d * cy + ty + offset.y - height / 2;
   layer.width = width; layer.height = height;
   if (mirror) {
-    // Negate the rotation so that rotation + flipH recomposes the matrix.
+    // The same matrix as rotation+180 with flipH and the same shear: a
+    // mirrored matrix is a flip, not a turned flipV.
     layer.flipH = true;
-    layer.rotation = -Math.atan2(b, a) * 180 / Math.PI;
+    const turned = Math.atan2(b, a) * 180 / Math.PI + 180;
+    layer.rotation = turned > 180 ? turned - 360 : turned;
     layer.shear = scaleY ? Math.atan((a * c + b * d) / (scaleX * scaleY)) * 180 / Math.PI : 0;
   } else {
     layer.rotation = Math.atan2(b, a) * 180 / Math.PI;
