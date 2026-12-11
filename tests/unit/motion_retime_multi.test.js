@@ -32,6 +32,22 @@ describe("retimeMotionKeyframes", () => {
     expect(frames(next).find((f) => f.time === 1.5 && f.value === 0.5)).toBeTruthy();
   });
 
+  it("keeps each frame's value when a target lands on another selected frame", () => {
+    const pair = {
+      ...doc,
+      nodes: [{ ...doc.nodes[0], animations: [{ property: "opacity", keyframes: [
+        { time: 0, value: 0 }, { time: 1, value: 0.5 },
+      ] }] }],
+    };
+    const next = retimeMotionKeyframes(pair, [
+      { nodeId: "n", property: "opacity", time: 0 },
+      { nodeId: "n", property: "opacity", time: 1 },
+    ], 1);
+    expect(times(next)).toEqual([1, 2]);
+    expect(frames(next).find((f) => f.time === 1)?.value).toBe(0);
+    expect(frames(next).find((f) => f.time === 2)?.value).toBe(0.5);
+  });
+
   it("never retimes below zero", () => {
     const next = retimeMotionKeyframes(doc, [{ nodeId: "n", property: "opacity", time: 0 }], -1);
     expect(times(next)).toEqual([0, 1, 2]);
