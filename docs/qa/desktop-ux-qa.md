@@ -569,3 +569,20 @@ The hue and opacity sliders were pointer-only divs; they now have `role="slider"
 | Gradient bar | PASS (unit) - ArrowLeft/Right select the adjacent stop, Delete removes the active stop. |
 
 The gradient-stop browser check could not be completed because switching the fill to a gradient was not reachable through the automated picker path in this pass; the behaviour is covered by `tests/unit/gradient_stops_keyboard.test.js` (pure stop/move/adjacent helpers). Hex feedback is covered by `tests/unit/hex_field_validation.test.js`; both ran green twice with the existing gradient and slider tests (12 tests). Commit `6f53c4c6`.
+
+## Gradient stop browser verification (local branch)
+
+The gradient switch was reachable all along, but it is a `role="tab"` button (Solid / Gradient) with no test id, so a button-role lookup missed it. `data-testid="picker-paint-type-{solid,gradient}"` was added to the picker header tabs, and the stop slider now restores focus after a position change (React re-render used to drop focus after the first arrow key).
+
+Browser-verified twice with identical output on a rectangle fill switched to gradient:
+
+| Interaction | Result |
+|---|---|
+| Focus a stop handle | PASS (handle selected, ring shown) |
+| ArrowRight | PASS (0 -> 1%) |
+| End / Home | PASS (100% / 0%) |
+| ArrowDown | PASS (focus moves to the adjacent stop) |
+| Add stop | PASS (stops 0/100 -> 0/50/100) |
+| Delete | PASS (0/50/100 -> 0/100, never below the 2-stop minimum) |
+
+Unit tests `gradient_stops_keyboard.test.js` and `color_presets_gradient.test.js` pass 7/7 twice.

@@ -220,9 +220,14 @@ export function GradientStopsBar({
               const target = e.key === "Home" ? 0 : e.key === "End" ? 100 : stop.position + delta;
               if (!delta && e.key !== "Home" && e.key !== "End") return;
               e.preventDefault();
+              const handle = e.currentTarget;
               const nextStops = moveGradientStopPosition(stops, idx, target);
               onChangeStops(nextStops);
               onApplyGradient?.(formatGradient(gradientType, angle, nextStops, geometry));
+              // The re-render must not drop keyboard focus off the slider.
+              requestAnimationFrame(() => {
+                if (handle.isConnected) handle.focus({ preventScroll: true });
+              });
             }}
             style={{
               left: `${stop.position}%`,

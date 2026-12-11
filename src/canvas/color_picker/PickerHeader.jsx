@@ -55,7 +55,7 @@ export function PickerHeader({
         id,
         labelKey,
         Icon
-      }, index) => <button key={id} type="button" role="tab" id={panelId ? `${panelId}-${id}` : undefined} aria-controls={panelId} aria-selected={activeType === id} tabIndex={activeType === id ? 0 : -1} onClick={() => onSelectType(id)} onKeyDown={event => navigate(event, index)} aria-label={t(labelKey)} title={t(labelKey)} className={`flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-mint/40 [@media(pointer:coarse)]:size-12 ${activeType === id ? "bg-white/15 text-white" : "text-neutral-300 hover:bg-white/10 hover:text-white"}`}>
+      }, index) => <button key={id} type="button" role="tab" data-testid={`picker-paint-type-${id}`} id={panelId ? `${panelId}-${id}` : undefined} aria-controls={panelId} aria-selected={activeType === id} tabIndex={activeType === id ? 0 : -1} onClick={() => onSelectType(id)} onKeyDown={event => navigate(event, index)} aria-label={t(labelKey)} title={t(labelKey)} className={`flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-mint/40 [@media(pointer:coarse)]:size-12 ${activeType === id ? "bg-white/15 text-white" : "text-neutral-300 hover:bg-white/10 hover:text-white"}`}>
         <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
       </button>)}
     </div> : <span className="text-[12px] font-medium">{t("editor.colorPicker.title")}</span>}
