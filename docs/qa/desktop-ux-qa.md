@@ -548,3 +548,13 @@ The layer menu had no focus management at all (only a document-level Escape) and
 | Welcome sort/view menu | PASS | PASS | not exercised | PASS (closes, focus returns to the trigger) |
 
 The page switcher, font list and swatch grid gained arrow/Home/End handling (the shared `moveEditorMenuFocus` now accepts an item selector, plus a grid-aware `nextSwatchIndex`); the welcome menus already implemented the contract. Unit tests: `editor_menu_navigation.test.js` and `swatch_grid_keyboard.test.js`, 7 tests green twice. Commit `ad1c5df5`.
+
+## Colour picker swatches and sliders (local branch)
+
+| Control | Arrow keys | Home / End | Enter | Escape | Visible focus |
+|---|---|---|---|---|---|
+| Swatch grid | PASS (grid: left/right one, up/down a row, wraps) | PASS | PASS (applied #000000 to the selected layer) | PASS (picker closes, focus returns to the Fill swatch trigger) | native button ring |
+| Hue slider | PASS (step 1 degree) | PASS (0 / 360) | n/a | handled by the picker | PASS (`focus-visible:ring-2` accent ring) |
+| Opacity slider | same shared `sliderKeyValue` handler | same | n/a | handled by the picker | PASS (`focus-visible:ring-2` accent ring) |
+
+The hue and opacity sliders were pointer-only divs; they now have `role="slider"`, `tabIndex`, ARIA values, arrow/PageUp/PageDown/Home/End stepping and a focus-visible ring. `tests/unit/color_slider_keyboard.test.js` covers the stepping helper and ran green twice together with the swatch and menu navigation tests (10 tests). Browser verification: Enter on a swatch set the layer fill to #000000, Escape closed the picker and focused the Fill button, and the hue slider moved 0 -> 1 -> 360 -> 0 with ArrowRight/End/Home. Commit `ef2246a4`.
