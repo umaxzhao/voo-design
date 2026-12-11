@@ -1,11 +1,16 @@
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  bootPublicReferences,
   buildHash,
   cacheNameFor,
   CACHE_PREFIX,
   isOfflineShellEnabled,
   manifestEntries,
   offlineShellPlugin,
+  publicAssetPath,
   RELOAD_PROMPT_ID,
   renderRegistrationClient,
   renderServiceWorker,
@@ -64,11 +69,11 @@ describe("offline app shell", () => {
     expect(source).toContain('updateViaCache: "none"');
   });
 
-  it("emits the worker from the manifest and injects the registration", () => {
+  it("emits the worker from the manifest and injects the registration", async () => {
     const emitted = [];
     const plugin = offlineShellPlugin();
     expect(plugin.apply).toBe("build");
-    plugin.generateBundle.call({ emitFile: (file) => emitted.push(file) }, {}, BUNDLE);
+    await plugin.generateBundle.call({ emitFile: (file) => emitted.push(file) }, {}, BUNDLE);
     expect(emitted).toHaveLength(1);
     expect(emitted[0]).toMatchObject({ type: "asset", fileName: SERVICE_WORKER_FILE });
     expect(emitted[0].source).toContain("./assets/index-a.js");
@@ -79,5 +84,51 @@ describe("offline app shell", () => {
     expect(tags).toEqual([expect.objectContaining({ tag: "script", injectTo: "body" })]);
     expect(tags[0].attrs["data-voo-offline-shell"]).toBe("registration");
     expect(tags[0].children).toContain("serviceWorker.register");
+  });
+
+  it("precaches public boot assets referenced by HTML/CSS and includes them in the version", async () => {
+    const publicDir = await realpath(await mkdtemp(join(tmpdir(), "voo-offline-public-")));
+    try {
+      await mkdir(join(publicDir, "fonts"), { recursive: true });
+      await mkdir(join(publicDir, "community"), { recursive: true });
+      await mkdir(join(publicDir, "models"), { recursive: true });
+      await writeFile(join(publicDir, "voo-app-icon.png"), "icon");
+      await writeFile(join(publicDir, "fonts/intel.woff2"), "font one");
+      await writeFile(join(publicDir, "community/unused.png"), "unused");
+      await writeFile(join(publicDir, "models/model.onnx"), "model");
+      const bundle = {
+        "index.html": { type: "asset", source: '<link rel="icon" href="./voo-app-icon.png"><script type="module" src="./assets/index-a.js"></script>' },
+        "assets/index-a.js": { type: "chunk", code: "console.log('one')" },
+        "assets/index-a.css": { type: "asset", source: '@font-face { src: url("../fonts/intel.woff2"); }\n.x { background: url(../fonts/missing.woff2) }' },
+      };
+      const generate = async () => {
+        const emitted = [];
+        const plugin = offlineShellPlugin();
+        plugin.configResolved({ publicDir });
+        await plugin.generateBundle.call({ emitFile: (file) => emitted.push(file) }, {}, bundle);
+        return emitted[0].source;
+      };
+      const first = await generate();
+      expect(first).toContain('\"./voo-app-icon.png\"');
+      expect(first).toContain('\"./fonts/intel.woff2\"');
+      expect(first).not.toContain("community/unused.png");
+      expect(first).not.toContain("models/model.onnx");
+      expect(first).not.toContain("missing.woff2");
+      await writeFile(join(publicDir, "fonts/intel.woff2"), "font two");
+      expect(await generate()).not.toBe(first);
+    } finally {
+      await rm(publicDir, { recursive: true, force: true });
+    }
+  });
+
+  it("resolves only same-origin public references", () => {
+    expect(publicAssetPath("index.html", "./voo-app-icon.png")).toBe("voo-app-icon.png");
+    expect(publicAssetPath("assets/index-a.css", "../fonts/intel.woff2")).toBe("fonts/intel.woff2");
+    expect(publicAssetPath("assets/index-a.css", "/fonts/intel.woff2?v=1#x")).toBe("fonts/intel.woff2");
+    for (const ignored of ["data:font/woff2;base64,AA", "https://example.com/a.woff2", "//example.com/a.woff2", "#icon"]) {
+      expect(publicAssetPath("index.html", ignored)).toBeNull();
+    }
+    expect(bootPublicReferences([{ fileName: "index.html", source: '<img src="./a.png"><a href="https://x.test">x</a>' }]))
+      .toEqual([{ fileName: "index.html", url: "./a.png" }, { fileName: "index.html", url: "https://x.test" }]);
   });
 });

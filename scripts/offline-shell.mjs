@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { readFile, stat } from "node:fs/promises";
+import { posix, resolve as resolvePath, sep } from "node:path";
 
 /**
  * Minimal offline app shell for the web build.
@@ -49,6 +51,51 @@ export function buildHash(entries) {
 
 export function cacheNameFor(hash) {
   return `${CACHE_PREFIX}${hash.slice(0, 16)}`;
+}
+
+/** Public files referenced by the built HTML/CSS are part of the boot shell. */
+export function bootPublicReferences(entries) {
+  const references = [];
+  for (const { fileName, source } of entries) {
+    if (!fileName.endsWith(".html") && !fileName.endsWith(".css")) continue;
+    const text = typeof source === "string" ? source : Buffer.from(source).toString("utf8");
+    const pattern = fileName.endsWith(".html")
+      ? /(?:href|src)\s*=\s*["']([^"']+)["']/gi
+      : /url\(\s*(['"]?)([^'")]+)\1\s*\)/gi;
+    for (const match of text.matchAll(pattern)) references.push({ fileName, url: match[fileName.endsWith(".html") ? 1 : 2] });
+  }
+  return references;
+}
+
+/** Resolve a document-relative reference to a path inside the public directory. */
+export function publicAssetPath(fileName, reference) {
+  const clean = reference.trim().split(/[?#]/, 1)[0];
+  if (!clean || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(clean)) return null;
+  const base = posix.dirname(`/${fileName}`);
+  const resolved = clean.startsWith("/") ? posix.normalize(clean) : posix.normalize(posix.join(base, clean));
+  if (!resolved.startsWith("/") || resolved.startsWith("/../")) return null;
+  return resolved.slice(1);
+}
+
+/** Read the public files the boot shell references; other public assets stay lazy. */
+export async function collectBootPublicAssets({ publicDir, entries }) {
+  if (!publicDir) return [];
+  const bundled = new Set(entries.map(({ fileName }) => fileName));
+  const found = new Map();
+  for (const { fileName, url } of bootPublicReferences(entries)) {
+    const relative = publicAssetPath(fileName, url);
+    if (!relative || bundled.has(relative) || relative.startsWith("models/") || found.has(relative)) continue;
+    const full = resolvePath(publicDir, relative);
+    if (!full.startsWith(`${publicDir}${sep}`)) continue;
+    try {
+      if (!(await stat(full)).isFile()) continue;
+      found.set(relative, await readFile(full));
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+  return [...found.entries()].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .map(([relative, source]) => ({ fileName: `public/${relative}`, url: `./${relative}`, source }));
 }
 
 export function renderServiceWorker({ cacheName, assets }) {
@@ -152,10 +199,14 @@ export function renderRegistrationClient({ serviceWorkerUrl = "./sw.js" } = {}) 
 }
 
 export function offlineShellPlugin() {
+  let publicDir = false;
   return {
     name: "voo-offline-shell",
     apply: "build",
     enforce: "post",
+    configResolved(config) {
+      publicDir = config.publicDir;
+    },
     transformIndexHtml: {
       order: "post",
       handler() {
@@ -167,13 +218,14 @@ export function offlineShellPlugin() {
         }];
       },
     },
-    generateBundle(_options, bundle) {
+    async generateBundle(_options, bundle) {
       const entries = manifestEntries(bundle);
       if (!entries.length) throw new Error("Offline shell requires a non-empty build manifest");
-      const hash = buildHash(entries);
+      const publicAssets = await collectBootPublicAssets({ publicDir, entries });
+      const hash = buildHash([...entries, ...publicAssets]);
       const source = renderServiceWorker({
         cacheName: cacheNameFor(hash),
-        assets: entries.map(({ fileName }) => `./${fileName}`),
+        assets: [...entries.map(({ fileName }) => `./${fileName}`), ...publicAssets.map(({ url }) => url)],
       });
       this.emitFile({ type: "asset", fileName: SERVICE_WORKER_FILE, source });
     },
