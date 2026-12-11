@@ -9,6 +9,18 @@ import {
 /** Minimum number of stops; deleting below this is a no-op. */
 export const MIN_STOPS = 2;
 
+/** The next stop index for ArrowUp/Down (wraps), or the current one. */
+export function adjacentStopIndex(index, count, delta) {
+  if (count <= 0) return -1;
+  return (index + delta + count) % count;
+}
+
+/** Moves one stop's position, clamped to 0..100; other stops keep identity. */
+export function moveGradientStopPosition(stops, index, nextPosition) {
+  const position = Math.max(0, Math.min(100, Math.round(nextPosition)));
+  return stops.map((stop, i) => (i === index ? { ...stop, position } : stop));
+}
+
 export function deleteGradientStop(stops, index) {
   if (!Array.isArray(stops) || stops.length <= MIN_STOPS) return stops;
   return stops.filter((_, i) => i !== index);
@@ -163,6 +175,13 @@ export function GradientStopsBar({
               e.preventDefault();
               handleDeleteStop(activeStopIndex);
             }
+            return;
+          }
+          if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+            e.preventDefault();
+            const next = adjacentStopIndex(activeStopIndex, stops.length, e.key === "ArrowRight" ? 1 : -1);
+            e.currentTarget.querySelectorAll('[data-stop-handle]')?.[next]?.focus();
+            onSelectStop(next);
           }
         }}
         tabIndex={0}
@@ -173,17 +192,37 @@ export function GradientStopsBar({
           <div data-ui-guide="color-handle"
             key={idx}
             data-stop-handle="true"
-            role="button"
+            role="slider"
             tabIndex={0}
             aria-label={t("editor.colorPicker.gradientStop", { index: idx + 1 })}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(stop.position)}
             onPointerDown={(e) => handleHandleMouseDown(idx, e)}
             onMouseDown={(e) => handleHandleMouseDown(idx, e)}
+            onFocus={() => onSelectStop(idx)}
             onKeyDown={(e) => {
               if (e.key === "Backspace" || e.key === "Delete") {
                 e.preventDefault();
                 e.stopPropagation();
                 handleDeleteStop(idx);
+                return;
               }
+              if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                e.preventDefault();
+                const next = adjacentStopIndex(idx, stops.length, e.key === "ArrowDown" ? 1 : -1);
+                e.currentTarget.parentElement
+                  ?.querySelectorAll('[data-stop-handle]')
+                  ?.[next]?.focus();
+                return;
+              }
+              const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+              const target = e.key === "Home" ? 0 : e.key === "End" ? 100 : stop.position + delta;
+              if (!delta && e.key !== "Home" && e.key !== "End") return;
+              e.preventDefault();
+              const nextStops = moveGradientStopPosition(stops, idx, target);
+              onChangeStops(nextStops);
+              onApplyGradient?.(formatGradient(gradientType, angle, nextStops, geometry));
             }}
             style={{
               left: `${stop.position}%`,
