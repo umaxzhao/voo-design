@@ -110,6 +110,18 @@ export function creditsBalanceFromResponse(response) {
   return Number.isInteger(balance) && balance >= 0 ? balance : null;
 }
 
+/**
+ * The trial balance a credits failure reports in its body.
+ *
+ * A 402 answers `{ balance, required }`, but the header is not guaranteed (a
+ * proxy can strip it). Normalized like `creditsBalanceFromResponse`, so both
+ * sources mean the same thing.
+ */
+export function creditsBalanceFromPayload(payload) {
+  const balance = Number(payload?.balance);
+  return Number.isInteger(balance) && balance >= 0 ? balance : null;
+}
+
 export function providerErrorCode(payload, status, mapHttpStatus = true) {
   const code =
     typeof payload?.error === "string"
