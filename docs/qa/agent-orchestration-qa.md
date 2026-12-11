@@ -370,3 +370,14 @@ patchMap.set(item.id, { ...(patchMap.get(item.id) ?? {}), ...patch });
 - 第 11 轮：按图层名（Subtitle）检查时报 MISS；复查文档发现图层名为 **"Sub"**，但 `text=Sub`、`fill=#888888`、位置 x=152,y=164 均正确，因此真实结果是 10/10。
 - 与 mocked 运行的差异：mocked 运行用脚本固定了图层名，所以 10/10 精确匹配；真实模型会自行命名图层（Subtitle → Sub），基于名字的断言对真实模型过严，建议后续按值/文本断言。
 - 最终文档：Card {#101010, 120, 80, 420×320, r24}、Title {Welcome, 32px, #00AA00}、Chip {#FF0000, r8}、Sub {#888888, 152, 164}。
+
+## 第十三轮：长会话断言改为按值与文本内容
+
+- 第十二轮发现真实模型会把 Subtitle 命名为 Sub，按图层名断言会误报。`tests/e2e/long_session_edits.e2e.mjs` 已改为按值与文本内容定位：
+  - card：顶层 group，且同时含 text 子层与 rect 子层（不再依赖名字）；
+  - title：文本为 Welcome（改文案前为 Hello）的 text 层；
+  - chip：文档中的 rect 层；
+  - subtitle：文本为 Sub 的 text 层。
+  末轮断言同样只读 `fill / x / y / width / height / cornerRadius / text / fontSize` 等值。
+- 脚本化模型选取目标图层的方式也改为同样的结构定位，整个用例不再依赖任何图层名称。
+- mocked 流程连续两次运行通过（10/10 轮 changed + matches）。

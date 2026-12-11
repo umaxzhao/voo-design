@@ -5,24 +5,28 @@
 import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
-const ROUNDS = [
-  { instruction: "set the card fill to #101010", check: (doc) => byName(doc, "Card").fill === "#101010" },
-  { instruction: "move the card to x=120, y=80", check: (doc) => { const n = byName(doc, "Card"); return n.x === 120 && n.y === 80; } },
-  { instruction: "resize the card to 420x320", check: (doc) => { const n = byName(doc, "Card"); return n.width === 420 && n.height === 320; } },
-  { instruction: "change the title text to Welcome", check: (doc) => byName(doc, "Title").text === "Welcome" },
-  { instruction: "set the title font size to 32", check: (doc) => byName(doc, "Title").fontSize === 32 },
-  { instruction: "set the chip fill to #FF0000", check: (doc) => byName(doc, "Chip").fill === "#FF0000" },
-  { instruction: "set the chip corner radius to 8", check: (doc) => byName(doc, "Chip").cornerRadius === 8 },
-  { instruction: "set the card corner radius to 24", check: (doc) => byName(doc, "Card").cornerRadius === 24 },
-  { instruction: "set the title fill to #00AA00", check: (doc) => byName(doc, "Title").fill === "#00AA00" },
-  { instruction: "add a subtitle text Sub with fill #888888", check: (doc) => { const n = byName(doc, "Subtitle"); return n?.text === "Sub" && n?.fill === "#888888"; } },
-];
+// Assertions read values and text content, never layer names: a real model is
+// free to name the layers it creates differently from the brief.
+const card = (doc) => doc.nodes.find((node) => !node.parentId && node.kind === "group"
+  && doc.nodes.some((child) => child.parentId === node.id && child.kind === "text")
+  && doc.nodes.some((child) => child.parentId === node.id && child.kind === "rect"));
+const title = (doc) => doc.nodes.find((node) => node.kind === "text" && node.text === "Welcome")
+  ?? doc.nodes.find((node) => node.kind === "text" && node.text === "Hello");
+const chip = (doc) => doc.nodes.find((node) => node.kind === "rect");
+const subtitle = (doc) => doc.nodes.find((node) => node.kind === "text" && node.text === "Sub");
 
-function byName(doc, name) {
-  const node = doc.nodes.find((item) => item.name === name);
-  if (!node) throw new Error(`layer ${name} is missing`);
-  return node;
-}
+const ROUNDS = [
+  { instruction: "set the card fill to #101010", check: (doc) => card(doc).fill === "#101010" },
+  { instruction: "move the card to x=120, y=80", check: (doc) => { const n = card(doc); return n.x === 120 && n.y === 80; } },
+  { instruction: "resize the card to 420x320", check: (doc) => { const n = card(doc); return n.width === 420 && n.height === 320; } },
+  { instruction: "change the title text to Welcome", check: (doc) => title(doc).text === "Welcome" },
+  { instruction: "set the title font size to 32", check: (doc) => title(doc).fontSize === 32 },
+  { instruction: "set the chip fill to #FF0000", check: (doc) => chip(doc).fill === "#FF0000" },
+  { instruction: "set the chip corner radius to 8", check: (doc) => chip(doc).cornerRadius === 8 },
+  { instruction: "set the card corner radius to 24", check: (doc) => card(doc).cornerRadius === 24 },
+  { instruction: "set the title fill to #00AA00", check: (doc) => title(doc).fill === "#00AA00" },
+  { instruction: "add a subtitle text Sub with fill #888888", check: (doc) => { const n = subtitle(doc); return n?.text === "Sub" && n?.fill === "#888888"; } },
+];
 
 await withEditorBrowser(async ({ page }) => {
   await page.evaluate(async () => {
@@ -64,19 +68,19 @@ await withEditorBrowser(async ({ page }) => {
   }
 
   const finalDoc = await doc();
-  assert.equal(byName(finalDoc, "Card").fill, "#101010");
-  assert.equal(byName(finalDoc, "Card").x, 120);
-  assert.equal(byName(finalDoc, "Card").y, 80);
-  assert.equal(byName(finalDoc, "Card").width, 420);
-  assert.equal(byName(finalDoc, "Card").height, 320);
-  assert.equal(byName(finalDoc, "Card").cornerRadius, 24);
-  assert.equal(byName(finalDoc, "Title").text, "Welcome");
-  assert.equal(byName(finalDoc, "Title").fontSize, 32);
-  assert.equal(byName(finalDoc, "Title").fill, "#00AA00");
-  assert.equal(byName(finalDoc, "Chip").fill, "#FF0000");
-  assert.equal(byName(finalDoc, "Chip").cornerRadius, 8);
-  assert.equal(byName(finalDoc, "Subtitle").text, "Sub");
-  assert.equal(byName(finalDoc, "Subtitle").fill, "#888888");
+  assert.equal(card(finalDoc).fill, "#101010");
+  assert.equal(card(finalDoc).x, 120);
+  assert.equal(card(finalDoc).y, 80);
+  assert.equal(card(finalDoc).width, 420);
+  assert.equal(card(finalDoc).height, 320);
+  assert.equal(card(finalDoc).cornerRadius, 24);
+  assert.equal(title(finalDoc).text, "Welcome");
+  assert.equal(title(finalDoc).fontSize, 32);
+  assert.equal(title(finalDoc).fill, "#00AA00");
+  assert.equal(chip(finalDoc).fill, "#FF0000");
+  assert.equal(chip(finalDoc).cornerRadius, 8);
+  assert.equal(subtitle(finalDoc).text, "Sub");
+  assert.equal(subtitle(finalDoc).fill, "#888888");
 
   console.log("Per-round table:");
   for (const row of table) console.log(`  ${row.round}\t${row.changed ? "changed" : "EMPTY"}\t${row.matches ? "matches" : "MISMATCH"}\t${row.instruction}`);
@@ -84,7 +88,12 @@ await withEditorBrowser(async ({ page }) => {
 }, { preparePage: async (page) => {
   await page.route("**/src/canvas/agent/agent_provider.js", (route) => route.fulfill({ contentType: "application/javascript", body: `
     export const customModelGroups = () => [];
-    const byName = (name) => window.__vooEditor.getDocument().nodes.find((node) => node.name === name);
+    const nodes = () => window.__vooEditor.getDocument().nodes;
+    const card = () => nodes().find((node) => !node.parentId && node.kind === 'group'
+      && nodes().some((child) => child.parentId === node.id && child.kind === 'text')
+      && nodes().some((child) => child.parentId === node.id && child.kind === 'rect'));
+    const title = () => nodes().find((node) => node.kind === 'text' && node.text === 'Welcome') ?? nodes().find((node) => node.kind === 'text' && node.text === 'Hello');
+    const chip = () => nodes().find((node) => node.kind === 'rect');
     const call = (round, name, args) => ({ id: 'call_' + round + '_' + name, name, arguments: JSON.stringify(args) });
     export async function resolveAgentProvider() {
       return { streamStep: async ({ messages }) => {
@@ -99,15 +108,15 @@ await withEditorBrowser(async ({ page }) => {
             { type: 'text', name: 'Title', x: 80, y: 90, width: 200, height: 40, text: 'Hello', fontSize: 24, fill: '#111111' },
             { type: 'rect', name: 'Chip', x: 80, y: 150, width: 120, height: 32, fill: '#DDDDDD', cornerRadius: 4 },
           ] }] })] };
-          case 2: return { text: '', toolCalls: [call(round, 'mutate_layer_style', { layerId: byName('Card').id, patch: { fill: '#101010' } })] };
-          case 3: return { text: '', toolCalls: [call(round, 'mutate_layer_layout', { layerId: byName('Card').id, patch: { x: 120, y: 80 } })] };
-          case 4: return { text: '', toolCalls: [call(round, 'mutate_layer_layout', { layerId: byName('Card').id, patch: { width: 420, height: 320 } })] };
-          case 5: return { text: '', toolCalls: [call(round, 'mutate_layer_text', { layerId: byName('Title').id, patch: { text: 'Welcome' } })] };
-          case 6: return { text: '', toolCalls: [call(round, 'mutate_layer_text', { layerId: byName('Title').id, patch: { fontSize: 32 } })] };
-          case 7: return { text: '', toolCalls: [call(round, 'mutate_layer_style', { layerId: byName('Chip').id, patch: { fill: '#FF0000' } })] };
-          case 8: return { text: '', toolCalls: [call(round, 'mutate_layer_style', { layerId: byName('Chip').id, patch: { cornerRadius: 8 } })] };
-          case 9: return { text: '', toolCalls: [call(round, 'mutate_layer_style', { layerId: byName('Card').id, patch: { cornerRadius: 24 } })] };
-          case 10: return { text: '', toolCalls: [call(round, 'mutate_layer_style', { layerId: byName('Title').id, patch: { fill: '#00AA00' } })] };
+          case 2: return { text: '', toolCalls: [call(round, 'mutate_layer_style', { layerId: card().id, patch: { fill: '#101010' } })] };
+          case 3: return { text: '', toolCalls: [call(round, 'mutate_layer_layout', { layerId: card().id, patch: { x: 120, y: 80 } })] };
+          case 4: return { text: '', toolCalls: [call(round, 'mutate_layer_layout', { layerId: card().id, patch: { width: 420, height: 320 } })] };
+          case 5: return { text: '', toolCalls: [call(round, 'mutate_layer_text', { layerId: title().id, patch: { text: 'Welcome' } })] };
+          case 6: return { text: '', toolCalls: [call(round, 'mutate_layer_text', { layerId: title().id, patch: { fontSize: 32 } })] };
+          case 7: return { text: '', toolCalls: [call(round, 'mutate_layer_style', { layerId: chip().id, patch: { fill: '#FF0000' } })] };
+          case 8: return { text: '', toolCalls: [call(round, 'mutate_layer_style', { layerId: chip().id, patch: { cornerRadius: 8 } })] };
+          case 9: return { text: '', toolCalls: [call(round, 'mutate_layer_style', { layerId: card().id, patch: { cornerRadius: 24 } })] };
+          case 10: return { text: '', toolCalls: [call(round, 'mutate_layer_style', { layerId: title().id, patch: { fill: '#00AA00' } })] };
           case 11: return { text: '', toolCalls: [call(round, 'build_layout', { nodes: [{ type: 'text', name: 'Subtitle', x: 80, y: 220, width: 200, height: 24, text: 'Sub', fontSize: 14, fill: '#888888' }] })] };
           default: return { text: 'round ' + round + ' done', toolCalls: [] };
         }
