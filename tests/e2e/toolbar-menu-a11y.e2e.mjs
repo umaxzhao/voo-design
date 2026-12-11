@@ -14,12 +14,13 @@ await withEditorBrowser(async ({ page }) => {
   });
   await page.waitForTimeout(300);
 
-  await page.keyboard.press("Tab"); await page.waitForTimeout(200);
+  // Tab is reserved for focus navigation; Cmd/Ctrl+\ toggles the panels.
+  await page.keyboard.press("Control+\\"); await page.waitForTimeout(200);
   const hidden = { count: await page.getByTestId("editor-show-panels-left").count(), expanded: await page.getByTestId("editor-show-panels-left").getAttribute("aria-expanded").catch(() => null) };
-  assert.equal(hidden.count, 1, "Tab hides the panels");
+  assert.equal(hidden.count, 1, "Control+\\ hides the panels");
   assert.equal(hidden.expanded, "false");
-  await page.keyboard.press("Tab"); await page.waitForTimeout(200);
-  assert.equal(await page.getByTestId("editor-show-panels-left").count(), 0, "Tab restores the panels");
+  await page.keyboard.press("Control+\\"); await page.waitForTimeout(200);
+  assert.equal(await page.getByTestId("editor-show-panels-left").count(), 0, "Control+\\ restores the panels");
 
   const pressed = page.locator('[data-testid="editor-properties-panel"] [aria-pressed]');
   const pressedCount = await pressed.count();
@@ -44,5 +45,5 @@ await withEditorBrowser(async ({ page }) => {
   await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   assert.equal(await menu.count(), 0, "Escape closes the menu");
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "editor-more-menu-trigger", "Escape returns focus");
-  console.log(JSON.stringify({ passed: ["Tab toggles panels", "aria-expanded", "axis aria-pressed", "Enter toggles axis", "menu focus", "ArrowDown", "Escape restores focus"], hidden, pressedCount }));
+  console.log(JSON.stringify({ passed: ["Control+\\ toggles panels", "aria-expanded", "axis aria-pressed", "Enter toggles axis", "menu focus", "ArrowDown", "Escape restores focus"], hidden, pressedCount }));
 });
