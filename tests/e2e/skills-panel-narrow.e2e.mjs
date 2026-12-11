@@ -640,6 +640,7 @@ await withEditorBrowser(
     await page.keyboard.press("Enter");
     await page.waitForTimeout(200);
     assert.equal(await page.getByTestId(`agent-skill-item-${id}`).count(), 0, "keyboard removes the skill");
+    assert.match(await active(), /agent-skills-list|agent-skill-/, "focus stays in the list after removal");
     assert.match(await page.getByTestId("agent-skills-announcer").textContent(), /removed|已移除/, "removal is announced");
 
     // Cmd/Ctrl+F focuses the search field from anywhere in the panel.

@@ -899,7 +899,7 @@ export default function AgentSkillsSettings() {
     const removed = skills.find((item) => item.id === id);
     const index = skills.findIndex((item) => item.id === id);
     const next = skills[index + 1] ?? skills[index - 1] ?? null;
-    pendingFocusRef.current = next ? `[data-testid="agent-skill-item-${next.id}"]` : '[data-testid="agent-skills-list"]';
+    pendingFocusRef.current = next ? `[data-testid="agent-skill-details-${next.id}"]` : '[data-testid="agent-skills-list"]';
     try {
       save((current) => current.filter((item) => item.id !== id));
       if (removed) saveExternalPacks(clearExternalPackForSkill(externalPacks, removed));
