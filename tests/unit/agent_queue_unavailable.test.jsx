@@ -190,3 +190,23 @@ describe("guest hints vs the known error codes", () => {
     expect(html).not.toContain('data-testid="agent-guest-hint"');
   });
 });
+
+describe("guest guidance for exhausted credits", () => {
+  it("tells a signed-out visitor what signing in unlocks", () => {
+    const html = render({ creditsError: true, error: "Out of VOO credits", signedIn: false });
+    expect(html).toContain("agent.guestHint.credits");
+  });
+
+  it("does not tell a signed-in user to sign in", () => {
+    const html = render({ creditsError: true, error: "Out of VOO credits", signedIn: true });
+    expect(html).not.toContain("agent.guestHint.credits");
+  });
+
+  it("maps the backend's own provider codes", async () => {
+    const { guestHintKey } = await import("../../src/canvas/components/agent-panel/agent_panel_view.jsx");
+    // providerErrorCode() in shared/providers/provider_credentials.js emits these.
+    for (const code of ["modelNotPriced", "upstreamNotConfigured", "notSignedIn", "tooManyRequests"]) {
+      expect(guestHintKey(code), code).toBeTruthy();
+    }
+  });
+});

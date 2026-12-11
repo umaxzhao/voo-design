@@ -82,6 +82,11 @@ const GUEST_HINT = {
   // The request itself needs a different shape.
   agentContextOverflow: "agent.guestHint.context",
   agentStepLimit: "agent.guestHint.steps",
+  // Credits: the sign-in button sits next to this line.
+  insufficientCredits: "agent.guestHint.credits",
+  // Codes the backend itself emits (provider_credentials.providerErrorCode).
+  modelNotPriced: "agent.guestHint.model",
+  upstreamNotConfigured: "agent.guestHint.unavailable",
   // Model choice / setup
   providerModelNotFound: "agent.guestHint.model",
   providerNotConfigured: "agent.guestHint.model",
@@ -524,9 +529,9 @@ export default function AgentPanelView({
         >
           <span className="min-w-0 flex-1">
             {error}
-            {!signedIn && guestHintKey(errorCode) ? (
+            {!signedIn && guestHintKey(creditsError ? "insufficientCredits" : errorCode) ? (
               <span data-testid="agent-guest-hint" className="mt-0.5 block text-[11px] opacity-80">
-                {t(guestHintKey(errorCode))}
+                {t(guestHintKey(creditsError ? "insufficientCredits" : errorCode))}
               </span>
             ) : null}
           </span>
