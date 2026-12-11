@@ -174,7 +174,7 @@ export const EDITOR_MODULES = [
       "selection.frame-chrome-first-press", "selection.cross-frame-first-click",
     ],
     suites: [
-      "frame-child-pointer", "frame-label-selection", "frame-pen-first-press", "cross-frame-first-click", "canvas-double-click", "group-enter-edit", "text-box-geometry", "editor-shortcut-lifecycle", "hook-lifecycle",
+      "frame-child-pointer", "frame-label-selection", "frame-pen-first-press", "cross-frame-first-click", "canvas-double-click", "group-enter-edit", "gradient-handles", "text-box-geometry", "editor-shortcut-lifecycle", "hook-lifecycle",
       "continuous-creation",
     ],
     remaining: [

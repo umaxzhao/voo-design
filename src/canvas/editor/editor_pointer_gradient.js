@@ -231,6 +231,13 @@ export function gradientControlGrab(node, point, grabRadius) {
       return { ...base, kind: "gradientStop", index };
     }
   }
+  // The midpoint is the line's own centre handle: grabbing it translates the
+  // whole gradient (position), while the endpoints change its angle.
+  const midX = (line.startX + line.endX) / 2;
+  const midY = (line.startY + line.endY) / 2;
+  if (Math.hypot(localPoint.x - midX, localPoint.y - midY) <= grabRadius) {
+    return { ...base, kind: "gradientLine", midpoint: true };
+  }
   if (pointToSegmentDistance(localPoint, line) <= grabRadius) {
     return { ...base, kind: "gradientLine" };
   }

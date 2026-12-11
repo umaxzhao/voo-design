@@ -309,6 +309,28 @@ export function drawGradientOverlay(ctx, node, viewport) {
     ctx.stroke();
   }
 
+  // The midpoint is the position handle: a diamond on the line centre. It is
+  // skipped when a stop already sits there, so the two targets never overlap.
+  const hasMidStop = (parsed.stops ?? []).some(
+    (stop) => Math.abs((stop.position ?? 0) - 50) < 1,
+  );
+  if (!hasMidStop) {
+    const mx = (pStart.x + pEnd.x) / 2;
+    const my = (pStart.y + pEnd.y) / 2;
+    const size = 5;
+    ctx.beginPath();
+    ctx.moveTo(mx, my - size);
+    ctx.lineTo(mx + size, my);
+    ctx.lineTo(mx, my + size);
+    ctx.lineTo(mx - size, my);
+    ctx.closePath();
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#a7ffd4";
+    ctx.stroke();
+  }
+
   // The endpoints read differently from the stops: hollow rings, so the two
   // grab targets (drag the line end, drag a stop) are visually distinct.
   for (const point of [pStart, pEnd]) {
