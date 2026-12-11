@@ -537,3 +537,14 @@ Right-clicking a control inside the properties panel (e.g. the constraint Left/T
 | Escape closes and returns focus | PASS (returns to the control focused before the pointer gesture) | PASS (returns to the row button that opened it) |
 
 The layer menu had no focus management at all (only a document-level Escape) and the canvas menu closed without restoring focus. Both now use `closeMenuOnEscape`, and the layer menu also uses the existing `moveEditorMenuFocus`; the canvas menu records the invoker on pointerdown so a right-click does not lose the last focused control. `tests/unit/editor_menu_navigation.test.js` covers the shared Escape contract (4 tests) and the related menu tests pass 12/12 twice. Commit `19d1ec63`.
+
+## Keyboard contract for the remaining menus (local branch)
+
+| Menu | Arrow keys | Home / End | Enter | Escape |
+|---|---|---|---|---|
+| Page switcher popover | PASS (moves between page rows; first row focused on open) | PASS | not exercised | PASS (closes, focus returns to the Pages trigger) |
+| Font picker | PASS | PASS | PASS (applied the font and closed) | PASS (closes, focus returns) |
+| Colour picker swatches | PASS (9-column grid: left/right one, up/down a row, wraps) | PASS | not confirmed (Enter on a swatch did not change the fill in automation) | not exercised |
+| Welcome sort/view menu | PASS | PASS | not exercised | PASS (closes, focus returns to the trigger) |
+
+The page switcher, font list and swatch grid gained arrow/Home/End handling (the shared `moveEditorMenuFocus` now accepts an item selector, plus a grid-aware `nextSwatchIndex`); the welcome menus already implemented the contract. Unit tests: `editor_menu_navigation.test.js` and `swatch_grid_keyboard.test.js`, 7 tests green twice. Commit `ad1c5df5`.
