@@ -64,33 +64,30 @@ const isNeutralAdjustments = (value) =>
   value === NEUTRAL_ADJUSTMENTS || isDefaultAdjustments(value);
 
 /**
- * Drops neutral adjustment trees from the nodes before writing. They are the
- * bulk of a large document's JSON and carry no signal; `deserialiseDocument`
- * (and decodeVooBinary below) restores the default for a missing field.
+ * A node list the encoder can safely restore: every node already carries an
+ * adjustments field, so a missing one after decode unambiguously means the
+ * neutral tree was omitted (never "this node never had one").
  */
-function withoutNeutralAdjustments(document) {
-  const nodes = document?.nodes;
-  if (!Array.isArray(nodes)) return document;
+const canOmitAdjustments = (nodes) =>
+  nodes.length > 0 && nodes.every((node) => node && node.adjustments !== undefined);
+
+function stripNodeList(nodes, cache) {
+  if (!canOmitAdjustments(nodes)) return nodes;
+  if (cache.has(nodes)) return cache.get(nodes);
   let stripped = false;
   const next = nodes.map((node) => {
-    if (!node || node.adjustments === undefined || !isNeutralAdjustments(node.adjustments)) {
-      return node;
-    }
+    if (!isNeutralAdjustments(node.adjustments)) return node;
     const { adjustments, ...rest } = node;
     stripped = true;
     return rest;
   });
-  return stripped ? { ...document, nodes: next } : document;
+  const result = stripped ? next : nodes;
+  cache.set(nodes, result);
+  return result;
 }
 
-/**
- * Puts the neutral adjustment tree back on nodes that were written without it.
- * The key is inserted where the node factories put it (after `clipTo`) so the
- * decoded document serialises to the same bytes as the original.
- */
-function withNeutralAdjustments(document) {
-  const nodes = document?.nodes;
-  if (!Array.isArray(nodes)) return document;
+function restoreNodeList(nodes, cache) {
+  if (cache.has(nodes)) return cache.get(nodes);
   let restored = false;
   const next = nodes.map((node) => {
     if (!node || node.adjustments !== undefined) return node;
@@ -107,7 +104,70 @@ function withNeutralAdjustments(document) {
     if (!inserted) out.adjustments = NEUTRAL_ADJUSTMENTS;
     return out;
   });
-  return restored ? { ...document, nodes: next } : document;
+  const result = restored ? next : nodes;
+  cache.set(nodes, result);
+  return result;
+}
+
+/**
+ * Drops neutral adjustment trees from the nodes before writing. They are the
+ * bulk of a large document's JSON and carry no signal; `deserialiseDocument`
+ * (and decodeVooBinary below) restores the default for a missing field. Each
+ * document that changed is marked so decode only restores what it wrote, and
+ * page scene copies (draft snapshots) are walked as well.
+ */
+function withoutNeutralAdjustments(document) {
+  const cache = new Map();
+  const strip = (value) => {
+    if (!value || typeof value !== "object") return value;
+    let next = value;
+    if (Array.isArray(value.nodes)) {
+      const nodes = stripNodeList(value.nodes, cache);
+      if (nodes !== value.nodes) next = { ...next, nodes, adjustmentsOmitted: true };
+    }
+    if (Array.isArray(value.pages)) {
+      const pages = value.pages.map(strip);
+      if (pages.some((page, index) => page !== value.pages[index])) next = { ...next, pages };
+    }
+    // A page carries its scene as `sceneDoc` (or an older `document` key).
+    for (const key of ["sceneDoc", "document"]) {
+      if (value[key] && typeof value[key] === "object") {
+        const mapped = strip(value[key]);
+        if (mapped !== value[key]) next = { ...next, [key]: mapped };
+      }
+    }
+    return next;
+  };
+  return strip(document);
+}
+
+/**
+ * Puts the neutral adjustment tree back on documents written without it and
+ * removes the marker. The key is inserted where the node factories put it
+ * (after `clipTo`) so the decoded document serialises to the same bytes.
+ */
+function withNeutralAdjustments(document) {
+  const cache = new Map();
+  const restore = (value) => {
+    if (!value || typeof value !== "object") return value;
+    let next = value;
+    if (value.adjustmentsOmitted === true && Array.isArray(value.nodes)) {
+      const { adjustmentsOmitted, ...rest } = value;
+      next = { ...rest, nodes: restoreNodeList(value.nodes, cache) };
+    }
+    if (Array.isArray(next.pages)) {
+      const pages = next.pages.map(restore);
+      if (pages.some((page, index) => page !== next.pages[index])) next = { ...next, pages };
+    }
+    for (const key of ["sceneDoc", "document"]) {
+      if (next[key] && typeof next[key] === "object") {
+        const mapped = restore(next[key]);
+        if (mapped !== next[key]) next = { ...next, [key]: mapped };
+      }
+    }
+    return next;
+  };
+  return restore(document);
 }
 
 /**
@@ -135,14 +195,11 @@ export function encodeVooBinary(vooFile) {
     payloadBytes += bytes.length;
   }
 
-  const document = withoutNeutralAdjustments(envelope.document);
   const header = new TextEncoder().encode(
     JSON.stringify({
       ...envelope,
-      document,
+      document: withoutNeutralAdjustments(envelope.document),
       assetIndex: index,
-      // Tells the decoder that missing adjustments in this file mean neutral.
-      ...(document !== envelope.document ? { adjustmentsOmitted: true } : {}),
     }),
   );
   const out = new Uint8Array(PAYLOAD_PREFIX_BYTES + header.length + payloadBytes);
@@ -169,7 +226,7 @@ export function decodeVooBinary(bytes) {
   );
   const payloadStart = PAYLOAD_PREFIX_BYTES + headerLength;
   const header = JSON.parse(new TextDecoder().decode(bytes.subarray(PAYLOAD_PREFIX_BYTES, payloadStart)));
-  const { assetIndex, adjustmentsOmitted, ...envelope } = header;
+  const { assetIndex, ...envelope } = header;
 
   const assets = {};
   let preview = null;
@@ -185,9 +242,7 @@ export function decodeVooBinary(bytes) {
   const assetKey = envelope.version === 1 ? "images" : "assets";
   return {
     ...envelope,
-    document: adjustmentsOmitted
-      ? withNeutralAdjustments(envelope.document)
-      : envelope.document,
+    document: withNeutralAdjustments(envelope.document),
     [assetKey]: assets,
     ...(preview ? { preview } : {}),
   };

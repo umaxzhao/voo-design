@@ -274,7 +274,9 @@ GC 后的值），依次测量 SVG 导出、FIG 导出、100 次编辑和保存�
 在节点 adjustments 等于默认值时省略该字段（`NEUTRAL_ADJUSTMENTS` 身份或
 `isDefaultAdjustments` 结构比较），并在头部写 `adjustmentsOmitted: true`；
 `decodeVooBinary` 在 `clipTo` 之后把中性树插回（与节点工厂的 key 顺序一致），因此解码后的
-原始 JSON 与保存前完全相同。
+原始 JSON 与保存前完全相同。后续把 marker 从 envelope 移到每个被省略的 document 上，
+以精确保留 page 副本中没有 adjustments 的节点；大小/时间基本不变，编码 hash 会变化，
+本节的表格保留当时的测量值。
 
 同一 50k 夹具（49,500 节点）的前后对比：
 
@@ -297,6 +299,35 @@ GC 后的值），依次测量 SVG 导出、FIG 导出、100 次编辑和保存�
 
 回归：55 个 SVG/布尔/渐变/adjustments/保存格式测试文件共 606 个用例，连续两次全部通过
 （5.33s / 4.82s）。
+
+## 50k autosave window（draft 路径）
+
+`draft_autosave.js` / `design_store.js` 已直接使用 `encodeVooBinary`，没有第二套编码器，
+所以省略自动适用。draft 文档同时保存主文档与 `pages[].sceneDoc`（同一 nodes 数组）：
+起初只有顶层 nodes 被省略，现在 `withoutNeutralAdjustments` 递归 page 的
+`sceneDoc`/`document`，并按 nodes 数组身份 memoize；marker 也从 envelope 移到每个被省略的
+document 上，只有真正省略过的列表才会在解码时恢复。
+
+50k 夹具，autosave 文档 = 主文档 + 一页 sceneDoc；窗口 = `buildVooFile` + `encodeVooBinary`：
+
+| | 编码大小 | 编码时间 | autosave 窗口 | 编码后 heap / external |
+| --- | --- | --- | --- | --- |
+| 原始（无省略） | 328,329,524 B | ~621ms | ~623ms | 376MB / 942MB |
+| 仅顶层（824aaaf2） | 185,522,050 B | ~382ms | ~384ms | 284MB / 533MB |
+| 含 page 副本（本次） | 42,714,576 B | ~90ms | ~92ms | 148MB / 125MB |
+
+- 相对原始：大小 -87%，编码 -86%；相对仅顶层：大小 -77%，编码 -77%。
+- 解码后的 autosave 文档原始 JSON hash 为
+  `b586d7246aa5747d470147f8566c6af29e9bf08728ad0f48c26ab32698b5c102`，三种情况下一致。
+- 编码字节 hash：`95fa2fda…`（原始）、`4623c2a1…`（仅顶层）、`936f2b3a…`（本次）。
+- 兼容性不变：旧解码器通过 `deserialiseDocument` 的 `normalizeAdjustments` 补默认值；
+  新解码器读旧文件时没有 marker，不会改动已有的 adjustments。新增测试覆盖旧文件带显式
+  adjustments 解码不变，以及 page 副本的省略/恢复。
+- 约束：只有整份 node 列表都带 adjustments 时才省略；否则该列表保持原样，避免把
+  “本来就没有 adjustments”的节点在解码时补出来。
+
+回归：55 个 SVG/布尔/渐变/adjustments/保存格式测试文件共 608 个用例，连续两次全部通过
+（5.03s / 4.28s）。
 
 ## 改动文件
 
