@@ -256,3 +256,34 @@ Authoritative summary; details are in the sections above and in
   below 44 px, e.g. `agent-context-detach` 20x20, "Back to canvas" 101x28) and
   four not-applicable states (`editor-tool-options-menu`). Those are CSS issues
   in the shared tree, not a baseline problem.
+
+## Windows + WSL matrix (2026-12-10)
+
+The Windows SSH session runs in **session 0**. The desktop app starts there (the
+process stays alive with a `.voo` argument) but WebView2 cannot create a window
+(`MainWindowTitle` empty), screen capture fails with an invalid handle, and no
+MCP gateway listens on 8790. `query session` shows an interactive `console`
+(session 1), but reaching it needs `PsExec -i 1` or an RDP/WinRM tool that this
+environment does not provide.
+
+| Endpoint | open | save | export PNG/PDF | import FIG | Chinese input | GPU FPS |
+| --- | --- | --- | --- | --- | --- | --- |
+| Windows native (Tauri app) | SKIP | SKIP | SKIP | SKIP | SKIP | SKIP |
+| WSL desktop (headless browser + AppImage) | PASS | PASS | PASS | PASS (File object) | FAIL | PASS |
+
+- WSL details: editor mounted (`open: true`); `exportPng` returns a PNG data URL;
+  22-page export matrix (PPTX/PDF/SVG/PNG) passed earlier; `.voo` import passes
+  when a `File` object is passed (`{"success":true,"fileName":"form-poster.voo"}`);
+  the native save dialog smoke passed.
+- WSL FAIL/SKIP reasons: importing by *path* returns `canceled` (no native
+  picker in the browser fixture); `addTextAt` creates a text node whose `text`
+  reads `null` (needs investigation, recorded as FAIL, not passed); real IME
+  composition in the app is not automatable (ibus/libpinyin works at system
+  level, see above).
+- GPU FPS: the headed run under WSLg on the RTX 3090 measured pan/zoom/drag at
+  59.38 FPS, p95 16.9 ms (`VOO_FPS_HEADED=1`); headless falls back to
+  SwiftShader. This belongs to the WSL endpoint; Windows native GPU is SKIP
+  with the rest.
+- Windows native needs: an interactive session (session 1) plus a way to drive
+  and capture it (PsExec -i 1 or RDP automation), and the MCP gateway started in
+  that session.
