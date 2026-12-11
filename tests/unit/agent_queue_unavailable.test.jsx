@@ -308,6 +308,26 @@ describe("first use as a guest", () => {
   });
 });
 
+describe("a signed-out visitor whose model needs an account", () => {
+  it("offers sign-in instead of the onboarding shortcut", () => {
+    // notSignedIn sets configError too, but onboarding cannot sign anyone in:
+    // the banner's only action must be the one that fixes the failure.
+    const html = render({
+      error: "Please sign in first.", errorCode: "notSignedIn", signedIn: false, configError: true,
+    });
+    expect(html).toContain('data-testid="agent-config-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-configure-btn"');
+  });
+
+  it("keeps the onboarding shortcut for a real configuration problem", () => {
+    const html = render({
+      error: "No model configured.", errorCode: "agentNotConfigured", signedIn: false, configError: true,
+    });
+    expect(html).toContain('data-testid="agent-configure-btn"');
+    expect(html).not.toContain('data-testid="agent-config-signin-btn"');
+  });
+});
+
 describe("one trial line at a time", () => {
   it.each([
     ["insufficientCredits", { creditsError: true }],

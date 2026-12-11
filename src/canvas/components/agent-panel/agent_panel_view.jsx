@@ -66,6 +66,16 @@ import { guestHintKey } from "./guest_hints.js";
 
 export { guestHintKey };
 
+/**
+ * Codes that mean "this account is the missing piece", not "configure a model".
+ * The onboarding wizard cannot sign anyone in, so it is the wrong action here.
+ */
+const SIGN_IN_ERROR_CODES = new Set([
+  "notSignedIn",
+  "loginRequired",
+  "providerUnauthorized",
+]);
+
 export default function AgentPanelView({
   t, activeTitle, activeBot, botMenuOpen, setBotMenuOpen, handleSelectBot,
   historyOpen, setHistoryOpen, setModelMenuOpen,
@@ -136,6 +146,7 @@ export default function AgentPanelView({
   // first-use greeting must not promise a free trial next to it.
   const needsAccountModel =
     String(shownModelId ?? "").startsWith(`${PROVIDER_ID.CREDITS}::`) && !isTrialModel;
+  const needsSignIn = !signedIn && SIGN_IN_ERROR_CODES.has(errorCode);
   const handleComposerChange = (event) => {
     historyIndexRef.current = -1;
     historyDraftRef.current = "";
@@ -526,9 +537,22 @@ export default function AgentPanelView({
               {t("credits.signInToContinue")}
             </button>
           )}
-          {configError && (
+          {configError && needsSignIn && (
             <button
               type="button"
+              data-testid="agent-config-signin-btn"
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent("voo:open-settings", { detail: { tab: "general" } }))
+              }
+              className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
+            >
+              {t("user.signIn")}
+            </button>
+          )}
+          {configError && !needsSignIn && (
+            <button
+              type="button"
+              data-testid="agent-configure-btn"
               onClick={() => window.dispatchEvent(new CustomEvent("voo:open-onboarding"))}
               className="shrink-0 rounded-lg bg-rose-500/15 px-2.5 py-1 text-rose-200 transition-colors hover:bg-rose-500/25"
             >
