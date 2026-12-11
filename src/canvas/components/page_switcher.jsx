@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronUp, ChevronDown, Copy, Trash2 } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { finishPageRename, movePageToEdge } from "./page_switcher_interactions.js";
+import { moveEditorMenuFocus } from "./editor_menu_navigation.js";
 import usePageSwitcherDrag from "./use_page_switcher_drag.js";
 import { useDesignStore } from "../../store/design_store.js";
 
@@ -10,6 +11,8 @@ export default function PageSwitcher() {
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState(null);
   const root = useRef(null);
+  const sectionRef = useRef(null);
+  const triggerRef = useRef(null);
   const edit = useRef(null);
   const listRef = useRef(null);
   const startRename = (id) => {
@@ -34,6 +37,7 @@ export default function PageSwitcher() {
   });
   useEffect(() => {
     if (!open) return;
+    sectionRef.current?.querySelector("li[data-page-id] button, section button")?.focus({ preventScroll: true });
     const dismiss = (event) => {
       if (!root.current?.contains(event.target) || event.target.closest?.('[data-testid="editor-comments-toggle"]')) {
         cancelDrag();
@@ -67,11 +71,24 @@ export default function PageSwitcher() {
           cancelDrag();
           setOpen(false);
           finishRename("", true);
+          triggerRef.current?.focus();
+          return;
+        }
+        if (
+          open &&
+          moveEditorMenuFocus(
+            event,
+            sectionRef.current,
+            'li[data-page-id] button:not(:disabled)',
+          )
+        ) {
+          return;
         }
       }}
     >
       {(open || nodes.length === 0) && (
         <section
+          ref={sectionRef}
           aria-label={t("pageSwitcher.label")}
           className="flex max-h-[50vh] w-56 flex-col gap-0.5 overflow-y-auto rounded-2xl bg-neutral-900/95 p-1.5 shadow-menu backdrop-blur-2xl"
         >
@@ -185,6 +202,7 @@ export default function PageSwitcher() {
       )}
       <div className="flex max-w-[calc(100vw-2rem)] items-center gap-2">
         <button
+          ref={triggerRef}
           type="button"
           data-page-switcher-trigger="true"
           aria-label={`${t("pageSwitcher.label")}: ${current?.data?.label ?? t("pageSwitcher.untitled")} ${current ? nodes.indexOf(current) + 1 : 0}/${nodes.length}`}

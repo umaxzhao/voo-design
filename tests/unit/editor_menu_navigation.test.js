@@ -8,7 +8,8 @@ function fixture() {
     getAttribute: () => index === 2 ? "true" : null,
     focus: vi.fn(() => { ownerDocument.activeElement = items[index]; }),
   }));
-  const menu = { ownerDocument, contains: (target) => items.includes(target), querySelectorAll: () => items };
+  const selectors = [];
+  const menu = { ownerDocument, selectors, contains: (target) => items.includes(target), querySelectorAll: (selector) => { selectors.push(selector); return items; } };
   ownerDocument.activeElement = items[0];
   const event = (key, target = ownerDocument.activeElement) => ({ key, target, preventDefault: vi.fn(), stopPropagation: vi.fn() });
   return { items, menu, event, ownerDocument };
@@ -25,6 +26,13 @@ describe("editor menu keyboard ownership", () => {
     moveEditorMenuFocus(event("ArrowDown"), menu);
     expect(ownerDocument.activeElement).toBe(items[0]);
     moveEditorMenuFocus(event("ArrowUp"), menu);
+    expect(ownerDocument.activeElement).toBe(items[3]);
+  });
+
+  it("can drive a plain button list with the same keys", () => {
+    const { items, menu, event, ownerDocument } = fixture();
+    expect(moveEditorMenuFocus(event("ArrowDown"), menu, "button:not(:disabled)")).toBe(true);
+    expect(menu.selectors.at(-1)).toBe("button:not(:disabled)");
     expect(ownerDocument.activeElement).toBe(items[3]);
   });
 

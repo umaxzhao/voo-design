@@ -1,7 +1,7 @@
 /** Keep arrow keys inside a menu instead of moving the selected canvas node. */
-export function moveEditorMenuFocus(event, menu) {
+export function moveEditorMenuFocus(event, menu, selector = '[role^="menuitem"]:not(:disabled)') {
   if (!menu?.contains(event.target) || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return false;
-  const items = [...menu.querySelectorAll('[role^="menuitem"]:not(:disabled)')]
+  const items = [...menu.querySelectorAll(selector)]
     .filter((item) => item.getClientRects().length && item.getAttribute("aria-disabled") !== "true");
   if (!items.length) return false;
   event.preventDefault();
