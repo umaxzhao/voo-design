@@ -160,9 +160,30 @@ RUN 2: ✓ tests/unit/path_boolean_engine.test.js (14 tests) 5ms
 - 重开后的布尔由 pen 环组成，原始来源树（文字、图片、分组）与原 `operation` 名称不还原
   （`operation` 是链的最后一步）。外观与布尔 kind 保留，来源可编辑性丢失。
 
+## SVG 导出性能（10k 节点）
+
+合成一个确定性的 10k 节点文档（rect/ellipse/path/text/group/boolean 混合），用
+`documentToSvg()` 连续导出并取 9 次中位数；输出为 1,207,677 字节，
+sha256 `158903695a779eadb2977ffabfe6015bf78ae53b0b462a012f050ff434ae008e`。
+
+- texture 修复前：中位 ~21.2ms（min ~19.5ms）；
+- texture key 修复（08987bfc）后：中位 ~14.6ms（min ~13.3ms），约 -31%，输出字节与 hash 不变；
+- 本次用 `--cpu-prof --cpu-prof-interval=100` 对 120 次导出重新采样，占比最高的是
+  `singleNodeMarkup` 23.1%、`documentToSvg` 15.1%、`svgStrokeMarkup` 6.8%、
+  `escapeXml` 4.4%、`alignedMarkup` 4.3%、`pick` 3.9%、`shapeAttributes` 3.8%、
+  GC 3.6%、`pathData` 2.6%；
+- 超过 10% 的只有聚合分发函数（`singleNodeMarkup`、`documentToSvg`）；单行最高的是
+  rect 标记模板（11.8%），成本分散在 4 次数字格式化、`shapeAttributes` 与不可避免的
+  字符串拼接。尝试给 `shapeAttributes` 加单 fill 快路径后整次导出没有可测收益
+  （中位 15.0ms vs 14.7ms），已回退；按要求不再做低收益的微优化。
+- 结论：当前没有单项能带来明确 >10% 的字节等价优化，性能方向到此结束。
+
+回归：22 个 SVG/布尔/渐变测试文件共 330 个用例，连续两次全部通过（3.49s / 2.92s）。
+
 ## 改动文件
 
 - `src/canvas/editor/svg-boolean.js`（包含树前序 + 完整操作序列，所有布尔可标记）
 - `src/canvas/editor/editor_svg_import.js`（按序列重建布尔链，成环时保留 path）
 - `tests/unit/format_roundtrip_qa.test.js`（嵌套 even-odd、包含树前序、普通布尔、嵌套布尔 mask 基座、单环告警）
+- `src/canvas/editor/editor_svg_shapes.js`（texture key 只在确有 texture 时序列化）
 - `docs/qa/format-roundtrip-qa.md`（本报告）
