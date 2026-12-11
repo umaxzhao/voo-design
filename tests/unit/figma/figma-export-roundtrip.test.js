@@ -760,3 +760,11 @@ it("writes a connected graph with no orphan nodes or unused blobs", async () => 
   expect([...referenced].filter((i) => i >= container.message.blobs.length)).toEqual([]);
   expect(container.message.blobs.map((_, i) => i).filter((i) => !referenced.has(i))).toEqual([]);
 });
+
+it("keeps stroke join, cap and miter limit", async () => {
+  const nodes = [{ id: "r", name: "S", kind: "path", x: 0, y: 0, width: 40, height: 40, fill: "#000000",
+    stroke: "#ff0000", strokeWidth: 3, strokeJoin: "round", strokeCap: "square", strokeMiterLimit: 7,
+    points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }, { x: 0, y: 40, close: true }] }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ strokeJoin: "round", strokeCap: "square", strokeMiterLimit: 7 });
+});
