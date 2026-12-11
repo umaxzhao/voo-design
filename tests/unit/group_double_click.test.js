@@ -43,4 +43,27 @@ describe("double-click inside a selected group", () => {
     expect(api.convertSelectedToPath).not.toHaveBeenCalled();
     expect(api.beginEdit).not.toHaveBeenCalled();
   });
+
+  it("edits the leaf when the container was only selected by the first click", () => {
+    const group = { id: "folder", kind: "group" };
+    const child = { id: "leaf", kind: "rect", parentId: "folder" };
+    const api = createApi({
+      hit: child,
+      nodes: [group, child],
+      selected: child,
+      selectedGroup: group,
+    });
+
+    // A double-click on an unselected canvas selects the group unit on its
+    // first click; that incidental selection must not swallow the leaf edit.
+    handleEditorDoubleClick(
+      { clientX: 20, clientY: 30 },
+      { api, selectionBeforeSequence: [] },
+    );
+
+    expect(api.enterGroup).not.toHaveBeenCalled();
+    expect(api.convertSelectedToPath).toHaveBeenCalledWith("leaf");
+    expect(api.selectExactly).toHaveBeenCalledWith(["leaf"]);
+    expect(api.beginEdit).toHaveBeenCalledWith("leaf");
+  });
 });

@@ -59,6 +59,9 @@ export function figmaAutoLayout(raw) {
       right: finite(raw.stackPaddingRight, basePadding), bottom: finite(raw.stackPaddingBottom, basePadding) },
     justifyContent: DISTRIBUTE[raw.stackPrimaryAlignItems] ?? "start",
     alignItems: ALIGN[raw.stackCounterAlignItems] ?? "start",
+    // Figma only distinguishes packed lines from space-between; every other
+    // editor distribution has no native value and opens packed.
+    alignContent: raw.stackCounterAlignContent === "SPACE_BETWEEN" ? "space-between" : "start",
     widthMode: hug(horizontal ? raw.stackPrimarySizing : raw.stackCounterSizing),
     heightMode: hug(horizontal ? raw.stackCounterSizing : raw.stackPrimarySizing),
     wrap: raw.stackWrap === "WRAP",

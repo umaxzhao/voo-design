@@ -94,6 +94,8 @@ import { marqueeItemForMode } from "../editor/tool_families.js";
 import { requestOpenEffectPopover } from "./editor_properties/layer_effects_section.jsx";
 import { executeEditorCommand } from "../editor/command_table.js";
 import { useEditorShortcuts } from "../use_editor_shortcuts.js";
+import { copyImageToClipboard } from "../download.js";
+import { copySelectionAsPng } from "../editor/copy_selection_png.js";
 import { EDITOR_MEDIA_ACCEPT } from "./editor_import_files.js";
 import { useEditorDnd } from "./use_editor_dnd.js";
 import { useI18n } from "../use_i18n.js";
@@ -1492,6 +1494,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     onSave: () => saveVooDocument({ saveAs: false }),
     onSaveAs: () => saveVooDocument({ saveAs: true }),
     onOpen: () => openVooDocument(),
+    onPlaceMedia: openMediaPicker,
     onNew: newVooDocument,
     onUndo: presentationHistory.undo,
     onRedo: presentationHistory.redo,
@@ -1517,6 +1520,11 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     selectedGuideId,
     onDeleteGuide: handleRemoveGuide,
     onSwapColors: () => swapColorsRef.current?.(),
+    onCopyAsPng: () => {
+      void copySelectionAsPng(engine, copyImageToClipboard).catch(() =>
+        window.alert(t("editor.menu.copyPngFailed")),
+      );
+    },
     onDeleteCanvas: multi ? () => handleDeleteCanvas(focusedId) : undefined,
     onDuplicateCanvas: multi
       ? () => handleDuplicateCanvas(focusedId)
