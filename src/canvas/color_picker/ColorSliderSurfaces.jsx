@@ -4,6 +4,32 @@ import { hsvToHex } from "./color_math.js";
 
 const clamp01 = (n) => Math.max(0, Math.min(1, n));
 
+/** The next value for a slider key, or null when the key is not a slider key. */
+export function sliderKeyValue(key, value, { min = 0, max = 100, step = 1, page = 10 } = {}) {
+  const clamp = (n) => Math.min(max, Math.max(min, n));
+  switch (key) {
+    case "ArrowRight":
+    case "ArrowUp":
+      return clamp(value + step);
+    case "ArrowLeft":
+    case "ArrowDown":
+      return clamp(value - step);
+    case "PageUp":
+      return clamp(value + page);
+    case "PageDown":
+      return clamp(value - page);
+    case "Home":
+      return min;
+    case "End":
+      return max;
+    default:
+      return null;
+  }
+}
+
+const SLIDER_FOCUS =
+  "outline-none focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900";
+
 export function ColorSliderSurfaces({
   hsv,
   setHsv,
@@ -93,6 +119,24 @@ export function ColorSliderSurfaces({
     );
   };
 
+  const handleHueKeyDown = (event) => {
+    const next = sliderKeyValue(event.key, h, { min: 0, max: 360 });
+    if (next === null) return;
+    event.preventDefault();
+    const cur = hsvRef.current;
+    const nextHsv = { ...cur, h: next };
+    hsvRef.current = nextHsv;
+    setHsv(nextHsv);
+    onApplyColor(hsvToHex(next, cur.s, cur.v));
+  };
+
+  const handleOpacityKeyDown = (event) => {
+    const next = sliderKeyValue(event.key, activeOpacity, { min: 0, max: 100 });
+    if (next === null) return;
+    event.preventDefault();
+    onApplyOpacity(next);
+  };
+
   const handleOpacityPointerDown = (e) => {
     const slider = opacitySliderRef.current;
     if (!slider) return;
@@ -179,7 +223,14 @@ export function ColorSliderSurfaces({
           <div
             ref={hueSliderRef}
             onPointerDown={handleHuePointerDown}
-            className="relative h-3 w-full cursor-pointer rounded-full select-none touch-none"
+            onKeyDown={handleHueKeyDown}
+            role="slider"
+            tabIndex={0}
+            aria-label="Hue"
+            aria-valuemin={0}
+            aria-valuemax={360}
+            aria-valuenow={Math.round(h)}
+            className={`relative h-3 w-full cursor-pointer rounded-full select-none touch-none ${SLIDER_FOCUS}`}
             style={{
               background:
                 "linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)",
@@ -196,7 +247,14 @@ export function ColorSliderSurfaces({
             <div
               ref={opacitySliderRef}
               onPointerDown={handleOpacityPointerDown}
-              className="relative h-3 w-full cursor-pointer rounded-full select-none overflow-hidden touch-none"
+              onKeyDown={handleOpacityKeyDown}
+              role="slider"
+              tabIndex={0}
+              aria-label="Opacity"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(activeOpacity)}
+              className={`relative h-3 w-full cursor-pointer rounded-full select-none overflow-hidden touch-none ${SLIDER_FOCUS}`}
               style={{
                 background:
                   "linear-gradient(45deg, #222 25%, transparent 25%), linear-gradient(-45deg, #222 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #222 75%), linear-gradient(-45deg, transparent 75%, #222 75%)",
