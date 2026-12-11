@@ -485,6 +485,38 @@ describe("a guest whose trial balance is used up", () => {
     expect(html).toContain('data-testid="agent-credits-signin-btn"');
   });
 
+  it("keeps one sign-in action on a model that needs an account too", () => {
+    // A spent trial on a paid VOO Cloud model raised the same next step twice:
+    // the balance line and the composer's model row each offered a sign-in.
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::gpt-6-luna", creditsBalance: 0,
+    });
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-model-signin-btn"');
+  });
+
+  it("keeps the model's sign-in while the trial still has credits", () => {
+    // With credits left, the balance line has nothing to say about the model:
+    // only the model row explains why this one needs an account.
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::gpt-6-luna", creditsBalance: 12,
+    });
+    expect(html).toContain('data-testid="agent-model-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("keeps the model row off when the error banner already offers sign-in", () => {
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::gpt-6-luna", creditsBalance: 12,
+      error: "Something failed", errorCode: "providerUnauthorized",
+    });
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-model-signin-btn"');
+  });
+
   it("keeps one sign-in action when the error banner already has it", () => {
     const html = render({
       isEmpty: true, signedIn: false, transcript: [],
