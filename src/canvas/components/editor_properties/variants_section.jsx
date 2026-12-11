@@ -4,6 +4,7 @@ import { InspectorGroup, InspectorRow } from "../inspector_primitives.jsx";
 import { componentVariants, variantProperties, parseVariantName, matchVariantProperty, createVariantDocument, extendVariantProperties, switchVariantDocument } from "../../editor/component_variants.js";
 import CustomSelect from "../custom_select.jsx";
 import { useDesignStore } from "../../../store/design_store.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 // Selected variant values sit on a purple wash, as selected rows do in the agent panel.
 const FIELD_CLASS = "h-8 w-full min-w-0 rounded-xl bg-[#E5B2FF]/15 px-2 text-[11px] text-[#eed0ff] outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]";
@@ -78,6 +79,7 @@ export default function VariantsSection({ engine, node = null, sourceDoc = null,
             aria-label={t("editor.variants.propertyValues")}
             className="h-6 min-w-0 flex-[1.4] rounded-lg bg-[#222222] px-2 text-[10px] font-mono text-neutral-200 outline-none"
           />
+          <EditorTooltip title={t("editor.variants.addProperty")} className="shrink-0">
           <button
             type="button"
             aria-label={t("editor.variants.addProperty")}
@@ -102,6 +104,7 @@ export default function VariantsSection({ engine, node = null, sourceDoc = null,
           >
             +
           </button>
+          </EditorTooltip>
         </div>
         {axisError ? <span className="text-[9px] text-rose-400">{axisError}</span> : null}
         <label className="flex flex-col gap-1 pt-1">

@@ -121,6 +121,7 @@ export function drawSelection(
   gradientAdjusting = false,
   selectedPuppetPin = null,
   paintOutline = false,
+  gradientEditorActive = false,
 ) {
   // A boxless layer (audio) has nothing to outline and no handles to grab.
   const isRegion = node?.kind === NODE_KIND.REGION;
@@ -266,10 +267,10 @@ export function drawSelection(
     drawPuppetWarpChrome(ctx, node, viewport, selectedPuppetPin);
   }
 
-  // Draw gradient control vector line and stop points if node fill is a gradient
-  // (reached via the early return above — this guard keeps the overlay off
-  // nodes whose fill is not a gradient, e.g. when drawSelection is reused).
-  if (node && nodeGradientFill(node)) {
+  // Gradient controls are an editing surface, not selection chrome: they
+  // appear only while the fill editor is open (or a control is being dragged,
+  // handled by the early return above), never on hover or plain selection.
+  if (node && nodeGradientFill(node) && (gradientEditorActive || gradientAdjusting)) {
     drawGradientOverlay(ctx, node, viewport);
   }
   ctx.restore();

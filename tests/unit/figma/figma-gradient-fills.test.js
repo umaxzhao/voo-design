@@ -66,7 +66,8 @@ describe("Figma gradient paints", () => {
       gradientStops: stops,
       transform: { m00: 0.5, m01: 0, m02: 0.5, m10: 0, m11: 0.5, m12: 0.5 },
     });
-    expect(fill).toMatch(/^radial-gradient\(ellipse 50% 50% at 75% 75%/);
+    // m00/m11 = 0.5 halves the native unit radius, so the ellipse is a quarter of the box.
+    expect(fill).toMatch(/^radial-gradient\(ellipse 25% 25% at 75% 75%/);
   });
 
   it("reads the decoded stops field that Figma files use", () => {

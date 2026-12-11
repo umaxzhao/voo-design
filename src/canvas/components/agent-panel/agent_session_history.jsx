@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import PropTypes from "prop-types";
 import { Check, Pencil, Search, Trash2, X } from "lucide-react";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Case-insensitive conversation search by title. */
 export function filterSessions(sessions = [], query = "") {
@@ -48,7 +49,7 @@ export default function AgentSessionHistory({
             aria-label={t("agent.history.search")}
             placeholder={t("agent.history.search")}
             data-testid="agent-session-search"
-            className="h-8 min-w-0 flex-1 bg-transparent text-[12px] text-neutral-100 outline-none placeholder:text-neutral-500 max-sm:h-11"
+            className="h-8 min-w-0 flex-1 bg-transparent text-[12px] text-neutral-100 outline-none placeholder:text-neutral-400 max-sm:h-11"
           />
           {query ? (
             <button
@@ -118,6 +119,7 @@ export default function AgentSessionHistory({
                 </button>
               )}
               {renamingSessionId !== session.id && (
+                <EditorTooltip title={t("agent.history.rename")} className="shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -131,7 +133,9 @@ export default function AgentSessionHistory({
                 >
                   <Pencil size={13} aria-hidden="true" />
                 </button>
+                </EditorTooltip>
               )}
+              <EditorTooltip title={t("agent.history.delete")} className="shrink-0">
               <button
                 type="button"
                 onClick={() => setConfirmingId(session.id)}
@@ -142,6 +146,7 @@ export default function AgentSessionHistory({
               >
                 <Trash2 size={13} strokeWidth={1.5} aria-hidden="true" />
               </button>
+              </EditorTooltip>
             </li>
             {confirmingId === session.id && (
               <li

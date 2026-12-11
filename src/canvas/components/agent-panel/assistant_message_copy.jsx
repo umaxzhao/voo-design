@@ -1,6 +1,7 @@
 import { useState } from "react";
 import PropTypes from "prop-types";
 import { Check, Copy, RotateCcw } from "lucide-react";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Announced text for a copy attempt; the live region stays mounted. */
 export function copyStatusText(status, t) {
@@ -35,6 +36,7 @@ export default function AssistantMessageCopy({ content, t, onRetry }) {
         {copyStatusText(status, t)}
       </span>
       {onRetry ? (
+        <EditorTooltip title={t("agent.panel.retryReply")} className="shrink-0">
         <button
           type="button"
           onClick={onRetry}
@@ -45,7 +47,9 @@ export default function AssistantMessageCopy({ content, t, onRetry }) {
         >
           <RotateCcw size={12} aria-hidden="true" />
         </button>
+        </EditorTooltip>
       ) : null}
+      <EditorTooltip title={t("agent.panel.copy")} className="shrink-0">
       <button
         type="button"
         onClick={copy}
@@ -56,6 +60,7 @@ export default function AssistantMessageCopy({ content, t, onRetry }) {
       >
         {status === "copied" ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
       </button>
+      </EditorTooltip>
     </div>
   );
 }

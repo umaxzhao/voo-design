@@ -136,6 +136,8 @@ export default {
   "node.rendererSaveFailed": "无法保存更改，已停止刷新",
   "common.loading": "加载中…",
   "common.close": "关闭",
+  "offline.updateAvailable": "有新版本可用。",
+  "offline.reload": "重新加载",
   "common.apply": "应用",
   "common.search": "搜索",
   "common.noResults": "无结果",

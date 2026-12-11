@@ -312,7 +312,12 @@ describe("format import/export roundtrip", () => {
       expect(secondNodes).toHaveLength(firstNodes.length);
       const firstBoolean = firstNodes.find((node) => node.kind === "boolean");
       expect(firstBoolean).toBeDefined();
-      expect(firstBoolean.clipTo).toBe(firstNodes[0].id);
+      // The boolean keeps its clipTo: its mask region, clipped by the shared
+      // clip base. The region is a layer of its own since masks gained an
+      // explicit region, so the chain is boolean -> region -> clip base.
+      const firstRegion = firstNodes.find((node) => node.id === firstBoolean.clipTo);
+      expect(firstRegion).toBeDefined();
+      expect(firstRegion.clipTo).toBe(firstNodes[0].id);
       const secondMask = secondNodes.find(
         (node) => node.maskBase && node.maskType === "luminance",
       );
@@ -320,7 +325,9 @@ describe("format import/export roundtrip", () => {
       expect(secondMask.kind).toBe("boolean");
       expect(secondMask.operation).toBe("subtract");
       expect(secondMask.sources.length).toBeGreaterThanOrEqual(2);
-      expect(secondMask.clipTo).toBe(secondNodes[0].id);
+      const secondRegion = secondNodes.find((node) => node.id === secondMask.clipTo);
+      expect(secondRegion).toBeDefined();
+      expect(secondRegion.clipTo).toBe(secondNodes[0].id);
       expect(secondNodes.filter((node) => node.maskBase && !node.clipTo)).toHaveLength(1);
     });
   }

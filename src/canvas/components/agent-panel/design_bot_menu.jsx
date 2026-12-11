@@ -125,6 +125,7 @@ export default function DesignBotMenu({
                   />
                 )}
               </button>
+              <EditorTooltip title={t("agent.bot.dock.manage")} className="shrink-0">
               <button
                 type="button"
                 role="menuitemcheckbox"
@@ -143,6 +144,7 @@ export default function DesignBotMenu({
               >
                 <Pin size={16} strokeWidth={1.75} />
               </button>
+              </EditorTooltip>
             </div>
           );
         })}

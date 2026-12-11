@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { VOO_CLOUD_DEFAULT_AGENT_MODEL, VOO_TRIAL_MODEL_ID } from "../onboarding/account_defaults.js";
 import PropTypes from "prop-types";
 import { ArrowUp, ChevronDown, History, PanelLeft, Pencil, Plus } from "lucide-react";
 import { getDesignBotById, getDesignBotRole } from "../../../shared/agent_persona.js";
@@ -60,6 +61,38 @@ HeaderButton.propTypes = {
 };
 
 /** Presentation for the Design Bot conversation and its single model-picker entry. */
+/** A signed-out visitor cannot top up; the hint names the next useful step. */
+const GUEST_HINT = {
+  // Connection
+  networkInterrupted: "agent.guestHint.network",
+  agentNetworkError: "agent.guestHint.network",
+  providerNetworkError: "agent.guestHint.network",
+  // Capacity
+  tooManyRequests: "agent.guestHint.busy",
+  providerQuota: "agent.guestHint.busy",
+  providerUpstreamTimeout: "agent.guestHint.busy",
+  providerServerBusy: "agent.guestHint.unavailable",
+  providerChannelUnavailable: "agent.guestHint.unavailable",
+  agentHttpError: "agent.guestHint.unavailable",
+  "localBackend.unreachable": "agent.guestHint.unavailable",
+  // Reply stopped early: nothing was lost, so retry is the next step.
+  streamInterrupted: "agent.guestHint.retry",
+  agentStreamStalled: "agent.guestHint.retry",
+  agentNoCanvasContent: "agent.guestHint.retry",
+  // The request itself needs a different shape.
+  agentContextOverflow: "agent.guestHint.context",
+  agentStepLimit: "agent.guestHint.steps",
+  // Model choice
+  providerModelNotFound: "agent.guestHint.model",
+  providerNotConfigured: "agent.guestHint.model",
+  providerUnauthorized: "agent.guestHint.signIn",
+  notSignedIn: "agent.guestHint.signIn",
+};
+
+export function guestHintKey(errorCode) {
+  return GUEST_HINT[errorCode] ?? null;
+}
+
 export default function AgentPanelView({
   t, activeTitle, activeBot, botMenuOpen, setBotMenuOpen, handleSelectBot,
   historyOpen, setHistoryOpen, setModelMenuOpen,
@@ -73,7 +106,8 @@ export default function AgentPanelView({
   isEmpty, setInput, transcript, directions, directionChoice, busy,
   pipelineProgress, streamingText, candidates, keepCandidate,
   activeContext, setActiveContext, cancelled, lastRequest, send,
-  error, configError, creditsError, staleNotice, onDismissStaleNotice,
+  error, errorCode = null, configError, creditsError, staleNotice, onDismissStaleNotice,
+  signedIn = true, creditsBalance = null,
   onSubmit, input, onKeyDown, turnRef, references,
   onRetryStuck, onResume, canResume = false,
   onCancelTurn, onRetryLastReply, onEditLastPrompt,
@@ -359,6 +393,7 @@ export default function AgentPanelView({
                     )}
                     {canEdit && !editing ? (
                       <div className="mt-1 flex justify-end">
+                        <EditorTooltip title={t("agent.panel.editPrompt")} className="shrink-0">
                         <button
                           type="button"
                           data-testid="user-message-edit"
@@ -369,6 +404,7 @@ export default function AgentPanelView({
                         >
                           <Pencil size={12} aria-hidden="true" />
                         </button>
+                        </EditorTooltip>
                       </div>
                     ) : null}
                   </li>
@@ -443,6 +479,17 @@ export default function AgentPanelView({
         </div>
       )}
       <StaleDocumentNotice notice={staleNotice} onDismiss={onDismissStaleNotice} t={t} />
+      {(shownModelId === VOO_CLOUD_DEFAULT_AGENT_MODEL ||
+        String(shownModelId).endsWith(`::${VOO_TRIAL_MODEL_ID}`) ||
+        shownModelId === VOO_TRIAL_MODEL_ID) &&
+      typeof creditsBalance === "number" ? (
+        <div
+          data-testid="agent-credits-balance"
+          className="mx-4 mb-2 text-[11px] text-neutral-400"
+        >
+          {t("agent.creditsRemaining", { count: creditsBalance })}
+        </div>
+      ) : null}
       {error && (
         <div
           role="alert"
@@ -453,8 +500,15 @@ export default function AgentPanelView({
               : "bg-rose-500/10 text-rose-400"
           }`}
         >
-          <span className="min-w-0 flex-1">{error}</span>
-          {creditsError && (
+          <span className="min-w-0 flex-1">
+            {error}
+            {!signedIn && guestHintKey(errorCode) ? (
+              <span data-testid="agent-guest-hint" className="mt-0.5 block text-[11px] opacity-80">
+                {t(guestHintKey(errorCode))}
+              </span>
+            ) : null}
+          </span>
+          {creditsError && signedIn && (
             <button
               type="button"
               data-testid="agent-credits-recharge-btn"
@@ -466,6 +520,20 @@ export default function AgentPanelView({
               className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
             >
               {t("credits.goToRecharge") || t("credits.rechargeButton")}
+            </button>
+          )}
+          {creditsError && !signedIn && (
+            <button
+              type="button"
+              data-testid="agent-credits-signin-btn"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent("voo:open-settings", { detail: { tab: "account" } }),
+                )
+              }
+              className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
+            >
+              {t("credits.signInToContinue")}
             </button>
           )}
           {configError && (
@@ -638,6 +706,10 @@ AgentPanelView.propTypes = {
   error: PropTypes.string,
   configError: PropTypes.bool,
   creditsError: PropTypes.bool,
+  signedIn: PropTypes.bool,
+  creditsBalance: PropTypes.number,
+  errorCode: PropTypes.string,
+  shownModelId: PropTypes.string,
   staleNotice: PropTypes.object,
   onDismissStaleNotice: PropTypes.func,
   onSubmit: PropTypes.func.isRequired,

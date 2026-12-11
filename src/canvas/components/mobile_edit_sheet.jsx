@@ -229,6 +229,7 @@ export default function MobileEditSheet({ onClose = null }) {
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5 border-l border-white/[0.06] pl-1">
+          <EditorTooltip title={t("editor.undo")} className="shrink-0">
           <button
             type="button"
             aria-label={t("editor.undo")}
@@ -238,6 +239,8 @@ export default function MobileEditSheet({ onClose = null }) {
           >
             <Undo2 size={18} strokeWidth={1.5} />
           </button>
+          </EditorTooltip>
+          <EditorTooltip title={t("editor.redo")} className="shrink-0">
           <button
             type="button"
             aria-label={t("editor.redo")}
@@ -247,6 +250,7 @@ export default function MobileEditSheet({ onClose = null }) {
           >
             <Redo2 size={18} strokeWidth={1.5} />
           </button>
+          </EditorTooltip>
         </div>
       </div>
 
@@ -263,6 +267,7 @@ export default function MobileEditSheet({ onClose = null }) {
             </span>
             {selectedNode ? (
               <div className="flex items-center gap-0.5">
+                <EditorTooltip title={t("editor.duplicate")} className="shrink-0">
                 <button
                   type="button"
                   aria-label={t("editor.duplicate")}
@@ -272,6 +277,8 @@ export default function MobileEditSheet({ onClose = null }) {
                 >
                   <Copy size={11} strokeWidth={1.5} />
                 </button>
+                </EditorTooltip>
+                <EditorTooltip title={t("editor.delete")} className="shrink-0">
                 <button
                   type="button"
                   aria-label={t("editor.delete")}
@@ -281,6 +288,7 @@ export default function MobileEditSheet({ onClose = null }) {
                 >
                   <Trash2 size={11} strokeWidth={1.5} />
                 </button>
+                </EditorTooltip>
               </div>
             ) : null}
           </div>

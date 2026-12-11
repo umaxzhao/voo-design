@@ -29,7 +29,7 @@ const { openRecentItem, DRAFT_MISSING_KEY, OPEN_FAILED_KEY } = await import(
   "../../src/canvas/components/welcome_dashboard/open_recent.js"
 );
 const draftStore = await vi.importActual("../../src/canvas/store/draft_store.js");
-const { createDraftAutosaver } = await import("../../src/canvas/store/draft_autosave.js");
+const { createDraftAutosaver, DRAFT_MAX_DEFER_MS } = await import("../../src/canvas/store/draft_autosave.js");
 const en = (await import("../../src/shared/i18n/welcome-en.js")).default;
 const zh = (await import("../../src/shared/i18n/welcome-zh.js")).default;
 
@@ -127,6 +127,63 @@ describe("openRecentItem", () => {
 });
 
 describe("createDraftAutosaver", () => {
+  /** Virtual clock: timers run in due-time order, so a 30 s gesture is exact. */
+  function makeClock() {
+    let now = 0;
+    let nextId = 0;
+    const timers = new Map();
+    return {
+      now: () => now,
+      setTimer: (fn, ms) => {
+        timers.set(++nextId, { fn, at: now + ms });
+        return nextId;
+      },
+      clearTimer: (id) => timers.delete(id),
+      advanceTo(target) {
+        while (true) {
+          let next = null;
+          for (const [id, timer] of timers) {
+            if (timer.at > target) continue;
+            if (!next || timer.at < next[1].at) next = [id, timer];
+          }
+          if (!next) break;
+          timers.delete(next[0]);
+          now = next[1].at;
+          next[1].fn?.();
+        }
+        now = target;
+      },
+    };
+  }
+
+  it("writes at most every 5 s through a 30 s gesture and flushes at the end", async () => {
+    const clock = makeClock();
+    const writes = [];
+    const write = vi.fn((options) => {
+      writes.push({ at: clock.now(), options });
+      return Promise.resolve(true);
+    });
+    const saver = createDraftAutosaver({ write, setTimer: clock.setTimer, clearTimer: clock.clearTimer });
+    saver.pause();
+    // Continuous edits with the pointer held down for 30 s.
+    for (let at = 0; at <= 30000; at += 500) {
+      clock.advanceTo(at);
+      saver.notify();
+    }
+    clock.advanceTo(30000);
+    const during = writes.filter((entry) => entry.at < 30000);
+    expect(during.length).toBeGreaterThanOrEqual(5);
+    for (let index = 1; index < during.length; index += 1) {
+      expect(during[index].at - during[index - 1].at).toBeGreaterThanOrEqual(DRAFT_MAX_DEFER_MS);
+    }
+    expect(writes.map((entry) => entry.at).slice(0, during.length)).toEqual([5000, 10000, 15000, 20000, 25000]);
+    // Gesture end flushes the latest state immediately.
+    await saver.resume();
+    expect(writes.at(-1)).toEqual({ at: 30000, options: { skipCover: true } });
+    // A blur after the gesture has nothing left to flush.
+    expect(await saver.resume()).toBe(false);
+  });
+
   function makeTimers() {
     const timers = [];
     return {
@@ -187,6 +244,42 @@ describe("createDraftAutosaver", () => {
     expect(write).toHaveBeenCalledTimes(1);
     await timers[1].fn();
     expect(write).toHaveBeenCalledTimes(2);
+  });
+
+  it("defers a due write during a gesture and flushes it on release", async () => {
+    const { timers, setTimer, clearTimer } = makeTimers();
+    const write = vi.fn().mockResolvedValue(true);
+    const saver = createDraftAutosaver({ write, setTimer, clearTimer });
+    saver.pause();
+    saver.notify();
+    timers.find((timer) => timer.ms === 1500)?.fn?.();
+    expect(write).not.toHaveBeenCalled();
+    await saver.resume();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledWith({ skipCover: true });
+  });
+
+  it("lets a long gesture write once at the defer cap", () => {
+    const { timers, setTimer, clearTimer } = makeTimers();
+    const write = vi.fn().mockResolvedValue(true);
+    const saver = createDraftAutosaver({ write, setTimer, clearTimer });
+    saver.pause();
+    saver.notify();
+    timers.find((timer) => timer.ms === 1500)?.fn?.();
+    expect(write).not.toHaveBeenCalled();
+    timers.find((timer) => timer.ms === DRAFT_MAX_DEFER_MS)?.fn?.();
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("still flushes while paused for close or blur", async () => {
+    const { timers, setTimer, clearTimer } = makeTimers();
+    const write = vi.fn().mockResolvedValue(true);
+    const saver = createDraftAutosaver({ write, setTimer, clearTimer });
+    saver.pause();
+    saver.notify();
+    await saver.flush(true);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledWith({ skipCover: true });
   });
 
   it("flush commits a pending write immediately with skipCover:true", async () => {

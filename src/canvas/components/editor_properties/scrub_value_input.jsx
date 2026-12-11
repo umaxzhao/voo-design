@@ -88,6 +88,7 @@ export default function ScrubValueInput({
   }
 
   return (
+    <EditorTooltip title={scrubHint ?? ariaLabel} className="shrink-0">
     <button
       type="button"
       disabled={disabled}
@@ -121,6 +122,7 @@ export default function ScrubValueInput({
     >
       {format(value)}
     </button>
+    </EditorTooltip>
   );
 }
 

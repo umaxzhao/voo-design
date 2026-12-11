@@ -39,7 +39,9 @@ describe("secondary editor bars", () => {
       expect(multiPanel).not.toContain(`data-testid="editor-taskbar-${action}"`);
     }
     expect(multiPanel).not.toContain("editor.props.combine");
-    expect(multiPanel).not.toContain('aria-label="editor.props.alignShapes.left"');
+    // Alignment actions live in the properties panel now (align_section);
+    // what was removed is the duplicate taskbar layer-action row above.
+    expect(multiPanel).toContain('aria-label="editor.props.alignShapes.left"');
     expect(multiPanel).toContain('aria-label="editor.props.align.gap"');
     const multiBar = renderToStaticMarkup(<Quickbar selected={nodes[0]} selectedIds={["a", "b"]} engine={{ canCombineSelection: () => true }} />);
     expect(multiBar).toContain('data-testid="editor-contextual-taskbar"');

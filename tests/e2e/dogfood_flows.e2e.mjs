@@ -1179,9 +1179,13 @@ await withEditorBrowser(async ({ page, errors }) => {
     await thread.waitFor({ state: "visible", timeout: 15000 });
     await thread.locator("textarea").fill("Dogfood reply");
     await thread.getByRole("button", { name: "Reply", exact: true }).click();
-    await page.waitForFunction(async (id) => {
-      const { normalizeComments } = await import("/src/canvas/comments/comment_model.js");
-      const comment = normalizeComments(window.__vooEditor.getDocument().comments).find((entry) => entry.id === id);
+    await page.evaluate(async () => {
+      const module = await import("/src/canvas/comments/comment_model.js");
+      window.__vooNormalizeComments = module.normalizeComments;
+    });
+    await page.waitForFunction((id) => {
+      const comments = window.__vooNormalizeComments?.(window.__vooEditor.getDocument().comments) ?? [];
+      const comment = comments.find((entry) => entry.id === id);
       return (comment?.messages?.length ?? 0) >= 2;
     }, created.id, { timeout: 15000 }).catch(async () => {
       throw new Error(`reply was not stored: ${JSON.stringify((await commentList()).map((entry) => entry.messages?.map((message) => message.body)))}`);
@@ -1219,9 +1223,9 @@ await withEditorBrowser(async ({ page, errors }) => {
       const thread = page.getByTestId("editor-comment-thread");
       await thread.waitFor({ state: "visible", timeout: 15000 });
       await click(thread.getByRole("button", { name: "Resolve", exact: true }), "Resolve");
-      await page.waitForFunction(async () => {
-        const { normalizeComments } = await import("/src/canvas/comments/comment_model.js");
-        return normalizeComments(window.__vooEditor.getDocument().comments)[0]?.resolved === true;
+      await page.waitForFunction(() => {
+        const comments = window.__vooNormalizeComments?.(window.__vooEditor.getDocument().comments) ?? [];
+        return comments[0]?.resolved === true;
       }, null, { timeout: 10000 });
       resolved = await resolvedOf();
       // Back to the list: the default filter hides resolved threads, so the
@@ -1235,9 +1239,9 @@ await withEditorBrowser(async ({ page, errors }) => {
       await click(row, "resolved comment row");
       await thread.waitFor({ state: "visible", timeout: 15000 });
       await click(thread.getByRole("button", { name: "Reopen", exact: true }), "Reopen");
-      await page.waitForFunction(async () => {
-        const { normalizeComments } = await import("/src/canvas/comments/comment_model.js");
-        return normalizeComments(window.__vooEditor.getDocument().comments)[0]?.resolved !== true;
+      await page.waitForFunction(() => {
+        const comments = window.__vooNormalizeComments?.(window.__vooEditor.getDocument().comments) ?? [];
+        return comments[0]?.resolved !== true;
       }, null, { timeout: 10000 });
       reopened = await resolvedOf();
     } finally {
@@ -1342,15 +1346,15 @@ await withEditorBrowser(async ({ page, errors }) => {
     await thread.getByRole("button", { name: "Delete comment", exact: true }).click();
     // Record whether deletion asks first; today it does not.
     const confirmVisible = await page.getByTestId("confirm-action").isVisible().catch(() => false);
-    await page.waitForFunction(async () => {
-      const { normalizeComments } = await import("/src/canvas/comments/comment_model.js");
-      return normalizeComments(window.__vooEditor.getDocument().comments).length === 0;
+    await page.waitForFunction(() => {
+      const comments = window.__vooNormalizeComments?.(window.__vooEditor.getDocument().comments) ?? [];
+      return comments.length === 0;
     }, null, { timeout: 10000 });
     const after = await commentList();
     await press("Meta+z");
-    await page.waitForFunction(async (count) => {
-      const { normalizeComments } = await import("/src/canvas/comments/comment_model.js");
-      return normalizeComments(window.__vooEditor.getDocument().comments).length === count;
+    await page.waitForFunction((count) => {
+      const comments = window.__vooNormalizeComments?.(window.__vooEditor.getDocument().comments) ?? [];
+      return comments.length === count;
     }, before.length, { timeout: 10000 });
     const restored = await commentList();
     for (let attempt = 0; attempt < 3 && await panel.isVisible().catch(() => false); attempt += 1) {

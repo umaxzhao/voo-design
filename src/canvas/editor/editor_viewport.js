@@ -7,8 +7,9 @@ import { isTileDocument } from "./raster_tiles.js";
  * repaints and notifies through the callbacks the engine hands in.
  */
 
-import { ZOOM_STEP, clampZoom, fitScale } from "./editor_constants.js";
+import { ZOOM_MAX, ZOOM_STEP, clampZoom, fitScale } from "./editor_constants.js";
 import { effectivePage } from "./scene_model.js";
+import { documentContentBounds } from "./content-bounds.js";
 import {
   beginCustomBlendInteraction,
   endCustomBlendInteraction,
@@ -142,14 +143,20 @@ export function createViewport({
     const doc = getDoc();
     if (!doc || !stage?.clientWidth || !stage?.clientHeight) return;
     // The visible page is the crop rect when one is in place; fitting it
-    // keeps a cropped document centred and filling the viewport.
+    // keeps a cropped document centred and filling the viewport. An
+    // uncropped canvas root has no meaningful page edge, so frame the
+    // artwork itself instead of the import's outer envelope.
     const page = effectivePage(doc);
+    const content = doc.isCanvasRoot && !doc.crop ? documentContentBounds(doc) : null;
+    const target = content ?? page;
     const band = fitBand();
-    const scale = fitScale(band.width, band.height, page.width, page.height);
+    const scale = fitScale(band.width, band.height, target.width, target.height, {
+      maxScale: content ? ZOOM_MAX : 1,
+    });
     setViewport({
       zoom: scale,
-      panX: band.left + (band.width - page.width * scale) / 2 - page.x * scale,
-      panY: band.top + (band.height - page.height * scale) / 2 - page.y * scale,
+      panX: band.left + (band.width - target.width * scale) / 2 - target.x * scale,
+      panY: band.top + (band.height - target.height * scale) / 2 - target.y * scale,
     });
   }
 

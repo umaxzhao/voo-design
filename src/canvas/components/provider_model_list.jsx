@@ -230,6 +230,7 @@ export default function ProviderModelList({ providerId, configured = false }) {
               </div>
             ) : null}
 
+            <EditorTooltip title={configured ? t("settings.models.fetchAll") : t("platform.apiNotConfigured")} className="shrink-0">
             <button
               type="button"
               onClick={fetchAll}
@@ -243,6 +244,7 @@ export default function ProviderModelList({ providerId, configured = false }) {
               />
               <span>{t("settings.providers.syncModels")}</span>
             </button>
+            </EditorTooltip>
 
             <button
               type="button"

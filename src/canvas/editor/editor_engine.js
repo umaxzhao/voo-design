@@ -120,6 +120,9 @@ export function createEditor({
   let marqueeRect = null;
   let textDraftRect = null;
   let gradientAdjusting = null;
+  // The node whose fill editor is open in the properties panel. Gradient
+  // handles are an editing surface, so they only paint while this is set.
+  let gradientEditorNodeId = null;
   let bypassAdjustments = false;
   let frame = 0;
   let notifyFrame = 0;
@@ -442,6 +445,7 @@ export function createEditor({
       marqueeRect,
       textDraftRect,
       gradientAdjusting,
+      gradientEditorActive: gradientEditorNodeId != null && gradientEditorNodeId === selection.getId(),
       crop: ctrl.crop,
       annotations: ctrl.annotations,
       maskTools: ctrl.maskTools,
@@ -962,6 +966,12 @@ export function createEditor({
     },
     setGradientAdjusting(val) {
       gradientAdjusting = Boolean(val);
+      requestRender();
+    },
+    setGradientEditorNode(nodeId) {
+      const next = nodeId ?? null;
+      if (next === gradientEditorNodeId) return;
+      gradientEditorNodeId = next;
       requestRender();
     },
     getSelectedPuppetPin: () => selectedPuppetPinId,

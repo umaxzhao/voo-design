@@ -1671,6 +1671,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       ) : null}
       {panelsHidden ? (
         <>
+          <EditorTooltip title={t("editor.panels.show")} className="shrink-0">
           <button
             type="button"
             data-testid="editor-show-panels-left"
@@ -1686,6 +1687,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           >
             <span aria-hidden="true" className="h-8 w-0.5 rounded-full bg-current" />
           </button>
+          </EditorTooltip>
+          <EditorTooltip title={t("editor.panels.show")} className="shrink-0">
           <button
             type="button"
             data-testid="editor-show-panels-right"
@@ -1701,6 +1704,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           >
             <span aria-hidden="true" className="h-8 w-0.5 rounded-full bg-current" />
           </button>
+          </EditorTooltip>
         </>
       ) : null}
       <div

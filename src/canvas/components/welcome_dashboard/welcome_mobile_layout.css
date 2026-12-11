@@ -3,112 +3,15 @@
   .welcome-dashboard {
     border-radius: 0;
   }
-  .welcome-sidebar {
+  /* The narrow sidebar is the desktop sidebar floating over the page: one
+     component and one content tree, only its containing block changes. */
+  .welcome-sidebar-drawer > .welcome-sidebar {
+    height: 100%;
     max-height: none;
-    overflow: visible;
+    overflow-y: auto;
     justify-content: flex-start;
-    gap: 0.75rem;
-    padding: 0.75rem;
-    border-radius: 0;
-  }
-  .welcome-sidebar-content {
-    display: grid;
-    gap: 0.5rem;
-  }
-  .welcome-sidebar-content > * + * {
-    margin-top: 0;
-  }
-  .welcome-sidebar-content.space-y-4 > :not([hidden]) ~ :not([hidden]) {
-    margin-top: 0;
-  }
-
-  .welcome-sidebar-search input {
-    height: 2.75rem;
-    font-size: 0.8125rem;
-  }
-
-  .welcome-sidebar-primary-nav {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-
-  .welcome-sidebar-primary-nav > button {
-    min-width: 0;
-    min-height: 2.75rem;
-    justify-content: flex-start;
-    gap: 0.625rem;
-    padding: 0.5rem 0.75rem;
-    font-size: 0.8125rem;
-  }
-
-  .welcome-sidebar-primary-nav.space-y-0\.5 > :not([hidden]) ~ :not([hidden]) {
-    margin-top: 0;
-  }
-
-  .welcome-sidebar-folders {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.25rem;
-    overflow: visible;
-  }
-
-  .welcome-sidebar-folders > * {
-    flex: 0 0 auto;
-    margin-top: 0;
-  }
-
-  .welcome-sidebar-folders.space-y-0\.5 > :not([hidden]) ~ :not([hidden]) {
-    margin-top: 0;
-  }
-
-  .welcome-sidebar-folders > div:first-child {
-    padding: 0 0.25rem;
-  }
-
-  .welcome-sidebar-folders > [data-testid="sidebar-folder"] {
-    max-width: none;
-    background: rgb(255 255 255 / 4%);
-  }
-
-  .welcome-sidebar-folders
-    > [data-testid="sidebar-folder"]
-    > button:first-child {
-    min-height: 2.75rem;
-    padding-inline: 0.75rem;
-  }
-
-  .welcome-sidebar-folders
-    > [data-testid="sidebar-folder"]
-    > button:last-child {
-    opacity: 1;
-  }
-
-  .welcome-sidebar-library {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-
-  .welcome-sidebar-library > div:first-child {
-    display: none;
-  }
-
-  .welcome-sidebar-library > button {
-    min-height: 2.75rem;
-    justify-content: flex-start;
-    gap: 0.625rem;
-    padding: 0.5rem 0.75rem;
-    font-size: 0.8125rem;
-  }
-
-  .welcome-sidebar-library.space-y-0\.5 > :not([hidden]) ~ :not([hidden]) {
-    margin-top: 0;
-  }
-
-  .welcome-sidebar-footer {
-    display: none;
+    border-radius: 0 1rem 1rem 0;
+    border-right: 1px solid rgb(255 255 255 / 6%);
   }
 
   .welcome-dashboard > main {

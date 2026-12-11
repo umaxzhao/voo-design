@@ -380,6 +380,8 @@ export default {
   "editor.vectorize.hintUseFill": "看起来像照片，建议改用「填充」，结果通常更干净。",
   "editor.vectorize.hintUseLine": "看起来像扁平线稿，建议改用「线条」，可保留为可编辑描边。",
   "editor.vectorize.partial": "部分图层矢量化失败，已选中失败图层。",
+  "editor.vectorize.hintUseFill": "看起来像照片，建议改用「填充」，效果通常更干净。",
+  "editor.vectorize.hintUseLine": "看起来像线稿，建议改用「线条」，可保留为可编辑描边。",
   "editor.vectorize.tooLarge": "图片过大（{width}×{height}），请先缩小后再矢量化。",
   "editor.vectorize.progressDetail": "正在矢量化 {current}/{total}",
   "editor.vectorize.summary": "成功 {succeeded} 个，失败 {failed} 个",
