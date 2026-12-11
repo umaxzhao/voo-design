@@ -61,6 +61,7 @@ export const DESIGN_SHORTCUT_GROUPS = Object.freeze([
       Object.freeze({ key: "⌘C", labelKey: "editor.shortcut.copy" }),
       Object.freeze({ key: "⌘V", labelKey: "editor.shortcut.paste" }),
       Object.freeze({ key: "⇧⌘V", labelKey: "editor.shortcut.pasteInPlace" }),
+      Object.freeze({ key: "⇧⌘K", labelKey: "editor.shortcut.placeImage" }),
       Object.freeze({ key: "⌘D", labelKey: "editor.menu.duplicate" }),
       Object.freeze({ key: "⌘X", labelKey: "editor.menu.cut" }),
       Object.freeze({ key: "X", labelKey: "editor.shortcut.swapColors" }),

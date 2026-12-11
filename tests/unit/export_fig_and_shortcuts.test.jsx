@@ -404,6 +404,30 @@ describe("Show/hide selection", () => {
   });
 });
 
+describe("Place image", () => {
+  it.each([
+    ["Control", { ctrlKey: true }],
+    ["Meta", { metaKey: true }],
+  ])("opens the media picker on %s+Shift+K", (name, modifiers) => {
+    const onPlaceMedia = vi.fn();
+    const event = createKeyEvent({ code: "KeyK", shiftKey: true, ...modifiers });
+
+    const handled = handleModifierShortcut(event, { engine: {}, onPlaceMedia });
+
+    expect(handled).toBe(true);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(onPlaceMedia).toHaveBeenCalledOnce();
+  });
+
+  it("leaves Cmd/Ctrl+K to the command palette", () => {
+    const onPlaceMedia = vi.fn();
+    const event = createKeyEvent({ code: "KeyK", metaKey: true });
+
+    expect(handleModifierShortcut(event, { engine: {}, onPlaceMedia })).toBe(false);
+    expect(onPlaceMedia).not.toHaveBeenCalled();
+  });
+});
+
 describe("Agent shortcut conflict resolution", () => {
   it("provides clean conflict-free shortcut definition for Agent panel in catalog", () => {
     const viewGroup = DESIGN_SHORTCUT_GROUPS.find((g) => g.id === "view");

@@ -5,7 +5,7 @@ import { alignNodes } from './editor/align_ops.js';
 import { visibilityTogglePatch } from './editor/layer-visibility.js';
 /** Return true when this ordered shortcut stage owns the event. */
 export function handleModifierShortcut(event, context) {
-  const { engine, toolRef, targetNodeIdRef, onSaveAs, onSave, onApply, onOpen, onDuplicateCanvas, onZoomToHundred, onTool, onNew, onZoomStep, onZoomToFit, onToggleAgent } = context;
+  const { engine, toolRef, targetNodeIdRef, onSaveAs, onSave, onApply, onOpen, onDuplicateCanvas, onZoomToHundred, onTool, onNew, onZoomStep, onZoomToFit, onToggleAgent, onPlaceMedia } = context;
   if (event.metaKey || event.ctrlKey) {
     switch (event.code) {
       case "KeyU":
@@ -162,6 +162,13 @@ export function handleModifierShortcut(event, context) {
         // external images, SVGs, or an application-owned layer copy.
         return true;
       }
+      case "KeyK":
+        if (event.shiftKey && !event.altKey && onPlaceMedia) {
+          event.preventDefault();
+          onPlaceMedia();
+          return true;
+        }
+        break;
       case "KeyJ":
         if (event.altKey) {
           event.preventDefault();

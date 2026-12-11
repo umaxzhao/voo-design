@@ -1481,6 +1481,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     onSave: () => saveVooDocument({ saveAs: false }),
     onSaveAs: () => saveVooDocument({ saveAs: true }),
     onOpen: () => openVooDocument(),
+    onPlaceMedia: openMediaPicker,
     onNew: newVooDocument,
     onUndo: presentationHistory.undo,
     onRedo: presentationHistory.redo,

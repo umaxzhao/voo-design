@@ -725,6 +725,7 @@ export default {
   "editor.shortcut.requiresImage": "需先选中图片或形状",
   "editor.shortcut.paste": "粘贴图层",
   "editor.shortcut.pasteInPlace": "原位粘贴",
+  "editor.shortcut.placeImage": "置入图片",
   "editor.shortcut.bringForward": "上移一层",
   "editor.shortcut.sendBackward": "下移一层",
   "editor.shortcut.zoom100": "实际大小100%",
