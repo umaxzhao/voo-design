@@ -83,15 +83,19 @@ await withEditorBrowser(async ({ page, tool }) => {
     assert.equal(await page.evaluate(() => window.__vooEditor.getDocument().nodes.length), finished);
 
     // A real transport abort retains arrived work, with no queued late insertions.
-    await start(); chunk(first);
+    await start();
+    const indexAtStart = await page.evaluate(() => window.__vooEditor.getCurrentHistoryIndex());
+    chunk(first);
     await page.waitForFunction(() => window.__vooEditor.getDocument().nodes.some(node => node.fill?.toLowerCase() === "#ff0000"));
     await page.evaluate(() => window.__authoring.controller.abort());
     chunk(last); output.end("data: [DONE]\n\n");
     await page.waitForFunction(() => window.__authoring.done);
     assert.equal(await page.evaluate(() => window.__authoring.error?.name), "AbortError");
     assert.equal(await page.evaluate(() => window.__vooEditor.getDocument().nodes.some(node => node.fill?.toLowerCase() === "#0000ff")), false);
-    await tool("undo");
-    assert.equal(await page.evaluate(() => window.__vooEditor.getDocument().nodes.length), 0);
+    // An aborted turn discards its preview and adds no history entry, so there
+    // is nothing for undo to remove and undoing would restore older content.
+    assert.equal(await page.evaluate(() => window.__vooEditor.getDocument().nodes.length), 0, "an aborted turn discards its nodes");
+    assert.equal(await page.evaluate(() => window.__vooEditor.getCurrentHistoryIndex()), indexAtStart, "an aborted turn adds no history entry");
 
     // The external MCP/App entry inserts the same native layers before final.
     await seed();

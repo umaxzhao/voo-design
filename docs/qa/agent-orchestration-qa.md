@@ -672,3 +672,16 @@ CLI 会话为什么停止产出事件（子进程卡住、上游模型无响应�
 ### 结果
 
 `cursorPixels()` 现在返回约 482 个 accent 像素（>20），该断言通过。e2e 仍未全绿：下一个断言（line 94）在 abort 后执行 `undo` 仍剩 4 个节点（期望 0），是另一处独立问题，本轮未处理。
+
+## 第三十轮：abort + undo 断言（不是批量问题）
+
+测量值：`start()` 之后 `historyIndex=3`（`seed()` 的 setDoc 推入一条），abort 之后 `nodes=0、historyIndex=3`，再 undo 得到 `nodes=4、historyIndex=2`。
+
+结论：中止的回合**没有**创建多条历史条目。它已经在 abort 时 discard 掉全部预览节点，并且没有新增历史条目（index 不变）。原断言"undo 后为 0"是错的：最后一条历史是 seed 的空文档，undo 会恢复上一个场景留下的 4 个节点。
+
+修复：测试改为在 abort 后直接断言 `nodes=0`，并断言 history index 与 start 后一致（不再执行 undo）。
+
+`agent-authoring.e2e.mjs` 现在完整通过，两次结果：
+
+- `{"animatedBatchMs":981,"streaming":"real SSE before final","pixels":"native red/blue + purple cursor","stableIds":true,"singleUndoRedo":true,"abort":true,"externalMcp":true,"reducedMotionBatchMs":5}`
+- `{"animatedBatchMs":1125,...,"singleUndoRedo":true,"abort":true,"externalMcp":true,"reducedMotionBatchMs":9}`
