@@ -307,6 +307,7 @@ export default function MobileEditSheet() {
                       <button
                         type="button"
                         data-testid="mobile-layer-select"
+                        data-layer-id={node.id}
                         onClick={() => editor?.select?.(node.id)}
                         className="h-full min-w-0 flex-1 truncate text-left outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
                       >

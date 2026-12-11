@@ -401,3 +401,21 @@ DOM (12 at the very bottom).
 
 Visible rows are unchanged: the sheet screenshot hash at 5000 layers is
 `be44d4c4…` before and after (twice each).
+
+## Windowed list: scroll FPS and selection at 5000 layers
+
+The layers list now exposes `data-layer-id` on each row button, and the latency
+bench scrolls the windowed list for 2s, then scrolls to the middle and taps the
+row that moved under a fixed screen offset.
+
+| Metric | Run 1 | Run 2 |
+| --- | ---: | ---: |
+| Scroll FPS | 60.00 | 60.00 |
+| Scroll p95 / worst frame | 16.8 / 16.8 ms | 16.8 / 16.8 ms |
+| Dropped frames | 0 | 0 |
+| Row under the old offset changed | yes | yes |
+| Tapped row's layer is the selected one | yes | yes |
+
+No fix was needed: after the scroll the row at the same screen position is a
+different layer, and tapping it selects exactly that layer id (not the one
+that was there before the scroll).

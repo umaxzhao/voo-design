@@ -8,6 +8,7 @@
 // The long-press menu is measured cold (first open, includes loading the lazy
 // menu chunk) and warm (second open). The edit sheet is measured opening and
 // closing, twice each.
+import assert from "node:assert/strict";
 import { withEditorBrowser } from "../tests/e2e/editor-browser-fixture.mjs";
 
 const WIDTH = Number(process.env.VOO_LATENCY_WIDTH || 390);
@@ -16,6 +17,7 @@ const HEIGHT = 844;
 const LABEL = process.env.VOO_LATENCY_LABEL || "current";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const DROPPED_FRAME_MS = 20;
+const SCROLL_SAMPLE_MS = 2000;
 
 const round = (value) => (value === null || value === undefined ? null : +Number(value).toFixed(1));
 
@@ -176,6 +178,60 @@ await withEditorBrowser(async ({ page }) => {
   for (let index = 0; index < repeats; index += 1) {
     results.sheet.push({ open: await openSheet(), close: await closeSheet() });
   }
+
+  // Scroll FPS and selection correctness in the windowed list.
+  await page.locator('[data-testid="mobile-tools-toggle"]').focus();
+  await page.keyboard.press("Enter");
+  await page.locator('[data-testid="mobile-edit-sheet"]').waitFor();
+  await page.waitForTimeout(400);
+  await page.evaluate(() => {
+    window.__scrollFrames = [];
+    window.__scrollOn = true;
+    const loop = (now) => {
+      window.__scrollFrames.push(now);
+      if (!window.__scrollOn) return;
+      const list = document.querySelector('[data-testid="mobile-edit-layers"] .ui-scroll');
+      if (list) list.scrollTop = Math.min(list.scrollHeight - list.clientHeight, list.scrollTop + 12);
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  });
+  await page.waitForTimeout(SCROLL_SAMPLE_MS);
+  const scrollFrames = await page.evaluate(() => {
+    window.__scrollOn = false;
+    const deltas = window.__scrollFrames.slice(1).map((time, index) => time - window.__scrollFrames[index]);
+    const sorted = [...deltas].sort((a, b) => a - b);
+    const total = window.__scrollFrames.at(-1) - window.__scrollFrames[0];
+    return {
+      frames: deltas.length,
+      avgFps: +(deltas.length * 1000 / total).toFixed(2),
+      p95FrameMs: +sorted[Math.ceil(sorted.length * 0.95) - 1].toFixed(2),
+      worstFrameMs: +sorted.at(-1).toFixed(2),
+      droppedFrames: deltas.filter((delta) => delta > 20).length,
+    };
+  });
+  const selection = await page.evaluate(async () => {
+    const list = document.querySelector('[data-testid="mobile-edit-layers"] .ui-scroll');
+    const rows = () => [...list.querySelectorAll('[data-testid="mobile-layer-select"]')];
+    const oldRow = rows()[2]?.dataset.layerId;
+    list.scrollTop = Math.round((list.scrollHeight - list.clientHeight) / 2);
+    list.dispatchEvent(new Event("scroll"));
+    const deadline = performance.now() + 3000;
+    while (rows()[2]?.dataset.layerId === oldRow && performance.now() < deadline) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    const newRow = rows()[2]?.dataset.layerId;
+    rows()[2]?.click();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const selected = window.__vooEditor.getSelectedIds();
+    return { oldRow, newRow, selected, rowChanged: oldRow !== newRow, correct: selected.includes(newRow) };
+  });
+  results.scroll = scrollFrames;
+  results.selection = selection;
+  assert.equal(selection.rowChanged, true, `the row under the old offset did not change after scrolling: ${JSON.stringify(selection)}`);
+  assert.equal(selection.correct, true, `tapping the row selected the wrong layer: ${JSON.stringify(selection)}`);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
 
   console.log(JSON.stringify(results, null, 1));
 }, { viewport: { width: WIDTH, height: HEIGHT }, hasTouch: true, isMobile: true });
