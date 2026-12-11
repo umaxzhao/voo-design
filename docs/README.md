@@ -38,7 +38,7 @@ Run `node scripts/verify-editor-release.mjs` on the exact clean commit being rel
 - [canvas-perf-benchmark.md](canvas-perf-benchmark.md) with raw data in `canvas-perf-results.json` (both are written by `tests/unit/canvas_perf_harness.js`, so they stay at this level)
 - [canvas-perf-browser.md](canvas-perf-browser.md) with raw data in `canvas-perf-browser.json`: real-browser frame times (p50/p95/worst), heap and CPU for pan, zoom, marquee, drag, layer-tree scroll, undo and selection at 400 / 1,000 / 5,000 layers; re-run with `node scripts/canvas-perf/bench.mjs`
 - [canvas-parity-matrix.md](canvas-parity-matrix.md) with raw data in `canvas-parity-matrix.json`: each canvas action against its Figma expectation and the real-browser suite that verifies it; re-run with `node scripts/canvas-perf/parity.mjs`
-- [performance/](performance/): [local drag FPS](performance/canvas-fps-local-drag.md), [tile rendering](performance/canvas-fps-tiles.md), [WASM engine](performance/wasm-engine.md), [WASM bench](performance/wasm-engine-bench.md), [native GPUI baseline](performance/native-gpui-baseline.md)
+- [performance/](performance/): [local drag FPS](performance/canvas-fps-local-drag.md), [tile rendering](performance/canvas-fps-tiles.md), [WASM engine](performance/wasm-engine.md), [WASM bench](performance/wasm-engine-bench.md), [native GPUI baseline](performance/native-gpui-baseline.md), [camera level of detail](performance/canvas-camera-lod.md)
 
 ## Audits (point-in-time records; check the date and re-verify before relying on them)
 
