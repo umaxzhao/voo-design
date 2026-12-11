@@ -36,8 +36,12 @@ describe("cn DESIGN.md and index agree", () => {
       expect(style.colors.ink, style.slug).toBe(colour(fm, "ink"));
       expect(style.colors.line, style.slug).toBe(colour(fm, "hairline"));
       const roleNames = new Set(["canvas", "surface", "raised", "ink", "ink-2", "hairline"]);
-      const accent = [...fm.matchAll(/^\s+([\w-]+):\s*"(#[0-9A-Fa-f]{6})"/gm)].find((m) => !roleNames.has(m[1]))?.[2]?.toUpperCase();
-      expect(style.colors.brand, style.slug).toBe(accent);
+      const firstAccent = [...fm.matchAll(/^\s+([\w-]+):\s*"(#[0-9A-Fa-f]{6})"/gm)].find((m) => !roleNames.has(m[1]))?.[2]?.toUpperCase();
+      // The token table names the primary action, so it wins over frontmatter order.
+      const table = spec(style.slug).split("## 配色 token")[1]?.split(/^## /m)[0] ?? "";
+      const declared = [...table.matchAll(/^\|\s*([^|]+?)\s*\|\s*`(#[0-9A-Fa-f]{6})`\s*\|/gm)]
+        .find((row) => /行动|按钮|CTA|主色/.test(row[1]))?.[2]?.toUpperCase();
+      expect(style.colors.brand, style.slug).toBe(declared ?? firstAccent);
       expect(style.mode, style.slug).toBe(luminance(style.colors.paper) > 0.5 ? "light" : "dark");
     }
   });

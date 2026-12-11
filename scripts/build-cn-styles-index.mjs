@@ -72,13 +72,28 @@ function readableInk(hex) {
   return withWhite >= withBlack ? "#FFFFFF" : "#000000";
 }
 
-function roleColors(own) {
+/** The colour the token table labels as the primary action, if the spec names one. */
+const ACTION_LABEL = /行动|按钮|CTA|主色/;
+
+function actionColor(md, own) {
+  const table = md.split(/^## 配色 token$/m)[1]?.split(/^## /m)[0] ?? "";
+  const palette = new Set(Object.values(own).map((hex) => hex.toUpperCase()));
+  for (const row of table.matchAll(/^\|\s*([^|]+?)\s*\|\s*`(#[0-9A-Fa-f]{6})`\s*\|/gm)) {
+    const hex = row[2].toUpperCase();
+    if (ACTION_LABEL.test(row[1]) && palette.has(hex)) return hex;
+  }
+  return null;
+}
+
+function roleColors(own, md = "") {
   const out = {};
   for (const [name, hex] of Object.entries(own)) {
     if (ROLE_MAP[name]) out[ROLE_MAP[name]] = hex;
   }
-  // The first accent colour that is not a neutral role is the primary action.
-  const accent = Object.entries(own).find(([name]) => !ROLE_MAP[name])?.[1];
+  // The token table names the primary action, so it decides the brand colour;
+  // frontmatter order only breaks ties. Otherwise a background tint declared
+  // first (paper tape, lilac) would become the button colour.
+  const accent = actionColor(md, own) ?? Object.entries(own).find(([name]) => !ROLE_MAP[name])?.[1];
   out.brand = out.brand ?? accent ?? own.ink ?? "#000000";
   out.brandHover = out.brand;
   out.brandInk = readableInk(out.brand);
@@ -190,7 +205,7 @@ export function buildCnEntries({ designDir = DESIGN_DIR } = {}) {
       designMdUrl: `community/design-md/${slug}/DESIGN.md`,
       sourceName: "VOO 原创",
       sourceUrl: `community/design-md/${slug}/DESIGN.md`,
-      colors: roleColors(colors(fm)),
+      colors: roleColors(colors(fm), md),
       font: fontLine(md),
     });
   }

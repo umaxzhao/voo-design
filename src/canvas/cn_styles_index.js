@@ -82,8 +82,8 @@ export const CN_STYLES = Object.freeze([
       "ink": "#1F1B2E",
       "secondary": "#6B6480",
       "line": "#EBDDEA",
-      "brand": "#FF5FA2",
-      "brandHover": "#FF5FA2",
+      "brand": "#8B5CF6",
+      "brandHover": "#8B5CF6",
       "brandInk": "#000000",
       "soft": "#FFF0F6"
     },
@@ -125,8 +125,8 @@ export const CN_STYLES = Object.freeze([
       "ink": "#2A2320",
       "secondary": "#7B6E66",
       "line": "#E9DED2",
-      "brand": "#F3D9C7",
-      "brandHover": "#F3D9C7",
+      "brand": "#E8664F",
+      "brandHover": "#E8664F",
       "brandInk": "#000000",
       "soft": "#FBF6EF"
     },
