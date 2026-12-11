@@ -11,6 +11,7 @@ import {
 import useLayerDrag from "./use_layer_drag.js";
 import { restoreLayerListFocus } from "./editor_layer_focus.js";
 import { isContainerNode, isGroupNode, isBooleanNode } from "../editor/scene_model.js";
+import { isComposingEvent } from "../../shared/ime.js";
 
 /** Context-menu size the floating menu is clamped to (see editor_layer_context_menu). */
 const LAYER_MENU_WIDTH = 176;
@@ -323,6 +324,7 @@ export default function useEditorLayerInteractions(model) {
       metaKey: event.metaKey,
       ctrlKey: event.ctrlKey,
       altKey: event.altKey,
+      isComposing: isComposingEvent(event),
       items: visibleTreeItems,
       currentFocusedKey: currentTreeKey,
       anchorLayerId: anchorIdRef.current || (selectedIds.length > 0 ? selectedIds[0] : null) || (activeIndex >= 0 ? objects[activeIndex]?.id : null),
