@@ -441,3 +441,38 @@ Built and tested at `4d37f49f1580b6620625b97cedd84cd0756d5f7c` (2026-12-11
 | Previously named 11 failures | **2 still fail, 9 gone or fixed** | twice each: `adversarial_isolation_electron_safety` still fails but only because `VOO_LEAK_CHECK_PATH` is unset (test-harness precondition, not code); `bidi_visual_qa` still fails (vertical CJK diffRatio 0.046 > 0.02). The other 9 (concurrent editing x6, kill-during-save, draft recovery, IME regression file) now pass |
 
 No product code changed for this retest.
+
+## Acceptance V - code-level only (2026-12-12, no WSL)
+
+This round ran on the owner's macOS arm64 host (Darwin 25.5.0). **WSL was not
+reachable**: there is no `wsl.exe`, no `/mnt`, and no Linux GUI toolchain
+(Xvfb, GTK/WebKit, xdotool, ImageMagick). No Linux AppImage/deb was built, no
+Linux window was captured and no Linux GUI step is claimed as passed here.
+The last real-WSL records above still stand at their recorded revisions.
+
+What was verified locally instead:
+
+| Check | Result | Command |
+| --- | --- | --- |
+| Full unit suite | PASS, 1003 files / 7823 tests | `VOO_LEAK_CHECK_PATH=/Users/umax npx vitest run` |
+| Full unit suite without the leak-check path | 1 failure: `adversarial_isolation_electron_safety` throws because `VOO_LEAK_CHECK_PATH` is unset. This is a harness precondition, not a product failure; with the variable set the file passes 8/8 | `npx vitest run` |
+| Linux-related unit files (menu accelerators, AppImage patch/compression, Tauri file IO, window chrome, release status) | PASS, 109 tests | see the file list in the run log |
+| Bidi/complex-script visual parity (`bidi_visual_qa`) | PASS, 11/11, including vertical CJK short/long columns | `npx vitest run tests/unit/bidi_visual_qa.test.js` |
+| IME regression browser cases | PASS, 6/6 | `npx vitest run tests/unit/ime_regression_e2e.test.js` |
+| IME composition e2e (`text-ime-composition.e2e.mjs`) | PASS on macOS headless Chromium. This does not re-test Linux; the earlier Linux record at `4d37f49f1` failed with the textarea never becoming visible | `node tests/e2e/text-ime-composition.e2e.mjs` |
+
+Fixes in this round (branch `work/linux-v-0205`):
+
+- `d6febdbc9 fix(i18n)`: the SVG import warning notice used four keys that were
+  missing from both dictionaries (`editor.importWarning`,
+  `editor.importWarningMore`, and the `use-external-href` /
+  `use-missing-target` reasons). The coverage test now enumerates the reason
+  family, so a new reason cannot ship untranslated.
+- `8785d281f test(ime)`: the parameterised browser IME cases inherited the 5 s
+  default timeout and timed out under the full suite's parallel load even
+  though they pass alone. They now have a 30 s timeout; the eight-file heavy
+  group passed twice in a row.
+
+Still not verified this round: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host.
