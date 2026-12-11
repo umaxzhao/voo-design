@@ -58,13 +58,18 @@ script removes one API before the app loads (and the test asserts the removal
 really took effect), then the fixture opens a document, draws a rectangle and
 exports a PNG. The WebCodecs scenario also adds an audible audio layer and
 checks that video/audio export rejects with a readable `Error`
-(`EXPORT_FORMAT_UNSUPPORTED`) instead of crashing.
+(`EXPORT_FORMAT_UNSUPPORTED`) instead of crashing; the File System Access
+scenario imports a FIG fixture through the file-input fallback after the
+download fallback export.
 
-| Scenario | Chromium | WebKit |
-| --- | --- | --- |
-| `OffscreenCanvas` absent | pass (open, draw, export PNG) | pass (open, draw, export PNG) |
-| WebGL2 absent | pass (open, draw, export PNG) | pass (open, draw, export PNG) |
-| WebCodecs absent | pass (open, draw, export PNG; audio error readable) | pass (open, draw, export PNG; audio error readable) |
+| Scenario | Chromium | WebKit | Firefox |
+| --- | --- | --- | --- |
+| `OffscreenCanvas` absent | pass | pass | pass |
+| WebGL2 absent | pass | pass | pass |
+| WebCodecs absent | pass (audio error readable) | pass (audio error readable) | pass (audio error readable) |
+| `createImageBitmap` absent | pass | pass | pass |
+| File System Access absent | pass (import + save fallback) | pass (import + save fallback) | pass (import + save fallback) |
 
-Two consecutive runs produced the same result, and no crash was found, so
-the only code change needed was the OffscreenCanvas guard fix above.
+Every row also asserts open, draw and PNG export. Two consecutive runs
+produced the same result (15 scenario/browser rows), and no crash was found,
+so the only code change needed was the OffscreenCanvas guard fix above.

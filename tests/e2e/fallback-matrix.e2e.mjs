@@ -5,7 +5,7 @@
 //
 //   node tests/e2e/fallback-matrix.e2e.mjs
 //
-// Runs Chromium and WebKit; prints a matrix and exits 1 on any failure.
+// Runs Chromium, WebKit and Firefox; prints a matrix and exits 1 on any failure.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +14,7 @@ import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const OUTPUT_DIR = process.env.VOO_FALLBACK_OUTPUT_DIR || join(ROOT, "visual-report/fallback-matrix");
 const VIEWPORT = { width: 1440, height: 900 };
-const BROWSERS = ["chromium", "webkit"];
+const BROWSERS = ["chromium", "webkit", "firefox"];
 
 const SCENARIOS = [
   { id: "no-offscreen-canvas", init: () => { window.OffscreenCanvas = undefined; } },
@@ -48,6 +48,18 @@ const SCENARIOS = [
       }
     },
   },
+  {
+    id: "no-create-image-bitmap",
+    init: () => { window.createImageBitmap = undefined; },
+  },
+  {
+    id: "no-file-system-access",
+    init: () => {
+      window.showOpenFilePicker = undefined;
+      window.showSaveFilePicker = undefined;
+      window.showDirectoryPicker = undefined;
+    },
+  },
 ];
 
 const artboardPoint = (page, x, y) => page.evaluate(({ x, y }) => {
@@ -79,8 +91,18 @@ async function exerciseEditor(page, scenario) {
     offscreenCanvas: typeof OffscreenCanvas === "undefined",
     webgl2: !document.createElement("canvas").getContext("webgl2"),
     webCodecs: typeof VideoEncoder === "undefined" && typeof AudioEncoder === "undefined",
+    createImageBitmap: typeof createImageBitmap === "undefined",
+    fileSystemAccess: typeof window.showOpenFilePicker === "undefined"
+      && typeof window.showSaveFilePicker === "undefined"
+      && typeof window.showDirectoryPicker === "undefined",
   }));
-  const expected = { "no-offscreen-canvas": "offscreenCanvas", "no-webgl2": "webgl2", "no-webcodecs": "webCodecs" }[scenario];
+  const expected = {
+    "no-offscreen-canvas": "offscreenCanvas",
+    "no-webgl2": "webgl2",
+    "no-webcodecs": "webCodecs",
+    "no-create-image-bitmap": "createImageBitmap",
+    "no-file-system-access": "fileSystemAccess",
+  }[scenario];
   if (!forced[expected]) throw new Error(`Scenario ${scenario} did not force ${expected}: ${JSON.stringify(forced)}`);
   const state = await page.evaluate(() => ({
     documentId: window.__vooStore?.activeDocumentId,
@@ -111,6 +133,16 @@ async function exerciseEditor(page, scenario) {
   const bytes = await readFile(file);
   if (bytes.subarray(1, 4).toString() !== "PNG") throw new Error("PNG export did not produce a PNG");
   steps.exportPng = true;
+
+  if (scenario === "no-file-system-access") {
+    // The native picker is gone, so import must use the file-input fallback.
+    const chooserReady = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: /^Import project file/ }).click();
+    const chooser = await chooserReady;
+    await chooser.setFiles(join(ROOT, "tests/fixtures/roundtrip/layout-1.fig"));
+    await page.waitForFunction(() => window.__vooEditor?.getDocument().nodes.some((node) => node.name === "Card"), null, { timeout: 60_000 });
+    steps.importFallback = true;
+  }
 
   if (scenario === "no-webcodecs") {
     steps.audioError = await page.evaluate(async (wav) => {
@@ -185,13 +217,13 @@ for (const scenario of SCENARIOS) {
   }
 }
 
-process.stdout.write("\n| Scenario | Browser | open | draw | export PNG | audio error | Result |\n| --- | --- | --- | --- | --- | --- | --- |\n");
+process.stdout.write("\n| Scenario | Browser | open | draw | export PNG | import fallback | audio error | Result |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n");
 for (const result of results) {
   const mark = (value) => (value === undefined ? "n/a" : value ? "pass" : "fail");
   const audio = result.steps.audioError
     ? `${result.steps.audioError.message}`
     : "n/a";
-  process.stdout.write(`| ${result.scenario} | ${result.browser} | ${mark(result.steps.open)} | ${mark(result.steps.draw)} | ${mark(result.steps.exportPng)} | ${audio} | ${result.result} |\n`);
+  process.stdout.write(`| ${result.scenario} | ${result.browser} | ${mark(result.steps.open)} | ${mark(result.steps.draw)} | ${mark(result.steps.exportPng)} | ${mark(result.steps.importFallback)} | ${audio} | ${result.result} |\n`);
 }
 process.stdout.write(`\nScreenshots: ${OUTPUT_DIR}\n`);
 if (results.some((result) => result.result === "fail")) process.exitCode = 1;
