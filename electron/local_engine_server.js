@@ -1166,9 +1166,21 @@ export function createLocalEngineServer({
     onProgress,
     baseDownloaded = 0,
     overallTotal = 0,
+    restartOnInvalidPart = true,
   }) {
     fs.mkdirSync(path.dirname(destPath), { recursive: true });
     const partPath = `${destPath}.part`;
+    const retryFromScratch = () =>
+      downloadSingleFileWithResume({
+        url,
+        destPath,
+        expectedSha256,
+        signal,
+        onProgress,
+        baseDownloaded,
+        overallTotal,
+        restartOnInvalidPart: false,
+      });
 
     let existingBytes = 0;
     if (isFileSafe(partPath)) {
@@ -1187,20 +1199,22 @@ export function createLocalEngineServer({
     });
 
     if (response.status === 416 && existingBytes > 0) {
-      // File may already be completely downloaded in .part
+      // The server says the .part is already at/over the end of the file.
       if (expectedSha256) {
         const digest = await computeFileSha256(partPath);
-        if (digest !== expectedSha256.toLowerCase()) {
-          fs.rmSync(partPath, { force: true });
-          throw Object.assign(new Error("checksum_mismatch"), {
-            code: "checksum_mismatch",
-            expected: expectedSha256,
-            actual: digest,
-          });
+        if (digest === expectedSha256.toLowerCase()) {
+          fs.renameSync(partPath, destPath);
+          return { bytes: existingBytes, resumedFromBytes: existingBytes };
         }
       }
-      fs.renameSync(partPath, destPath);
-      return { bytes: existingBytes, resumedFromBytes: existingBytes };
+      // No hash to trust, or it does not match: never promote a corrupt .part.
+      fs.rmSync(partPath, { force: true });
+      if (restartOnInvalidPart) return retryFromScratch();
+      throw Object.assign(new Error("checksum_mismatch"), {
+        code: "checksum_mismatch",
+        expected: expectedSha256 ?? null,
+        actual: null,
+      });
     }
 
     if (!response.ok && response.status !== 206) {
@@ -1211,6 +1225,18 @@ export function createLocalEngineServer({
     }
 
     const isPartial = response.status === 206 && existingBytes > 0;
+    if (isPartial) {
+      // A .part longer than the real file cannot be a valid prefix.
+      const rangeTotal =
+        Number(/\/(\d+)\s*$/.exec(response.headers.get("content-range") || "")?.[1]) || 0;
+      if (rangeTotal && existingBytes > rangeTotal) {
+        fs.rmSync(partPath, { force: true });
+        if (restartOnInvalidPart) return retryFromScratch();
+        throw Object.assign(new Error("download_part_invalid"), {
+          code: "download_part_invalid",
+        });
+      }
+    }
     const resumedFrom = isPartial ? existingBytes : 0;
     const contentLength = Number(response.headers.get("content-length")) || 0;
     const fileTotal = isPartial ? existingBytes + contentLength : contentLength;

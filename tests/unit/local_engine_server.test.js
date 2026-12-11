@@ -35,6 +35,12 @@ async function startRangeFileServer(payloadBuffer) {
     if (range && /^bytes=(\d+)-(\d*)$/.test(range)) {
       const [, startStr, endStr] = /^bytes=(\d+)-(\d*)$/.exec(range);
       const start = Number(startStr);
+      if (start >= payloadBuffer.length) {
+        res.statusCode = 416;
+        res.setHeader("Content-Range", `bytes */${payloadBuffer.length}`);
+        res.end();
+        return;
+      }
       const end = endStr ? Math.min(payloadBuffer.length - 1, Number(endStr)) : payloadBuffer.length - 1;
       const slice = payloadBuffer.subarray(start, end + 1);
       res.statusCode = 206;
@@ -449,6 +455,125 @@ describe("VOO Local Engine unified daemon", () => {
     expect(retried.status).toBe("completed");
     expect(fs.existsSync(dest)).toBe(true);
     expect(fs.readFileSync(dest).equals(valid)).toBe(true);
+  });
+
+  it("resumes a partial .part from disk in a fresh engine instance", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const payload = Buffer.from("RESTART-RESUME-PAYLOAD-".repeat(64));
+    const expectedSha = crypto.createHash("sha256").update(payload).digest("hex");
+    const half = Math.floor(payload.length / 2);
+    const assetsDir = path.join(modelsRoot, "assets");
+    fs.mkdirSync(assetsDir, { recursive: true });
+    // A previous process died after writing half the file.
+    fs.writeFileSync(path.join(assetsDir, "rustorizer.wasm.part"), payload.subarray(0, half));
+
+    const source = await startRangeFileServer(payload);
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    const installRes = await fetch(`${started.endpoint}/models/rustorizer/install`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.token}`,
+      },
+      body: JSON.stringify({ sourceUrl: source.url, expectedSha256: expectedSha }),
+    });
+    expect(installRes.status).toBe(202);
+    let progress;
+    for (let i = 0; i < 200; i += 1) {
+      progress = (await (await fetch(`${started.endpoint}/models/rustorizer/progress`)).json()).progress;
+      if (progress.status !== "downloading") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(progress.status).toBe("completed");
+    expect(progress.resumedFromBytes).toBe(half);
+    expect(source.requests[0].range).toBe(`bytes=${half}-`);
+    expect(fs.readFileSync(path.join(assetsDir, "rustorizer.wasm")).equals(payload)).toBe(true);
+  });
+
+  it("discards a corrupt .part instead of promoting it", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const payload = Buffer.from("CORRUPT-PART-PAYLOAD-".repeat(64));
+    const expectedSha = crypto.createHash("sha256").update(payload).digest("hex");
+    const half = Math.floor(payload.length / 2);
+    const assetsDir = path.join(modelsRoot, "assets");
+    fs.mkdirSync(assetsDir, { recursive: true });
+    fs.writeFileSync(path.join(assetsDir, "rustorizer.wasm.part"), Buffer.alloc(half, 7));
+
+    const source = await startRangeFileServer(payload);
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    await fetch(`${started.endpoint}/models/rustorizer/install`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.token}`,
+      },
+      body: JSON.stringify({ sourceUrl: source.url, expectedSha256: expectedSha }),
+    });
+    let progress;
+    for (let i = 0; i < 200; i += 1) {
+      progress = (await (await fetch(`${started.endpoint}/models/rustorizer/progress`)).json()).progress;
+      if (progress.status !== "downloading") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(progress.status).toBe("failed");
+    expect(progress.error).toBe("checksum_mismatch");
+    expect(fs.existsSync(path.join(assetsDir, "rustorizer.wasm"))).toBe(false);
+    expect(fs.existsSync(path.join(assetsDir, "rustorizer.wasm.part"))).toBe(false);
+  });
+
+  it("redownloads when a .part is longer than the source file", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const payload = Buffer.from("OVERSIZED-PART-PAYLOAD-".repeat(64));
+    const assetsDir = path.join(modelsRoot, "assets");
+    fs.mkdirSync(assetsDir, { recursive: true });
+    fs.writeFileSync(path.join(assetsDir, "rustorizer.wasm.part"), Buffer.alloc(payload.length + 16, 9));
+    const expectedSha = crypto.createHash("sha256").update(payload).digest("hex");
+
+    const source = await startRangeFileServer(payload);
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    await fetch(`${started.endpoint}/models/rustorizer/install`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.token}`,
+      },
+      body: JSON.stringify({ sourceUrl: source.url, expectedSha256: expectedSha }),
+    });
+    let progress;
+    for (let i = 0; i < 200; i += 1) {
+      progress = (await (await fetch(`${started.endpoint}/models/rustorizer/progress`)).json()).progress;
+      if (progress.status !== "downloading") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(progress.error).toBe(null);
+    expect(progress.status).toBe("completed");
+    expect(source.requests[0].range).toBe(`bytes=${payload.length + 16}-`);
+    expect(source.requests.at(-1).range).toBeNull();
+    expect(fs.readFileSync(path.join(assetsDir, "rustorizer.wasm")).equals(payload)).toBe(true);
   });
 
   it("serializes jobs in a single FIFO queue, supports cancellation, and unloads idle models", async () => {
