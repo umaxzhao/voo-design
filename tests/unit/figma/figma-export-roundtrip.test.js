@@ -862,6 +862,24 @@ it("reports vertical text as a save loss", async () => {
   expect(figSaveLosses({ nodes: [{ ...nodes[0], direction: "horizontal" }] })).not.toContainEqual(expect.objectContaining({ key: "fig.save.lossVerticalText" }));
 });
 
+it("keeps an absolutely positioned auto-layout child", async () => {
+  const nodes = [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200,
+      autoLayout: { direction: "horizontal", gap: 8, padding: 8, justifyContent: "start", alignItems: "start", widthMode: "fixed", heightMode: "fixed" } },
+    { id: "c", name: "Child", kind: "rect", parentId: "f", x: 20, y: 20, width: 30, height: 30, fill: "#ff0000", layoutPosition: "absolute" },
+  ];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  expect(container.message.nodeChanges.find((n) => n.name === "Child").stackPositioning).toBe("ABSOLUTE");
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes.find((n) => n.name === "Child").layoutPosition).toBe("absolute");
+});
+
+it("reports blend modes Figma cannot express", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000", blendMode: "divide" }];
+  expect(figSaveLosses({ nodes })).toContainEqual({ key: "fig.save.lossBlendModes", params: { count: 1 } });
+  expect(figSaveLosses({ nodes: [{ ...nodes[0], blendMode: "multiply" }] })).not.toContainEqual(expect.objectContaining({ key: "fig.save.lossBlendModes" }));
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },

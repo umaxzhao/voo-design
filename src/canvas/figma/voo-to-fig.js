@@ -225,6 +225,12 @@ export function figSaveLosses(sceneDoc, { pageCount } = {}) {
   if (unsupportedFills > 0) losses.push({ key: "fig.save.lossFills", params: { count: unsupportedFills } });
   const cachedPsdText = nodes.filter(node => node.kind === NODE_KIND.TEXT && activePsdTextCoverage(node)).length;
   if (cachedPsdText) losses.push({ key: "fig.save.lossPsdTextPixels", params: { count: cachedPsdText } });
+  // Editor-only blend modes are written as NORMAL.
+  const blendLosses = nodes.filter((node) => [node.blendMode, node.fillBlendMode,
+    ...(Array.isArray(node.fills) ? node.fills.map((paint) => paint.blendMode) : []),
+    ...(Array.isArray(node.strokes) ? node.strokes.map((stroke) => stroke.blendMode) : [])]
+    .some((mode) => mode && mode !== "source-over" && figmaBlendMode(mode) === "NORMAL")).length;
+  if (blendLosses) losses.push({ key: "fig.save.lossBlendModes", params: { count: blendLosses } });
   // Vertical writing has no native field; the text is saved horizontal.
   const verticalText = nodes.filter(node => node.kind === NODE_KIND.TEXT && node.direction === "vertical").length;
   if (verticalText) losses.push({ key: "fig.save.lossVerticalText", params: { count: verticalText } });
@@ -381,6 +387,8 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
   }
   // A child of an auto-layout frame keeps its stretch/grow sizing.
   if (node.layoutGrow > 0) base.stackChildPrimaryGrow = node.layoutGrow;
+  // An absolutely positioned child ignores the auto-layout flow.
+  if (node.layoutPosition === "absolute") base.stackPositioning = "ABSOLUTE";
   if (node.layoutAlign) {
     const alignSelf = ({ start: "MIN", center: "CENTER", end: "MAX", stretch: "STRETCH" })[node.layoutAlign];
     if (alignSelf) base.stackChildAlignSelf = alignSelf;

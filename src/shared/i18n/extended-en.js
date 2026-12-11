@@ -2436,6 +2436,7 @@ export default {
   "fig.save.lossTextPath": "{count} curved text layers will be saved as straight text",
   "fig.save.lossPsdTextPixels": "{count} PSD text layers will be laid out from the font. Their glyph pixels may change",
   "fig.save.lossVerticalText": "{count} vertical text layers will be saved as horizontal text",
+  "fig.save.lossBlendModes": "{count} layers use a blend mode Figma cannot express and will be saved as Normal",
   "fig.save.lossFills": "{count} layers with gradient or special fills will be saved without a fill",
   "pen.save.lossBackground": "Canvas background color cannot be written to .pen files",
   "pen.save.lossKinds": "{kinds} layers cannot be written to .pen files",
