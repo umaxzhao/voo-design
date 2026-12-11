@@ -42,8 +42,21 @@ export function nodeRect(node) {
   return { x: node.x, y: node.y, width: node.width, height: node.height };
 }
 
+// Node arrays are replaced on edit, so a per-array id index stays valid. The
+// length check also covers the few places that push into a document in place.
+const nodeIndexes = new WeakMap();
+
 export function findNode(doc, id) {
-  return doc.nodes.find((node) => node.id === id) ?? null;
+  const nodes = doc?.nodes;
+  if (!Array.isArray(nodes)) return null;
+  let index = nodeIndexes.get(nodes);
+  if (!index || index.length !== nodes.length) {
+    const byId = new Map();
+    for (const node of nodes) if (!byId.has(node.id)) byId.set(node.id, node);
+    index = { length: nodes.length, byId };
+    nodeIndexes.set(nodes, index);
+  }
+  return index.byId.get(id) ?? null;
 }
 
 /**
