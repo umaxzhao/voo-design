@@ -694,11 +694,14 @@ export default function AgentSkillsSettings() {
     if (externalPacks[pack.id]?.status === "pending") return;
     saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "pending"));
     setError(null);
+    // The install button unmounts; keep the keyboard on the command actions.
+    pendingFocusRef.current = `[data-testid="agent-skill-copy-${pack.id}"]`;
   };
 
   const handleCancelPack = (pack) => {
     saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "installable"));
     setError(null);
+    pendingFocusRef.current = `[data-testid="agent-skill-install-${pack.id}"]`;
   };
 
   const handleCopyCommand = async (pack) => {
@@ -887,7 +890,7 @@ export default function AgentSkillsSettings() {
     pendingFocusRef.current = null;
     const target = document.querySelector(selector) ?? document.querySelector('[data-testid="agent-skills-unified"]');
     target?.focus({ preventScroll: true });
-  }, [confirmingId, skills, customLimit]);
+  }, [confirmingId, skills, customLimit, externalPacks]);
 
   const handleCancelRemove = (id) => {
     pendingFocusRef.current = `[data-testid="agent-skill-remove-${id}"]`;

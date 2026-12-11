@@ -103,6 +103,17 @@ await withEditorBrowser(
     await page.getByTestId(`agent-skill-external-status-${EXTERNAL_SKILL_PACKAGES[0].id}`).waitFor({ timeout: 5_000 });
     await packRow.getByRole("button", { name: /Cancel|取消/ }).click();
 
+    const packIdForFocus = EXTERNAL_SKILL_PACKAGES[0].id;
+    const installForFocus = page.getByTestId(`agent-skill-install-${packIdForFocus}`);
+    await installForFocus.focus();
+    await page.keyboard.press("Enter");
+    await page.getByTestId(`agent-skill-external-status-${packIdForFocus}`).waitFor({ timeout: 5_000 });
+    assert.equal(await active(), `agent-skill-copy-${packIdForFocus}`, "installing focuses the command actions");
+    await packRow.getByRole("button", { name: /Cancel|取消/ }).focus();
+    await page.keyboard.press("Enter");
+    await installForFocus.waitFor({ timeout: 5_000 });
+    assert.equal(await active(), `agent-skill-install-${packIdForFocus}`, "cancelling returns focus to install");
+
     // A storage failure while refreshing a pack rolls the version back.
     const packId = EXTERNAL_SKILL_PACKAGES[0].id;
     await page.evaluate(
