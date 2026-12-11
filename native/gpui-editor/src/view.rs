@@ -590,8 +590,9 @@ impl EditorView {
         if self.selected.is_empty() { return; }
         let roots = self.history.document()
             .selection_roots(&self.selected.iter().cloned().collect());
-        let _ = self.history.commit(|document| document.remove_subtrees(&roots));
-        self.selected.clear();
+        if self.history.commit(|document| document.remove_subtrees(&roots)).is_ok() {
+            self.selected.clear();
+        }
         cx.notify();
     }
 
@@ -3752,7 +3753,9 @@ impl Render for EditorView {
             };
             let up_id = id.clone();
             let down_id = id.clone();
+            let lock_id = id.clone();
             let visible = node.visible;
+            let locked = node.locked();
             let active = selected.contains(&id);
             let row_state = row_state(
                 active,
@@ -3947,6 +3950,18 @@ impl Render for EditorView {
                             cx.notify();
                         }))
                         .child(if visible { "●" } else { "○" }),
+                )
+                .child(
+                    div()
+                        .px(px(4.0))
+                        .cursor_pointer()
+                        .text_color(rgb(if locked { MINT } else { 0x555555 }))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                            let id = lock_id.clone();
+                            let _ = view.history.commit(|document| document.set_locked(&id, !locked));
+                            cx.notify();
+                        }))
+                        .child(if locked { "\u{1f512}" } else { "\u{1f513}" }),
                 )
             );
 

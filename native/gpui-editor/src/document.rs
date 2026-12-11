@@ -106,6 +106,18 @@ impl Node {
         node
     }
 
+    /// Fully locked: the layer cannot be selected on the canvas or edited,
+    /// deleted or reordered. A folder's lock reaches every child.
+    pub fn locked(&self) -> bool {
+        self.extra.get("locked").and_then(Value::as_bool) == Some(true)
+    }
+
+    /// Position locked: geometry (position, size, rotation) is frozen, but the
+    /// layer still selects, deletes, duplicates and reorders like the web editor.
+    pub fn lock_position(&self) -> bool {
+        self.extra.get("lockPosition").and_then(Value::as_bool) == Some(true)
+    }
+
     /// Canvas blend mode, normalized to the JS editor's spelling. Unknown
     /// values degrade to the default rather than failing a paint.
     pub fn blend_mode(&self) -> &str {
@@ -1281,6 +1293,7 @@ impl Document {
     /// into it as children. Returns false when the target is already inside
     /// the moved set and errors when it would create a cycle.
     pub fn move_subtrees(&mut self, roots: &HashSet<String>, target: &str, position: DropPosition) -> Result<bool, String> {
+        self.refuse_locked(roots, false)?;
         let roots: HashSet<String> = roots.iter()
             .filter(|id| self.nodes.iter().any(|node| &node.id == *id))
             .cloned().collect();
@@ -1348,6 +1361,7 @@ impl Document {
         if roots.iter().any(|id| !ids.contains(id)) {
             return Err("cannot move a cyclic node".into());
         }
+        self.refuse_locked(&ids, true)?;
         for node in &mut self.nodes {
             if ids.contains(&node.id) {
                 node.x += dx;
@@ -1370,6 +1384,7 @@ impl Document {
         let scale_x = width / old_width;
         let scale_y = height / old_height;
         let ids = self.subtree_ids(&HashSet::from([root.to_owned()]));
+        self.refuse_locked(&ids, true)?;
         for node in &mut self.nodes {
             if !ids.contains(&node.id) { continue; }
             node.x = x + (node.x - old_x) * scale_x;
@@ -1434,6 +1449,7 @@ impl Document {
             return Err("cannot remove a missing node".into());
         }
         let ids = self.subtree_ids(roots);
+        self.refuse_locked(&ids, false)?;
         self.nodes.retain(|node| !ids.contains(&node.id));
         Ok(())
     }
@@ -1446,6 +1462,7 @@ impl Document {
         if roots.iter().any(|id| !self.nodes.iter().any(|node| &node.id == id)) {
             return Err("cannot duplicate a missing node".into());
         }
+        self.refuse_locked(roots, false)?;
         let ids = self.subtree_ids(roots);
         let mut mapping: HashMap<String, String> = HashMap::new();
         let mut clones = Vec::new();
@@ -1573,6 +1590,7 @@ impl Document {
 
     pub fn set_rotation(&mut self, id: &str, degrees: f32) -> Result<(), String> {
         if !degrees.is_finite() { return Err("rotation must be finite".into()); }
+        self.refuse_locked(&HashSet::from([id.to_owned()]), true)?;
         let node = self.nodes.iter_mut().find(|node| node.id == id)
             .ok_or_else(|| format!("missing node {id}"))?;
         node.extra.insert("rotation".into(), Value::from(((degrees % 360.0) + 360.0) % 360.0));
@@ -1600,6 +1618,23 @@ impl Document {
         let node = self.nodes.iter_mut().find(|node| node.id == id)
             .ok_or_else(|| format!("missing node {id}"))?;
         node.extra.insert("name".into(), Value::String(name.to_owned()));
+        Ok(())
+    }
+
+    /// Lock or unlock a layer. This setter bypasses the lock it writes, so a
+    /// locked layer can always be unlocked from the layer tree.
+    pub fn set_locked(&mut self, id: &str, locked: bool) -> Result<(), String> {
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        node.extra.insert("locked".into(), Value::Bool(locked));
+        Ok(())
+    }
+
+    /// Freeze only a layer's geometry, keeping it selectable and deletable.
+    pub fn set_lock_position(&mut self, id: &str, locked: bool) -> Result<(), String> {
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        node.extra.insert("lockPosition".into(), Value::Bool(locked));
         Ok(())
     }
 
@@ -1691,6 +1726,7 @@ impl Document {
         if !degrees.is_finite() { return Err("rotation must be finite".into()); }
         let roots = self.selection_roots(ids);
         if roots.is_empty() { return Err("nothing selected".into()); }
+        self.refuse_locked(&roots, true)?;
         let bounds: Vec<(String, f32, f32, f32, f32)> = self.nodes.iter()
             .filter(|node| roots.contains(&node.id))
             .map(|node| (node.id.clone(), node.x, node.y, node.width, node.height))
@@ -1722,6 +1758,7 @@ impl Document {
 
     pub fn align_nodes(&mut self, ids: &HashSet<String>, edge: &str) -> Result<(), String> {
         let roots = self.selection_roots(ids);
+        self.refuse_locked(&roots, true)?;
         let bounds: Vec<(String, f32, f32, f32, f32)> = self.nodes.iter()
             .filter(|node| roots.contains(&node.id))
             .map(|node| (node.id.clone(), node.x, node.y, node.width, node.height))
@@ -1769,6 +1806,7 @@ impl Document {
     pub fn reorder(&mut self, root: &str, forward: bool) -> Result<bool, String> {
         let index = self.nodes.iter().position(|node| node.id == root)
             .ok_or_else(|| format!("missing node {root}"))?;
+        self.refuse_locked(&HashSet::from([root.to_owned()]), false)?;
         let parent = self.nodes[index].parent_id.clone();
         let siblings: Vec<String> = self.nodes.iter()
             .filter(|node| node.parent_id == parent)
@@ -1814,7 +1852,7 @@ impl Document {
     /// Ids of visible nodes whose axis-aligned box intersects the given rect.
     pub fn nodes_in_rect(&self, x0: f32, y0: f32, x1: f32, y1: f32) -> Vec<String> {
         self.nodes.iter().filter(|node| {
-            node.visible && node.opacity > 0.0 &&
+            node.visible && node.opacity > 0.0 && !self.is_locked(node) &&
                 node.x <= x1 && node.x + node.width >= x0 &&
                 node.y <= y1 && node.y + node.height >= y0
         }).map(|node| node.id.clone()).collect()
@@ -2055,10 +2093,40 @@ impl Document {
 
     pub fn hit_test(&self, x: f32, y: f32) -> Option<&Node> {
         self.nodes.iter().rev().find(|node| {
-            !self.is_mask_related(node) && node.kind != "group" && node.contains(x, y) && self.visible_at(node, x, y)
+            !self.is_mask_related(node) && !self.is_locked(node) && node.kind != "group"
+                && node.contains(x, y) && self.visible_at(node, x, y)
         }).or_else(|| self.nodes.iter().rev().find(|node| {
-            !self.is_mask_related(node) && node.is_frame && node.contains(x, y) && self.visible_at(node, x, y)
+            !self.is_mask_related(node) && !self.is_locked(node) && node.is_frame
+                && node.contains(x, y) && self.visible_at(node, x, y)
         }))
+    }
+
+    /// True when the node or any ancestor is locked: a folder's lock reaches
+    /// its children, exactly like the web editor's `isLockedByGroup`.
+    pub fn is_locked(&self, node: &Node) -> bool {
+        if node.locked() { return true; }
+        let mut parent = node.parent_id.as_deref();
+        let mut visited = HashSet::new();
+        while let Some(id) = parent {
+            if !visited.insert(id) { break; }
+            let Some(candidate) = self.nodes.iter().find(|candidate| candidate.id == id) else { break };
+            if candidate.locked() { return true; }
+            parent = candidate.parent_id.as_deref();
+        }
+        false
+    }
+
+    fn refuse_locked(&self, ids: &HashSet<String>, geometry: bool) -> Result<(), String> {
+        for node in &self.nodes {
+            if !ids.contains(&node.id) { continue; }
+            if self.is_locked(node) {
+                return Err(format!("{} is locked", node.id));
+            }
+            if geometry && node.lock_position() {
+                return Err(format!("{} is position locked", node.id));
+            }
+        }
+        Ok(())
     }
 
     fn visible_at(&self, node: &Node, x: f32, y: f32) -> bool {
@@ -4044,6 +4112,58 @@ mod tests {
         // Nothing to remove: no change reported.
         assert!(!document.clear_instance_layer_override(&instance, &a).unwrap());
         assert!(document.clear_instance_layer_override("missing", &a).is_err());
+    }
+
+    #[test]
+    fn hit_testing_skips_locked_layers_and_locked_groups() {
+        let mut document = Document::new(200.0, 200.0);
+        let below = document.add(Node::rect(0.0, 0.0, 50.0, 50.0));
+        let above = document.add(Node::rect(0.0, 0.0, 50.0, 50.0));
+        assert_eq!(document.hit_test(10.0, 10.0).map(|node| node.id.clone()), Some(above.clone()));
+        document.set_locked(&above, true).unwrap();
+        assert_eq!(document.hit_test(10.0, 10.0).map(|node| node.id.clone()), Some(below));
+
+        // A lock on a group reaches every child inside it.
+        let frame = document.add(Node::frame(100.0, 100.0, 80.0, 80.0));
+        let child = document.add_to(Node::rect(110.0, 110.0, 20.0, 20.0), &frame).unwrap();
+        assert_eq!(document.hit_test(115.0, 115.0).map(|node| node.id.clone()), Some(child));
+        document.set_locked(&frame, true).unwrap();
+        assert!(document.hit_test(115.0, 115.0).is_none());
+    }
+
+    #[test]
+    fn a_locked_layer_refuses_edits_until_unlocked() {
+        let mut document = Document::new(200.0, 200.0);
+        let id = document.add(Node::rect(10.0, 10.0, 40.0, 40.0));
+        document.set_locked(&id, true).unwrap();
+        let roots = HashSet::from([id.clone()]);
+        assert!(document.move_nodes(&roots, 5.0, 0.0).is_err());
+        assert!(document.resize_subtree(&id, 10.0, 10.0, 50.0, 40.0).is_err());
+        assert!(document.rotate_selection(&roots, 15.0).is_err());
+        assert!(document.set_rotation(&id, 15.0).is_err());
+        assert!(document.remove_subtrees(&roots).is_err());
+        assert!(document.duplicate_subtrees(&roots).is_err());
+        assert!(document.reorder(&id, true).is_err());
+        assert!(document.nodes_in_rect(0.0, 0.0, 100.0, 100.0).is_empty());
+
+        document.set_locked(&id, false).unwrap();
+        assert!(document.move_nodes(&roots, 5.0, 0.0).is_ok());
+    }
+
+    #[test]
+    fn a_position_lock_freezes_geometry_but_allows_structure_edits() {
+        let mut document = Document::new(200.0, 200.0);
+        let id = document.add(Node::rect(10.0, 10.0, 40.0, 40.0));
+        document.set_lock_position(&id, true).unwrap();
+        let roots = HashSet::from([id.clone()]);
+        assert!(document.move_nodes(&roots, 5.0, 0.0).is_err());
+        assert!(document.resize_subtree(&id, 10.0, 10.0, 50.0, 40.0).is_err());
+        assert!(document.rotate_selection(&roots, 15.0).is_err());
+        assert!(document.set_rotation(&id, 15.0).is_err());
+        // Stacking and structure are not geometry: the web editor still
+        // duplicates or deletes a position-locked layer.
+        assert!(document.duplicate_subtrees(&roots).is_ok());
+        assert!(document.remove_subtrees(&roots).is_ok());
     }
 
     #[test]
