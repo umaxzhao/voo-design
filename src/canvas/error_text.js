@@ -282,6 +282,20 @@ export function knownErrorCodes() {
   return Object.keys(CODE_TO_KEY);
 }
 
+/**
+ * The code a failure finally means, after raw provider messages are promoted.
+ *
+ * A surface that reacts to the code (the guest hint) must read the same code
+ * the copy was written for: `agentHttpError: 429 - ...` is shown as a quota
+ * failure, so it must not hand the visitor a "service unavailable" next step.
+ *
+ * @param {unknown} error
+ * @returns {string|undefined}
+ */
+export function resolvedErrorCode(error) {
+  return resolveError(error).code;
+}
+
 export function errorText(error, { timeoutMs } = {}) {
   if (!error) return "";
   const { code, message, key } = resolveError(error);

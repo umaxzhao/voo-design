@@ -16,7 +16,7 @@ import { useI18n } from "../use_i18n.js";
 import { getSetting, onSettingChange, setSetting } from "../../shared/settings.js";
 import { DEFAULT_AGENT_MODEL } from "../../shared/agent-defaults.js";
 import { runAgentTurn } from "../agent/canvas_agent.js";
-import { errorText } from "../error_text.js";
+import { errorText, resolvedErrorCode } from "../error_text.js";
 import { abortable } from "../agent/abortable.js";
 import { AGENT_DEFAULTS, AGENT_SETTING, CANVAS_TOOL_SCHEMAS, executeCanvasTool, resolveToolEditor } from "../agent/canvas_tools.js";
 import { CHAT_ERROR, streamChatTurn } from "../agent/chat_stream.js";
@@ -557,7 +557,10 @@ export default function CanvasAgentPanel({ onClose }) {
         }
         if (!controller.signal.aborted) {
           const code = caught?.code ?? caught?.message;
-          setErrorCode(typeof code === "string" ? code : null);
+          // Keep the hint on the same code the banner resolves to: a raw
+          // `agentHttpError: 429` is already shown as a quota failure.
+          const hintCode = resolvedErrorCode({ code, message: caught?.message });
+          setErrorCode(typeof hintCode === "string" ? hintCode : null);
           const isInsufficientCredits =
             code === "insufficientCredits" ||
             caught?.status === 402 ||
