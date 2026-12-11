@@ -770,6 +770,17 @@ it("export[s] a negative dash segment as a dash", async () => {
   expect(container.message.nodeChanges.at(-1).dashPattern).toEqual([4, 3]);
 });
 
+it("keeps a flipped rect as flipped", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 10, y: 10, width: 80, height: 60, fill: "#ff0000", flipH: true }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  // A mirror cannot be expressed as a rotation: flipH keeps its meaning,
+  // and the same box comes back.
+  expect(back.document.nodes[0]).toMatchObject({ flipH: true, width: 80, height: 60 });
+  // The page is re-based at its content bounds, so compare the corner, not x/y.
+  expect(back.document.nodes[0].x + back.document.nodes[0].width).toBe(80);
+  expect(back.document.nodes[0].y).toBe(0);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
