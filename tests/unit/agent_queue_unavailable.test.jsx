@@ -618,4 +618,15 @@ describe("a guest whose model is unavailable", () => {
     });
     expect(html).not.toContain('data-testid="agent-model-settings-btn"');
   });
+
+  it("opens the tab where the model list actually lives", () => {
+    // "Pick another one in Settings" landed on the Assistant tab, which has
+    // no model list at all: the models and provider connections live under
+    // Providers. The action must open the tab it names.
+    const html = render({
+      error: "Model not found", errorCode: "providerModelNotFound", signedIn: false,
+    });
+    expect(html).toContain('data-testid="agent-model-settings-btn"');
+    expect(html).toContain('data-settings-tab="providers"');
+  });
 });

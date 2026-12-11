@@ -7,6 +7,7 @@ import { getDesignBotById, getDesignBotRole } from "../../../shared/agent_person
 import ToolCallCard from "../tool_call_card.jsx";
 import AgentModelLabel from "./agent_model_label.jsx";
 import AgentModelMenu from "./agent_model_menu.jsx";
+import { MODEL_SETTINGS_TAB, openAgentModelSettings } from "./model-settings.js";
 import AgentContextChip from "./agent_context_chip.jsx";
 import PromptImageAttachments from "../prompt_image_attachments.jsx";
 import AgentAttachControl from "./agent_attach_control.jsx";
@@ -601,11 +602,8 @@ export default function AgentPanelView({
             <button
               type="button"
               data-testid="agent-model-settings-btn"
-              onClick={() =>
-                window.dispatchEvent(
-                  new CustomEvent("voo:open-settings", { detail: { tab: "assistant" } }),
-                )
-              }
+              data-settings-tab={MODEL_SETTINGS_TAB}
+              onClick={() => openAgentModelSettings()}
               className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] text-neutral-200 transition-colors hover:bg-white/20"
             >
               {t("settings.title")}
