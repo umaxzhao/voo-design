@@ -592,3 +592,16 @@ Unit tests `gradient_stops_keyboard.test.js` and `color_presets_gradient.test.js
 The buttons already formed a proper ARIA tab pattern rather than needing a radio-style conversion: the header is `role="tablist"`, each paint type is `role="tab"` with `aria-selected`, roving `tabIndex`, `aria-controls` pointing at the picker panel, and that panel is `role="tabpanel"` with an `aria-labelledby` that follows the selected tab. Arrow keys (both axes, wrapping) and Home/End switch the tab and move focus; verified twice in the browser (`ArrowRight` selected Gradient, roving focus followed, panel labelledby changed).
 
 The inline key arithmetic was extracted to `nextPaintTypeIndex` and covered by `tests/unit/picker_tabs_keyboard.test.js` (red first, then green twice). A scoped axe run on the tablist and tabpanel reports no tab-pattern violations; it still reports 4 colour-contrast nodes in the picker content (Presets / Document colours labels), which are outside the tab pattern and not fixed here.
+
+## Colour picker muted-label contrast (local branch)
+
+Four 10px muted labels in the picker content were below AA on the #171717 popover:
+
+| Label | Before | After |
+|---|---|---|
+| Presets (SwatchGrid) | #737373 on #171717 = 3.78:1 | #a3a3a3 on #171717 = 7.27:1 |
+| Document colours | 3.78:1 | 7.27:1 |
+| No document colours yet | 3.78:1 | 7.27:1 |
+| Drag off to delete (gradient hint) | 3.78:1 | 7.27:1 |
+
+All now meet WCAG AA (4.5:1). `tests/unit/picker_label_contrast.test.jsx` computes the ratios from the shared `picker_label.js` tokens, asserts AA and that the old value failed, and checks the rendered SwatchGrid no longer uses neutral-500. A scoped axe run on the picker panel reports zero colour-contrast violations after the change; the test ran green twice. Commit `84f29fd3`.
