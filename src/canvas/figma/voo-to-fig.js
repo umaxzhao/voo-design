@@ -140,9 +140,13 @@ function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", i
   const g = gradient.geometry ?? gradient;
   if (gradient.type !== "linear") {
     const width = (g.width ?? 100) / 100, height = (g.height ?? 100) / 100;
+    // A conic gradient's start angle rotates its transform basis; CSS conic
+    // counts clockwise from the top, CCW-positive matrix from the right.
+    const rotation = gradient.type === "angular" ? (90 - parseFloat(gradient.angle || 0)) * Math.PI / 180 : 0;
+    const cos = rotation ? Math.cos(rotation) : 1, sin = rotation ? Math.sin(rotation) : 0;
     return [{ type: kinds[gradient.type], stops, opacity, visible, blendMode: blend,
-      transform: { m00: width, m10: 0, m01: 0, m11: height,
-        m02: (g.centerX ?? 50) / 100 - width / 2, m12: (g.centerY ?? 50) / 100 - height / 2 } }];
+      transform: { m00: width * cos, m10: -width * sin, m01: height * sin, m11: height * cos,
+        m02: (g.centerX ?? 50) / 100 - ((width * cos + height * sin) / 2), m12: (g.centerY ?? 50) / 100 - ((-width * sin + height * cos) / 2) } }];
   }
   if (g.startX === undefined) {
     const radians = parseFloat(gradient.angle) * Math.PI / 180;

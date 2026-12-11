@@ -84,15 +84,19 @@ export function gradientPaintFill(paints) {
     // The native transform maps gradient space to the node box. A radial or
     // diamond gradient's unit radius is 0.5, so a scaled basis shrinks the
     // painted ellipse; ignoring it renders a half-size highlight as full-size.
-    const width = Math.hypot(m("m00", 1), m("m01", 0));
-    const height = Math.hypot(m("m10", 0), m("m11", 1));
+    // A conic gradient's basis is rotated by its start angle, so recover both
+    // the basis scale and the rotation from the matrix.
+    const width = Math.hypot(m("m00", 1), m("m10", 0));
+    const height = Math.hypot(m("m01", 0), m("m11", 1));
+    const angle = kind === "angular" ? Math.atan2(-m("m10", 0), m("m00", 1)) : 0;
+    const angleDeg = (90 - angle * 180 / Math.PI + 360) % 360;
     const geometry = {
       centerX: (m("m02", 0) + (m("m00", 1) + m("m01", 0)) / 2) * 100,
       centerY: (m("m12", 0) + (m("m10", 0) + m("m11", 1)) / 2) * 100,
       width: width > 0 ? width * 100 : 100,
       height: height > 0 ? height * 100 : 100,
     };
-    return formatGradient(kind, "0deg", stops, geometry);
+    return formatGradient(kind, `${angleDeg}deg`, stops, geometry);
   }
   return null;
 }

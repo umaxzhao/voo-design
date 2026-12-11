@@ -7,6 +7,7 @@ import { buildFigContainer, figSaveLosses } from "../../../src/canvas/figma/voo-
 import { createFigmaExportTemplate, loadFigmaSchema } from "../../../src/canvas/figma/figma-schema.js";
 import { encodeBinarySchema, encodeKiwiMessage } from "../../../src/canvas/figma/fig-kiwi-writer.js";
 import { parseFigFile, serializeFigArchive, serializeFigFile } from "../../../src/canvas/figma/fig-file.js";
+import { parseGradient } from "../../../src/canvas/color_picker/gradient_fill.js";
 
 const summary = (doc) => (doc.nodes ?? []).map((n) => `${n.name}:${n.kind}:${n.blendMode ?? "source-over"}`).sort();
 
@@ -767,6 +768,15 @@ it("keeps stroke join, cap and miter limit", async () => {
     points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }, { x: 0, y: 40, close: true }] }];
   const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
   expect(back.document.nodes[0]).toMatchObject({ strokeJoin: "round", strokeCap: "square", strokeMiterLimit: 7 });
+});
+
+it("keeps a conic gradient's start angle", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50,
+    fill: "conic-gradient(from 45deg at 30% 40%, #ff0000 0%, #0000ff 100%)" }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  const gradient = parseGradient(back.document.nodes[0].fill);
+  expect(parseFloat(gradient.angle)).toBeCloseTo(45, 3);
+  expect(gradient.geometry).toMatchObject({ centerX: 30, centerY: 40 });
 });
 
 it("reports effects Figma cannot express", () => {
