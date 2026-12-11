@@ -692,6 +692,32 @@ clone **254.1 → 14.2 ms**；`.voo` header 在 50k 原型上 **323.15 → 161.5
 没有单项还能带来确定的 >20% 端到端收益（需要结构性改动或改变输出字节），
 因此优化到此为止。
 
+### 5.24 后续：冷启动时间
+
+生产构建（`vite preview` + 全新 Playwright context，1440×1000，DPR 1）：
+
+| 指标 | 值 |
+| --- | ---: |
+| first-paint / FCP | 20–24 ms |
+| welcome 可交互 | 88–90 ms |
+| 点击 New → editor DOM 挂载 | 87 ms |
+| 点击 New → editor interactive（open guard off） | 889 ms |
+| 启动 → editor interactive 合计 | 975–980 ms |
+
+dev server 对照（仅用于归因，含 Vite 转换）：welcome 2.6 s、click→DOM 934 ms、
+click→interactive 1.74 s。
+
+- CPU profile（生产与 dev）里 86–95% 是 idle/native，最大的具名 JS 项只有个位数
+  毫秒（dev：图层测量 7.1 ms、React `renderWithHooks` 5.8 ms、`canvaskit.wasm`
+  26.4 ms 合计）。约 900 ms 主要是等待引擎 / CanvasKit wasm / 字体初始化，
+  不是可优化的 JS 计算。
+- 尝试并回退：welcome 空闲时用 `requestIdleCallback` 预加载 editor chunk。
+  停留 1 秒再点击 New 的对照：`editorInteractive` 1,963 ms（预加载）vs 1,983 ms
+  （无预加载），差 20 ms 属噪声；已回退。
+- 结论：没有找到能带来明确 >20% 收益且安全的改动。若要继续，应针对 CanvasKit
+  初始化（预实例化 wasm）或字体加载，但这会把成本提前，并影响从不打开编辑器的
+  会话，需要单独评估。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
