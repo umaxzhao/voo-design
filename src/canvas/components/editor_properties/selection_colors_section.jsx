@@ -137,7 +137,7 @@ export default function SelectionColorsSection({ selectedNodes = [], engine }) {
                   onClick={() => engine?.selectMany?.(entry.nodes)}
                   title={t("editor.props.selectLayersUsingColour")}
                   aria-label={`${t("editor.props.selectLayersUsingColour")} ${entry.colour}`}
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg text-neutral-400 opacity-60 transition-opacity hover:opacity-100 hover:text-neutral-100 focus-visible:opacity-100"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-neutral-400 opacity-60 transition-opacity hover:opacity-100 hover:text-neutral-100 focus-visible:opacity-100"
                 >
                   <MousePointer2 size={12} aria-hidden="true" />
                 </button>
