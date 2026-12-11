@@ -121,11 +121,6 @@ export default function EditorCommentsPanel({ model, t, open, addMode, onClose, 
                   type="button"
                   onClick={() => focusThread(comment)}
                   data-comment-id={comment.id}
-                  aria-label={`${label(
-                    t,
-                    "editor.comments.thread",
-                    "Comment thread",
-                  )}: ${pointText(first?.body, 48)}`}
                   className={`flex w-full items-start gap-2 rounded-xl px-2 py-2 text-left outline-none transition-colors hover:bg-neutral-800/60 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
                     active ? "bg-neutral-800" : ""
                   }`}

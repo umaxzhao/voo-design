@@ -3,6 +3,7 @@ import {
   DEFAULT_STYLE_ID,
   buildGenerationIntent,
   buildGenerationPrompt,
+  composerGenerationIntent,
   generationBadgeText,
   generationContextText,
   referenceImageContext,
@@ -111,6 +112,13 @@ describe("welcome generation intent", () => {
       { kind: "file", name: "brief.pen" },
     ])).toContain("poster.png");
     expect(referenceImageContext([{ kind: "file", name: "brief.pen" }])).toBe("");
+  });
+
+  it("keeps a template request when the composer prompt is empty", () => {
+    const intent = composerGenerationIntent({ preset: landing, prompt: "   ", t });
+    expect(intent).not.toBeNull();
+    expect(intent.kind).toBe("landing");
+    expect(intent.prompt).toContain("Creation guide");
   });
 
   it("serialises structural context for the agent turn", () => {

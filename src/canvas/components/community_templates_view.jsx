@@ -1010,7 +1010,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                             type="button"
                             data-testid="template-like-trigger"
                             aria-pressed={liked}
-                            aria-label={t("welcome.community.like")}
+                            aria-label={likeLabel ? `${t("welcome.community.like")} ${likeLabel}` : t("welcome.community.like")}
                             onClick={() => handleToggleLike(template.id)}
                             className={`inline-flex items-center gap-1 text-[11px] transition-colors ${
                               liked ? "text-rose-400" : "text-neutral-300 hover:text-white"

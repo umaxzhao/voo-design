@@ -608,7 +608,7 @@ export default function SettingsRemoteServer() {
 
         {servers.length === 0 ? (
           !addingServer && (
-            <div className="text-xs text-neutral-500">
+            <div className="text-xs text-neutral-400">
               {t("settings.remoteServer.noServers")}
             </div>
           )

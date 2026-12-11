@@ -1,7 +1,7 @@
 /** Keep arrow keys inside a menu instead of moving the selected canvas node. */
-export function moveEditorMenuFocus(event, menu) {
+export function moveEditorMenuFocus(event, menu, selector = '[role^="menuitem"]:not(:disabled)') {
   if (!menu?.contains(event.target) || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return false;
-  const items = [...menu.querySelectorAll('[role^="menuitem"]:not(:disabled)')]
+  const items = [...menu.querySelectorAll(selector)]
     .filter((item) => item.getClientRects().length && item.getAttribute("aria-disabled") !== "true");
   if (!items.length) return false;
   event.preventDefault();
@@ -10,5 +10,15 @@ export function moveEditorMenuFocus(event, menu) {
   const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
     : (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
   items[next].focus();
+  return true;
+}
+
+/** Escape closes a menu and hands focus back to the control that opened it. */
+export function closeMenuOnEscape(event, { onClose, returnFocusTo } = {}) {
+  if (event?.key !== "Escape") return false;
+  event.preventDefault();
+  event.stopPropagation();
+  onClose?.();
+  returnFocusTo?.focus?.({ preventScroll: true });
   return true;
 }

@@ -201,7 +201,7 @@ export default function PropertiesPanelHeader({
           </button>
         )}
         {count > 1 || kind === "frame" ? null : (
-          <span className="shrink-0 text-[9px] font-mono uppercase tracking-wide text-neutral-500">
+          <span className="shrink-0 text-[9px] font-mono uppercase tracking-wide text-neutral-400">
             {t(typeKey) === typeKey ? kind : t(typeKey)}
           </span>
         )}

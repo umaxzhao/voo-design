@@ -151,7 +151,7 @@ export default function SettingsDrawer({
             </div>
           </nav>
 
-          <main
+          <div
             ref={mainRef}
             role="tabpanel"
             id={`${tabsId}-panel`}
@@ -183,7 +183,7 @@ export default function SettingsDrawer({
                 })}
               {activeTab === "shortcuts" && <SettingsShortcuts asSection={false} />}
             </div>
-          </main>
+          </div>
         </div>
       </div>
     </div>,

@@ -54,6 +54,11 @@ export default function FlatSelect({
     return result;
   }, [normalized]);
   const selected = normalized.find((opt) => opt.value === value);
+  // A select is named by its field label, but its current value is the visible
+  // text: keep both in the accessible name so they never disagree (a11y
+  // label-content-name-mismatch).
+  const selectedText = selected ? selected.label : (placeholder ?? "");
+  const triggerLabel = selectedText ? `${label}: ${selectedText}` : label;
   const [open, setOpen] = useState(false);
   const [openUpwards, setOpenUpwards] = useState(false);
   const rootRef = useRef(null);
@@ -238,7 +243,7 @@ export default function FlatSelect({
         ref={triggerRef}
         type="button"
         {...triggerProps}
-        aria-label={label}
+        aria-label={triggerLabel}
         data-inspector-control="select"
         aria-haspopup="listbox"
         aria-controls={open ? panelId : undefined}

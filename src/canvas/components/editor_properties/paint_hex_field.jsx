@@ -1,4 +1,5 @@
 import PropTypes from "prop-types";
+import { useEffect, useState } from "react";
 
 /** `<input type="color">` only accepts full 6-digit hex, not names or rgba(). */
 export const HEX_COLOUR = /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -13,6 +14,12 @@ export function parseHex(text) {
   return HEX_COLOUR.test(hex) ? hex : null;
 }
 
+/** The parsed colour plus whether the current text is an error worth showing. */
+export function hexDraftState(text) {
+  const hex = parseHex(text);
+  return { hex, invalid: hex === null && String(text ?? "").trim().length > 0 };
+}
+
 /**
  * Editable hex text, Figma-style: commits on blur or Enter, accepts `abc`,
  * `#abc` and `aabbcc` as well as the full `#aabbcc`. Invalid text snaps back
@@ -24,12 +31,30 @@ export function HexField({
   ariaLabel
 }) {
   const valid = HEX_COLOUR.test(value ?? "");
-  return <input key={valid ? value : "none"} type="text" defaultValue={valid ? value : ""} placeholder="—" spellCheck={false} aria-label={ariaLabel} onKeyDown={event => {
-    if (event.key === "Enter") event.currentTarget.blur();
-  }} onBlur={event => {
-    const hex = parseHex(event.target.value);
-    if (hex && hex !== value) onCommit(hex);
-  }} className="min-w-0 flex-1 bg-transparent px-1 py-0.5 text-[11px] font-mono tabular-nums text-neutral-100 outline-none uppercase cursor-text placeholder:text-neutral-400" />;
+  const [draft, setDraft] = useState(valid ? value : "");
+  const [invalid, setInvalid] = useState(false);
+  useEffect(() => {
+    setDraft(valid ? value : "");
+    setInvalid(false);
+  }, [value, valid]);
+  const commit = () => {
+    const state = hexDraftState(draft);
+    setInvalid(state.invalid);
+    if (state.hex && state.hex !== value) onCommit(state.hex);
+  };
+  return <input type="text" value={draft} spellCheck={false} aria-label={ariaLabel} aria-invalid={invalid || undefined} title={invalid ? "Enter a hex colour like #A1B2C3" : undefined} onChange={event => {
+    setDraft(event.target.value);
+    if (invalid) setInvalid(false);
+  }} onKeyDown={event => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commit();
+    } else if (event.key === "Escape") {
+      setDraft(valid ? value : "");
+      setInvalid(false);
+      event.currentTarget.blur();
+    }
+  }} onBlur={commit} className={`min-w-0 flex-1 bg-transparent px-1 py-0.5 text-[11px] font-mono tabular-nums outline-none uppercase cursor-text placeholder:text-neutral-400 ${invalid ? "text-rose-400 ring-1 ring-rose-400 rounded" : "text-neutral-100"}`} />;
 }
 HexField.propTypes = {
   value: PropTypes.string,

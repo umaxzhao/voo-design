@@ -1,4 +1,5 @@
 import { WORKSPACE_BACKGROUND } from "../editor/render_canvas_base.js";
+import { isCanvasContextMenuTarget } from "../editor/canvas_context_target.js";
 import { isFolderSelectionRow } from "../editor/layer_selection.js";
 import { exportTargetName } from "../editor/export_filename.js";
 import { patchForMultiResize } from "../editor/multi_selection_patch.js";
@@ -348,6 +349,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const [exitPrompt, setExitPrompt] = useState(false);
   /** Right-click menu position, or null when closed. */
   const [contextMenu, setContextMenu] = useState(null);
+  /** Last focused control before a pointer gesture; menus hand focus back to it. */
+  const contextMenuInvokerRef = useRef(null);
   /** Press-and-hold "compare with original" preview state. */
   const [comparing, setComparing] = useState(false);
   /** Export popover state: open flag, chosen format and quality. */
@@ -1537,6 +1540,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       className={`absolute bottom-0 left-0 right-0 top-0 z-50 flex flex-col overflow-hidden rounded-b-2xl ${isNarrow ? "editor-narrow" : ""} ${compactRail ? "editor-compact-rail" : ""} ${visible ? "" : "invisible pointer-events-none"}`}
       {...dropHandlers}
       onPointerDownCapture={(event) => {
+        contextMenuInvokerRef.current =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
         mobileCanvasGestures.onPointerDownCapture(event);
         onMobilePanelPointerDownCapture(event);
       }}
@@ -1557,9 +1562,10 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       onDropCapture={handleMediaDrop}
       onContextMenu={(event) => {
         // Touch focus on a numeric/text field makes the browser dispatch a
-        // contextmenu event on it; that must not open the canvas menu over the
-        // inspector (it covered the next field at 390px).
-        if (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]")) return;
+        // contextmenu event on it, and right-clicks inside the floating
+        // inspector bubble here too; neither may open the canvas menu over
+        // the inspector (it covered the next field at 390px).
+        if (!isCanvasContextMenuTarget(event.target)) return;
         event.preventDefault();
         const point = engine?.toDocPoint(event.clientX, event.clientY);
         if (point) {
@@ -1568,7 +1574,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             engine.select(hit.id);
           }
         }
-        setContextMenu({ x: event.clientX, y: event.clientY });
+        setContextMenu({ x: event.clientX, y: event.clientY, invoker: contextMenuInvokerRef.current });
       }}
     >
       {panelsHidden || hoverRevealedPanels ? (
@@ -3538,6 +3544,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           <EditorContextMenu
             x={contextMenu.x}
             y={contextMenu.y}
+            returnFocusTo={contextMenu.invoker}
             engine={engine}
             selectedCount={engine ? engine.getSelectedIds().length : 0}
             onClose={() => setContextMenu(null)}

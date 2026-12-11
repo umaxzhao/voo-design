@@ -173,7 +173,7 @@ export function WelcomeSidebar({
         {/* Section: Project folders, created in the workspace (Figma-style sidebar) */}
         <div className="welcome-sidebar-folders space-y-0.5">
           <div className="flex items-center justify-between pt-2 pb-1 pl-2.5 pr-1.5">
-            <span className="text-[11px] font-semibold text-neutral-500 uppercase tracking-wider">
+            <span className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">
               {t("welcome.folders.title")}
             </span>
             <button
@@ -284,7 +284,7 @@ export function WelcomeSidebar({
 
         {/* Section: Templates & Systems */}
         <div className="welcome-sidebar-library space-y-0.5">
-          <div className="pt-2 pb-1 px-2.5 text-[11px] font-semibold text-neutral-500 uppercase tracking-wider">
+          <div className="pt-2 pb-1 px-2.5 text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">
             {t("welcome.nav.templates")}
           </div>
 

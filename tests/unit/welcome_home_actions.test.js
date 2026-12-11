@@ -51,11 +51,11 @@ describe("welcome home actions", () => {
   it("validates the provider, creates the design, then hands one generation intent to the panel", () => {
     const source = readWelcomeDashboard();
     const handler = source.slice(source.indexOf("const handlePromptSubmit"), source.indexOf("return { handlePromptSubmit }"));
-    expect(handler).toContain("buildGenerationIntent({");
+    expect(handler).toContain("composerGenerationIntent({");
     expect(handler).toContain("await resolveAgentProvider(intent.modelId)");
     expect(handler.indexOf("await resolveAgentProvider")).toBeLessThan(handler.indexOf("store.newVooProject"));
     expect(handler.indexOf("store.newVooProject")).toBeLessThan(handler.indexOf("store.setPendingGeneration(intent)"));
-    expect(handler).toContain("await handleCreateNew");
+    expect(handler).not.toContain("handleCreateNew(");
     expect(handler).not.toContain("dispatchToAgent(");
     expect(handler).not.toContain("setTimeout");
   });

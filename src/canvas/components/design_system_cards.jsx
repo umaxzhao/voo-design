@@ -13,7 +13,7 @@ const MAX_COVER_COLORS = 6;
 const CARD_LAYOUT = "flex flex-col gap-1.5 px-2.5 py-2";
 const CARD_COLUMNS = "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5";
 export const DESIGN_SYSTEM_TAB_PREFIX = "design-system";
-const BADGE_CLASS = "shrink-0 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-neutral-400";
+const BADGE_CLASS = "shrink-0 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-neutral-300";
 const EXPAND_BTN_CLASS =
   "flex size-6 shrink-0 items-center justify-center rounded-md bg-white/[0.06] text-neutral-300 outline-none transition-colors hover:bg-white/[0.12] hover:text-neutral-100 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
 

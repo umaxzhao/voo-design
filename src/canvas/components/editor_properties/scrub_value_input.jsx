@@ -116,7 +116,7 @@ export default function ScrubValueInput({
         );
         onCommitRef.current?.();
       }}
-      className={`cursor-text touch-none select-none rounded-md px-1 py-0.5 text-right text-[10px] font-mono tabular-nums text-neutral-400 transition-colors hover:text-neutral-200 disabled:cursor-default disabled:opacity-40 ${className ?? ""}`}
+      className={`cursor-text touch-none select-none rounded-md px-1 py-0.5 text-right text-[10px] font-mono tabular-nums text-neutral-300 transition-colors hover:text-neutral-200 disabled:cursor-default disabled:opacity-40 ${className ?? ""}`}
     >
       {format(value)}
     </button>
