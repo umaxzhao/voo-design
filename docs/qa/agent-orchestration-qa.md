@@ -475,3 +475,16 @@ CLI 会话为什么停止产出事件（子进程卡住、上游模型无响应�
 
 - 所有传输超时后都以可读错误结束（`agentStreamStalled`），面板显示错误并保留 Retry；用户主动取消仍是 `AbortError`，不会被误报为停顿（CLI 与 Vertex 都有该用例）。
 - 本轮共 6 个测试文件、29 个用例，连续两次运行通过。
+
+## 第十九轮：Gemini/Vertex 停顿的浏览器 e2e
+
+新增 `tests/e2e/agent_gemini_stall.e2e.mjs`（本地 Vite 编辑器 + 真实 Agent 面板 + 真实 Gemini/Vertex 传输）：
+
+- `agent_provider.js` mock 返回 `streamGoogleVertexChatTurn`，配置指向 `http://127.0.0.1:9/gemini`；
+- 页面内覆写 `fetch`：对 `/gemini/` 的第一次请求返回一个先发一条 SSE 事件、之后永不关闭的流；第二次请求返回完整文本；
+- 用 `VITE_STREAM_IDLE_TIMEOUT_MS=700` 缩短空闲超时（`chat_stream` 的默认空闲超时现已支持该环境变量，Gemini 传输从中继承）。
+- 断言：
+  1. 面板显示可读错误（"The model stopped responding before it started…"）；
+  2. 捕获一条 `agent_stream_stall` 诊断：`transport="google-vertex"`、`phase="stream"`、`lastEventType="text"`、`lastEventAgeMs≥600`；
+  3. 点 Retry 后第二次请求成功，显示 "Recovered after gemini retry"，`geminiCalls=2`。
+- 连续两次运行通过；相关单元测试 17 个用例仍通过。

@@ -18,7 +18,11 @@ import { buildStallDiagnostic, reportStall } from "./stall_diagnostics.js";
 const DATA_PREFIX = "data:";
 
 /** Default quiet time before a local model stream is treated as stalled. */
-export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 180000;
+const envStreamIdleTimeout = Number(import.meta.env?.VITE_STREAM_IDLE_TIMEOUT_MS);
+export const DEFAULT_STREAM_IDLE_TIMEOUT_MS =
+  Number.isFinite(envStreamIdleTimeout) && envStreamIdleTimeout > 0
+    ? envStreamIdleTimeout
+    : 180000;
 
 /**
  * Default time to wait for response headers. The idle timeout only covers a
