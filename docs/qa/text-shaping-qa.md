@@ -118,15 +118,17 @@ RGBA pixels at 320x200 with 20 px text. Tolerance: 2% of pixels and mean error
 | --- | ---: | ---: | ---: | --- |
 | RTL mixed Arabic/Hebrew/Latin/digits | 0 | 0 | 0 | pass |
 | Devanagari complex shaping | 0 | 0 | 0 | pass |
-| vertical CJK, short column (`春眠`) | 518 | 0.0081 | 1.07 | pass |
-| vertical CJK, long 3-column paragraph | 3,286 | 0.0513 | 6.91 | known mismatch, `it.fails` |
+| vertical CJK, short column (`春眠`) | 153 | 0.0024 | 0.17 | pass |
+| vertical CJK, long 3-column paragraph | 1,217 | 0.0190 | 1.27 | pass |
 
-The canvas painter now centers each glyph in its column and the vertical SVG y
-uses the line-box top, matching SVG's inline-start geometry. A short vertical
-column lands inside tolerance. The long multi-column case still accumulates
-rasterisation differences above tolerance, so it stays as an explicit
-`it.fails`. This covers Chromium with the system `sans-serif` fallback; other
-browsers and font stacks are not asserted.
+The canvas painter centers each glyph in its column and the vertical SVG y
+uses the line-box top, matching SVG's inline-start geometry. The per-column
+diagnosis found the same systematic error in every column: SVG ink was one
+device pixel right and below canvas ink, while the column advance matched
+(25 px). A half-pixel vertical raster offset in the SVG export (inverted on
+import) removes that shift and brings both vertical cases inside tolerance.
+This covers Chromium with the system `sans-serif` fallback; other browsers and
+font stacks are not asserted.
 
 ## CJK line breaking with mixed Latin
 

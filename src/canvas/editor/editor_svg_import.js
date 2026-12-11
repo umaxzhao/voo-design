@@ -20,7 +20,7 @@ import {
   measureSvgTextWidth,
   calculateSvgTextAnchorOffset,
 } from "./editor_svg_text.js";
-import { estimatedBaselineOffset } from "./text_baseline.js";
+import { VERTICAL_TEXT_RASTER_OFFSET, estimatedBaselineOffset } from "./text_baseline.js";
 import { parseLineHeight, parseTextDecoration } from "./text_fidelity.js";
 
 /** Checks if a string contains valid SVG markup. */
@@ -926,8 +926,8 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
         // In vertical writing y is the inline start (line-box top), not a baseline.
         const halfLeading = Math.max(0, (fontSize * lineHeightRatio - fontSize) / 2);
         const pt = applyTransformToPoint(
-          x - (rightToLeft ? Math.max(0, columns.length - 1) * columnPitch : 0),
-          y - halfLeading,
+          x - (rightToLeft ? Math.max(0, columns.length - 1) * columnPitch : 0) + VERTICAL_TEXT_RASTER_OFFSET,
+          y - halfLeading + VERTICAL_TEXT_RASTER_OFFSET,
           matrix,
         );
         const textNode = createTextNode({

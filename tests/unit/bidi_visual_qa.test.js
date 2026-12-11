@@ -49,6 +49,7 @@ const CASES = [
     y: 30,
   }],
   ["vertical CJK (short column)", VERTICAL_CJK_SHORT],
+  ["vertical CJK (long paragraph)", VERTICAL_CJK],
 ];
 
 function measureContext() {
@@ -191,14 +192,4 @@ describe("bidirectional and complex-script visual parity", () => {
       expect(stats.meanError, `${name}: ${JSON.stringify(stats)}`).toBeLessThan(TOLERANCE.meanError);
     }, 60_000);
   }
-
-  // The long three-column case still exceeds tolerance: canvas stacks each
-  // glyph at a fixed fontSize advance while SVG vertical-rl centers glyphs with
-  // font vertical metrics, leaving accumulated rasterisation differences.
-  // Measured 2026-12-10: diffRatio 0.0513, meanError 6.91 (tolerance 0.02 / 2).
-  it.fails("vertical CJK is still a known rasterization mismatch", async () => {
-    const stats = await compareInChromium(textNode(VERTICAL_CJK));
-    expect(stats.diffRatio, `vertical CJK: ${JSON.stringify(stats)}`).toBeLessThan(TOLERANCE.diffRatio);
-    expect(stats.meanError, `vertical CJK: ${JSON.stringify(stats)}`).toBeLessThan(TOLERANCE.meanError);
-  }, 60_000);
 });

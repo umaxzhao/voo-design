@@ -4,7 +4,7 @@
  */
 import { textLines } from "./scene_model.js";
 import { getTextLayout, layoutTextLines, textLineHeight } from "./text_metrics.js";
-import { estimatedBaselineOffset } from "./text_baseline.js";
+import { VERTICAL_TEXT_RASTER_OFFSET, estimatedBaselineOffset } from "./text_baseline.js";
 import { textDirectionOf } from "./text_fidelity.js";
 import { escapeXml, number, svgNodeTransform } from "./editor_svg_xml.js";
 import { textOnPathToSvg } from "./text_on_path.js";
@@ -167,7 +167,7 @@ export function textElement(node, measureCtx, idOf = () => null) {
   // 直排 columns advance leftwards: the first line is the rightmost column,
   // exactly like the canvas painter's colX calculation.
   const x = vertical
-    ? node.x + Math.max(0, lines.length - 1) * textLineHeight(node)
+    ? node.x + Math.max(0, lines.length - 1) * textLineHeight(node) - VERTICAL_TEXT_RASTER_OFFSET
     : physicalAlign === "center"
       ? node.x + node.width / 2
       : physicalAlign === "right"
@@ -215,7 +215,7 @@ export function textElement(node, measureCtx, idOf = () => null) {
   const ascent = metrics?.fontBoundingBoxAscent ?? node.fontSize * 0.8;
   const descent = metrics?.fontBoundingBoxDescent ?? node.fontSize * 0.2;
   const textY = vertical
-    ? node.y + (textLineHeight(node) - ascent - descent) / 2
+    ? node.y + (textLineHeight(node) - ascent - descent) / 2 - VERTICAL_TEXT_RASTER_OFFSET
     : node.y + baseline;
 
   const head =

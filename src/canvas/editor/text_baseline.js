@@ -7,6 +7,12 @@
 export const DEFAULT_ASCENT_RATIO = 0.8;
 export const DEFAULT_DESCENT_RATIO = 0.2;
 export const DEFAULT_LINE_HEIGHT_RATIO = 1.25;
+/**
+ * Half-pixel correction between SVG's vertical inline origin and the glyph
+ * raster the canvas painter produces. Measured on Chromium/CJK: without it the
+ * SVG ink lands one device pixel right and below the canvas ink.
+ */
+export const VERTICAL_TEXT_RASTER_OFFSET = 0.5;
 
 /**
  * Distance from the top of a line box to the alphabetic baseline.

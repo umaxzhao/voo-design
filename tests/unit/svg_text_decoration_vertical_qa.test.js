@@ -61,8 +61,8 @@ describe("SVG text decoration and vertical writing QA", () => {
     expect(svg).toContain('writing-mode="vertical-rl"');
     expect(svg).toContain('text-orientation="upright"');
     // Two columns: the first (rightmost) column is node.x + one column pitch.
-    expect(svg).toContain('<text x="30"');
-    expect(svg).toContain('春眠不觉晓<tspan dx="-20" y="22">处处闻啼鸟</tspan>');
+    expect(svg).toContain('<text x="29.5"');
+    expect(svg).toContain('春眠不觉晓<tspan dx="-20" y="21.5">处处闻啼鸟</tspan>');
     expect(svg).toContain('text-decoration="underline"');
     expect(textElement(verticalCjk({ textOrientation: "mixed" }), measureContext())).toContain(
       'text-orientation="mixed"',
