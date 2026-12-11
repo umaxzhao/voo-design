@@ -6,6 +6,7 @@ import {
   removeComponentPropertyDefinition,
   resolveInstanceComponentProperties,
   setInstanceComponentProperty,
+  applyComponentProperties,
 } from "../../src/canvas/editor/component_properties.js";
 
 describe("Component typed properties model", () => {
@@ -67,5 +68,54 @@ describe("Component typed properties model", () => {
     resolved = resolveInstanceComponentProperties(instance, comp);
     expect(resolved.title.value).toBe("Custom Title");
     expect(resolved.showBadge.value).toBe(true);
+  });
+
+  it("hides a layer whose boolean property defaults to false", () => {
+    const comp = {
+      canvasId: "c1",
+      name: "Card",
+      componentPropertyDefinitions: {
+        showBadge: { type: "boolean", defaultValue: false },
+      },
+      nodes: [
+        { id: "title", kind: "text", text: "Hi" },
+        { id: "badge", kind: "rect", visible: true, propertyRefs: { visible: "showBadge" } },
+      ],
+    };
+
+    const drawn = applyComponentProperties(comp, {});
+    expect(drawn.nodes.find((node) => node.id === "badge").visible).toBe(false);
+  });
+
+  it("leaves a layer's authored visibility alone without a default or override", () => {
+    const comp = {
+      canvasId: "c1",
+      name: "Card",
+      componentPropertyDefinitions: {
+        showBadge: { type: "boolean" },
+      },
+      nodes: [
+        { id: "badge", kind: "rect", visible: false, propertyRefs: { visible: "showBadge" } },
+      ],
+    };
+
+    const drawn = applyComponentProperties(comp, {});
+    expect(drawn.nodes.find((node) => node.id === "badge").visible).toBe(false);
+  });
+
+  it("lets an instance override win over the boolean default", () => {
+    const comp = {
+      canvasId: "c1",
+      name: "Card",
+      componentPropertyDefinitions: {
+        showBadge: { type: "boolean", defaultValue: false },
+      },
+      nodes: [
+        { id: "badge", kind: "rect", visible: true, propertyRefs: { visible: "showBadge" } },
+      ],
+    };
+
+    const drawn = applyComponentProperties(comp, { showBadge: true });
+    expect(drawn.nodes.find((node) => node.id === "badge").visible).toBe(true);
   });
 });

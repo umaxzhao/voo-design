@@ -28,8 +28,14 @@ function insertBlocks(doc, copies) {
   return withNodes(doc, nodes);
 }
 
-/** Only explicit destination Frames replace ownership; copied descendants keep theirs. */
-export function pasteLayerNodes(doc, clipboard, selectedIds, viewportCenter) {
+/**
+ * Only explicit destination Frames replace ownership; copied descendants keep
+their own.
+ *
+ * `inPlace` is Figma's ⇧⌘V: the copy keeps the original coordinates instead of
+ * being centred on the destination Frame or the viewport.
+ */
+export function pasteLayerNodes(doc, clipboard, selectedIds, viewportCenter, { inPlace = false } = {}) {
   const sourceIds = new Set(clipboard.nodes.map(node => node.id));
   const target = insertionTarget(doc, null, selectedIds, sourceIds);
   const center = target.point ?? viewportCenter;
@@ -37,8 +43,8 @@ export function pasteLayerNodes(doc, clipboard, selectedIds, viewportCenter) {
     minY: Math.min(b.minY, n.y ?? 0), maxX: Math.max(b.maxX, (n.x ?? 0) + (n.width ?? 0)),
     maxY: Math.max(b.maxY, (n.y ?? 0) + (n.height ?? 0)) }),
   { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
-  const dx = Number.isFinite(center?.x) ? center.x - (bounds.minX + bounds.maxX) / 2 : 20;
-  const dy = Number.isFinite(center?.y) ? center.y - (bounds.minY + bounds.maxY) / 2 : 20;
+  const dx = inPlace ? 0 : Number.isFinite(center?.x) ? center.x - (bounds.minX + bounds.maxX) / 2 : 20;
+  const dy = inPlace ? 0 : Number.isFinite(center?.y) ? center.y - (bounds.minY + bounds.maxY) / 2 : 20;
   const sameCanvas = Boolean(doc.canvasId && doc.canvasId === clipboard.sourceCanvasId);
   const existing = new Map(doc.nodes.map(node => [node.id, node]));
   const copiesById = new Map(clipboard.nodes.map(node => [node.id, {

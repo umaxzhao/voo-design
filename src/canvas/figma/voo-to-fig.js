@@ -112,10 +112,13 @@ function strokePaintsOf(node, imageAssets) {
     });
   }
   // A gradient stroke has no hex colour; keep it as a native paint. Its own
-  // sub-opacity multiplies the paint opacity, like a fill's.
+  // sub-opacity multiplies the paint opacity, like a fill's. A hidden stroke
+  // keeps its paint but is written invisible, as Figma toggles stroke visibility.
   const paints = solidPaints(node.stroke);
   const opacity = Number.isFinite(node.strokeOpacity) ? Math.max(0, Math.min(1, node.strokeOpacity)) : 1;
-  return paints.length ? paints.map((paint) => ({ ...paint, opacity: paint.opacity * opacity })) : paintOf(node.stroke, opacity);
+  const visible = node.strokeHidden !== true;
+  return paints.length ? paints.map((paint) => ({ ...paint, opacity: paint.opacity * opacity, visible }))
+    : paintOf(node.stroke, opacity, visible);
 }
 
 function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", imageAsset = null, imageStyle = null) {
@@ -639,6 +642,8 @@ function autoLayoutFields(layout, schema) {
     stackPaddingRight: padding.right ?? 0,
     stackPaddingBottom: padding.bottom ?? 0,
     stackWrap: layout.wrap ? "WRAP" : "NO_WRAP",
+    // Native line distribution is only packed or space-between.
+    stackCounterAlignContent: layout.alignContent === "space-between" ? "SPACE_BETWEEN" : "AUTO",
   };
 }
 
@@ -689,8 +694,21 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
     ? childrenOf.get(node.id)?.find((child) => child.isFrameBackground) : undefined;
   const withFramePaint = (node, background) => background ? { ...node,
     ...(background.fill !== undefined ? { fill: background.fill } : {}),
+    // The paint's own sub-opacity and blend live beside the colour, so they must
+    // move with it: fillsOf/strokePaintsOf read them off the frame they paint.
+    ...(background.fillOpacity !== undefined ? { fillOpacity: background.fillOpacity } : {}),
+    ...(background.fillBlendMode !== undefined ? { fillBlendMode: background.fillBlendMode } : {}),
+    ...(background.fillHidden === true ? { fillHidden: true } : {}),
     ...(background.fills !== undefined ? { fills: background.fills } : {}),
+    // An image background keeps its asset and sampling style, not just the data URL.
+    ...(background.imageId ? { imageId: background.imageId,
+      ...(background.imageScaleMode ? { imageScaleMode: background.imageScaleMode } : {}),
+      ...(background.imageTransform ? { imageTransform: background.imageTransform } : {}),
+      ...(background.imageTileScale ? { imageTileScale: background.imageTileScale } : {}),
+      ...(background.imageRotation ? { imageRotation: background.imageRotation } : {}) } : {}),
     ...(background.stroke !== undefined ? { stroke: background.stroke } : {}),
+    ...(background.strokeOpacity !== undefined ? { strokeOpacity: background.strokeOpacity } : {}),
+    ...(background.strokeHidden === true ? { strokeHidden: true } : {}),
     ...(background.strokes !== undefined ? { strokes: background.strokes } : {}),
     ...(background.strokeWidth > 0 ? { strokeWidth: background.strokeWidth } : {}) } : node;
   const emitLayer = (node, parentGuid, position, frame) => {

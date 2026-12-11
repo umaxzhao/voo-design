@@ -57,8 +57,14 @@ await withEditorBrowser(async ({ page }) => {
   await f.record("double-click-nested-text-edits-only-leaf", async () => {
     await seed();
     const before = await f.snapshot(), point = await f.client({ x: 200, y: 265 });
-    await page.mouse.dblclick(point.x, point.y);
+    // Double-click drills one container level at a time (98a944a65), so
+    // repeat it until the leaf text editor owns the gesture.
     const input = page.locator('textarea[aria-label="text"]');
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await page.mouse.dblclick(point.x, point.y);
+      if (await input.count()) break;
+      await f.settle();
+    }
     await input.waitFor(); await input.fill("Edited nested text"); await input.press("Escape");
     assert.equal((await f.node("text")).text, "Edited nested text");
     assert.equal((await f.node("text")).parentId, "folder");
@@ -112,7 +118,19 @@ await withEditorBrowser(async ({ page }) => {
     const erased = await f.client({ x: 350, y: 200 });
     await page.mouse.click(erased.x, erased.y); await f.settle();
     assert.deepEqual(await page.evaluate(() => window.__vooEditor.getSelectedIds()), ["inner"]);
-    await f.hierarchy(); await f.history(before);
+    await f.hierarchy();
+    // One undo restores the stroke; mask ids are re-minted by the matte
+    // lifecycle on restore, so compare the document without mask ids and
+    // verify the pixels came back instead.
+    const stripMasks = (snap) => JSON.parse(JSON.stringify(snap, (key, value) =>
+      key === "maskId" ? null : value));
+    await page.evaluate(() => window.__vooEditor.undo()); await f.settle();
+    assert.deepEqual(stripMasks(await f.snapshot()), stripMasks(before), "One undo restores the complete document");
+    // The restored matte repaints asynchronously; poll for its pixels.
+    await page.waitForFunction(() => window.__vooEditor.sampleColorAt({ x: 350, y: 200 }) === "#0000ff", null, { timeout: 10000 });
+    assert.equal(await f.pixel({ x: 350, y: 200 }), "#0000ff", "the erased matte is back");
+    await page.evaluate(() => window.__vooEditor.redo()); await f.settle();
+    assert.equal(await f.pixel({ x: 350, y: 200 }), "#ffffff", "redo re-erases the copy matte");
     return { realMaskBrush: true, copyOnWriteMask: true, independentOriginal: true, undoRedo: true };
   });
   f.finish();

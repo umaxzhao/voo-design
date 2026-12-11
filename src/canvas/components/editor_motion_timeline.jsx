@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { ChevronLeft, ChevronRight, Diamond, Pause, Play, Repeat, SkipBack, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
-import { changeMotionKeyframe, evaluateMotionTrack, getMotionTimeline, MOTION_PROPERTIES, setMotionKeyframeEasing } from "../editor/scene-motion.js";
+import { changeMotionKeyframe, evaluateMotionTrack, getMotionTimeline, MOTION_PROPERTIES, retimeMotionKeyframes, setMotionKeyframeEasing } from "../editor/scene-motion.js";
 import { setMotionPlayhead } from "./editor_properties/motion_playhead.js";
 import { setAutoKeyEnabled, useAutoKeyEnabled } from "./editor_properties/motion_auto_key.js";
 import BezierEasingEditor from "./bezier_easing_editor.jsx";
@@ -46,6 +46,20 @@ export function snapMotionTime(time, targets, threshold) {
     }
   }
   return best;
+}
+
+/** Seek step for keys the editor pipeline yields to the timeline. */
+export function motionSeekForKey(key, { time = 0, duration = 0, fps = 30, shiftKey = false } = {}) {
+  const rate = fps > 0 ? fps : 30;
+  const clamp = (value) => Math.min(duration, Math.max(0, value));
+  const frames = shiftKey ? 10 : 1;
+  switch (key) {
+    case "ArrowLeft": return clamp((Math.round(time * rate) - frames) / rate);
+    case "ArrowRight": return clamp((Math.round(time * rate) + frames) / rate);
+    case "Home": return 0;
+    case "End": return clamp(duration);
+    default: return null;
+  }
 }
 
 function buildRulerTicks(duration) {
@@ -214,6 +228,14 @@ export default function EditorMotionTimeline({
         pasteKeyframes();
         return;
       }
+      if (event.target?.closest?.('[data-testid="editor-motion-timeline"]')) {
+        const nextTime = motionSeekForKey(event.key, { time, duration, fps, shiftKey: event.shiftKey });
+        if (nextTime !== null && nextTime !== time) {
+          event.preventDefault();
+          seek(nextTime);
+          return;
+        }
+      }
       if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
         deleteSelectedKeyframes();
@@ -231,7 +253,7 @@ export default function EditorMotionTimeline({
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [playing, time, duration]);
+  }, [playing, time, duration, fps]);
 
   function seek(nextValue) {
     const next = Math.min(duration, Math.max(0, Number(nextValue) || 0));
@@ -299,16 +321,22 @@ export default function EditorMotionTimeline({
   /** Move or duplicate one keyframe in time as a single undoable edit. */
   function retimeFrame(drag) {
     const live = engine.getDocument();
-    const node = live.nodes.find((item) => item.id === drag.nodeId);
-    const track = node?.animations?.find((item) => item.property === drag.property);
-    const source = track?.keyframes?.find((frame) => frame.time === drag.fromTime);
-    if (!source || drag.time === drag.fromTime) return;
-    let next = live;
-    if (!drag.copy) {
-      next = changeMotionKeyframe({ ...next, timeline: getMotionTimeline(next) }, drag.nodeId, drag.property, drag.fromTime, null);
-    }
-    next = changeMotionKeyframe(next, drag.nodeId, drag.property, drag.time, source.value);
+    const draggedKey = keyId(drag.nodeId, drag.property, drag.fromTime);
+    const selection = selectedKeysRef.current;
+    // A selected keyframe drags its whole selection as one undoable edit.
+    const entries = selection.has(draggedKey)
+      ? [...selection.values()]
+      : [{ nodeId: drag.nodeId, property: drag.property, time: drag.fromTime }];
+    const delta = drag.time - drag.fromTime;
+    if (!delta) return;
+    const next = retimeMotionKeyframes(live, entries, delta, { copy: drag.copy });
+    if (next === live) return;
     engine.setDoc(next, { name: t(drag.copy ? "editor.motion.duplicateKeyframe" : "editor.motion.moveKeyframe") });
+    const round = (time) => Math.round(time * 1e6) / 1e6;
+    setSelectedKeys(new Map(entries.map((entry) => {
+      const time = Math.max(0, round(entry.time + delta));
+      return [keyId(entry.nodeId, entry.property, time), { ...entry, time }];
+    })));
     seek(drag.time);
   }
 

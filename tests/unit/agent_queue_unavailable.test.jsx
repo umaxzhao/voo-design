@@ -107,6 +107,31 @@ describe("credits notice for a signed-out visitor", () => {
     expect(html).toContain('data-testid="agent-credits-recharge-btn"');
     expect(html).not.toContain('data-testid="agent-credits-signin-btn"');
   });
+
+  it("brings the sign-in button with the credits hint on a quota failure", () => {
+    // The hint says the free trial is used up and asks the visitor to sign in,
+    // but a quota code never sets creditsError, so the button was missing.
+    const html = render({ error: "Something failed", errorCode: "providerQuota", signedIn: false });
+    expect(html).toContain("agent.guestHint.credits");
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("brings the sign-in button with the sign-in hint too", () => {
+    // The hint's whole next step is signing in, and this code sets neither
+    // creditsError nor configError, so the line had no action at all.
+    const html = render({ error: "Something failed", errorCode: "providerUnauthorized", signedIn: false });
+    expect(html).toContain("agent.guestHint.signIn");
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("shows one sign-in button when the failure is also a config error", () => {
+    // notSignedIn is both: two sign-in buttons on one banner would be a puzzle.
+    const html = render({
+      error: "Please sign in first.", errorCode: "notSignedIn", signedIn: false, configError: true,
+    });
+    expect(html).toContain('data-testid="agent-config-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-credits-signin-btn"');
+  });
 });
 
 describe("free trial quota and guest error hints", () => {
@@ -114,6 +139,14 @@ describe("free trial quota and guest error hints", () => {
     const html = render({ shownModelId: "credits::voo-trial", creditsBalance: 42 });
     expect(html).toContain('data-testid="agent-credits-balance"');
     expect(html).toContain("agent.creditsRemaining");
+  });
+
+  it("keeps the trial line for a guest who picked another model", () => {
+    // The balance is the free trial's, not the current model's: a guest keeps
+    // it in view after switching to a local model, or the only line that says
+    // how much trial is left vanishes with the model.
+    const html = render({ shownModelId: "local::qwen4-max", creditsBalance: 42, signedIn: false });
+    expect(html).toContain('data-testid="agent-credits-balance"');
   });
 
   it("hides the balance for a paid model", () => {
@@ -128,6 +161,38 @@ describe("free trial quota and guest error hints", () => {
   ])("explains %s to a signed-out visitor", (errorCode, key) => {
     const html = render({ error: "Something failed", errorCode, signedIn: false });
     expect(html).toContain(key);
+  });
+
+  it("offers the sign-in the unavailable hint promises a guest", () => {
+    // "The service is unavailable right now. Retry shortly, or sign in for
+    // another route." names sign-in as the way forward, yet this hint was
+    // left out of the account-required set, so the banner had no button to
+    // take it — the same dead end the other sign-in hints no longer have.
+    const html = render({ error: "Service busy", errorCode: "providerServerBusy", signedIn: false });
+    expect(html).toContain("agent.guestHint.unavailable");
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("offers it for the other routes that share the unavailable copy", () => {
+    const html = render({ error: "Engine down", errorCode: "localBackend.unreachable", signedIn: false });
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("keeps one sign-in action when a paid model is selected too", () => {
+    // The error banner and the composer's model row must not both offer a
+    // sign-in for the same failure.
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::gpt-6-luna", creditsBalance: 12,
+      error: "Service busy", errorCode: "providerServerBusy",
+    });
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-model-signin-btn"');
+  });
+
+  it("keeps that action off for a signed-in user", () => {
+    const html = render({ error: "Service busy", errorCode: "providerServerBusy", signedIn: true });
+    expect(html).not.toContain('data-testid="agent-credits-signin-btn"');
   });
 
   it("does not repeat the hint for a signed-in user", () => {
@@ -293,5 +358,275 @@ describe("first use as a guest", () => {
   it("does not greet a signed-in user as a guest", () => {
     const html = render({ isEmpty: true, signedIn: true, transcript: [] });
     expect(html).not.toContain("agent.firstUse.guest");
+  });
+
+  it.each(["providerUnauthorized", "notSignedIn", "loginRequired"])(
+    "does not promise an account-free trial next to the sign-in hint for %s",
+    (errorCode) => {
+      // The error already says this route needs an account; "you can try VOO
+      // Cloud without an account" would contradict it on the same screen.
+      const html = render({
+        isEmpty: true, signedIn: false, transcript: [],
+        error: "Something failed", errorCode,
+      });
+      expect(html).toContain("agent.guestHint.signIn");
+      expect(html).not.toContain('data-testid="agent-first-use-hint"');
+    },
+  );
+
+  it("still greets a guest whose failure is not about an account", () => {
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      error: "Offline", errorCode: "networkInterrupted",
+    });
+    expect(html).toContain("agent.guestHint.network");
+    expect(html).toContain('data-testid="agent-first-use-hint"');
+  });
+
+  it("keeps the trial greeting on the free trial model", () => {
+    const html = render({ isEmpty: true, signedIn: false, transcript: [], shownModelId: "credits::voo-trial" });
+    expect(html).toContain("agent.firstUse.guest");
+  });
+
+  it("does not promise a free trial on a VOO Cloud model that needs an account", () => {
+    // A guest cannot run this model: selecting it fails with notSignedIn, so
+    // "you can try VOO Cloud without an account" would be a false promise.
+    const html = render({ isEmpty: true, signedIn: false, transcript: [], shownModelId: "credits::gpt-6-luna" });
+    expect(html).not.toContain("agent.firstUse.guest");
+  });
+});
+
+describe("a signed-out visitor whose model needs an account", () => {
+  it("offers the sign-in action when the selected model needs an account", () => {
+    // A paid VOO Cloud model stays selected after sign-out. The first-use
+    // greeting is correctly withheld there, but nothing on screen said why,
+    // and the only next step appeared after a failed send.
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [], shownModelId: "credits::gpt-6-luna",
+    });
+    expect(html).toContain("agent.guestHint.signIn");
+    expect(html).toContain('data-testid="agent-model-signin-btn"');
+  });
+
+  it("keeps that action off the free trial model", () => {
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [], shownModelId: "credits::voo-trial",
+    });
+    expect(html).not.toContain('data-testid="agent-model-signin-btn"');
+  });
+
+  it("keeps that action off for a signed-in user", () => {
+    const html = render({
+      isEmpty: true, signedIn: true, transcript: [], shownModelId: "credits::gpt-6-luna",
+    });
+    expect(html).not.toContain('data-testid="agent-model-signin-btn"');
+  });
+
+  it("offers sign-in instead of the onboarding shortcut", () => {
+    // notSignedIn sets configError too, but onboarding cannot sign anyone in:
+    // the banner's only action must be the one that fixes the failure.
+    const html = render({
+      error: "Please sign in first.", errorCode: "notSignedIn", signedIn: false, configError: true,
+    });
+    expect(html).toContain('data-testid="agent-config-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-configure-btn"');
+  });
+
+  it("keeps the onboarding shortcut for a real configuration problem", () => {
+    const html = render({
+      error: "No model configured.", errorCode: "agentNotConfigured", signedIn: false, configError: true,
+    });
+    expect(html).toContain('data-testid="agent-configure-btn"');
+    expect(html).not.toContain('data-testid="agent-config-signin-btn"');
+  });
+});
+
+describe("one trial line at a time", () => {
+  it.each([
+    ["insufficientCredits", { creditsError: true }],
+    ["providerQuota", {}],
+  ])("keeps the first-use greeting off a screen that already explains %s", (errorCode, extra) => {
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      error: "Something failed", errorCode, ...extra,
+    });
+    // The hint says the trial is used up, so "you can try it for free" would
+    // contradict it on the same screen.
+    expect(html).toContain("agent.guestHint.credits");
+    expect(html).not.toContain('data-testid="agent-first-use-hint"');
+  });
+});
+
+describe("a guest whose trial balance is used up", () => {
+  const count = (html, needle) => html.split(needle).length - 1;
+
+  it("offers sign-in once the balance is zero", () => {
+    // The balance line said "0 free credits left" with no next step: the
+    // guest only learned what to do after a failed send.
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::voo-trial", creditsBalance: 0,
+    });
+    expect(html).toContain("agent.guestHint.credits");
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-first-use-hint"');
+  });
+
+  it("does not call the trial used up while credits remain", () => {
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::voo-trial", creditsBalance: 5,
+    });
+    expect(html).not.toContain("agent.guestHint.credits");
+    expect(html).not.toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("keeps the guest sign-in off a signed-in balance", () => {
+    const html = render({
+      shownModelId: "credits::voo-trial", creditsBalance: 0, signedIn: true,
+    });
+    expect(html).not.toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("does not repeat the credits hint on an error that already carries it", () => {
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::voo-trial", creditsBalance: 0,
+      error: "Out of VOO credits", errorCode: "insufficientCredits", creditsError: true,
+    });
+    expect(count(html, "agent.guestHint.credits")).toBe(1);
+    expect(count(html, 'data-testid="agent-credits-signin-btn"')).toBe(1);
+  });
+
+  it("still offers sign-in next to a spent balance when the error is not about the account", () => {
+    // The error banner carries only the network hint and a retry, so gating the
+    // balance line's sign-in on "no error at all" left "0 free credits left"
+    // with no next step: the trial is over and only an account continues it.
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::voo-trial", creditsBalance: 0,
+      error: "Offline", errorCode: "networkInterrupted",
+    });
+    expect(html).toContain("agent.guestHint.credits");
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("offers sign-in for a spent trial on a model that is not the trial one", () => {
+    const html = render({ shownModelId: "local::qwen4-max", creditsBalance: 0, signedIn: false });
+    expect(html).toContain("agent.guestHint.credits");
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("keeps one sign-in action on a model that needs an account too", () => {
+    // A spent trial on a paid VOO Cloud model raised the same next step twice:
+    // the balance line and the composer's model row each offered a sign-in.
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::gpt-6-luna", creditsBalance: 0,
+    });
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-model-signin-btn"');
+  });
+
+  it("keeps the model's sign-in while the trial still has credits", () => {
+    // With credits left, the balance line has nothing to say about the model:
+    // only the model row explains why this one needs an account.
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::gpt-6-luna", creditsBalance: 12,
+    });
+    expect(html).toContain('data-testid="agent-model-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("keeps the model row off when the error banner already offers sign-in", () => {
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::gpt-6-luna", creditsBalance: 12,
+      error: "Something failed", errorCode: "providerUnauthorized",
+    });
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-model-signin-btn"');
+  });
+
+  it("keeps one sign-in action when the error banner already has it", () => {
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::voo-trial", creditsBalance: 0,
+      error: "Something failed", errorCode: "providerUnauthorized",
+    });
+    expect(count(html, "agent.guestHint.signIn")).toBe(1);
+    expect(count(html, 'data-testid="agent-credits-signin-btn"')).toBe(1);
+  });
+});
+
+describe("a guest whose model setup is the missing piece", () => {
+  const count = (html, needle) => html.split(needle).length - 1;
+
+  it("offers the Settings action the setup hint names", () => {
+    // "Connect a model in Settings first." named a next step the banner did
+    // not offer: the configure button was gated on configError, which a
+    // provider-setup failure (here, a key the selected route needs) never sets.
+    const html = render({
+      error: "Enter an API Key", errorCode: "providerKeyRequired", signedIn: false,
+    });
+    expect(html).toContain("agent.guestHint.setup");
+    expect(html).toContain('data-testid="agent-configure-btn"');
+  });
+
+  it("keeps that action off a hint that is not about setup", () => {
+    const html = render({
+      error: "Offline", errorCode: "networkInterrupted", signedIn: false,
+    });
+    expect(html).not.toContain('data-testid="agent-configure-btn"');
+  });
+
+  it("keeps the sign-in action of a sign-in failure", () => {
+    // A missing account is not a missing key: the sign-in is the fix, and
+    // the onboarding wizard cannot sign anyone in.
+    const html = render({
+      error: "Please sign in first.", errorCode: "notSignedIn", signedIn: false, configError: true,
+    });
+    expect(html).toContain('data-testid="agent-config-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-configure-btn"');
+  });
+
+  it("shows one configure action when the failure is already a config error", () => {
+    const html = render({
+      error: "No model configured.", errorCode: "agentNotConfigured",
+      signedIn: false, configError: true,
+    });
+    expect(count(html, 'data-testid="agent-configure-btn"')).toBe(1);
+  });
+});
+
+describe("a guest whose model is unavailable", () => {
+  it("offers the Settings action the model hint names", () => {
+    // "This model is not available. Pick another one in Settings." named a
+    // next step the banner did not offer: a vanished model sets neither
+    // configError nor a sign-in code, so there was no button at all.
+    const html = render({
+      error: "Model not found", errorCode: "providerModelNotFound", signedIn: false,
+    });
+    expect(html).toContain("agent.guestHint.model");
+    expect(html).toContain('data-testid="agent-model-settings-btn"');
+  });
+
+  it("keeps that action off a hint that is not about the model", () => {
+    const html = render({
+      error: "Offline", errorCode: "networkInterrupted", signedIn: false,
+    });
+    expect(html).not.toContain('data-testid="agent-model-settings-btn"');
+  });
+
+  it("opens the tab where the model list actually lives", () => {
+    // "Pick another one in Settings" landed on the Assistant tab, which has
+    // no model list at all: the models and provider connections live under
+    // Providers. The action must open the tab it names.
+    const html = render({
+      error: "Model not found", errorCode: "providerModelNotFound", signedIn: false,
+    });
+    expect(html).toContain('data-testid="agent-model-settings-btn"');
+    expect(html).toContain('data-settings-tab="providers"');
   });
 });
