@@ -96,7 +96,7 @@ export default function AgentPanelView({
           }}
           aria-label={`${t("agent.bot.switch")}: ${resolvedBot.bot.codename}`}
           title={`${resolvedBot.bot.codename} · ${getDesignBotRole(resolvedBot, t)}`}
-          aria-haspopup="listbox"
+          aria-haspopup="menu"
           aria-expanded={Boolean(botMenuOpen)}
           aria-controls={botMenuOpen ? "design-bot-menu" : undefined}
           data-testid="design-bot-trigger"

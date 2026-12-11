@@ -18,6 +18,7 @@ import { WelcomeSidebar } from "../../src/canvas/components/welcome_dashboard/we
 import WelcomePromptTypes from "../../src/canvas/components/welcome_dashboard/welcome_prompt_types.jsx";
 import AgentPanelView from "../../src/canvas/components/agent-panel/agent_panel_view.jsx";
 import EditorCommentsPanel from "../../src/canvas/components/editor_comments_panel.jsx";
+import DesignBotMenu from "../../src/canvas/components/agent-panel/design_bot_menu.jsx";
 
 const t = (key) => key;
 const noop = () => {};
@@ -122,6 +123,21 @@ describe("main surfaces accessibility", () => {
     const button = html.match(/<button[^>]*data-comment-id[\s\S]*?<\/button>/)?.[0] ?? "";
     expect(button).not.toBe("");
     expect(button).not.toMatch(/aria-label=/);
+  });
+
+  it("keeps the bot switcher's list children valid for its role", () => {
+    const html = renderToStaticMarkup(
+      <DesignBotMenu activeBotId="general" onSelect={noop} onClose={noop} triggerRef={{ current: null }} t={t} />,
+    );
+    const menuTag = /<div[^>]*data-testid="design-bot-menu"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(menuTag).not.toBe("");
+    const role = /role="([^"]*)"/.exec(menuTag)?.[1];
+    const buttonRoles = [...html.matchAll(/<button([^>]*)>/g)].map(
+      (match) => /role="([^"]*)"/.exec(match[1])?.[1] ?? "button",
+    );
+    expect(buttonRoles.length).toBeGreaterThan(1);
+    if (role === "listbox") expect(buttonRoles.every((value) => value === "option")).toBe(true);
+    else expect(role).toBe("menu");
   });
 
   it("labels the agent attachment file input", () => {
