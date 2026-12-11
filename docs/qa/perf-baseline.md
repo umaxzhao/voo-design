@@ -882,6 +882,30 @@ welcome 标题在 88 ms 可见，first paint 24 ms。
 - 固化：新增 `tests/unit/extreme_zoom_precision.test.js`（7 项）覆盖 0.01/1/100 的
   往返精度、命中与选区边界。
 
+### 5.32 后续：1000 图层全选
+
+1000 个矩形图层全选后依次操作，dev server（含 React 开发模式开销），
+每次操作后等两帧（约 33 ms 固定开销）：
+
+| 操作 | BEFORE ms | AFTER ms |
+| --- | ---: | ---: |
+| 全选 | 185 | **85** |
+| 属性面板稳定 | 32 | 18 |
+| 移动全部并提交 | 216 | **58** |
+| 撤销 | 34 | 36 |
+| 重做 | 408 | **68** |
+| 实际挂载的图层行 | 1000 | **26** |
+
+- 热点：profile 主要是 React 渲染（`ReactElement`、PropTypes 校验、
+  `diffProperties`）和逐行测量；根因是图层列表所在列被大文档撑高，
+  windowed list 认为 1000 行都可见，于是一次挂载全部行。
+- 优化：`editor_windowed_layer_rows` 的视口高度改为
+  `min(list.clientHeight, window.innerHeight)`。窗口以下的行本来不可见，
+  滚动总高度仍由上下 spacer 维持。
+- 像素一致性：对图层面板可见区域固定裁剪截图，SHA-256 前后完全一致
+  （`e42353f3…4d71`，6,008 字节），同时挂载行从 1000 降到 26。
+- 剩余最大项是 React 开发模式的校验开销；生产构建不付这份成本。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
