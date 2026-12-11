@@ -812,7 +812,9 @@ export default function SettingsLocalEngine() {
                           <LocalModelIcon model={model} />
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-100">
-                              <span className="truncate">{model.name}</span>
+                              <span className="truncate" title={model.name}>
+                                {model.name}
+                              </span>
                               {isModelRecommendedForHardware(model, hardwareProfile) ? (
                                 <span className="rounded-md bg-[#a7ffd4]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#a7ffd4]">
                                   {t("localEngine.panel.recommended")}

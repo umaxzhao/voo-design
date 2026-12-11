@@ -18,7 +18,7 @@ const MODELS_DIR = process.env.VOO_MODELS_DIR || "";
 const ENGINE_PORT = Number(process.env.VOO_LOCAL_ENGINE_PORT || 1234);
 const STATIC_PORT = Number(process.env.VOO_E2E_STATIC_PORT || 8081);
 const ENDPOINT = `http://127.0.0.1:${ENGINE_PORT}`;
-const VIEWPORT = { width: 390, height: 844 };
+const VIEWPORT = { width: Number(process.env.VOO_E2E_VIEWPORT_WIDTH || 390), height: 844 };
 const MIN_TARGET_PX = 44;
 
 if (!MODELS_DIR) {
@@ -134,6 +134,8 @@ const measureLayout = (page, scopeSelector) =>
       if (String(element.className).includes("truncate")) continue;
       // Visually hidden live regions are 1px wide on purpose.
       if (String(element.className).includes("sr-only")) continue;
+      // Form controls scroll their own value; that is not layout overflow.
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName)) continue;
       nonTruncateOverflow.push({
         tag: element.tagName,
         className: String(element.className).slice(0, 80),
