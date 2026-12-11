@@ -165,7 +165,7 @@ From the Agent or MCP, call `vectorize_image` with `{"layerId":"<image layer ID>
 
 For Rustorizer, use **Vectorize image** in the bottom **AI tools** menu or the command palette. Agent and MCP calls use `{"layerId":"<image layer ID>","method":"rustorizer"}`. The editor traces the rendered image on device and puts an editable Frame beside the source in one undo step. Standard builds download and cache the Rustorizer module on first use. Full Models installers include it.
 
-Line (centerline) tracing is the local tracer's other mode: call `vectorize_image` with `{"layerId":"<image layer ID>","mode":"line"}`. It skeletonizes the ink and returns editable stroked pen paths with no fill, which suits text, icons and line art; `detail` (1-10) controls how many vertices survive simplification and `threshold` (0-255) sets the ink cutoff for dark-on-light images. The default `mode: "fill"` keeps the existing closed-outline behavior, and Rustorizer remains a fill-only WASM vectorizer.
+Line (centerline) tracing is the local tracer's other mode: call `vectorize_image` with `{"layerId":"<image layer ID>","mode":"line"}`. It skeletonizes the ink and returns editable stroked pen paths with no fill, which suits text, icons and line art; `detail` (1-10) controls how many vertices survive simplification and `threshold` (0-255) sets the ink cutoff for dark-on-light images. The default `mode: "fill"` keeps the existing closed-outline behavior, and Rustorizer remains a fill-only WASM vectorizer. See [Choosing between fill and line vectorization](vectorize-modes.md) for measured comparison and guidance.
 
 Mutations flash a visual focus overlay on the canvas
 (`src/canvas/editor/chrome_stage_overlays.js`) so you can see what the agent
