@@ -405,7 +405,7 @@ export default function CommunityDiscussionsBbs({
                         data-testid="bbs-reply-delete-confirm"
                         disabled={deleting}
                         onClick={() => void confirmDeleteReply(reply.id)}
-                        className="rounded-md bg-rose-700 px-2 py-0.5 font-medium text-white transition-colors hover:bg-rose-600 disabled:opacity-40"
+                        className="rounded-md bg-rose-500/10 px-2 py-0.5 font-medium text-rose-400 transition-colors hover:bg-rose-500/20 disabled:opacity-40"
                       >
                         {deleting ? t("common.loading") : t("welcome.community.commentDeleteAction")}
                       </button>

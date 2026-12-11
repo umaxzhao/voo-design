@@ -277,6 +277,11 @@ function resolveError(error) {
   return { code, message, key };
 }
 
+/** Every machine code this module has copy for (the guest hints mirror it). */
+export function knownErrorCodes() {
+  return Object.keys(CODE_TO_KEY);
+}
+
 export function errorText(error, { timeoutMs } = {}) {
   if (!error) return "";
   const { code, message, key } = resolveError(error);

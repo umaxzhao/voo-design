@@ -88,7 +88,7 @@ export function FillSection({
         imageId: paint.imageId ?? (object.kind === NODE_KIND.IMAGE ? object.imageId : null),
         src: object.kind === NODE_KIND.IMAGE ? object.src : null,
         imageScaleMode: paint.imageScaleMode ?? object.imageScaleMode
-      }} edit={patch => updatePaint(index, patch, false)} editAndCommit={(patch, options) => updatePaint(index, patch, true, options)} commitNow={commitNow} getBitmap={getBitmap} selectedPaints={selectedNodes.map(node => fillPaintsOf(node)[index])} onRemove={() => editAndCommit(fillStackPatch(paints.filter(item => item.id !== paint.id)))} />;
+      }} edit={patch => updatePaint(index, patch, false)} editAndCommit={(patch, options) => updatePaint(index, patch, true, options)} commitNow={commitNow} getBitmap={getBitmap} selectedPaints={selectedNodes.map(node => fillPaintsOf(node)[index])} onEditorOpenChange={open => engine?.setGradientEditorNode?.(open ? object.id : null)} onRemove={() => editAndCommit(fillStackPatch(paints.filter(item => item.id !== paint.id)))} />;
     })}
     {object.maskBase ? <span className="text-[11px] text-neutral-400">{t("editor.props.mask")} · {object.maskType ?? "alpha"}</span> : null}
   </StaticSection>;

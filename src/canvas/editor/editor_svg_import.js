@@ -1037,7 +1037,33 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     return null;
   }
 
+  // A clipPath referenced by both a mask and a clip-path used to be parsed
+  // twice, which reimported the same base rect as two layers. Top-level
+  // resolutions are cached by def, matrix, parent clip and element box; nested
+  // resolutions (inside an ancestor stack) stay uncached because they depend
+  // on the stack.
+  const resolvedDefCache = new Map();
+
   function resolveMaskOrClip(refAttr, matrix, parentClipId = null, ancestors = new Set(), elementBounds = null, viewport = { x: vbX, y: vbY, width: vbWidth, height: vbHeight }) {
+    // The element box only changes the result for objectBoundingBox units.
+    const def = defsMap.get(/^url\(["']?#([^"')]+)["']?\)/i.exec(String(refAttr ?? "").trim())?.[1]);
+    // A def that is already being resolved is a reference cycle, never a hit.
+    if (def && ancestors.has(def)) return null;
+    const boundingBoxUnits = Boolean(def) &&
+      ((def.tag === "clippath" && def.attrs?.clipPathUnits === "objectBoundingBox") ||
+        (def.tag === "mask" && def.attrs?.maskContentUnits === "objectBoundingBox"));
+    // The ancestor stack is deliberately not part of the key: it only guards
+    // against cycles, so the same def under the same matrix, parent clip and
+    // box resolves to the same node whether it is reached through a mask's
+    // inner group or from the document root.
+    const key = JSON.stringify([refAttr, matrix ?? null, parentClipId, boundingBoxUnits ? elementBounds : null]);
+    if (resolvedDefCache.has(key)) return resolvedDefCache.get(key);
+    const resolved = resolveMaskOrClipUncached(refAttr, matrix, parentClipId, ancestors, elementBounds, viewport);
+    resolvedDefCache.set(key, resolved);
+    return resolved;
+  }
+
+  function resolveMaskOrClipUncached(refAttr, matrix, parentClipId = null, ancestors = new Set(), elementBounds = null, viewport = { x: vbX, y: vbY, width: vbWidth, height: vbHeight }) {
     if (!refAttr) return null;
     const match = /^url\(["']?#([^"')]+)["']?\)/i.exec(String(refAttr).trim());
     if (!match) return null;
@@ -1172,6 +1198,10 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             width: Math.abs(bottomRight.x - topLeft.x),
             height: Math.abs(bottomRight.y - topLeft.y),
             fill: "#ffffff",
+            // The region is a geometric mask, not a painted shape: a stroke
+            // would add alpha to the mask edge and differ from the skew path.
+            stroke: "transparent",
+            strokeWidth: 0,
           });
         }
         region.maskBase = true;
@@ -1810,18 +1840,34 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       }
       // An inline tspan run (style, font/paint override, dx/dy, nesting or
       // textLength) needs its own text node so nothing is silently flattened.
+      const elementText = collectElementText(element).trim();
       const tspanRuns = (() => {
         const runs = [];
         const collect = (parent, inheritedAttrs) => {
+          let seenText = false;
           for (const child of parent.children ?? []) {
             if (child.tag !== "tspan") continue;
             const merged = { ...inheritedAttrs, ...child.attrs };
             const ownText = (child.text || "").trim();
             if (ownText) runs.push({ text: ownText, attrs: merged, own: child.attrs });
-            collect(child, merged);
+          seenText = seenText || Boolean(ownText);
+            seenText = collect(child, merged) || seenText;
           }
+          return seenText;
         };
-        collect(element, attrs);
+        const covered = collect(element, attrs);
+        // The text sitting directly under <text> is the first line; when the
+        // tspans already carry content it is a run of its own, so columns and
+        // wrapped lines are not silently dropped.
+        // The parser keeps text that sits before a child element on the
+        // parent, and the text after the last child on that child.
+        const direct = (element.text || "").trim();
+        if (direct && elementText !== direct) {
+          // elementText is the whole text; the tspans re-supply the rest.
+          runs.unshift({ text: direct, attrs, own: {} });
+        } else if (!covered && elementText) {
+          runs.push({ text: elementText, attrs, own: {} });
+        }
         return runs;
       })();
       const needsRuns = children.some((child) => {
@@ -1835,7 +1881,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           child.attrs.dy !== undefined ||
           child.attrs.textLength !== undefined ||
           child.attrs.style ||
-          ["font-size", "font-family", "font-weight", "fill", "stroke", "text-anchor", "writing-mode", "rotate", "lengthAdjust", "textLength"].some(
+          ["font-size", "font-family", "font-weight", "fill", "stroke", "text-anchor", "writing-mode", "rotate", "lengthAdjust", "textLength", "text-decoration"].some(
             (name) => child.attrs[name] !== undefined,
           )
         );
@@ -1854,6 +1900,9 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           cursorX += parseNum(run.own.dx, 0);
           cursorY += parseNum(run.own.dy, 0);
           const tx = run.own.x !== undefined ? parseNum(run.own.x, 0) : cursorX;
+          // A vertical-rl column shift is not an along-line advance, so it
+          // must not move the flow cursor; keep the anchor for later columns.
+          const verticalAnchorX = attrs.x !== undefined ? parseNum(attrs.x, 0) : 0;
           const ty = run.own.y !== undefined ? parseNum(run.own.y, 0) : cursorY;
           const tFontSize = parseNum(tStyle["font-size"] ?? tStyle.fontSize ?? tAttrs["font-size"] ?? tAttrs.fontSize, 16);
           const tFontFamily = tAttrs["font-family"] ?? tAttrs.fontFamily ?? tStyle["font-family"] ?? tStyle.fontFamily;
@@ -1960,6 +2009,9 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           if (tLetterSpacing) textNode.letterSpacing = tLetterSpacing;
           if (textAnchor === "middle") textNode.align = "center";
           else if (textAnchor === "end") textNode.align = "right";
+          if (parseTextDecoration(tAttrs["text-decoration"] ?? tStyle["text-decoration"]).underline) {
+            textNode.underline = true;
+          }
           if (runRotation) {
             textNode.rotation = runRotation;
             // Same axis rule as per-character runs: SVG rotates about the
@@ -1993,34 +2045,59 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           const styleKey = JSON.stringify([
             tFontSize, cleanTFontFamily, tFontWeight, tFontStyle, textNode.fill,
             textAnchor, tLetterSpacing, runRotation, textNode.direction ?? "horizontal",
+            textNode.underline === true,
             textNode.opacity, parentGroupId ?? null, effectiveClipId ?? null,
             textLength > 0 ? lengthAdjust : null,
           ]);
-          const lineDy = run.own.dy === undefined ? 0 : parseNum(run.own.dy, 0);
+          // In a vertical-rl block a tspan's dx steps to the next column
+          // (leftwards), it does not advance along the line.
+          if (textNode.direction === "vertical" && run.own.x === undefined &&
+              run.own.dx !== undefined) {
+            textNode.x = verticalAnchorX + parseNum(run.own.dx, 0) * lastParagraph.lines;
+          }
+          const lineDy = run.own.dy === undefined && textNode.direction === "vertical"
+            ? -parseNum(run.own.dx, 0)
+            : run.own.dy === undefined ? 0 : parseNum(run.own.dy, 0);
           if (
             lastParagraph &&
             lastParagraph.styleKey === styleKey &&
             run.own.x === undefined &&
-            run.own.y === undefined &&
+            (run.own.y === undefined || textNode.direction === "vertical") &&
             lineDy > 0 &&
             // One text node has one lineHeight: a different line step cannot
             // be represented, so it starts a new node instead.
             (lastParagraph.lineStep === null ||
               Math.abs(lastParagraph.lineStep - lineDy) < 0.5)
           ) {
+            // Vertical-rl columns are written right to left: the column's
+            // position is the paragraph anchor shifted by dx, and the block's
+            // top-left moves left as columns are added.
+            if (textNode.direction === "vertical") {
+              lastParagraph.node.x = Math.min(lastParagraph.node.x, textNode.x);
+              lastParagraph.node.y = Math.min(lastParagraph.node.y, textNode.y);
+            }
             lastParagraph.node.text += `\n${tContent}`;
             lastParagraph.lines += 1;
             lastParagraph.node.height = Math.ceil(tFontSize * 1.25 * lastParagraph.lines);
             lastParagraph.node.width = Math.max(lastParagraph.node.width, nodeWidth);
+            // A vertical block's box is the columns tall and the column
+            // count wide, both at the line pitch.
+            if (textNode.direction === "vertical") {
+              lastParagraph.node.width = Math.ceil(tFontSize * 1.25 * lastParagraph.lines);
+              lastParagraph.node.height = Math.ceil(Math.max(20, nodeWidth));
+            }
             // The renderer's line height must reproduce the SVG line step.
             lastParagraph.lineStep = lineDy;
             lastParagraph.node.lineHeight = lineDy / tFontSize;
+            // The retained anchor is the element's x: every column shift is
+            // applied to it, and the merged node takes the leftmost column.
+            lastParagraph.startX = parseNum(attrs.x, 0);
             cursorX = lastParagraph.startX + nodeWidth;
             continue;
           }
           nodes.push(textNode);
-          lastParagraph = { node: textNode, styleKey, lines: 1, startX: tx, lineStep: null };
-          cursorX = tx + nodeWidth;
+          lastParagraph = { node: textNode, styleKey, lines: 1, startX: textNode.x, lineStep: null };
+          cursorX = textNode.x + nodeWidth;
         }
         return;
       }
@@ -2057,8 +2134,14 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
         fontSize,
         fill: paint.fill !== "transparent" && paint.fill !== "none" ? paint.fill : "#000000",
       });
-      textNode.width = Math.ceil(Math.round(textWidth * 1000) / 1000);
-      textNode.height = Math.ceil(fontSize * 1.25);
+      // A vertical block is one column pitch wide and as tall as its ink.
+      if (attrs["writing-mode"] && isVerticalWriting(attrs["writing-mode"] ?? style["writing-mode"])) {
+        textNode.width = Math.ceil(fontSize * 1.25);
+        textNode.height = Math.ceil(Math.max(20, textWidth));
+      } else {
+        textNode.width = Math.ceil(Math.round(textWidth * 1000) / 1000);
+        textNode.height = Math.ceil(fontSize * 1.25);
+      }
       if (fontFamily) textNode.fontFamily = cleanFontFamily;
       if (fontWeight != null) textNode.fontWeight = fontWeight;
       if (fontStyle) textNode.fontStyle = fontStyle;
@@ -2066,6 +2149,11 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       if (letterSpacing) textNode.letterSpacing = letterSpacing;
       if (textAnchor === "middle") textNode.align = "center";
       else if (textAnchor === "end") textNode.align = "right";
+      // text-decoration arrives as a presentation attribute or in the style;
+      // strikethrough has no node field and is dropped (see text_fidelity).
+      if (parseTextDecoration(attrs["text-decoration"] ?? style["text-decoration"]).underline) {
+        textNode.underline = true;
+      }
       if (isVerticalWriting(attrs["writing-mode"] ?? style["writing-mode"])) {
         textNode.direction = "vertical";
       }

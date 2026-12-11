@@ -69,7 +69,7 @@ export function HexField({
       setInvalid(false);
       event.currentTarget.blur();
     }
-  }} onBlur={commit} className={`min-w-0 flex-1 bg-transparent px-1 py-0.5 text-[11px] font-mono tabular-nums outline-none uppercase cursor-text placeholder:text-neutral-400 ${invalid ? "text-rose-400 ring-1 ring-rose-400 rounded" : "text-neutral-100"}`} />;
+  }} onBlur={commit} className={`min-w-0 flex-1 bg-transparent px-1 py-0.5 text-[11px] font-mono tabular-nums outline-none uppercase cursor-text placeholder:text-neutral-400 ${invalid ? "text-rose-400 ring-1 ring-rose-400 rounded-lg" : "text-neutral-100"}`} />;
 }
 HexField.propTypes = {
   value: PropTypes.string,

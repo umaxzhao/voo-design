@@ -41,6 +41,28 @@ describe("SVG text features", () => {
     const { nodes } = parseSvgStringToNodes(`${SVG_OPEN}<text x="10" y="20">Hi</text></svg>`);
     expect(nodes.find((node) => node.kind === "text").direction).toBe("horizontal");
   });
+
+  it("imports underline from the attribute and the inline style", () => {
+    const plain = parseSvgStringToNodes(
+      `${SVG_OPEN}<text x="10" y="20" text-decoration="underline">Hi</text></svg>`,
+    ).nodes.find((node) => node.kind === "text");
+    expect(plain.underline).toBe(true);
+    const styled = parseSvgStringToNodes(
+      `${SVG_OPEN}<text x="10" y="20" style="text-decoration:underline">Hi</text></svg>`,
+    ).nodes.find((node) => node.kind === "text");
+    expect(styled.underline).toBe(true);
+    const none = parseSvgStringToNodes(
+      `${SVG_OPEN}<text x="10" y="20" text-decoration="none">Hi</text></svg>`,
+    ).nodes.find((node) => node.kind === "text");
+    expect(none.underline).toBe(false);
+  });
+
+  it("carries underline into tspan runs", () => {
+    const { nodes } = parseSvgStringToNodes(
+      `${SVG_OPEN}<text x="10" y="20" text-decoration="underline">he<tspan fill="#ff0000" x="30">llo</tspan></text></svg>`,
+    );
+    expect(nodes.find((node) => node.text === "llo").underline).toBe(true);
+  });
 });
 
 describe("textPath", () => {
