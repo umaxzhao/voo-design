@@ -80,17 +80,19 @@ describe("Tauri Desktop Bridge file dialog & binary I/O contract", () => {
     expect(invoke).toHaveBeenCalledWith("take_pending_voo_files", {});
   });
 
-  it("serializes Uint8Array bytes cleanly in writeFileBytes", async () => {
+  it("streams Uint8Array bytes through write_start, write_chunk and write_finish", async () => {
     const invoke = globalThis.window.__TAURI_INTERNALS__.invoke;
-    invoke.mockResolvedValueOnce(true);
+    invoke.mockResolvedValueOnce("write-1");
+    invoke.mockResolvedValueOnce(undefined);
+    invoke.mockResolvedValueOnce({ ok: true });
 
     installTauriDesktopBridge();
 
     const bytes = new Uint8Array([1, 2, 3, 4]);
-    await globalThis.window.electronAPI.writeFileBytes("/Users/test/a.voo", bytes);
-    expect(invoke).toHaveBeenCalledWith("write_file_bytes", {
-      filePath: "/Users/test/a.voo",
-      bytes: [1, 2, 3, 4],
-    });
+    const result = await globalThis.window.electronAPI.writeFileBytes("/Users/test/a.voo", bytes);
+    expect(result).toEqual({ ok: true });
+    expect(invoke).toHaveBeenNthCalledWith(1, "write_start", { filePath: "/Users/test/a.voo" });
+    expect(invoke).toHaveBeenNthCalledWith(2, "write_chunk", bytes, { headers: { "x-write-id": "write-1" } });
+    expect(invoke).toHaveBeenNthCalledWith(3, "write_finish", { id: "write-1" });
   });
 });

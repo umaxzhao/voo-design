@@ -166,8 +166,8 @@ describe("top toolbar Select menu", () => {
     ]);
   });
 
-  it("lists Select, Distort, Perspective and Puppet, in that order", () => {
-    const { tree } = renderSelectMenu({ open: true });
+  it("lists Select, Crop, Distort, Perspective and Puppet, in that order", () => {
+    const { tree } = renderSelectMenu({ open: true, imageEditing: true });
     const menu = findAll(tree, (node) => node.props?.role === "menu");
     expect(menu).toHaveLength(1);
 

@@ -4,7 +4,8 @@ import { buildMcpTools, isReadOnlyTool } from "../../electron/mcp_server/tool_ca
 
 // Deliberately explicit: a new tool changes the catalog hash and forces a
 // scope audit before the suite passes again.
-const CATALOG_HASH = "a6f924dd4dd92825c30125f32b54eb41e3ddf5f6be1506175e54faa3705748e7";
+// 81 tools after merging main's set_instance_property and update_component_layers.
+const CATALOG_HASH = "ae908687fbcfc0c07d5c9cd60b61249a0ef91653c35051510a41925b9f876c6e";
 const EXPECTED_READ_ONLY = [
   "capture_canvas", "describe_selection", "export_code", "export_layers", "find_empty_space",
   "find_layers", "get_frame_slot", "get_path_nodes", "inspect_layer_tree", "inspect_layout",
@@ -30,7 +31,7 @@ const WRITE_FAMILIES = [
 describe("MCP scope catalog", () => {
   it("pins the full tool catalog so a new tool requires a scope audit", () => {
     const names = buildMcpTools().map((tool) => tool.name).sort();
-    expect(names).toHaveLength(79);
+    expect(names).toHaveLength(81);
     expect(createHash("sha256").update(names.join("\n")).digest("hex")).toBe(CATALOG_HASH);
   });
 
