@@ -11,10 +11,14 @@ import { encodeVooBinary } from "./voo_binary.js";
 import { findDraftEntry } from "./draft-entry.js";
 export { findDraftEntry } from "./draft-entry.js";
 import { addRecentFile } from "./recent_files.js";
-import { saveDraftBytes } from "./draft_store.js";
+import { saveDraftBytes, saveDraftPayload } from "./draft_store.js";
+import { createAssetHasher, prepareDraftPayload } from "./draft_payload.js";
 
 /** Quiet period after the last change before a draft copy is written. */
 export const DRAFT_AUTOSAVE_DELAY_MS = 1500;
+
+/** Reuses each asset's hash until its data URL changes. */
+const hashAsset = createAssetHasher();
 
 /** Serialises the open pages the same way a manual save does, minus preview and engine flush. */
 function collectPages(store, enginesRef, snapshotsRef) {
@@ -71,7 +75,13 @@ export async function writeDraftSnapshot({ store, enginesRef, snapshotsRef, skip
         console.warn("[VOO] Draft cover unavailable; retaining document snapshot:", error);
       }
     }
-    return await saveDraftBytes(entry.id, encodeVooBinary(vooFile), entry.name);
+    // Without SubtleCrypto there is no collision-safe content hash, so keep
+    // the old self-contained draft instead of externalising assets.
+    if (!globalThis.crypto?.subtle) {
+      return await saveDraftBytes(entry.id, encodeVooBinary(vooFile), entry.name);
+    }
+    const payload = await prepareDraftPayload(vooFile, hashAsset);
+    return await saveDraftPayload(entry.id, payload, entry.name);
   } catch (err) {
     console.warn("[VOO] Failed to write draft copy:", err);
     return false;
