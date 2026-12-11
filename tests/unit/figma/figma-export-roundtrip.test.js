@@ -35,6 +35,24 @@ it("round-trips layout-3.fig", async () => {
   expect(summary(b.document)).toEqual(summary(a.document));
 });
 
+it("keeps a frame's background paint on the frame through the save path", async () => {
+  const doc = { backgroundColor: "#ffffff", nodes: [
+    { id: "card", name: "Card", kind: "group", isFrame: true, x: 0, y: 0, width: 200, height: 120 },
+    { id: "bg", parentId: "card", name: "Card Background", kind: "rect", isFrameBackground: true, x: 0, y: 0, width: 200, height: 120, fill: "#3366cc" },
+    { id: "title", parentId: "card", name: "Title", kind: "rect", x: 10, y: 10, width: 50, height: 20, fill: "#ffffff" },
+  ] };
+  const container = buildFigContainer(doc, await createFigmaExportTemplate());
+  const frame = container.message.nodeChanges.find((n) => n.name === "Card");
+  expect(frame.type).toBe("FRAME");
+  expect(frame.fillPaints?.[0]?.color).toMatchObject({ r: 0x33 / 255, g: 0x66 / 255, b: 0xcc / 255 });
+  // The background is the frame's own paint, not a sibling layer.
+  expect(container.message.nodeChanges.some((n) => n.name === "Card Background")).toBe(false);
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  const background = back.document.nodes.find((n) => n.isFrameBackground);
+  expect(background).toMatchObject({ name: "Card Background", kind: "rect", fill: "#3366cc" });
+  expect(back.document.nodes.filter((n) => !n.parentId)).toHaveLength(1);
+});
+
 it("keeps blend modes through export", async () => {
   const doc = { backgroundColor: "#ffffff", nodes: [
     { id: "a", name: "Card", kind: "group", x: 0, y: 0, width: 320, height: 200, isFrame: true },

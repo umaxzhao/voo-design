@@ -667,15 +667,26 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
     nextLocalId += 1;
     return guid;
   };
+  // The editor paints a frame through a synthetic child; Figma keeps that paint on the frame.
+  const frameBackgroundOf = (node) => node.kind === NODE_KIND.GROUP
+    ? childrenOf.get(node.id)?.find((child) => child.isFrameBackground) : undefined;
+  const withFramePaint = (node, background) => background ? { ...node,
+    ...(background.fill !== undefined ? { fill: background.fill } : {}),
+    ...(background.fills !== undefined ? { fills: background.fills } : {}),
+    ...(background.stroke !== undefined ? { stroke: background.stroke } : {}),
+    ...(background.strokes !== undefined ? { strokes: background.strokes } : {}),
+    ...(background.strokeWidth > 0 ? { strokeWidth: background.strokeWidth } : {}) } : node;
   const emitLayer = (node, parentGuid, position, frame) => {
     const guid = nextGuid();
-    const layer = layerRecord({ guid, parentGuid, position, node, frame, imageAssets, blobs, schema: template.schema });
+    const layer = layerRecord({ guid, parentGuid, position, node: withFramePaint(node, frameBackgroundOf(node)),
+      frame, imageAssets, blobs, schema: template.schema });
     layers.push(layer);
     if (node.kind === NODE_KIND.GROUP) emitChildren(node.id, guid, layer.type === "FRAME" ? node : frame);
     return guid;
   };
   const emitChildren = (parentKey, parentGuid, frame) => {
-    clipEntries(childrenOf.get(parentKey) ?? []).forEach((entry, index) => {
+    // A frame's background is written as the frame's paint, not as a layer of its own.
+    clipEntries(childrenOf.get(parentKey) ?? []).filter((entry) => !entry.node?.isFrameBackground).forEach((entry, index) => {
       if (!entry.group) {
         emitLayer(entry.node, parentGuid, positionKey(index), frame);
         return;
