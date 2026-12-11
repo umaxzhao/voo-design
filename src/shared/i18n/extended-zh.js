@@ -733,6 +733,7 @@ export default {
   "editor.shortcut.zoom100": "实际大小100%",
   "editor.shortcut.brushSize": "调节画笔粗细",
   "editor.shortcut.apply": "应用修改",
+  "editor.shortcut.export": "导出",
   "editor.shortcut.opacityDigits": "画笔 / 图层不透明度",
   "editor.zoomTitle": "缩放",
   "editor.compareOriginal": "按住对比原图",

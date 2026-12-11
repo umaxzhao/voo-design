@@ -12,6 +12,7 @@ import { handleViewShortcut } from "../../src/canvas/editor-shortcut-view.js";
 import { handleDrawingShortcut } from "../../src/canvas/editor-shortcut-drawing.js";
 import { useEditorShortcuts } from "../../src/canvas/use_editor_shortcuts.js";
 import { handleToolShortcut } from "../../src/canvas/editor-shortcut-tools.js";
+import { handleExportShortcut } from "../../src/canvas/editor/export_shortcut.js";
 import {
   DESIGN_SHORTCUT_GROUPS,
 } from "../../src/shared/editor-shortcut-catalog.js";
@@ -532,6 +533,25 @@ describe("Agent shortcut conflict resolution", () => {
     expect(handled).toBe(true);
     expect(event.preventDefault).toHaveBeenCalled();
     expect(layoutSelection).toHaveBeenCalledWith(expect.any(Function), "left");
+  });
+});
+
+describe("Export shortcut parity (Figma Shift+Cmd+E)", () => {
+  it("routes Shift+Cmd+E to the export event and lists it in the cheat sheet", () => {
+    vi.stubGlobal("window", { dispatchEvent: vi.fn() });
+    vi.stubGlobal("CustomEvent", class { constructor(type) { this.type = type; } });
+    const event = createKeyEvent({ code: "KeyE", metaKey: true, shiftKey: true });
+
+    expect(handleExportShortcut(event)).toBe(true);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(window.dispatchEvent).toHaveBeenCalledOnce();
+
+    const editGroup = DESIGN_SHORTCUT_GROUPS.find((g) => g.id === "edit");
+    const row = editGroup.shortcuts.find((s) => s.key === "⇧⌘E");
+    expect(row).toBeDefined();
+    expect(row.labelKey).toBe("editor.shortcut.export");
+    expect(en[row.labelKey]).toBeTruthy();
+    expect(zh[row.labelKey]).toBeTruthy();
   });
 });
 

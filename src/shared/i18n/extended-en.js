@@ -748,6 +748,7 @@ export default {
   "editor.shortcut.zoom100": "Zoom to 100%",
   "editor.shortcut.brushSize": "Adjust brush size",
   "editor.shortcut.apply": "Apply changes",
+  "editor.shortcut.export": "Export",
   "editor.shortcut.opacityDigits": "Brush / layer opacity",
   "editor.zoomTitle": "Zoom",
   "editor.compareOriginal": "Compare with original",
