@@ -295,13 +295,10 @@ describe("format import/export roundtrip", () => {
       missing: 0,
     });
     expect(result.assets[1].sizes).toEqual(result.assets[0].sizes);
-    // The writer now warns about exactly the losses this roundtrip shows.
-    const declared = svgSaveLosses({
-      pageCount: 1,
-      sceneDoc: first.document,
-    }).map((loss) => loss.key);
-    expect(declared).toContain("svg.save.lossBoolean");
-    expect(declared).toContain("svg.save.lossMaskGroup");
+    // The tagged boolean is rebuilt, so the writer has nothing to warn about.
+    expect(
+      svgSaveLosses({ pageCount: 1, sceneDoc: first.document }),
+    ).toEqual([]);
   });
 
   // The clipPath is emitted once and referenced once; the boolean child keeps
@@ -324,15 +321,18 @@ describe("format import/export roundtrip", () => {
     });
   }
 
-  // Known real loss: the boolean mask still reopens as a plain path. it.fails
-  // keeps the suite green while the assertion is genuinely failing; remove
-  // the wrapper when boolean markup round-trips.
+  // The tagged two-ring subtract mask is rebuilt as a boolean group.
   for (const name of SVG) {
-    it.fails(`SVG ${name} keeps boolean nodes as boolean`, async () => {
+    it(`SVG ${name} keeps boolean nodes as boolean`, async () => {
       const { first, second } = await roundtripSvg(name);
       expect(allNodes(second.document).map((node) => node.kind)).toEqual(
         allNodes(first.document).map((node) => node.kind),
       );
+      const rebuilt = allNodes(second.document).find(
+        (node) => node.kind === "boolean",
+      );
+      expect(rebuilt.operation).toBe("subtract");
+      expect(rebuilt.sources.length).toBeGreaterThanOrEqual(2);
     });
   }
 });

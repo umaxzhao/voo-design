@@ -593,6 +593,47 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       penNode.strokeDash = currentPaint.strokeDash;
       if (groupId) penNode.parentId = groupId;
       if (clipId) penNode.clipTo = clipId;
+
+      // A tagged boolean outline carries its rings as subpaths: rebuild the
+      // boolean group instead of a plain path (one operation, ring order
+      // outer first then holes, so subtract reproduces the merged outline).
+      const booleanOperation = attrs["data-voo-boolean"];
+      if (["union", "subtract", "intersect", "exclude"].includes(booleanOperation)) {
+        const rings = [];
+        let current = [];
+        for (const anchor of anchors) {
+          if (anchor.moveTo && current.length) {
+            rings.push(current);
+            current = [];
+          }
+          current.push(anchor);
+          if (anchor.close) {
+            rings.push(current);
+            current = [];
+          }
+        }
+        if (current.length) rings.push(current);
+        const usable = rings.filter((ring) => ring.length > 1);
+        if (usable.length >= 2) {
+          const ringNodes = usable.map((ring) =>
+            createPenNode(ring, penNode.stroke, penNode.strokeWidth),
+          );
+          const boolean = createBooleanNode(
+            ringNodes,
+            booleanOperation,
+            groupId ?? null,
+          );
+          boolean.fill = penNode.fill;
+          boolean.opacity = penNode.opacity;
+          boolean.stroke = penNode.stroke;
+          boolean.strokeWidth = penNode.strokeWidth;
+          boolean.strokeCap = penNode.strokeCap;
+          boolean.strokeJoin = penNode.strokeJoin;
+          boolean.strokeDash = penNode.strokeDash;
+          if (clipId) boolean.clipTo = clipId;
+          return boolean;
+        }
+      }
       return penNode;
     }
 

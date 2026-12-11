@@ -2324,7 +2324,6 @@ export default {
   "psd.save.lossDepth": "这份 {depth} 位 PSD 将保存为每通道 8 位。",
   "svg.save.lossKinds": "{kinds} 图层无法写入 SVG",
   "svg.save.lossBoolean": "{count} 个布尔图层会写成一个合并路径，重新打开后变成普通路径",
-  "svg.save.lossMaskGroup": "{count} 个图层位于遮罩/裁剪组中，重新打开后结构会被拍平",
   "svg.save.rasterized": "像素调整和图层效果会作为图片嵌入 SVG；背景效果和调整图层需要合成为整张图片。请保留 .voo 文件，以便之后编辑这些效果。",
   "agent.panel.suggestion.palette": "为这张图尝试一套配色",
   "agent.panel.suggestion.layers": "整理并对齐选中的图层",

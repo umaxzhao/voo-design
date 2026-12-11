@@ -42,7 +42,7 @@ describe("svg document io", () => {
     expect(losses).toEqual([]);
   });
 
-  it("reports boolean conversion and flattened mask/clip groups", () => {
+  it("reports only boolean outlines that cannot keep their identity", () => {
     const losses = svgSaveLosses({
       pageCount: 1,
       sceneDoc: {
@@ -54,12 +54,22 @@ describe("svg document io", () => {
         ],
       },
     });
-    expect(losses.map((loss) => loss.key)).toEqual([
-      "svg.save.lossBoolean",
-      "svg.save.lossMaskGroup",
-    ]);
+    expect(losses.map((loss) => loss.key)).toEqual(["svg.save.lossBoolean"]);
     expect(losses[0].params).toEqual({ count: 1 });
-    expect(losses[1].params).toEqual({ count: 3 });
+  });
+
+  it("does not warn for a plain clip group that now round-trips", () => {
+    expect(
+      svgSaveLosses({
+        pageCount: 1,
+        sceneDoc: {
+          nodes: [
+            { id: "base", kind: NODE_KIND.RECT, visible: true, maskBase: true },
+            { id: "child", kind: NODE_KIND.RECT, visible: true, clipTo: "base" },
+          ],
+        },
+      }),
+    ).toEqual([]);
   });
 
   it("reports multiple pages and unsupported visible layers as losses", () => {
