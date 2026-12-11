@@ -133,3 +133,28 @@ selects the ANGLE flags):
 | pan | 21.6 FPS, p95 100 ms | 60 FPS, p95 16.8 ms |
 | zoom | 40.3 FPS, p95 33.4 ms | 60 FPS, p95 16.7 ms |
 | drag | 36.7 FPS, p95 33.4 ms | 60 FPS, p95 16.7 ms |
+
+## Three-endpoint matrix (2026-12-10)
+
+`wsm`: not found. It is not in the Windows `PATH`, not in the WSL `PATH`, and a
+bounded search of the user profile and program directories only matched
+unrelated `WSMan` headers. Its purpose is therefore unknown and it was not used.
+
+| Endpoint | open | save | export | import | IME | GPU FPS |
+| --- | --- | --- | --- | --- | --- | --- |
+| Windows native (portable Tauri app) | SKIP | SKIP | SKIP | SKIP | SKIP | SKIP |
+| WSL desktop (AppImage) | PASS | PASS | PASS | PASS | SKIP | PASS |
+| Windows Chrome web (`https://voo.run/editor/`) | PASS | SKIP | SKIP | SKIP | SKIP | SKIP |
+
+- Windows native: the SSH session is session 0; WebView2 cannot create a window
+  there and screen capture fails with an invalid handle. It needs `PsExec -i 1`
+  or an interactive session. The process was stopped after the attempt; the
+  installed main app was not touched.
+- WSL: from the one-click acceptance (`open`, `save`, `open document`, unit
+  tests), `video-file-import.e2e.mjs` (import), the 22-page export matrix, and
+  the headed RTX 3090 FPS run (`VOO_FPS_HEADED=1`: pan/zoom/drag 59.38 FPS,
+  p95 16.9 ms vs software 20.66/40.17/36.7). IME: the ibus/libpinyin environment
+  works, app-level automation is not reliable.
+- Windows Chrome web: headless Chrome loaded the page (title `VOO Create`,
+  DOM 41,804 B, screenshot 1440x900, 71,456 colors, mean 0.116). The other
+  columns need interactive automation, which this session does not provide.
