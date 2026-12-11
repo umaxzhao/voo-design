@@ -4,6 +4,7 @@ import { ArrowUp, Box, Film, Loader2, Type } from "lucide-react";
 import { IconChevronUp, IconFrame, IconImage, IconLayers, IconSection } from "../icons.jsx";
 import { isSectionNode } from "../editor/frame-selection-unit.js";
 import { useI18n } from "../use_i18n.js";
+import { isComposingEvent } from "../../shared/ime.js";
 
 /**
  * Extracts normalized node context for Agent dispatch.

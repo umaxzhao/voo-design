@@ -18,7 +18,7 @@ await withEditorBrowser(async ({ page, errors }) => {
     const saved = await workspaceStorage.writeFileBytes("Design1.voo", bytes, { category: "web" });
     return { id: saved.id ?? saved.path ?? saved.name, bytes: [...bytes] };
   });
-  await page.getByTestId("editor-top-bar").getByRole("button", { name: "New", exact: true }).click();
+  await page.getByTestId("editor-top-bar").getByRole("button", { name: "New File", exact: true }).click();
   assert.equal(await page.evaluate(() => Boolean(window.__vooEditor)), false);
   releaseWelcome();
   await page.waitForFunction(() => window.__vooEditor && !window.__vooStore.welcomeOpen, null, { timeout: 30000 });
@@ -79,7 +79,7 @@ await withEditorBrowser(
     };
     try {
       assert.equal(await openButton().isDisabled(), true, "Import waits for the welcome action listeners");
-      assert.equal(await bar.getByRole("button", { name: "New", exact: true }).isDisabled(), false);
+      assert.equal(await bar.getByRole("button", { name: "New File", exact: true }).isDisabled(), false);
     } finally { releaseWelcomeActions(); }
     await home.waitFor();
     assert.equal(
@@ -90,7 +90,10 @@ await withEditorBrowser(
     for (const button of await bar
       .locator("button.app-title-desktop-action")
       .all()) {
-      assert.equal(await button.locator("svg").count(), 0);
+      // Icon-only actions (the browser toggle) keep their svg; the file actions show text labels.
+      if (await button.locator(".app-title-action-label").count()) {
+        assert.equal(await button.locator("svg").count(), 0);
+      }
       const bounds = await button.boundingBox();
       assert.ok(
         bounds.height <= 32 && bounds.y >= 0 && bounds.y + bounds.height <= 40,
@@ -146,7 +149,7 @@ await withEditorBrowser(
     assert.match(download.suggestedFilename(), /\.zip$/);
     const bytes = await readFile(await download.path());
     assert.ok(bytes.length > 100);
-    await bar.getByRole("button", { name: "VOO Design", exact: true }).click();
+    await bar.getByRole("button", { name: "VOO Create", exact: true }).click();
     await home.waitFor();
     const zip = {
       name: "Roundtrip.zip",
@@ -161,10 +164,10 @@ await withEditorBrowser(
       640,
     );
     await assertEmptyCanvas(page);
-    await bar.getByRole("button", { name: "VOO Design", exact: true }).click();
+    await bar.getByRole("button", { name: "VOO Create", exact: true }).click();
     await home.waitFor();
     const previousDocumentId = await page.evaluate(() => window.__vooStore.activeDocumentId);
-    await bar.getByRole("button", { name: "New", exact: true }).click();
+    await bar.getByRole("button", { name: "New File", exact: true }).click();
     // The old editor remains mounted while the new project is being created.
     // Wait for document identity, not an old engine that already passes ready().
     await page.waitForFunction(id => window.__vooStore.activeDocumentId !== id, previousDocumentId);
