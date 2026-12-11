@@ -36,7 +36,7 @@ import {
 } from "../storyboard/storyboard_model.js";
 
 const FIELD =
-  "h-6 min-w-0 rounded-md bg-neutral-900/80 px-1.5 text-[10px] text-neutral-100 outline-none focus:ring-1 focus:ring-[#b2ffd6]/60";
+  "h-6 min-w-0 rounded-md bg-neutral-900/80 px-1.5 text-[10px] text-neutral-100 outline-none focus:ring-1 focus:ring-[#a7ffd4]/60";
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const MINI =
   "inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] transition-colors disabled:opacity-30";
@@ -147,7 +147,7 @@ function ShotVideoPreview({ shot, index, t }) {
       aria-label={`${t("storyboard.clipPreview")} ${index + 1}`}
       data-testid={`shot-preview-${index}`}
       onKeyDown={onKeyDown}
-      className="flex flex-col gap-1 rounded-md bg-neutral-950/70 p-1 outline-none focus-visible:ring-1 focus-visible:ring-[#b2ffd6]/60"
+      className="flex flex-col gap-1 rounded-md bg-neutral-950/70 p-1 outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/60"
     >
       <div ref={boxRef} className="relative">
         <video
@@ -232,7 +232,7 @@ const STATE_TONE = {
   generating: "bg-amber-500/15 text-amber-300 animate-pulse",
   generated: "bg-[#E5B2FF]/15 text-[#E5B2FF]",
   failed: "bg-rose-500/15 text-rose-300",
-  approved: "bg-[#b2ffd6]/15 text-[#b2ffd6]",
+  approved: "bg-[#a7ffd4]/15 text-[#a7ffd4]",
 };
 
 /** Review and edit the shot list before any video generation is dispatched. */
@@ -362,7 +362,7 @@ export default function StoryboardReview({
           </div>
           <div className="h-1 overflow-hidden rounded-full bg-white/10">
             <div
-              className="h-full rounded-full bg-[#b2ffd6] transition-[width] duration-150"
+              className="h-full rounded-full bg-[#a7ffd4] transition-[width] duration-150"
               style={{ width: `${Math.max(0, Math.min(1, renderProgress.fraction ?? 0)) * 100}%` }}
             />
           </div>
@@ -534,7 +534,7 @@ export default function StoryboardReview({
               aria-label={`${t("node.storyboard.action")} ${index + 1}`}
               placeholder={t("node.storyboard.actionPlaceholder")}
               onChange={(event) => onChange(index, { action: event.currentTarget.value })}
-              className="w-full resize-none rounded-md bg-neutral-900/80 px-1.5 py-1 text-[10px] leading-4 text-neutral-100 outline-none placeholder:text-neutral-400 focus:ring-1 focus:ring-[#b2ffd6]/60"
+              className="w-full resize-none rounded-md bg-neutral-900/80 px-1.5 py-1 text-[10px] leading-4 text-neutral-100 outline-none placeholder:text-neutral-400 focus:ring-1 focus:ring-[#a7ffd4]/60"
             />
             <input
               value={shot.imagePrompt}
@@ -733,7 +733,7 @@ export default function StoryboardReview({
                 aria-label={`Caption ${index + 1}`}
                 placeholder={t("storyboard.caption")}
                 onChange={(event) => onChange(index, { captionText: event.currentTarget.value })}
-                className="w-full resize-none rounded-md bg-neutral-900/80 px-1.5 py-1 text-[10px] leading-4 text-neutral-100 outline-none placeholder:text-neutral-400 focus:ring-1 focus:ring-[#b2ffd6]/60"
+                className="w-full resize-none rounded-md bg-neutral-900/80 px-1.5 py-1 text-[10px] leading-4 text-neutral-100 outline-none placeholder:text-neutral-400 focus:ring-1 focus:ring-[#a7ffd4]/60"
               />
               {shot.captionText?.trim() ? (
                 <div className="flex flex-wrap items-center gap-1 text-[9px] text-neutral-500">
@@ -837,7 +837,7 @@ export default function StoryboardReview({
                 disabled={busy}
                 onClick={() => onApproveShot(index)}
                 data-testid={`storyboard-approve-shot-${index}`}
-                className={`${MINI} ${shot.state === "approved" ? "bg-[#b2ffd6]/15 text-[#b2ffd6]" : "bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12]"}`}
+                className={`${MINI} ${shot.state === "approved" ? "bg-[#a7ffd4]/15 text-[#a7ffd4]" : "bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12]"}`}
               >
                 <Check size={10} /> {t(shot.state === "approved" ? "storyboard.unapproveShot" : "storyboard.approveShot")}
               </button>
@@ -894,7 +894,7 @@ export default function StoryboardReview({
                   data-testid={`storyboard-video-${index}`}
                   title={t("storyboard.attachVideo")}
                   aria-label={t("storyboard.attachVideo")}
-                  className={`${MINI} ${shot.videoAsset ? "text-[#b2ffd6]" : "text-neutral-400 hover:bg-white/10 hover:text-white"}`}
+                  className={`${MINI} ${shot.videoAsset ? "text-[#a7ffd4]" : "text-neutral-400 hover:bg-white/10 hover:text-white"}`}
                 >
                   <Video size={10} />
                   {shot.videoAsset ? t("storyboard.videoReady") : null}

@@ -129,7 +129,7 @@ export default function BezierEasingEditor({ value, onChange, className = "" }) 
           ))}
           <line x1={origin.x} y1={origin.y} x2={start.x} y2={start.y} stroke="#737373" strokeWidth="1" />
           <line x1={target.x} y1={target.y} x2={finish.x} y2={finish.y} stroke="#737373" strokeWidth="1" />
-          <path d={curve} fill="none" stroke="#b2ffd6" strokeWidth="2" />
+          <path d={curve} fill="none" stroke="#a7ffd4" strokeWidth="2" />
           <circle cx={origin.x} cy={origin.y} r="2.5" fill="#a3a3a3" />
           <circle cx={target.x} cy={target.y} r="2.5" fill="#a3a3a3" />
           {[{ point: start, index: 0 }, { point: finish, index: 1 }].map(({ point, index }) => (
@@ -139,7 +139,7 @@ export default function BezierEasingEditor({ value, onChange, className = "" }) 
               cx={point.x}
               cy={point.y}
               r="5"
-              fill="#b2ffd6"
+              fill="#a7ffd4"
               className="cursor-grab"
               onPointerDown={(event) => drag(event, index)}
             />
@@ -161,7 +161,7 @@ export default function BezierEasingEditor({ value, onChange, className = "" }) 
                   next[index] = event.currentTarget.valueAsNumber;
                   if (Number.isFinite(next[index])) update(next, true);
                 }}
-                className="h-6 w-full min-w-0 rounded-md bg-neutral-900 px-1 font-mono text-[10px] text-neutral-100 outline-none focus:ring-1 focus:ring-[#b2ffd6]/60"
+                className="h-6 w-full min-w-0 rounded-md bg-neutral-900 px-1 font-mono text-[10px] text-neutral-100 outline-none focus:ring-1 focus:ring-[#a7ffd4]/60"
               />
             </label>
           ))}

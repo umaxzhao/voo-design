@@ -150,9 +150,9 @@ describe("QA issue 3: light theme contrast rules", () => {
   const cssPath = resolve(__dirname, "../../src/theme-light.css");
   const cssContent = readFileSync(cssPath, "utf8");
 
-  it("replaces text-[#a7ffd4] and text-[#b2ffd6] color with #0d7647", () => {
+  it("replaces text-[#a7ffd4] and text-[#a7ffd4] color with #0d7647", () => {
     expect(cssContent).toMatch(/\[class\*="text-\[#a7ffd4\]"\][\s\S]*?color:\s*#0d7647\s*!important/);
-    expect(cssContent).toMatch(/\[class\*="text-\[#b2ffd6\]"\][\s\S]*?color:\s*#0d7647\s*!important/);
+    expect(cssContent).toMatch(/\[class\*="text-\[#a7ffd4\]"\][\s\S]*?color:\s*#0d7647\s*!important/);
     expect(cssContent).not.toMatch(/\[class\*="text-\[#a7ffd4\]"\][\s\S]*?color:\s*#a7ffd4/);
   });
 
