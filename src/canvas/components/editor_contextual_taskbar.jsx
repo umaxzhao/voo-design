@@ -452,6 +452,8 @@ function EditorContextualTaskBar({
   const webGenBusyRef = useRef(false);
   webGenBusyRef.current = webGenBusy;
   useEffect(() => () => webGenRequest.current?.abort(), [engine]);
+  // The action lane reports whether it can scroll; a merge dropped these two
+  // states while keeping their setters, crashing the taskbar on selection.
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
   const barRef = useRef(null);
