@@ -421,3 +421,23 @@ Tested SHA `7eb371bfe9cdf68592e422c0b89fd721f53e487b` (the branch moved past
 | GPU FPS (headed, RTX 3090) | not rerun this round |
 
 No product code changed for this retest.
+
+## Release consolidate retest 2 (4d37f49f1)
+
+Built and tested at `4d37f49f1580b6620625b97cedd84cd0756d5f7c` (2026-12-11
+23:33 +0800, "feat(agent): expire the cached balance and align guest hints"),
+1546 commits ahead of main. The branch moved during the run
+(`79bce5e83` -> `4d37f49f1`); this record is for `4d37f49f1`.
+
+| Item | Result | Evidence |
+| --- | --- | --- |
+| One-click GUI acceptance | PASS | open/save dialogs, document open, 48 unit tests |
+| Open dialog | PASS | `Open file`, 752 colors |
+| Save dialog | PASS | zenity, 1267 colors, document unchanged |
+| Open document (command line) | PASS | mean 0.369, poster OCR |
+| Export matrix | PASS | 22 pages PPTX/PDF/SVG/PNG |
+| Chinese `addTextAt` | PASS | `docText`/`getNodeText` = `中文验收` (two runs, previous round) |
+| IME composition e2e | **FAIL (both runs)** | `textarea[aria-label="title"]` never visible. Diagnostic: double-click at (498.5, 337) on the 33x30 node creates no textarea and no contenteditable. Root cause: the editable overlay is not created for this interaction - a product regression on the release branch, not a Linux/headless artifact. Owner: the text-editing session owner |
+| Previously named 11 failures | **2 still fail, 9 gone or fixed** | twice each: `adversarial_isolation_electron_safety` still fails but only because `VOO_LEAK_CHECK_PATH` is unset (test-harness precondition, not code); `bidi_visual_qa` still fails (vertical CJK diffRatio 0.046 > 0.02). The other 9 (concurrent editing x6, kill-during-save, draft recovery, IME regression file) now pass |
+
+No product code changed for this retest.
