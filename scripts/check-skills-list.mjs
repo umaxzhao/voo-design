@@ -78,7 +78,10 @@ const reportDiff = (prev, next, checks) => {
 };
 
 const contextReport = () => {
-  const bytes = VOO_DESIGN_SKILL_CONTENT.length;
+  // The 9-10 KiB target is in bytes; a JavaScript string length counts UTF-16
+  // code units, which undercounts every non-ASCII character (the skill has CJK
+  // punctuation, arrows and dashes).
+  const bytes = new TextEncoder().encode(VOO_DESIGN_SKILL_CONTENT).length;
   const targetMin = 9 * 1024;
   const targetMax = 10 * 1024;
   const assembled = formatEnabledSkillsPrompt(resolveAgentSkills(undefined), {
