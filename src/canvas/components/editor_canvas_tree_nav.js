@@ -90,7 +90,7 @@ export function computeActiveDescendantId(items = [], focusedKey = null) {
 }
 
 /**
- * Handles keyboard events on the unified tree listbox (ArrowUp/Down, Left/Right, Enter, Space, Delete).
+ * Handles keyboard events on the unified tree listbox (ArrowUp/Down, Left/Right, Home/End, Enter, F2, Space, Delete).
  */
 export function handleTreeNavigationKeyDown({
   key,
@@ -288,6 +288,16 @@ export function handleTreeNavigationKeyDown({
         return { handled: true, nextFocusedKey: parentCanvas.key };
       }
     }
+  }
+
+  if (key === "F2") {
+    // F2 is the conventional rename key; only rows with an editable name
+    // (layers of the active canvas) handle it.
+    if (currentItem?.type === "layer" && callbacks.onStartRename) {
+      callbacks.onStartRename(currentItem.layerId);
+      return { handled: true, nextFocusedKey: currentItem.key };
+    }
+    return { handled: false, nextFocusedKey: currentFocusedKey };
   }
 
   if (key === "Enter") {
