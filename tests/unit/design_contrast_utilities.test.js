@@ -176,6 +176,42 @@ describe("contrast on translucent surfaces", () => {
     expect(contrastViolations("bg-amber-500/10 text-amber-300")).toEqual([]);
   });
 
+  it("reads an important background as the ground it is", () => {
+    // `!bg-white/[0.08]` paints the same wash as `bg-white/[0.08]`; Tailwind's
+    // important modifier only changes specificity. Matching the raw token made
+    // the bang look like a variant prefix, so the wash was never read as a
+    // ground and the darker panel was assumed instead: #707070 passes there at
+    // 3.62:1 while it is 2.90:1 on the wash it actually sits on.
+    const [violation] = contrastViolations("!bg-white/[0.08] text-[#707070]");
+    expect(violation).toBeDefined();
+    expect(violation.messageId).toBe("contrastTextHex");
+    expect(violation.data.background).not.toBe(tokens.SURFACE.panel);
+    expect(Number.parseFloat(violation.data.ratio)).toBeLessThan(3);
+  });
+
+  it("pairs an important state background with its state text", () => {
+    // The bang sits between the variant and the utility (`hover:!bg-white/10`),
+    // so the variant no longer equalled the one the text declares and the state
+    // ground was dropped. 19 `!bg-*` and 18 `!text-*` classes use this form.
+    const [violation] = contrastViolations(
+      "hover:!bg-white/[0.08] hover:text-[#707070]",
+    );
+    expect(violation).toBeDefined();
+    expect(violation.data.background).not.toBe(tokens.SURFACE.panel);
+    expect(Number.parseFloat(violation.data.ratio)).toBeLessThan(3);
+  });
+
+  it("reads a trailing important marker and keeps it in the report", () => {
+    // Tailwind v4 allows `text-[#707070]!`. The finding still quotes the class
+    // as written, because that is what the reader has to go and edit.
+    const [violation] = contrastViolations(
+      "bg-white/[0.08] text-[#707070]!",
+    );
+    expect(violation).toBeDefined();
+    expect(violation.data.token).toBe("text-[#707070]!");
+    expect(Number.parseFloat(violation.data.ratio)).toBeLessThan(3);
+  });
+
   it("lets a state background replace the resting one instead of stacking on it", () => {
     // `disabled:bg-white/[0.08]` overrides `bg-white` on the same element; it
     // does not paint a wash on top of it. Compositing over the resting colour

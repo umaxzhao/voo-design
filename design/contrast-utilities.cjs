@@ -285,17 +285,38 @@ function alphaTextViolation(token, tokens) {
   };
 }
 
+/**
+ * Tailwind's important modifier is spelling, not meaning: `!bg-white` (v3,
+ * before the utility) and `bg-white!` (v4, after it) paint exactly what the
+ * unmarked class paints, the bang only raises specificity. Matching the raw
+ * token made it look like a variant prefix, so `!bg-white/[0.08]` was never
+ * read as a ground (the panel was assumed instead) and `hover:!text-…` stopped
+ * pairing with `hover:bg-…`. 19 `!bg-*` and 18 `!text-*` classes use the form.
+ */
+function withoutImportant(token) {
+  return token.replace(/(^|:)!+/g, "$1").replace(/!+$/, "");
+}
+
 function contrastViolations(text) {
-  const tokens = text.split(/\s+/);
+  const written = text.split(/\s+/);
+  // Measure the utility, quote the class as written: a reader has to go and
+  // edit `!text-neutral-400`, not the name the rule matched it under.
+  const tokens = written.map(withoutImportant);
   const violations = [];
-  for (const token of tokens) {
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    const push = (violation) => {
+      if (!violation) return;
+      violation.data.token = written[i];
+      violations.push(violation);
+    };
     const match = COLOR_UTILITY.exec(token);
     if (!match) {
-      const violation =
+      push(
         namedToneViolation(token, tokens) ??
-        alphaTextViolation(token, tokens) ??
-        hueTextViolation(token, tokens);
-      if (violation) violations.push(violation);
+          alphaTextViolation(token, tokens) ??
+          hueTextViolation(token, tokens),
+      );
       continue;
     }
     const [, variant, property, hex, alpha] = match;
@@ -309,7 +330,7 @@ function contrastViolations(text) {
     const ratio = T.contrastRatio(foreground, background);
     if (ratio >= floor) continue;
     const replacementProperty = placeholder ? "placeholder:text" : property;
-    violations.push({
+    push({
       messageId: placeholder ? "contrastPlaceholderHex" : "contrastTextHex",
       data: {
         token,
