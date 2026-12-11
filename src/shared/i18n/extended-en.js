@@ -2446,6 +2446,7 @@ export default {
   "agent.bot.mint.suggestion.3": "Trim buzzwords and tighten all UI microcopy on screen",
   "agent.panel.cancelled": "Cancelled. Completed changes are kept. Retry your prompt or resume from the current canvas.",
   "agent.panel.retry": "Retry last prompt",
+  "agent.panel.modelSwitchQueued": "Model switched to {model}; it applies to the next message.",
   "agent.htmlPipeline.created": "Created editable page on canvas ({layers} layers).",
   "agent.htmlPipeline.createdWithImages": "Created editable page on canvas ({layers} layers, {images} generated images).",
   "agent.htmlPipeline.createdVariants": "Created {count} variants side by side (frames {frames}). Compare them, keep the best one and delete the others.",

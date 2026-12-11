@@ -2371,6 +2371,7 @@ export default {
   "agent.bot.mint.suggestion.3": "精简当前界面的按钮和提示文案，去掉官腔",
   "agent.panel.cancelled": "已取消。已完成的更改已保留。可以重试提示词或从当前画布继续。",
   "agent.panel.retry": "重试上一条提示词",
+  "agent.panel.modelSwitchQueued": "已切换到 {model}，将在下一条消息生效。",
   "agent.htmlPipeline.created": "已在画布中生成可编辑页面（共 {layers} 个图层）。",
   "agent.htmlPipeline.createdWithImages": "已在画布中生成可编辑页面（共 {layers} 个图层，已自动生成 {images} 张主视觉图）。",
   "agent.htmlPipeline.createdVariants": "已并排生成 {count} 套设计方案（画板 {frames}）。可对比效果，保留最满意的一套。",

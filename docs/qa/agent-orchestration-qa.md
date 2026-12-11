@@ -488,3 +488,20 @@ CLI 会话为什么停止产出事件（子进程卡住、上游模型无响应�
   2. 捕获一条 `agent_stream_stall` 诊断：`transport="google-vertex"`、`phase="stream"`、`lastEventType="text"`、`lastEventAgeMs≥600`；
   3. 点 Retry 后第二次请求成功，显示 "Recovered after gemini retry"，`geminiCalls=2`。
 - 连续两次运行通过；相关单元测试 17 个用例仍通过。
+
+## 第二十轮：运行中切换模型
+
+### 行为
+
+- **卡住的请求（≥ 30 s 无活动，可用 `VITE_MODEL_SWITCH_STALL_MS` 覆盖）**：切换模型会中止旧请求，等 abort 落定后自动用同一提示词在新模型上重发。旧请求被 cancel，不会出现两个并发回复，旧 spinner 在运行结束后消失。
+- **正常运行的请求（有活动）**：不中止；切换只更新设置，并在对话里追加一条提示 "Model switched to …; it applies to the next message."（中文："已切换到 …，将在下一条消息生效。"）。
+- 实现：`canvas_agent_panel.jsx` 的 `handleSelectModel` 读取最后一次 Agent 活动时间（文本/工具/进度回调都会刷新），`pendingModelRetryRef` 在 busy 结束后触发重发。
+
+### 测试
+
+`tests/e2e/agent_model_switch.e2e.mjs`（本地 Vite 编辑器 + 真实面板，web-cli-bridge 用假 bridge，agent_provider mock 固定走 CLI 传输）：
+
+1. 卡住场景：第一次 advance 永不返回 → 等 700 ms（>500 ms 阈值）→ 在模型菜单里换一个模型 → 断言共 2 次 advance、第二次使用新模型、第一个 requestId 被 cancel、`agentState=false` 且 Cancel 按钮消失（无残留 spinner）。
+2. 正常运行场景：第二次 advance 每 100 ms 发文本并在 1.2 s 后完成 → 期间切换模型 → 断言出现排队提示、cancel 次数不变（未中止）、运行正常完成。
+
+连续两次运行通过；相关单元测试 26 个用例也通过。
