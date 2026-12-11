@@ -126,7 +126,8 @@ TypePreview.propTypes = { type: PropTypes.string.isRequired };
 
 export default function WelcomePromptTypes({ t, activePill, onSelectPill }) {
   const selectedId = AI_GEN_TYPES.some(item => item.id === activePill) ? activePill : AI_GEN_TYPES[0].id;
-  // Keep one tab stop and move focus with selection, including wrapped rows.
+  // Keep one tab stop and move focus with selection across the single row.
+  // Focusing the next radio also scrolls it into view when the row overflows.
   const navigate = (event, index) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const offsets = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
@@ -139,12 +140,17 @@ export default function WelcomePromptTypes({ t, activePill, onSelectPill }) {
     event.stopPropagation();
     const buttons = event.currentTarget.parentElement.querySelectorAll('[role="radio"]');
     onSelectPill(AI_GEN_TYPES[next].id);
-    buttons[next]?.focus();
+    const target = buttons[next];
+    target?.focus();
+    // focus() alone does not scroll when the keydown default is prevented, so
+    // keep the newly selected option fully reachable inside the nowrap row.
+    target?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   };
   return (
     <div
-      className="welcome-prompt-type-options mb-3 flex flex-wrap items-center justify-center gap-1"
+      className="welcome-prompt-type-options mb-3 mx-auto flex w-fit max-w-full flex-nowrap items-center justify-start gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain py-1 no-scrollbar"
       role="radiogroup"
+      aria-orientation="horizontal"
       aria-label={t("welcome.prompt.generationTypeLabel")}
     >
       {AI_GEN_TYPES.map((typeItem, index) => {
@@ -158,7 +164,7 @@ export default function WelcomePromptTypes({ t, activePill, onSelectPill }) {
             tabIndex={isSelected ? 0 : -1}
             onKeyDown={event => navigate(event, index)}
             onClick={() => onSelectPill?.(typeItem.id)}
-            className={`group flex min-w-[4.75rem] flex-col items-center gap-1 rounded-xl px-2.5 py-2 text-[11px] font-medium transition-colors cursor-pointer select-none ${
+            className={`group flex min-w-[4.75rem] shrink-0 flex-col items-center gap-1 rounded-xl px-2.5 py-2 text-[11px] font-medium transition-colors cursor-pointer select-none ${
               isSelected
                 ? "bg-white/[0.09] text-white"
                 : "bg-transparent text-neutral-500 hover:bg-white/[0.045] hover:text-neutral-200"
