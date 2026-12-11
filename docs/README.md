@@ -14,6 +14,7 @@
 ## Editor features
 - [editor-resources.md](editor-resources.md): Assets browser, workspace Resources directory, components and template insertion
 - [design-systems.md](design-systems.md): signature systems, welcome choice and agent contracts
+- [offline-app-shell.md](offline-app-shell.md): opt-in service-worker shell, cache strategy, update prompt and how to disable it
 - [properties-panel.md](properties-panel.md), [pages-artboards.md](pages-artboards.md), [export-quality.md](export-quality.md), [web-image-extension.md](web-image-extension.md)
 
 ## Release and deployment
