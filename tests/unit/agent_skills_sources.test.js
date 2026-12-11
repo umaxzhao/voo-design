@@ -1035,6 +1035,19 @@ describe("highlightMatches", () => {
     expect(segments.every((segment) => segment.text.length > 0)).toBe(true);
   });
 
+  it("highlights a Greek match when case folding turns a final sigma into a normal sigma", () => {
+    // "ΟΔΟΣ".toLowerCase() is "οδος" (final sigma) as a whole string, but
+    // char-by-char folding yields "οδοσ". A natural query keeps the final sigma,
+    // so filter and highlight must agree on the same match.
+    const segments = highlightMatches("ΟΔΟΣ", "οδος");
+    expect(segments.map((segment) => segment.text).join("")).toBe("ΟΔΟΣ");
+    expect(segments.filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["ΟΔΟΣ"]);
+    expect(skillMatchesQuery("οδος", "ΟΔΟΣ")).toBe(true);
+    // Either sigma form in the query should find the same word.
+    expect(skillMatchesQuery("οδοσ", "ΟΔΟΣ")).toBe(true);
+    expect(highlightMatches("ΟΔΟΣ", "οδοσ").filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["ΟΔΟΣ"]);
+  });
+
   it("returns one plain segment without a query or match", () => {
     expect(highlightMatches("Anything", "")).toEqual([{ text: "Anything", match: false }]);
     expect(highlightMatches("Anything", "zzz")).toEqual([{ text: "Anything", match: false }]);

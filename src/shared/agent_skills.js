@@ -285,15 +285,17 @@ export function groupSkillsBySource(entries) {
   })).filter((group) => group.entries.length > 0);
 }
 
+/** Case-fold for search: lowercase, then normalize Greek final sigma (ς) to normal sigma (σ) so word-end forms match. */
+const foldCase = (value) => String(value ?? "").toLowerCase().replace(/\u03c2/g, "\u03c3");
+
 /** Case-insensitive match of a search query against any display field. */
 export function skillMatchesQuery(query, ...fields) {
-  const tokens = String(query ?? "")
+  const tokens = foldCase(query)
     .trim()
-    .toLowerCase()
     .split(/\s+/)
     .filter(Boolean);
   if (!tokens.length) return true;
-  const haystack = fields.map((field) => String(field ?? "").toLowerCase());
+  const haystack = fields.map((field) => foldCase(field));
   // Every token must appear somewhere: "swiss grid" matches "Swiss International Grid".
   return tokens.every((token) => haystack.some((field) => field.includes(token)));
 }
@@ -301,7 +303,7 @@ export function skillMatchesQuery(query, ...fields) {
 /** Splits text into matched/unmatched segments for the search highlight. */
 export function highlightMatches(text, query) {
   const source = String(text ?? "");
-  const tokens = [...new Set(String(query ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean))];
+  const tokens = [...new Set(foldCase(query).trim().split(/\s+/).filter(Boolean))];
   if (!source || !tokens.length) return [{ text: source, match: false }];
   // Lowercasing can change the length ("İ" -> "i" + combining dot), so keep a
   // map from every lowercased unit back to the source character it came from.
@@ -309,7 +311,7 @@ export function highlightMatches(text, query) {
   let lower = "";
   for (let index = 0; index < source.length; ) {
     const char = String.fromCodePoint(source.codePointAt(index));
-    const folded = char.toLowerCase();
+    const folded = foldCase(char);
     for (let i = 0; i < folded.length; i += 1) foldedUnits.push({ start: index, end: index + char.length });
     lower += folded;
     index += char.length;
@@ -349,9 +351,9 @@ export function highlightMatches(text, query) {
 
 /** 3 exact name, 2 prefix / all tokens in the name, 1 name hit, 0 description-only. */
 export function skillRelevance(skill, query) {
-  const tokens = String(query ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const tokens = foldCase(query).trim().split(/\s+/).filter(Boolean);
   if (!tokens.length) return 0;
-  const name = String(skill?.name ?? "").toLowerCase();
+  const name = foldCase(skill?.name);
   const joined = tokens.join(" ");
   if (name === joined) return 3;
   if (name.startsWith(joined) || (tokens.length > 1 && tokens.every((token) => name.includes(token)))) return 2;
