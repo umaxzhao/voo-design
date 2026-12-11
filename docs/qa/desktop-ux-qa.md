@@ -468,3 +468,16 @@ Axe on the bottom toolbar surfaces in dark/light at 1440 and 390 widths.
 Two real defects were found and fixed in the More menu (both themes, 1440): the grid toggle was a `menuitemcheckbox` carrying both `aria-checked` and `aria-pressed` (aria-pressed is not allowed there), and the zoom-to-fit row had an `aria-label` that omitted its visible zoom percentage and shortcut text. Commit `9db00c60`; `tests/unit/taskbar_a11y.test.jsx` covers both (green twice).
 
 The AI tools menu could not be opened in the automated pass and the model picker / Qwen-SVG menu is not present in this branch build, so those rows are N/A rather than PASS. At 390 width the contextual taskbar is not rendered at all, so its menus cannot be audited on mobile.
+
+## Mobile AI entry at 390px (local branch)
+
+At 390px the contextual selection taskbar is not rendered, but mobile users still have an AI entry: the bottom-sheet agent panel with a bot perch, the Design Bot trigger, the model pill and the send button. Axe was run on each entry in dark and light.
+
+| Surface (390px) | Dark | Light |
+|---|---|---|
+| Agent panel (bottom sheet) | PASS - axe violations=0 | PASS - axe violations=0 |
+| Bot perch | PASS - axe violations=0 | PASS - axe violations=0 |
+| Model picker | PASS - axe violations=0 | PASS - axe violations=0 |
+| Bot switcher | PASS - axe violations=0 | PASS - axe violations=0 |
+
+**Finding:** the bot switcher (`role="listbox"`) contained the pin button, which is not an option, so axe reported `aria-required-children` (critical) in both themes. It was changed to a `menu` with `menuitemradio` bot rows and a `menuitemcheckbox` pin (and the trigger now declares `aria-haspopup="menu"`); `tests/unit/surfaces_a11y.test.jsx` covers it with a red test first and two green runs (9 tests). Fix commit `cee042d2`. All four mobile AI surfaces are now axe-clean in dark and light; the agent panel, bot perch and model picker were already clean.
