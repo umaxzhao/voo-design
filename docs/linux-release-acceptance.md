@@ -476,3 +476,48 @@ Fixes in this round (branch `work/linux-v-0205`):
 Still not verified this round: Linux packaging, native dialogs, Linux GUI
 rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
 host.
+
+## Acceptance VI - code-level only (2026-12-12, no WSL, branch `work/linux-vi-0207`)
+
+Same environment limit as acceptance V: macOS arm64 (Darwin 25.5.0), no
+`wsl.exe`, no `/mnt`, no Linux GUI toolchain and no Linux container/VM runtime.
+**No Linux build, window, dialog, IME or GPU step was run or is claimed as
+passed here.** The real-WSL records above still stand at their revisions.
+
+Code-level checks on this branch:
+
+| Check | Result | Command |
+| --- | --- | --- |
+| Full unit suite, twice in a row after the fixes | PASS, 1003 files / 7823 tests each run | `npx vitest run --reporter=dot` (dist built once by `scripts/ensure-dist.mjs`) |
+| Full unit suite before the fixes | 1 failure and 1 unhandled error across runs: `adversarial_isolation_electron_safety` (leak-check precondition, missing `isVisible` on the window mock) and `node_at_point_spatial` (131 ms > 100 ms wall-clock cap under parallel load) | same command |
+| Bidi/complex-script visual parity | PASS 11/11 on macOS. Vertical CJK diffRatio: long paragraph 0.0190, mixed orientation 0.0090, short column 0.0024 (`bidi_visual_qa`) | `npx vitest run tests/unit/bidi_visual_qa.test.js` |
+
+Fixes in this round (each committed after its failing run):
+
+- `dd181a8fe test(isolation)`: the leak check threw when
+  `VOO_LEAK_CHECK_PATH` was unset, so a plain `vitest run` always failed. It now
+  defaults to the checkout root (the path this check exists to keep out of the
+  bundle); an explicit variable still wins.
+- `83c40166b test(electron)`: `main.cjs` schedules a `show()` fallback 1.2 s
+  after ready. The test finished first and the timer then threw
+  `mainWindow.isVisible is not a function` as an unhandled error. The
+  `BrowserWindow` mock now implements `isVisible()`.
+- `217d1d072 test(spatial)`: the 200-query spatial hit test asserted an
+  absolute 100 ms budget. It measured 131 ms when the suite ran in parallel even
+  though the indexed path is ~1 ms versus ~100 ms for the linear scan. The test
+  now compares the median indexed time against the median linear time (at least
+  4x faster) and keeps the exact-result assertion.
+
+Vertical CJK rendering difference (not fixed this round): the SVG exporter
+keeps `writing-mode="vertical-rl"` while the canvas paints each glyph itself.
+Measured in Chromium, the SVG glyph start positions agree with the canvas
+em-box (0.5 px on both axes), so the residual pixel difference is glyph
+rasterization, not layout. It is covered by the documented font-metrics
+boundary in [cross-platform-known-boundaries.md](cross-platform-known-boundaries.md).
+The earlier WSL run at `4d37f49f1` measured 0.046 against the 0.02 tolerance;
+this round could not re-run that check on Linux and makes no claim that the
+Linux gate is green.
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host.
