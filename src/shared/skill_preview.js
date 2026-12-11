@@ -30,6 +30,11 @@ export function isSafePreviewUrl(url) {
 const LINK_PATTERN =
   /\[((?:\\[\[\]]|[^\[\]])+)\]\((<[^<>\n]*>|(?:\\[()]|[^()\s]|\([^()\s]*\))+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*\)/g;
 
+// <https://example.com> is a CommonMark autolink: the URL is both the label
+// and the destination. Only http(s) is matched, the only scheme the renderer
+// turns into an anchor, so any other <scheme:...> stays literal text.
+const AUTOLINK_PATTERN = /<(https?:\/\/[^<>\s]+)>/g;
+
 /** Resolves CommonMark backslash escapes in a link destination. */
 function unescapeDestination(destination) {
   const angled = destination.startsWith("<") && destination.endsWith(">");
@@ -90,21 +95,41 @@ function inRanges(ranges, index) {
   return ranges.some(([start, end]) => index >= start && index < end);
 }
 
+/** Every markdown link and autolink in `text`, in source order. */
+function linkMatches(text) {
+  const matches = [];
+  for (const match of text.matchAll(LINK_PATTERN)) {
+    matches.push({
+      index: match.index,
+      length: match[0].length,
+      raw: match[0],
+      label: unescapeLabel(match[1]),
+      href: unescapeDestination(match[2]),
+    });
+  }
+  for (const match of text.matchAll(AUTOLINK_PATTERN)) {
+    matches.push({ index: match.index, length: match[0].length, raw: match[0], label: match[1], href: match[1] });
+  }
+  return matches.sort((a, b) => a.index - b.index);
+}
+
 function withSegments(block) {
   if (block.type !== "text") return block;
   const segments = [];
   const codeRanges = inlineCodeRanges(block.text);
   let last = 0;
-  for (const match of block.text.matchAll(LINK_PATTERN)) {
+  for (const link of linkMatches(block.text)) {
+    // A match that starts before the previous one ended is inside it; an
+    // autolink in an angle-bracket destination must not be read twice.
+    if (link.index < last) continue;
     // \[ is a literal bracket, not the start of a link.
-    if (isEscaped(block.text, match.index)) continue;
+    if (isEscaped(block.text, link.index)) continue;
     // A link inside an inline code span is sample text, not a link.
-    if (inRanges(codeRanges, match.index)) continue;
-    if (match.index > last) segments.push({ type: "text", text: block.text.slice(last, match.index) });
-    const href = unescapeDestination(match[2]);
-    if (isSafePreviewUrl(href)) segments.push({ type: "link", label: unescapeLabel(match[1]), href });
-    else segments.push({ type: "text", text: match[0] });
-    last = match.index + match[0].length;
+    if (inRanges(codeRanges, link.index)) continue;
+    if (link.index > last) segments.push({ type: "text", text: block.text.slice(last, link.index) });
+    if (isSafePreviewUrl(link.href)) segments.push({ type: "link", label: link.label, href: link.href });
+    else segments.push({ type: "text", text: link.raw });
+    last = link.index + link.length;
   }
   if (last < block.text.length) segments.push({ type: "text", text: block.text.slice(last) });
   return { ...block, segments };

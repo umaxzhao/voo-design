@@ -278,3 +278,42 @@ describe("parseSkillPreview inline code spans", () => {
     ]);
   });
 });
+
+describe("parseSkillPreview angle-bracket autolinks", () => {
+  it("turns an http(s) autolink into a link segment", () => {
+    const [block] = parseSkillPreview("See <https://example.com/a> now");
+    expect(block.segments).toEqual([
+      { type: "text", text: "See " },
+      { type: "link", label: "https://example.com/a", href: "https://example.com/a" },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  it("keeps an autolink inside an inline code span literal", () => {
+    const [block] = parseSkillPreview("Use `<https://example.com>` literally");
+    expect(block.segments).toEqual([
+      { type: "text", text: "Use `<https://example.com>` literally" },
+    ]);
+  });
+
+  it("does not turn a backslash-escaped autolink into a link", () => {
+    const [block] = parseSkillPreview("\\<https://example.com>");
+    expect(block.segments).toEqual([
+      { type: "text", text: "\\<https://example.com>" },
+    ]);
+  });
+
+  it("never turns a non-http autolink into a link", () => {
+    const [block] = parseSkillPreview("<javascript:alert(1)>");
+    expect(block.segments.every((segment) => segment.type === "text")).toBe(true);
+  });
+
+  it("does not read an autolink inside an angle-bracket destination twice", () => {
+    const [block] = parseSkillPreview("[a](<https://example.com/x>) and <https://example.com/y>");
+    expect(block.segments).toEqual([
+      { type: "link", label: "a", href: "https://example.com/x" },
+      { type: "text", text: " and " },
+      { type: "link", label: "https://example.com/y", href: "https://example.com/y" },
+    ]);
+  });
+});
