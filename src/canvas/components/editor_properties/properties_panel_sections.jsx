@@ -178,7 +178,7 @@ export default function PropertiesPanelSections({
           placeholder={t("editor.props.searchProperties")}
           aria-label={t("editor.props.searchProperties")}
           data-testid="properties-search"
-          className="h-7 w-full rounded-xl bg-neutral-800 px-2.5 text-[11px] font-mono text-neutral-200 outline-none transition-colors placeholder:text-neutral-500 hover:bg-neutral-800/80 focus:bg-neutral-700"
+          className="h-7 w-full rounded-xl bg-neutral-800 px-2.5 text-[11px] font-mono text-neutral-200 outline-none transition-colors placeholder:text-neutral-400 hover:bg-neutral-800/80 focus:bg-neutral-700"
         />
         {propertyQuery ? (
           <button
