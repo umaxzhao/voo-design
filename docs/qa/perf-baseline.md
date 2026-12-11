@@ -598,6 +598,32 @@ Kiwi writer 优化后重新 profile 10k 导出：writer 仍占 69.5% 采样，�
   `buildFigContainer` 中位数 **6.7 → 6.2 ms**，最小值 **5.8 → 4.5 ms（约 −22%）**。
   主机负载会放大中位数波动，最小值更稳定。
 
+### 5.20 后续：10k 导出的时间都去哪了（到此为止）
+
+在 Kiwi writer、兄弟列表和变换项三处字节一致的优化之后，再 profile 一次 10k 导出
+（10 轮，self time）：
+
+| 项 | self ms | 占比 |
+| --- | ---: | ---: |
+| `writeSingle`（writer） | 1,220.8 | 51.6% |
+| `writeDefinition`（writer） | 394.4 | 16.7% |
+| idle | 164.5 | 6.9% |
+| `TextEncoder` encode | 94.7 | 4.0% |
+| GC | 51.2 | 2.2% |
+| UZIP `deflateRaw` | 34.0 | 1.4% |
+| 模块加载 | 31.0 | 1.3% |
+| `layerRecord` | 24.0 | 1.0% |
+| `enumValueOf` | 21.1 | 0.9% |
+| `writeVarUint` | 19.0 | 0.8% |
+| `buildFigContainer` | 13.1 | 0.6% |
+
+- 又尝试了一处：把 `writeSingle` 的 if 链改成 `switch` 分派。结果
+  `encodeKiwiMessage` 从 83.9 ms 变为 **89.8 ms（更慢）**，已回退；现有 if 链
+  已经被 V8 优化得很好。
+- 结论：writer 仍占 71%，其余单项都在 4% 以下；再做有把握的字节一致微优化收益
+  已经很小。要继续需要结构性改动（例如按 definition 生成专用编码函数），
+  不是本轮的最小改动范围。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
