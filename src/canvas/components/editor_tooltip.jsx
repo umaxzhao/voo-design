@@ -21,13 +21,18 @@ export function withTooltipDescription(children, tooltipId, label, enabled = tru
     // unreachable. Keep a focusable group around it for the whole tooltip
     // lifetime (not only while visible), and describe that group instead.
     if (enabled && child.props.disabled) {
+      const name = child.props["aria-label"] || child.props.title || label || undefined;
+      // Do not name and describe the group with the same sentence: screen
+      // readers would announce it twice. A distinct reason still links.
+      const description =
+        tooltipId && label && label !== name ? describedBy : undefined;
       return (
         <span
           key={child.key ?? undefined}
           tabIndex={0}
           role="group"
-          aria-label={child.props["aria-label"] || child.props.title || label || undefined}
-          aria-describedby={tooltipId ? describedBy : undefined}
+          aria-label={name}
+          aria-describedby={description}
           className="inline-flex"
         >
           {child}

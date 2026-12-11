@@ -22,6 +22,11 @@ export function mountTooltipHarness() {
           Disabled
         </button>
       </EditorTooltip>
+      <EditorTooltip title="Layer is locked">
+        <button type="button" data-testid="tip-disabled-reason" aria-label="Locked control" disabled>
+          Locked
+        </button>
+      </EditorTooltip>
       <EditorTooltip title="Suppressed tip" disabled>
         <button type="button" data-testid="tip-suppressed">
           Suppressed

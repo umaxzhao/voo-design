@@ -28,10 +28,14 @@ describe("tooltip description", () => {
     expect(trigger.props["aria-describedby"]).toBeUndefined();
     expect(trigger.props.children).toBe(child);
 
-    // The description appears on the group once the tooltip opens.
-    expect(withTooltipDescription(child, "tip-3", "Delete layer").props["aria-describedby"]).toBe(
-      "tip-3",
-    );
+    // The same sentence is not repeated as both name and description...
+    expect(
+      withTooltipDescription(child, "tip-3", "Delete layer").props["aria-describedby"],
+    ).toBeUndefined();
+    // ...but a distinct reason is still linked once the tooltip opens.
+    expect(
+      withTooltipDescription(child, "tip-3", "Layer is locked").props["aria-describedby"],
+    ).toBe("tip-3");
   });
 
   it("leaves aria-disabled triggers and suppressed tooltips unwrapped", () => {

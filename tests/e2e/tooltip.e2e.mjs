@@ -41,6 +41,23 @@ await withEditorBrowser(
     );
     await tooltip.waitFor();
     assert.match(await tooltip.innerText(), /Disabled tip/);
+    // Same sentence as the group name: no duplicated description.
+    assert.equal(
+      await page.evaluate(() => document.activeElement?.getAttribute("aria-describedby")),
+      null,
+    );
+    await page.keyboard.press("Escape");
+    await tooltip.waitFor({ state: "detached" });
+
+    // A distinct reason is still linked from the focusable group.
+    await page.keyboard.press("Tab");
+    await page.waitForFunction(
+      () =>
+        document.activeElement?.getAttribute("aria-label") === "Locked control" &&
+        Boolean(document.activeElement?.getAttribute("aria-describedby")),
+    );
+    await tooltip.waitFor();
+    assert.match(await tooltip.innerText(), /Layer is locked/);
     assert.equal(
       await page.evaluate(() => document.activeElement?.getAttribute("aria-describedby")),
       await tooltip.getAttribute("id"),

@@ -9,6 +9,7 @@ import {
   IconCollapse,
 } from "../../icons.jsx";
 import { useI18n } from "../../use_i18n.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 const controlClass =
   "flex h-9 min-w-9 items-center justify-center gap-2 rounded-lg bg-white/[0.06] px-2 text-[11px] text-neutral-200 transition-colors hover:bg-white/[0.12] hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]";
@@ -293,17 +294,19 @@ export default function PresentationViewer({
         </div>
       </main>
       <footer className="flex min-h-14 shrink-0 items-center justify-center gap-2 px-4 pb-3">
-        <button
-          type="button"
-          className={controlClass}
-          disabled={pageIndex === 0}
-          onClick={() => goTo(pageIndex - 1)}
-          aria-label={t("presentation.viewer.previous")}
-          title={t("presentation.viewer.previous")}
-        >
-          <IconChevronLeft size={15} />
-          <span>{t("presentation.viewer.previous")}</span>
-        </button>
+        <EditorTooltip title={t("presentation.viewer.previous")}>
+          <button
+            type="button"
+            className={controlClass}
+            disabled={pageIndex === 0}
+            onClick={() => goTo(pageIndex - 1)}
+            aria-label={t("presentation.viewer.previous")}
+            title={t("presentation.viewer.previous")}
+          >
+            <IconChevronLeft size={15} />
+            <span>{t("presentation.viewer.previous")}</span>
+          </button>
+        </EditorTooltip>
         {page.notes ? (
           <button
             type="button"
@@ -318,17 +321,19 @@ export default function PresentationViewer({
             )}
           </button>
         ) : null}
-        <button
-          type="button"
-          className={controlClass}
-          disabled={pageIndex === pages.length - 1}
-          onClick={() => goTo(pageIndex + 1)}
-          aria-label={t("presentation.viewer.next")}
-          title={t("presentation.viewer.next")}
-        >
-          <span>{t("presentation.viewer.next")}</span>
-          <IconChevronRight size={15} />
-        </button>
+        <EditorTooltip title={t("presentation.viewer.next")}>
+          <button
+            type="button"
+            className={controlClass}
+            disabled={pageIndex === pages.length - 1}
+            onClick={() => goTo(pageIndex + 1)}
+            aria-label={t("presentation.viewer.next")}
+            title={t("presentation.viewer.next")}
+          >
+            <span>{t("presentation.viewer.next")}</span>
+            <IconChevronRight size={15} />
+          </button>
+        </EditorTooltip>
         {nextLabel ? (
           <span
             aria-label={nextLabel}
