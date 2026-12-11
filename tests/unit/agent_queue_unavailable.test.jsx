@@ -274,3 +274,21 @@ describe("media and provider triage", () => {
     expect(html).not.toContain('data-testid="agent-guest-hint"');
   });
 });
+
+describe("first use as a guest", () => {
+  it("explains the guest trial on an empty panel", () => {
+    const html = render({ isEmpty: true, signedIn: false, transcript: [] });
+    expect(html).toContain('data-testid="agent-first-use-hint"');
+    expect(html).toContain("agent.firstUse.guest");
+  });
+
+  it("adds what is left when the balance is known", () => {
+    const html = render({ isEmpty: true, signedIn: false, transcript: [], shownModelId: "credits::voo-trial", creditsBalance: 12 });
+    expect(html).toContain("agent.creditsRemaining");
+  });
+
+  it("does not greet a signed-in user as a guest", () => {
+    const html = render({ isEmpty: true, signedIn: true, transcript: [] });
+    expect(html).not.toContain("agent.firstUse.guest");
+  });
+});
