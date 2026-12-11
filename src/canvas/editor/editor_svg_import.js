@@ -35,26 +35,84 @@ export function isSvgString(str) {
 }
 
 const XML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const XML_ENTITY_RE = /&(amp|lt|gt|quot|apos|#x[\da-f]+|#\d+);/gi;
+function decodeEntity(match, entity) {
+  if (entity[0] !== "#") return XML_ENTITIES[entity] ?? match;
+  const hex = entity[1].toLowerCase() === "x";
+  const point = parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
+  return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : match;
+}
 function decodeXml(value) {
   if (!value.includes("&")) return value;
-  return value.replace(/&(amp|lt|gt|quot|apos|#x[\da-f]+|#\d+);/gi, (match, entity) => {
-    if (entity[0] !== "#") return XML_ENTITIES[entity] ?? match;
-    const hex = entity[1].toLowerCase() === "x";
-    const point = parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
-    return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : match;
-  });
+  return value.replace(XML_ENTITY_RE, decodeEntity);
 }
 
-/** Parses XML/HTML attributes from an attribute string. */
-function parseAttributes(attrStr) {
+const isSpaceCode = (code) =>
+  code === 32 || code === 9 || code === 10 || code === 13 || code === 12 || code === 11;
+const isNameCode = (code) =>
+  (code >= 97 && code <= 122) ||
+  (code >= 65 && code <= 90) ||
+  (code >= 48 && code <= 57) ||
+  code === 95 ||
+  code === 58 ||
+  code === 45;
+
+/** The original regex parser, kept as the exact fallback for odd markup. */
+function parseAttributesRegex(attrStr) {
   const attrs = {};
-  if (!attrStr) return attrs;
   const re = /([a-zA-Z0-9_:-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^>\s]+)))?/g;
   let match;
   while ((match = re.exec(attrStr)) !== null) {
-    const key = match[1];
-    const val = match[2] ?? match[3] ?? match[4] ?? "";
-    attrs[key] = decodeXml(val);
+    attrs[match[1]] = decodeXml(match[2] ?? match[3] ?? match[4] ?? "");
+  }
+  return attrs;
+}
+
+/**
+ * Parses XML/HTML attributes from an attribute string. Well-formed markup is
+ * scanned with indexOf so no match arrays are allocated; anything unusual
+ * falls back to the regex parser for identical behaviour.
+ */
+function parseAttributes(attrStr) {
+  if (!attrStr) return {};
+  const attrs = {};
+  const length = attrStr.length;
+  let cursor = 0;
+  while (cursor < length) {
+    const equals = attrStr.indexOf("=", cursor);
+    if (equals < 0) break;
+    let keyEnd = equals;
+    while (keyEnd > cursor && isSpaceCode(attrStr.charCodeAt(keyEnd - 1))) keyEnd -= 1;
+    let keyStart = keyEnd;
+    while (keyStart > cursor && isNameCode(attrStr.charCodeAt(keyStart - 1))) keyStart -= 1;
+    if (keyStart === keyEnd) break;
+    // Only whitespace may separate the previous value from this key.
+    for (let index = cursor; index < keyStart; index += 1) {
+      if (!isSpaceCode(attrStr.charCodeAt(index))) return parseAttributesRegex(attrStr);
+    }
+    const key = attrStr.slice(keyStart, keyEnd);
+    const valueStart = equals + 1;
+    if (valueStart >= length) break;
+    const first = attrStr.charCodeAt(valueStart);
+    if (isSpaceCode(first) || first === 62) break;
+    if (first === 34 || first === 39) {
+      const end = attrStr.indexOf(first === 34 ? '"' : "'", valueStart + 1);
+      if (end < 0) break;
+      attrs[key] = decodeXml(attrStr.slice(valueStart + 1, end));
+      cursor = end + 1;
+    } else {
+      let end = valueStart;
+      while (end < length) {
+        const code = attrStr.charCodeAt(end);
+        if (isSpaceCode(code) || code === 62) break;
+        end += 1;
+      }
+      attrs[key] = decodeXml(attrStr.slice(valueStart, end));
+      cursor = end;
+    }
+  }
+  for (let index = cursor; index < length; index += 1) {
+    if (!isSpaceCode(attrStr.charCodeAt(index))) return parseAttributesRegex(attrStr);
   }
   return attrs;
 }

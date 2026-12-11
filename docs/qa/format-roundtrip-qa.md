@@ -203,10 +203,43 @@ SVG 的绝大多数属性值没有实体。
 
 `decodeXml` 自耗时从 6.5% 降到 0.5%，导入文档的 document/geometry hash 不变。剩余 >10% 的
 项是 GC 与 `createDefaultAdjustments`：后者为每个节点构造独立的默认 adjustments 对象图，
-共享或延迟都会让节点之间的编辑互相泄漏或改变文档形状，而复制实测更慢（20k 次：字面量
-14.5ms vs JSON.parse 172ms vs structuredClone 410ms），因此保持原样。
+复制实测更慢（20k 次：字面量 14.5ms vs JSON.parse 172ms vs structuredClone 410ms）；50k 时改用
+共享冻结记录 + 写时复制，见下节。
 
 回归：22 个 SVG/布尔/渐变测试文件共 330 个用例，连续两次全部通过（1.55s / 1.31s）。
+
+## SVG 导入性能（50k 节点）
+
+把同一合成 SVG 放大到 50k 元素（4,396,367 字节）：导入得到 49,500 个节点（500 个无 id 的
+`<g>` 被扁平化）。id 用确定性 UUID 生成器固定，先预热 2 次，每次测量前 `gc()`，共 7 次
+取中位数；堆在 `--expose-gc` 下用一次保留导入前后差测量。
+
+- 基线（e75188ab）：中位 ~143.9ms（三次 137.8 / 143.9 / 146.4），保留堆 199.2MB；
+  document `e491fc8935ff7c49fc8326ade6d47a7f2a46614e86cf6fde5287f3b12ba763f4`，
+  geometry `2893802c89a3efbf23fcbc91085373a0f275c9fb0561411bb1f18b615a399016`；
+- 50k profile：GC 38.1%、`createDefaultAdjustments` 13.7%、`parseAttributes` 8.5%
+  （加正则 2.3%）、`walk` 5.3%、`parseSvgTree` 4.1%。
+
+优化（两处同一方向：减少导入路径的临时对象）：
+
+1. `getBaseDefaults()` 共享一个深度冻结的中性 adjustments 记录（每个节点原本新建约 40 个
+   嵌套对象）；唯一就地修改它的 PSD 导入改为只复制被改的分支（写时复制），其他就地修改会
+   在严格模式下直接报错而不是污染共享默认值；
+2. `parseAttributes` 对规范标记改用 `indexOf` 扫描，不分配正则 match 数组；异常/畸形标记
+   回退到原正则解析器以保证行为完全一致。`decodeXml` 的实体正则与回调也提到模块级。
+
+| | 中位导入 | 最小导入 | 保留堆 |
+| --- | --- | --- | --- |
+| 基线 | ~143.9ms | ~133ms | 199.2MB |
+| 优化后 | ~76.5ms | ~74.5ms | 22.7MB |
+| 变化 | ~-47% | ~-44% | ~-89% |
+
+优化后 document/geometry hash 与基线完全一致；GC 占比从 38.1% 降到 25.1%，
+`createDefaultAdjustments` 不再出现在 profile 中。属性扫描器在隔离微基准中约快 17%，
+端到端约 2%；逐字符手写扫描器端到端无收益（144.5ms vs 145.2ms），未采用。
+
+回归：45 个 SVG/布尔/渐变/adjustments 测试文件共 522 个用例，连续两次全部通过
+（4.01s / 3.69s）。
 
 ## 改动文件
 
@@ -214,4 +247,7 @@ SVG 的绝大多数属性值没有实体。
 - `src/canvas/editor/editor_svg_import.js`（按序列重建布尔链，成环时保留 path；decodeXml 无实体值时直接返回）
 - `tests/unit/format_roundtrip_qa.test.js`（嵌套 even-odd、包含树前序、普通布尔、嵌套布尔 mask 基座、单环告警）
 - `src/canvas/editor/editor_svg_shapes.js`（texture key 只在确有 texture 时序列化）
+- `src/canvas/editor/scene_doc_factory.js`（共享深度冻结的中性 adjustments）
+- `src/canvas/store/psd_to_voo.js`（adjustment 修改改为写时复制）
+- `tests/unit/shared_neutral_adjustments.test.js`（共享/冻结/工厂仍返回可变副本）
 - `docs/qa/format-roundtrip-qa.md`（本报告）
