@@ -231,7 +231,10 @@ const CASES = [
 ];
 
 describe("parameterised IME regression e2e", () => {
-  it.each(CASES)("%s: composition is safe", async (_name, run) => {
+  // Each case boots a page against the shared Vite server; under the full
+  // suite's parallel load a cold page load can exceed the 5 s default and
+  // time out even though the composition assertions are sound.
+  it.each(CASES)("%s: composition is safe", { timeout: 30_000 }, async (_name, run) => {
     expectCompositionSafety(await run());
   });
 });
