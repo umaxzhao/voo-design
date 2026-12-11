@@ -360,3 +360,16 @@ e2e 新增场景：同一窗口里 Voo 输入 `draft for Voo`，切到 Hex 时�
 - 单测 `agent_assistant_message_copy.test.jsx`：传入 onRetry 时才渲染带 aria-label 的重试按钮。
 - e2e：mock 模型第一次返回 `mock reply`，点击重试后返回 `mock reply 2`；断言持久化的 session 文本消息恰好是 `[["user","keyboard send"],["assistant","mock reply 2"]]`（回答被替换而非追加）、history 角色仍是一对 user/assistant、画布历史增量 ≤ 1。
 - 相关单测连续两次 44 文件 / 399 用例通过；e2e 连续两次 PASS。
+
+### 9.19 编辑最后一条用户提示词并重新发送
+
+最后一条 user 气泡新增内联编辑（铅笔按钮，`data-testid="user-message-edit"`，只在最后一条提示词、非 busy 时出现）。点击后气泡变成 textarea（`user-message-edit-input`，Escape 取消），带“取消/重新发送”两个按钮。保存时：
+
+- 气泡内容替换为编辑后的文本，旧回答和旧工具卡片移除，对话 history 弹出最后一对 user/assistant，然后用同一 send 流程重发（不新增 user 气泡）。
+- 失败或取消时恢复原提示词、原回答/工具卡片和原 history；成功则持久化新的 user/assistant 对。
+- 与重新生成一样走 Agent turn 批处理，画布修改最多一个 undo 步骤。
+
+测试：
+- 单测 `agent_retry_target.test.js`：`promptEditState` 替换最后一条提示词、截断 tail、返回 restoreUser、拒绝空文本、没有配对时返回 null。
+- e2e：编辑 `keyboard send` 为 `keyboard send edited` 后重发，持久化 session 恰好是 `[["user","keyboard send edited"],["assistant","mock reply 3"]]`，history 仍为一对，画布历史增量 ≤1；随后再编辑为 `this edit will fail`，mock 返回 500，面板恢复 `keyboard send edited` + `mock reply 3`，不残留失败文本，存储与 history 不变。
+- 相关单测连续两次 44 文件 / 400 用例通过；e2e 连续两次 PASS。

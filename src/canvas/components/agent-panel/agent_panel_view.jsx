@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { ArrowUp, ChevronDown, History, PanelLeft, Plus } from "lucide-react";
+import { ArrowUp, ChevronDown, History, PanelLeft, Pencil, Plus } from "lucide-react";
 import { getDesignBotById, getDesignBotRole } from "../../../shared/agent_persona.js";
 import ToolCallCard from "../tool_call_card.jsx";
 import AgentModelLabel from "./agent_model_label.jsx";
@@ -69,7 +69,8 @@ export default function AgentPanelView({
   pipelineProgress, streamingText, candidates, keepCandidate,
   activeContext, setActiveContext, cancelled, lastRequest, send,
   error, configError, creditsError, staleNotice, onDismissStaleNotice,
-  onSubmit, input, onKeyDown, turnRef, references, onCancelTurn, onRetryLastReply
+  onSubmit, input, onKeyDown, turnRef, references, onCancelTurn, onRetryLastReply,
+  onEditLastPrompt
 }) {
   const composerRef = useRef(null);
   const historyIndexRef = useRef(-1);
@@ -111,6 +112,8 @@ export default function AgentPanelView({
   const gpuQueue = useGpuQueue({ active: busy });
   const resolvedBot = activeBot ?? getDesignBotById("general");
   const retryTarget = findRetryTarget(transcript);
+  const [editingIndex, setEditingIndex] = useState(-1);
+  const [editDraft, setEditDraft] = useState("");
   const suggestionKeys = resolvedBot.bot?.suggestionKeys ?? SUGGESTION_KEYS;
   const handleComposerChange = (event) => {
     historyIndexRef.current = -1;
@@ -276,6 +279,8 @@ export default function AgentPanelView({
                 );
               }
               if (item.role === "user") {
+                const editing = editingIndex === index;
+                const canEdit = !busy && retryTarget?.userIndex === index;
                 return (
                   <li
                     key={index}
@@ -291,7 +296,63 @@ export default function AgentPanelView({
                         )}
                       </div>
                     )}
-                    <div>{item.content}</div>
+                    {editing ? (
+                      <div className="flex flex-col gap-1.5">
+                        <textarea
+                          data-testid="user-message-edit-input"
+                          aria-label={t("agent.panel.editPrompt")}
+                          value={editDraft}
+                          autoFocus
+                          rows={3}
+                          onChange={(event) => setEditDraft(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key !== "Escape") return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            setEditingIndex(-1);
+                            setEditDraft("");
+                          }}
+                          className="w-full resize-none rounded-lg bg-black/30 px-2 py-1.5 text-[12px] text-neutral-100 outline-none focus-visible:ring-1 focus-visible:ring-[#E5B2FF]/50"
+                        />
+                        <div className="flex justify-end gap-1">
+                          <button
+                            type="button"
+                            data-testid="user-message-edit-cancel"
+                            onClick={() => { setEditingIndex(-1); setEditDraft(""); }}
+                            className="rounded-md px-2 py-1 text-[11px] text-neutral-300 hover:bg-white/10"
+                          >
+                            {t("common.cancel")}
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="user-message-edit-save"
+                            onClick={async () => {
+                              const edited = await onEditLastPrompt?.(editDraft);
+                              if (edited !== false) { setEditingIndex(-1); setEditDraft(""); }
+                            }}
+                            className="rounded-md bg-white px-2 py-1 text-[11px] font-medium text-black hover:opacity-90"
+                          >
+                            {t("agent.panel.resend")}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div>{item.content}</div>
+                    )}
+                    {canEdit && !editing ? (
+                      <div className="mt-1 flex justify-end">
+                        <button
+                          type="button"
+                          data-testid="user-message-edit"
+                          aria-label={t("agent.panel.editPrompt")}
+                          title={t("agent.panel.editPrompt")}
+                          onClick={() => { setEditingIndex(index); setEditDraft(item.content); }}
+                          className="flex size-6 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5B2FF]/50"
+                        >
+                          <Pencil size={12} aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : null}
                   </li>
                 );
               }
@@ -533,4 +594,5 @@ AgentPanelView.propTypes = {
   turnRef: PropTypes.object.isRequired,
   onCancelTurn: PropTypes.func,
   onRetryLastReply: PropTypes.func,
+  onEditLastPrompt: PropTypes.func,
 };

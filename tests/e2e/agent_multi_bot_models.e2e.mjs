@@ -766,6 +766,10 @@ async function runKeyboardModel(browser) {
       // Keep the turn running long enough to exercise Escape.
       await new Promise((resolve) => setTimeout(resolve, 1200));
       mockReplies += 1;
+      if (mockReplies === 4) {
+        await route.fulfill({ status: 500, headers: { "content-type": "application/json" }, body: '{"error":"mock failure"}' });
+        return;
+      }
       const reply = mockReplies === 1 ? "mock reply" : `mock reply ${mockReplies}`;
       await route.fulfill({
         status: 200,
@@ -850,12 +854,48 @@ async function runKeyboardModel(browser) {
     assert.deepEqual(retried.historyRoles, ["user", "assistant"], "conversation history keeps one pair");
     assert.ok(retried.canvasHistory - canvasHistoryBefore <= 1, "a retry is at most one canvas undo step");
 
+    // Edit the last user prompt and resend it in place.
+    const canvasHistoryBeforeEdit = await page.evaluate(() => window.__vooEditor.getHistoryEntries().length);
+    const readSession = () => page.evaluate(() => {
+      const session = JSON.parse(localStorage.getItem("voo_design_agent_sessions_v1") || "[]")[0];
+      return {
+        text: (session?.messages ?? []).filter((item) => item.kind === "text").map((item) => [item.role, item.content]),
+        historyRoles: (session?.history ?? []).map((entry) => entry.role),
+        canvasHistory: window.__vooEditor.getHistoryEntries().length,
+      };
+    });
+    const editButton = page.locator('[data-testid="user-message-edit"]').last();
+    await editButton.click();
+    const editInput = page.locator('[data-testid="user-message-edit-input"]');
+    assert.equal(await editInput.inputValue(), "keyboard send");
+    await editInput.fill("keyboard send edited");
+    await page.locator('[data-testid="user-message-edit-save"]').click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="agent-cancel"]') && document.querySelector('[data-testid="agent-panel"]')?.innerText.includes("mock reply 3"), null, { timeout: 60000 });
+    const edited = await readSession();
+    assert.deepEqual(edited.text, [["user", "keyboard send edited"], ["assistant", "mock reply 3"]], "the edited prompt replaces the old pair");
+    assert.deepEqual(edited.historyRoles, ["user", "assistant"]);
+    assert.ok(edited.canvasHistory - canvasHistoryBeforeEdit <= 1, "an edited resend is at most one canvas undo step");
+
+    // A failed edit restores both the prompt and the answer.
+    await page.locator('[data-testid="user-message-edit"]').last().click();
+    await editInput.fill("this edit will fail");
+    await page.locator('[data-testid="user-message-edit-save"]').click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="agent-cancel"]'), null, { timeout: 60000 });
+    await page.waitForTimeout(500);
+    const afterFailedEdit = await panel.innerText();
+    assert.match(afterFailedEdit, /keyboard send edited/, "the previous prompt is restored");
+    assert.match(afterFailedEdit, /mock reply 3/, "the previous answer is restored");
+    assert.doesNotMatch(afterFailedEdit, /this edit will fail/);
+    const restored = await readSession();
+    assert.deepEqual(restored.text, [["user", "keyboard send edited"], ["assistant", "mock reply 3"]]);
+    assert.deepEqual(restored.historyRoles, ["user", "assistant"]);
+
     // Up/Down recall: only at the caret edges, and the draft comes back down.
     await textarea.fill("my draft");
     await page.keyboard.press("ArrowUp");
     assert.equal(await textarea.inputValue(), "my draft", "Up at the end must not recall");
     await page.keyboard.press("ArrowUp");
-    assert.equal(await textarea.inputValue(), "keyboard send", "Up at the start recalls the last prompt");
+    assert.equal(await textarea.inputValue(), "keyboard send edited", "Up at the start recalls the last prompt");
     await page.keyboard.press("ArrowDown");
     assert.equal(await textarea.inputValue(), "my draft", "Down restores the draft");
     await textarea.fill("");
@@ -873,7 +913,7 @@ async function runKeyboardModel(browser) {
     // Escape when idle closes the panel.
     await page.keyboard.press("Escape");
     await panel.waitFor({ state: "detached", timeout: 5000 });
-    console.log("PASS keyboard model: Enter sends, Shift+Enter newlines, copy announces, retry replaces, Up/Down recall, Escape cancels/closes, Cmd+K and reply focus");
+    console.log("PASS keyboard model: Enter sends, Shift+Enter newlines, copy announces, retry/edit replace, Up/Down recall, Escape cancels/closes, Cmd+K and reply focus");
   } finally {
     await context.close();
   }

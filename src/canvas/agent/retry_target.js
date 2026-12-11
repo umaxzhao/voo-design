@@ -42,3 +42,14 @@ export function historyBeforeRetry(history = []) {
   if (next.length && next[next.length - 1].role === "user") next.pop();
   return next;
 }
+
+/** Transcript truncated at the last prompt with that prompt's text replaced. */
+export function promptEditState(transcript = [], text) {
+  const target = findRetryTarget(transcript);
+  const nextText = String(text ?? "").trim();
+  if (!target || !nextText) return null;
+  const edited = transcript
+    .slice(0, target.userIndex + 1)
+    .map((item, index) => (index === target.userIndex ? { ...item, content: nextText } : item));
+  return { target, edited, text: nextText, restoreUser: transcript[target.userIndex] };
+}

@@ -29,7 +29,7 @@ import { createUnmountGuard } from "./agent-panel/unmount_guard.js";
 import { restoreDraft } from "./agent-panel/draft_recovery.js";
 import { readComposerDraft, saveComposerDraft } from "./agent-panel/composer_draft.js";
 import { composerKeyAction } from "./agent-panel/composer_keyboard.js";
-import { findRetryTarget, historyBeforeRetry } from "../agent/retry_target.js";
+import { findRetryTarget, historyBeforeRetry, promptEditState } from "../agent/retry_target.js";
 import { CLI_MODEL_GROUPS, getModelDisplayLabel, getModelDisplayParts } from "./agent-panel/model_catalog.js";
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
 import { useUserStore } from "../store/user_store.js";
@@ -504,9 +504,13 @@ export default function CanvasAgentPanel({ onClose }) {
       } finally {
         turnRef.current = null;
         if (!succeeded && retry) {
-          // Put the previous answer and conversation history back.
+          // Put the previous prompt, answer and conversation history back.
           historyRef.current = retry.history;
-          setTranscript((prev) => [...prev, ...retry.tail]);
+          setTranscript((prev) => {
+            const base = prev.slice(0, (retry.userIndex ?? prev.length - 1) + 1);
+            if (retry.restoreUser && base.length) base[base.length - 1] = retry.restoreUser;
+            return [...base, ...retry.tail];
+          });
         }
         // Every failure path keeps the user's draft; a success does not.
         if (!succeeded && !controller.signal.aborted && overrideText === undefined) {
@@ -547,7 +551,23 @@ export default function CanvasAgentPanel({ onClose }) {
     setTranscript(truncated);
     const history = historyRef.current;
     historyRef.current = historyBeforeRetry(history);
-    await send(target.prompt, undefined, undefined, undefined, undefined, { tail: target.tail, history });
+    await send(target.prompt, undefined, undefined, undefined, undefined, { tail: target.tail, history, userIndex: target.userIndex });
+  }, [busy, send]);
+  const editLastPrompt = useCallback(async (text) => {
+    if (busy || turnRef.current) return false;
+    const state = promptEditState(transcriptRef.current, text);
+    if (!state) return false;
+    transcriptRef.current = state.edited;
+    setTranscript(state.edited);
+    const history = historyRef.current;
+    historyRef.current = historyBeforeRetry(history);
+    await send(state.text, undefined, undefined, undefined, undefined, {
+      tail: state.target.tail,
+      history,
+      userIndex: state.target.userIndex,
+      restoreUser: state.restoreUser,
+    });
+    return true;
   }, [busy, send]);
   const keepCandidate = useCallback(async (candidate) => {
     const others = candidates
@@ -635,6 +655,7 @@ export default function CanvasAgentPanel({ onClose }) {
     onDismissStaleNotice: () => setStaleNotice(null),
     onCancelTurn: () => turnRef.current?.abort(),
     onRetryLastReply: retryLastReply,
+    onEditLastPrompt: editLastPrompt,
     onSubmit, input, onKeyDown, turnRef, references
   }} />;
 }

@@ -2367,6 +2367,8 @@ export default {
   "agent.bot.mint.suggestion.3": "精简当前界面的按钮和提示文案，去掉官腔",
   "agent.panel.cancelled": "已取消。已完成的更改已保留。可以重试提示词或从当前画布继续。",
   "agent.panel.retry": "重试上一条提示词",
+  "agent.panel.editPrompt": "编辑提示词",
+  "agent.panel.resend": "重新发送",
   "agent.message.byBot": "由 {bot} 生成",
   "agent.composer.answeringBot": "{bot} 将回答",
   "agent.staleDocument.notice": "文档已被其他窗口修改，已重新读取，请重试",
