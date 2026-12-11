@@ -511,3 +511,14 @@ Keyboard: the textarea has the accessible name "Describe what to create on the c
 **Responsive note:** at 390px the page switcher and layers panel are not rendered, so those surfaces are N/A; the zoom bar is present and clean in both themes at both widths.
 
 **Follow-up (fixed):** the layer-row context menu is now reachable from the keyboard. `handleListKeyDown` recognises Shift+F10 and the ContextMenu key (even when a row's name button holds focus) and opens the same menu anchored to the row. `tests/unit/layer_context_menu_keyboard.test.js` covers both keys plus the plain-F10 negative case, and a real-browser check confirmed both keys open the menu with the "Bring to front" item. Commit `9e575f9a`.
+
+## Keyboard context-menu pattern on page switcher / property headers (local branch)
+
+Checked whether the Shift+F10 / ContextMenu pattern applies to page-switcher rows and property-panel section headers:
+
+| Surface | Has a context menu? | Evidence |
+|---|---|---|
+| Page-switcher row | No | Right-click opens nothing (`[role=menu]` count 0); row actions (Duplicate page, Delete page) are ordinary tabbable buttons. |
+| Property-panel section header | No | No `onContextMenu` handler in `editor_properties/`; right-clicking Transform/Constraints/Appearance opens nothing. |
+
+Right-clicking a control inside the properties panel (e.g. the constraint Left/Top buttons) bubbles to the canvas handler and opens the canvas object menu - a separate minor issue, not a section-header context menu. No code change was made for this task because neither surface has its own context menu to open with the keyboard.
