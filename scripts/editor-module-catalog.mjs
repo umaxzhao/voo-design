@@ -575,7 +575,7 @@ export const EDITOR_MODULES = [
       "pending-integration", "agent-model-catalog", "editor-loading", "editor-optional-loading", "comments-loading", "comments-lifecycle", "keyboard-a11y", "hand-tool-and-large-canvas",
       "editor-refactor", "editor-context", "editor-page-composition", "local-service", "canvas-live-preview", "agent-authoring",
       "browser-compat", "feature-detection", "fallback-matrix", "offline-behaviour", "offline-shell",
-      "agent_cancel_polish", "editor-grid-panels", "mobile-suggestions-focus", "mobile-frame-label-target", "export-bridge-stability", "desktop-focus-walk", "agent_tools", "agent_pencil_tools", "agent-selection-context", "agent-suggestions", "mint-frame",
+      "agent_cancel_polish", "mobile-suggestions-focus", "mobile-frame-label-target", "export-bridge-stability", "desktop-focus-walk", "agent_tools", "agent_pencil_tools", "agent-selection-context", "agent-suggestions", "mint-frame",
       "mcp_gateway", "html-sanitize", "nano-banana-editor", "offline-app-shell",
     ],
     remaining: [
