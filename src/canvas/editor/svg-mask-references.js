@@ -61,14 +61,19 @@ function clipReference(base, markup, defs, id) {
 /** Parent mask chains contribute alpha before masking a complete container. */
 export function createSvgMaskReferences({ doc, byId, defs, nodeMarkup, opacityPlan }) {
   const references = new Map();
-  function referenceOf(base, isolated, seen = new Set()) {
+  function referenceOf(base, isolated, { seen = new Set(), skipClipId = null } = {}) {
     if (!base || base.visible === false || isHiddenByGroup(doc, base) || seen.has(base.id)) return null;
-    const key = JSON.stringify([base.id, [...isolated]]);
+    const key = JSON.stringify([base.id, [...isolated], skipClipId]);
     if (references.has(key)) return references.get(key);
     const paint = containerMaskNode(base, isolated, opacityPlan);
     let markup = nodeMarkup(paint, isolated);
-    if (base.clipTo) {
-      const inherited = referenceOf(byId.get(base.clipTo), isolated, new Set([...seen, base.id]));
+    // skipClipId: the caller already wraps this mask in that clip group, so
+    // repeating it inside the mask both duplicates layers on reimport and
+    // loses the boolean's own clipTo.
+    if (base.clipTo && base.clipTo !== skipClipId) {
+      const inherited = referenceOf(byId.get(base.clipTo), isolated, {
+        seen: new Set([...seen, base.id]),
+      });
       if (!inherited) return null;
       markup = [`<g ${inherited}>${markup.join("")}</g>`];
     }

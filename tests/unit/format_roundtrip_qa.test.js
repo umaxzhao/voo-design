@@ -304,18 +304,34 @@ describe("format import/export roundtrip", () => {
     expect(declared).toContain("svg.save.lossMaskGroup");
   });
 
-  // Known real loss: SVG masks/clips come back as a plain layer plus an extra
-  // rect, so the layer structure is not preserved even though svgSaveLosses()
-  // reports no loss. it.fails keeps the suite green while the assertion is
-  // genuinely failing; remove the wrapper when the exporter is fixed.
+  // The clipPath is emitted once and referenced once; the boolean child keeps
+  // its clipTo, and no duplicate clip base appears on reimport.
   for (const name of SVG) {
-    it.fails(`SVG ${name} keeps the mask/clip layer structure`, async () => {
+    it(`SVG ${name} keeps one clip group and the boolean child's clipTo`, async () => {
       const { first, second } = await roundtripSvg(name);
       const firstNodes = allNodes(first.document);
       const secondNodes = allNodes(second.document);
       expect(secondNodes).toHaveLength(firstNodes.length);
-      expect(secondNodes.map((node) => node.kind)).toEqual(
-        firstNodes.map((node) => node.kind),
+      const firstBoolean = firstNodes.find((node) => node.kind === "boolean");
+      expect(firstBoolean).toBeDefined();
+      expect(firstBoolean.clipTo).toBe(firstNodes[0].id);
+      const secondMask = secondNodes.find(
+        (node) => node.maskBase && node.maskType === "luminance",
+      );
+      expect(secondMask).toBeDefined();
+      expect(secondMask.clipTo).toBe(secondNodes[0].id);
+      expect(secondNodes.filter((node) => node.maskBase && !node.clipTo)).toHaveLength(1);
+    });
+  }
+
+  // Known real loss: the boolean mask still reopens as a plain path. it.fails
+  // keeps the suite green while the assertion is genuinely failing; remove
+  // the wrapper when boolean markup round-trips.
+  for (const name of SVG) {
+    it.fails(`SVG ${name} keeps boolean nodes as boolean`, async () => {
+      const { first, second } = await roundtripSvg(name);
+      expect(allNodes(second.document).map((node) => node.kind)).toEqual(
+        allNodes(first.document).map((node) => node.kind),
       );
     });
   }

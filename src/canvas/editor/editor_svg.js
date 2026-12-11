@@ -216,6 +216,18 @@ export function documentToSvg(
     if (opacity !== 1 && opacity !== 0 && node.visible !== false && !isHiddenByGroup(doc, node)) svgContainerBlend(node);
   }
   const clipRefOf = createSvgMaskReferences({ doc, byId, defs, nodeMarkup, opacityPlan });
+  // A mask base that is itself clipped can share the outer clip group instead
+  // of repeating the same clipPath inside the mask (which reimports as a
+  // duplicate layer and drops the boolean's clipTo).
+  const maskOverrideOf = new Map();
+  for (const node of nodes) {
+    const base = node.clipTo ? byId.get(node.clipTo) : null;
+    if (base?.maskBase && base.clipTo) {
+      maskOverrideOf.set(node.id, { maskBase: base, outerClipId: base.clipTo });
+    }
+  }
+  const outerClipIdOf = (node) =>
+    maskOverrideOf.get(node?.id)?.outerClipId ?? node?.clipTo;
 
   const renderNodes = (paintNodes, isolated = new Set(), ignoredFrames = []) => {
     const out = [], entries = opacityPlan.entries(paintNodes, isolated);
@@ -251,9 +263,18 @@ export function documentToSvg(
       if (node.maskBase) continue;
       if (node.clipTo) {
         // Chain compositing happens within the same isolated container scope.
-        const baseId = node.clipTo, members = [];
-        while (i < entries.length && entries[i].node?.clipTo === baseId) {
-          if (!entries[i].node.maskBase) members.push(...nodeMarkup(entries[i].node, isolated, ignoredFrames));
+        const baseId = outerClipIdOf(node), members = [];
+        while (i < entries.length && outerClipIdOf(entries[i].node) === baseId) {
+          const member = entries[i].node;
+          if (!member.maskBase) {
+            const markup = nodeMarkup(member, isolated, ignoredFrames);
+            const override = maskOverrideOf.get(member.id);
+            const maskRef = override
+              ? clipRefOf(override.maskBase, isolated, { skipClipId: baseId })
+              : null;
+            if (maskRef) members.push(`<g ${maskRef}>${markup.join("")}</g>`);
+            else members.push(...markup);
+          }
           i += 1;
         }
         i -= 1;
