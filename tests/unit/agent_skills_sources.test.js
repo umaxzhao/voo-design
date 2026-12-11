@@ -1017,6 +1017,14 @@ describe("highlightMatches", () => {
     expect(highlightMatches("aaaa", "aa aaa").filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["aaaa"]);
   });
 
+  it("keeps ranges aligned when lowercasing changes the text length", () => {
+    // "İ".toLowerCase() is two code units ("i" + combining dot), so an index
+    // taken from the lowercased copy no longer points into the original text.
+    const segments = highlightMatches("İstanbul Design", "design");
+    expect(segments.map((segment) => segment.text).join("")).toBe("İstanbul Design");
+    expect(segments.filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["Design"]);
+  });
+
   it("returns one plain segment without a query or match", () => {
     expect(highlightMatches("Anything", "")).toEqual([{ text: "Anything", match: false }]);
     expect(highlightMatches("Anything", "zzz")).toEqual([{ text: "Anything", match: false }]);

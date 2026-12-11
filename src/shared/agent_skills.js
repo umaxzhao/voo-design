@@ -298,14 +298,25 @@ export function highlightMatches(text, query) {
   const source = String(text ?? "");
   const tokens = [...new Set(String(query ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean))];
   if (!source || !tokens.length) return [{ text: source, match: false }];
-  const lower = source.toLowerCase();
+  // Lowercasing can change the length ("İ" -> "i" + combining dot), so keep a
+  // map from every lowercased index back to the original string.
+  const lowerToSource = [];
+  let lower = "";
+  for (let index = 0; index < source.length; ) {
+    const char = String.fromCodePoint(source.codePointAt(index));
+    const folded = char.toLowerCase();
+    for (let i = 0; i < folded.length; i += 1) lowerToSource.push(index);
+    lower += folded;
+    index += char.length;
+  }
+  lowerToSource.push(source.length);
   const ranges = [];
   for (const token of tokens) {
     let from = 0;
     for (;;) {
       const index = lower.indexOf(token, from);
       if (index === -1) break;
-      ranges.push([index, index + token.length]);
+      ranges.push([lowerToSource[index], lowerToSource[index + token.length]]);
       from = index + token.length;
     }
   }
