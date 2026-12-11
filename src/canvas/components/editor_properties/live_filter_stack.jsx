@@ -39,7 +39,7 @@ function accentForFilterKind(kind) {
 
 /** Row and popover actions share one 24px target with a keyboard focus ring. */
 const stackActionClass =
-  "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 disabled:cursor-default disabled:opacity-30";
+  "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-neutral-400";
 
 /** The enable switch: a 24px target wrapped around the small status dot. */
 function FilterSwitch({ kind, enabled, label, onToggle, testId = undefined }) {
@@ -380,6 +380,7 @@ export default function LiveFilterStack({
                 <button
                   type="button"
                   onClick={() => moveEntry(index, -1)}
+                  disabled={index === 0}
                   aria-label={t("editor.liveFilters.moveUp")}
                   data-testid={`live-filter-move-up-${entry.kind}`}
                   className={stackActionClass}
@@ -389,6 +390,7 @@ export default function LiveFilterStack({
                 <button
                   type="button"
                   onClick={() => moveEntry(index, 1)}
+                  disabled={index === liveFilters.length - 1}
                   aria-label={t("editor.liveFilters.moveDown")}
                   data-testid={`live-filter-move-down-${entry.kind}`}
                   className={stackActionClass}
