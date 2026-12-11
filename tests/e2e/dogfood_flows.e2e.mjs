@@ -653,6 +653,46 @@ await withEditorBrowser(async ({ page, errors }) => {
     return { ihdr, aabb, labelled };
   });
 
+  // ---------------------------------------------------------------- flow 5e
+  await flow("5e. SVG export content check", async () => {
+    const rect = await nodeById(shapeIds.rect);
+    const ellipse = await nodeById(shapeIds.ellipse);
+    const text = (await state()).nodes.filter((node) => node.kind === "text").at(-1);
+    await press("v");
+    await clickNode(rect.id);
+    await page.keyboard.down("Shift");
+    await clickNode(ellipse.id);
+    await clickNode(text.id);
+    await page.keyboard.up("Shift");
+    await page.waitForFunction(() => window.__focusedEngine().getSelectedIds().length === 3);
+    await press("Meta+Shift+e");
+    const dialog = page.getByTestId("design-export-dialog");
+    await dialog.waitFor({ state: "visible" });
+    await dialog.getByRole("radio", { name: "Selected layers" }).click();
+    await dialog.getByRole("button", { name: /SVG/ }).click();
+    const downloadPromise = page.waitForEvent("download", { timeout: 60000 });
+    await dialog.getByRole("button", { name: "Export", exact: true }).click();
+    const download = await downloadPromise;
+    const target = join(evidenceDir, `content-${download.suggestedFilename()}`);
+    await download.saveAs(target);
+    const svg = await readFile(target, "utf8");
+    const numberAttr = (element, name) => {
+      const match = new RegExp(`\\b${name}="([-0-9.]+)"`).exec(element ?? "");
+      return match ? Number(match[1]) : Number.NaN;
+    };
+    assert.match(svg, /<svg\b/, "SVG root");
+    const rectElement = (svg.match(/<rect\b[^>]*>/g) ?? []).find((element) => /fill="#D4D4D4"/.test(element));
+    assert.ok(rectElement, `rectangle is exported as a vector rect: ${svg.slice(0, 600)}`);
+    assert.ok(Math.abs(numberAttr(rectElement, "width") - rect.width) < 0.6, `rect width ${numberAttr(rectElement, "width")} vs ${rect.width}`);
+    assert.ok(Math.abs(numberAttr(rectElement, "height") - rect.height) < 0.6, `rect height ${numberAttr(rectElement, "height")} vs ${rect.height}`);
+    const ellipseElement = (svg.match(/<ellipse\b[^>]*>/g) ?? [])[0];
+    assert.ok(ellipseElement, "ellipse is exported as a vector ellipse");
+    assert.ok(Math.abs(numberAttr(ellipseElement, "rx") - ellipse.width / 2) < 0.6, `ellipse rx ${numberAttr(ellipseElement, "rx")} vs ${ellipse.width / 2}`);
+    assert.ok(text.text.split("\n").every((line) => svg.includes(line)), `text content survives (lines may be tspans): ${text.text}`);
+    assert.ok(!/<image\b/.test(svg), "vector layers do not fall back to an embedded raster");
+    return { bytes: svg.length, rectElement, ellipseElement: ellipseElement.slice(0, 160), text: text.text, textElements: (svg.match(/<text\b/g) ?? []).length };
+  });
+
   // ---------------------------------------------------------------- flow 7
   await flow("7. boolean union/subtract then undo", async () => {
     const rect = await nodeById(shapeIds.rect);
@@ -842,6 +882,50 @@ await withEditorBrowser(async ({ page, errors }) => {
     return { name: download.suggestedFilename(), bytes: bytes.length, mediaBox: [boxWidth, boxHeight], pages: (text.match(/\/Type\s*\/Page[^s]/g) ?? []).length };
   });
 
+  // ---------------------------------------------------------------- flow 11b
+  await flow("11b. PDF export page structure", async () => {
+    const doc = await page.evaluate(() => ({ width: window.__vooEditor.getDocument().width, height: window.__vooEditor.getDocument().height }));
+    const exportPdf = async ({ selection = false } = {}) => {
+      await press("Meta+Shift+e");
+      const dialog = page.getByTestId("design-export-dialog");
+      await dialog.waitFor({ state: "visible" });
+      await dialog.getByRole("radio", { name: selection ? "Selected layers" : "Page / Entire frame" }).click();
+      await dialog.getByRole("button", { name: /PDF/ }).click();
+      const downloadPromise = page.waitForEvent("download", { timeout: 60000 });
+      await dialog.getByRole("button", { name: "Export", exact: true }).click();
+      const download = await downloadPromise;
+      const target = join(evidenceDir, `pages-${selection ? "selection-" : ""}${download.suggestedFilename()}`);
+      await download.saveAs(target);
+      const text = (await readFile(target)).toString("latin1");
+      const mediaBox = /\/MediaBox\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]/.exec(text);
+      return {
+        name: download.suggestedFilename(),
+        bytes: text.length,
+        pageObjects: (text.match(/\/Type\s*\/Page(?!s)/g) ?? []).length,
+        countField: Number(/\/Count\s+(\d+)/.exec(text)?.[1] ?? Number.NaN),
+        hasPagesTree: /\/Type\s*\/Pages\b/.test(text),
+        hasContents: /\/Contents\s+\d+\s+0\s+R/.test(text),
+        hasXref: /startxref\s+\d+/.test(text),
+        hasEof: text.trimEnd().endsWith("%%EOF"),
+        mediaBox: mediaBox ? mediaBox.slice(1).map(Number) : null,
+      };
+    };
+    const full = await exportPdf();
+    assert.equal(full.pageObjects, 1, `one PDF page object: ${JSON.stringify(full)}`);
+    assert.equal(full.countField, 1, `page tree counts one page: ${JSON.stringify(full)}`);
+    assert.ok(full.hasPagesTree && full.hasContents && full.hasXref && full.hasEof, `complete PDF structure: ${JSON.stringify(full)}`);
+    assert.deepEqual(full.mediaBox, [0, 0, doc.width * 0.75, doc.height * 0.75]);
+
+    const rect = await nodeById(shapeIds.rect);
+    await press("v");
+    await clickNode(rect.id);
+    const selection = await exportPdf({ selection: true });
+    assert.equal(selection.pageObjects, 1, `selection PDF has one page: ${JSON.stringify(selection)}`);
+    assert.ok(Math.abs(selection.mediaBox[2] - rect.width * 0.75) < 2 && Math.abs(selection.mediaBox[3] - rect.height * 0.75) < 2,
+      `selection PDF page matches the selection ${rect.width}x${rect.height}: ${JSON.stringify(selection.mediaBox)}`);
+    return { full, selection, expectedSelectionPt: [rect.width * 0.75, rect.height * 0.75] };
+  });
+
   // ---------------------------------------------------------------- flow 15
   await flow("15. prototype link creation", async () => {
     await page.evaluate(() => document.activeElement?.blur?.());
@@ -878,6 +962,37 @@ await withEditorBrowser(async ({ page, errors }) => {
     assert.equal(interaction.trigger, "click");
     assert.equal(interaction.action, "navigate");
     return evidence;
+  });
+
+  // ---------------------------------------------------------------- flow 15b
+  await flow("15b. prototype playback", async () => {
+    await press("v");
+    const frames = (await state()).nodes.filter((node) => node.isFrame);
+    assert.ok(frames.length >= 2, "two frames exist from flow 15");
+    const [source, target] = frames;
+    await clickNode(source.id);
+    const prototypeTab = page.getByRole("tab", { name: "Prototype", exact: true });
+    if (await prototypeTab.count() && (await prototypeTab.getAttribute("aria-selected")) !== "true") await prototypeTab.click();
+    const add = page.getByRole("button", { name: "Add interaction", exact: true });
+    if (await add.count()) await add.click();
+    await page.waitForFunction(() => (window.__vooEditor.getDocument().prototype?.interactions ?? []).length === 1, null, { timeout: 10000 });
+    await page.getByRole("button", { name: "Run prototype", exact: true }).click();
+    const runner = page.getByTestId("frame-preview");
+    await runner.waitFor({ state: "visible", timeout: 15000 });
+    const hotspots = runner.getByRole("button", { name: "Prototype hotspot" });
+    const hotspotCount = await hotspots.count();
+    assert.ok(hotspotCount > 0, "the runner exposes a clickable hotspot");
+    const backBefore = await runner.getByRole("button", { name: "Back", exact: true }).count();
+    await hotspots.first().click();
+    await runner.getByRole("button", { name: "Back", exact: true }).waitFor({ state: "visible", timeout: 10000 });
+    const backAfter = await runner.getByRole("button", { name: "Back", exact: true }).count();
+    await runner.getByRole("button", { name: "Close prototype" }).click();
+    await runner.waitFor({ state: "detached" });
+    await press("Meta+z");
+    await page.waitForFunction(() => (window.__vooEditor.getDocument().prototype?.interactions ?? []).length === 0, null, { timeout: 10000 });
+    assert.equal(backBefore, 0, "playback starts on the source frame without history");
+    assert.equal(backAfter, 1, "clicking the hotspot navigates and enables Back");
+    return { source: source.id, target: target.id, hotspotCount, backBefore, backAfter };
   });
 
   // ---------------------------------------------------------------- flow 16
@@ -1036,6 +1151,137 @@ await withEditorBrowser(async ({ page, errors }) => {
     if ((await addModeButton.getAttribute("aria-pressed").catch(() => "false")) === "true") await addModeButton.click();
     await press("Escape");
     return { before: before.length, created: { x: created.x, y: created.y, messages: afterReply.messages.map((message) => message.body) } };
+  });
+
+  // ---------------------------------------------------------------- flow 14b
+  await flow("14b. comment resolve and reopen", async () => {
+    const resolvedOf = () => page.evaluate(async () => {
+      const { normalizeComments } = await import("/src/canvas/comments/comment_model.js");
+      return normalizeComments(window.__vooEditor.getDocument().comments).map((comment) => ({ id: comment.id, resolved: Boolean(comment.resolved) }));
+    });
+    const panel = page.getByTestId("editor-comments-panel");
+    const toggle = page.getByTestId("editor-comments-toggle");
+    const visible = () => panel.isVisible().catch(() => false);
+    if (!(await visible())) await toggle.click({ timeout: 10000 });
+    await panel.waitFor({ state: "visible", timeout: 15000 });
+    let resolved;
+    let reopened;
+    let resolvedBadge = 0;
+    const click = (locator, label) => locator.click({ timeout: 10000 }).catch(async () => {
+      const panelText = (await panel.innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300);
+      const threadText = (await page.getByTestId("editor-comment-thread").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300);
+      throw new Error(`${label} not clickable; panel=${panelText} thread=${threadText}`);
+    });
+    try {
+      const row = panel.getByRole("button").filter({ hasText: "Dogfood comment" }).first();
+      await click(row, "comment row");
+      const thread = page.getByTestId("editor-comment-thread");
+      await thread.waitFor({ state: "visible", timeout: 15000 });
+      await click(thread.getByRole("button", { name: "Resolve", exact: true }), "Resolve");
+      await page.waitForFunction(async () => {
+        const { normalizeComments } = await import("/src/canvas/comments/comment_model.js");
+        return normalizeComments(window.__vooEditor.getDocument().comments)[0]?.resolved === true;
+      }, null, { timeout: 10000 });
+      resolved = await resolvedOf();
+      // Back to the list: the default filter hides resolved threads, so the
+      // user has to switch to "All" to see and reopen it.
+      const back = thread.getByRole("button", { name: /Back to comments/ });
+      if (await back.count()) await click(back, "back to comments");
+      else await press("Escape");
+      await click(panel.getByRole("button", { name: /^All/ }), "All filter");
+      await page.waitForFunction(() => document.querySelector('[data-testid="editor-comments-panel"]')?.innerText.includes("Resolved"), null, { timeout: 10000 }).catch(() => {});
+      resolvedBadge = await panel.getByText("Resolved", { exact: true }).count();
+      await click(row, "resolved comment row");
+      await thread.waitFor({ state: "visible", timeout: 15000 });
+      await click(thread.getByRole("button", { name: "Reopen", exact: true }), "Reopen");
+      await page.waitForFunction(async () => {
+        const { normalizeComments } = await import("/src/canvas/comments/comment_model.js");
+        return normalizeComments(window.__vooEditor.getDocument().comments)[0]?.resolved !== true;
+      }, null, { timeout: 10000 });
+      reopened = await resolvedOf();
+    } finally {
+      for (let attempt = 0; attempt < 3 && await visible(); attempt += 1) {
+        await press("Escape");
+        await page.waitForTimeout(200);
+      }
+      if (await visible()) {
+        await toggle.click({ timeout: 5000 }).catch(() => {});
+        await panel.waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
+      }
+    }
+    assert.equal(resolved[0]?.resolved, true, "the comment is resolved");
+    assert.ok(resolvedBadge > 0, "the list shows the Resolved badge");
+    assert.equal(reopened[0]?.resolved, false, "the comment is reopened");
+    return { resolved, resolvedBadge, reopened };
+  });
+
+  // ---------------------------------------------------------------- flow 19
+  await flow("19. variable and mode switching", async () => {
+    await press("v");
+    const rect = await nodeById(shapeIds.rect);
+    const originalFill = rect.fill;
+    await clickNode(rect.id);
+    await page.getByTestId("editor-variables-add").click({ timeout: 10000 }).catch(async () => {
+      throw new Error(`variables reveal button missing; panel=${(await page.getByTestId("editor-properties-panel").innerText()).replace(/\s+/g, " ").slice(0, 400)}`);
+    });
+    await page.getByTestId("editor-variables-manage").click({ timeout: 10000 }).catch(async () => {
+      throw new Error(`variables manage button missing; panel=${(await page.getByTestId("editor-properties-panel").innerText()).replace(/\s+/g, " ").slice(0, 400)}`);
+    });
+    const panel = page.getByTestId("editor-variables-panel");
+    await panel.waitFor({ state: "visible", timeout: 15000 });
+    const wait = (label, fn, arg) => page.waitForFunction(fn, arg, { timeout: 10000 }).catch(async () => {
+      const snapshot = await page.evaluate(() => ({
+        v2: window.__vooEditor.getDocument().variablesV2,
+        panel: document.querySelector('[data-testid="editor-variables-panel"]')?.innerText.replace(/\s+/g, " ").slice(0, 400),
+      }));
+      throw new Error(`${label} timed out: ${JSON.stringify(snapshot)}`);
+    });
+    await panel.getByRole("button", { name: "Add collection", exact: true }).click({ timeout: 10000 }).catch(async () => {
+      throw new Error(`Add collection missing; panel=${(await panel.innerText()).replace(/\s+/g, " ").slice(0, 500)}`);
+    });
+    const collectionId = await page.evaluate(() => window.__vooEditor.getDocument().variablesV2?.collections?.[0]?.id);
+    await wait("add collection", () => window.__vooEditor.getDocument().variablesV2?.collections?.length === 1);
+    await panel.getByRole("button", { name: "Add mode", exact: true }).click();
+    await wait("add mode", () => window.__vooEditor.getDocument().variablesV2?.collections?.[0]?.modes?.length === 2);
+    const modeIds = await page.evaluate(() => window.__vooEditor.getDocument().variablesV2.collections[0].modes.map((mode) => ({ id: mode.id, name: mode.name })));
+    await panel.getByRole("button", { name: /Add variable/ }).click();
+    await wait("add variable", () => window.__vooEditor.getDocument().variablesV2?.collections?.[0]?.variables?.length === 1);
+    const variable = await page.evaluate(() => { const v = window.__vooEditor.getDocument().variablesV2.collections[0].variables[0]; return { id: v.id, name: v.name, values: v.valuesByMode }; });
+    const secondMode = modeIds[1];
+    await panel.getByRole("button", { name: secondMode.name, exact: true }).click();
+    await wait("switch to second mode", ({ collectionId, modeId }) => window.__vooEditor.getDocument().variablesV2?.activeModeByCollection?.[collectionId] === modeId, { collectionId, modeId: secondMode.id });
+    await page.waitForFunction((name) => {
+      const button = [...document.querySelectorAll('[data-testid="editor-variables-panel"] button')].find((candidate) => candidate.textContent?.trim() === name && candidate.hasAttribute("aria-pressed"));
+      return button?.getAttribute("aria-pressed") === "true";
+    }, secondMode.name, { timeout: 10000 }).catch(async () => {
+      throw new Error(`mode tab did not become active; panel=${(await panel.innerText()).replace(/\s+/g, " ").slice(0, 300)}`);
+    });
+    const valueInput = panel.locator(`input[aria-label="Value ${variable.name}"]`);
+    await page.waitForFunction((name) => document.querySelector(`input[aria-label="Value ${name}"]`)?.value.toUpperCase() === "#000000", variable.name, { timeout: 10000 }).catch(async () => {
+      throw new Error(`value field did not follow the active mode; panel=${(await panel.innerText()).replace(/\s+/g, " ").slice(0, 300)} value=${await valueInput.inputValue().catch(() => "?")}`);
+    });
+    await valueInput.fill("#ff0000");
+    await valueInput.press("Enter");
+    await wait("edit mode value", ({ variableId, modeId }) => window.__vooEditor.getDocument().variablesV2?.collections?.[0]?.variables?.find((v) => v.id === variableId)?.valuesByMode?.[modeId] === "#ff0000", { variableId: variable.id, modeId: secondMode.id });
+    await panel.getByRole("button", { name: "Bind to selection", exact: true }).click();
+    await wait("bind resolves red", () => window.__vooEditor.getDocument().nodes.some((node) => node.fill === "#ff0000"));
+    const boundFill = (await nodeById(rect.id)).fill;
+    await panel.getByRole("button", { name: modeIds[0].name, exact: true }).click();
+    await wait("switch to default mode", ({ collectionId, modeId }) => window.__vooEditor.getDocument().variablesV2?.activeModeByCollection?.[collectionId] === modeId, { collectionId, modeId: modeIds[0].id });
+    const defaultFill = (await nodeById(rect.id)).fill;
+    await panel.getByRole("button", { name: secondMode.name, exact: true }).click();
+    await wait("switch back to second mode", () => window.__vooEditor.getDocument().nodes.some((node) => node.fill === "#ff0000"));
+    const switchedBackFill = (await nodeById(rect.id)).fill;
+    await panel.getByRole("button", { name: "Close variables", exact: true }).click().catch(async () => {
+      await press("Escape");
+    });
+    await panel.waitFor({ state: "hidden" }).catch(() => {});
+    assert.notEqual(boundFill, defaultFill, `switching modes changes the bound fill: ${JSON.stringify({ boundFill, defaultFill })}`);
+    assert.equal(boundFill, "#ff0000");
+    assert.equal(switchedBackFill, "#ff0000");
+    assert.equal(defaultFill, "#000000");
+    assert.notEqual(defaultFill, originalFill);
+    return { collectionId, modes: modeIds, variable, originalFill, boundFill, defaultFill, switchedBackFill };
   });
 
   // ---------------------------------------------------------------- flow 13

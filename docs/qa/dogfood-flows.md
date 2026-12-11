@@ -233,3 +233,19 @@ flow 13 PASS。初始的 FAIL 是测试误报，不是同步路径的产品缺�
   engine zoom `0.911`。
 - **测试**: `tests/unit/page_camera_restore.test.js`（修复前红、修复后绿）；harness flow 18 PASS
   （zoom 和 pan 都断言，pan 通过 space-drag 改变 shared camera 来测量）。
+
+## 第四轮: SVG/PDF 内容、原型播放、评论 resolve、变量模式
+
+同一 harness 扩展到 **32 个流程**: **31 PASS / 1 FAIL**（仅 flow 12，见问题 4），连续两次运行一致。
+新增流程:
+
+| # | 流程 | 结果 | 关键证据 |
+|---|------|------|----------|
+| 5e | SVG 导出内容检查 | PASS | 选中 rect+ellipse+text 导出: `<rect x="187" y="160" width="160" height="120" fill="#D4D4D4"/>`、`<ellipse cx="404" cy="160" rx="80" ry="60"/>`；多行文本按行保留为 `<tspan>`；没有 `<image>` 位图回退 |
+| 11b | PDF 导出的页面结构 | PASS | 整页: 1 个 `/Type /Page`、`/Count 1`、`/Pages`、`/Contents`、xref、`%%EOF`，MediaBox `[0 0 900 600]` pt；选择区导出 MediaBox `[0 0 120 90]` pt = 160×120 px × 0.75 |
+| 15b | 原型播放 | PASS | 建好链接后 Run prototype: 1 个 hotspot；点击前没有 Back，点击后 Back 出现（发生导航） |
+| 14b | 评论 resolve / reopen | PASS | Resolve 后文档 `resolved: true`，列表显示 Resolved 徽标；Reopen 后 `resolved: false` |
+| 19 | 变量与 mode 切换 | PASS | 新建 collection + Mode 变量 `Color 1`；Mode 下值改为 `#ff0000` 并绑定 → 图层 fill `#ff0000`；切回 Default → `#000000`；再切回 Mode → `#ff0000` |
+
+说明: 变量/mode UI 在本版本存在（Variables 面板），不需要按 “if present” 跳过。
+本轮没有发现新的产品缺陷，因此没有新增失败测试；flow 12 的失败保持原样，等待另一分支合入。
