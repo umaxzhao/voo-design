@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Brush,
   Circle,
@@ -24,6 +24,8 @@ import {
 import { TOOL } from "../editor/editor_constants.js";
 import ScrubField from "./scrub_field.jsx";
 import { useI18n } from "../use_i18n.js";
+import { useDialogA11y } from "./editor_hooks/use_dialog_a11y.js";
+import { useDesignStore } from "../../store/design_store.js";
 
 const MOBILE_TOOLS = [
   { id: TOOL.SELECT, labelKey: "editor.tool.select", icon: MousePointer2 },
@@ -98,6 +100,13 @@ function buildDisplayLayers(nodes) {
 export default function MobileEditSheet() {
   const { t } = useI18n();
   const [snap, setSnap] = useState(readEditorSnapshot);
+  const sheetRef = useRef(null);
+  const setMobileToolsOpen = useDesignStore((state) => state.setMobileToolsOpen);
+  useDialogA11y({
+    dialogRef: sheetRef,
+    onClose: () => setMobileToolsOpen(false),
+    returnFocusSelector: '[data-testid="mobile-tools-toggle"]',
+  });
 
   useEffect(() => {
     const sync = () => setSnap(readEditorSnapshot());
@@ -126,6 +135,8 @@ export default function MobileEditSheet() {
 
   return (
     <section
+      ref={sheetRef}
+      role="dialog"
       data-testid="mobile-edit-sheet"
       aria-label={t("mobile.edit.tabTools")}
       className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl bg-neutral-900 text-neutral-200"

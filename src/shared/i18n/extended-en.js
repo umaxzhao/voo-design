@@ -811,6 +811,7 @@ export default {
   "editor.patch.diffusion": "Diffusion",
   "editor.wand.sample3x3": "3×3 Average",
   "editor.wand.sample5x5": "5×5 Average",
+  "editor.canvasSurface": "Canvas",
   "editor.toolOptions": "Tool options",
   "editor.props.gradientAngle": "Gradient angle",
   "editor.props.gradient.linear": "Linear",

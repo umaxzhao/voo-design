@@ -1558,7 +1558,9 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           <div
             ref={freeStageRef}
             data-testid="editor-pages"
-            tabIndex={-1}
+            role="application"
+            aria-label={t("editor.canvasSurface")}
+            tabIndex={0}
             className="absolute inset-0 overflow-clip outline-none"
             onPointerDownCapture={onFreePointerDown}
             onPointerMove={onFreePointerMove}
@@ -1831,7 +1833,9 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         ) : (
           <div
             data-testid="editor-pages"
-            tabIndex={-1}
+            role="application"
+            aria-label={t("editor.canvasSurface")}
+            tabIndex={0}
             className="relative h-full w-full overflow-hidden outline-none"
             onPointerLeave={() => sendCollabCursor(null)}
           >

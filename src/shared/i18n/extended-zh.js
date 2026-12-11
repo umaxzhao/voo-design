@@ -796,6 +796,7 @@ export default {
   "editor.patch.diffusion": "扩散",
   "editor.wand.sample3x3": "3×3平均",
   "editor.wand.sample5x5": "5×5平均",
+  "editor.canvasSurface": "画布",
   "editor.toolOptions": "工具选项",
   "editor.props.gradientAngle": "渐变角度",
   "editor.props.gradient.linear": "线性",

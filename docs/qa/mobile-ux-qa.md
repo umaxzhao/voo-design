@@ -271,3 +271,38 @@ same layout probe on f09005a6 (before the 768 move) and 7b99caa5 (after):
 Axe reports 0 violations on the long-press menu, settings drawer and export
 dialog at both sizes, every mounted panel fits without internal overflow, and
 the titlebar/export touch targets stay 44px and unclipped.
+
+## Keyboard focus order at 390 (external keyboard)
+
+Recorded by tabbing from a clean start until the cycle wraps, then asserted in
+`tests/e2e/editor_keyboard_focus.e2e.mjs` (green twice). Shift+Tab from the
+canvas returns to Settings, and the tools sheet and settings drawer keep their
+own focus contracts.
+
+| # | Control | Region |
+| ---: | --- | --- |
+| 1 | Home / Welcome | title bar |
+| 2 | Open projects | title bar |
+| 3 | Show/hide comments | title bar |
+| 4 | More actions | title bar |
+| 5 | Settings | title bar |
+| 6 | Canvas (`role=application`, "Canvas") | canvas |
+| 7 | Tools | floating |
+| 8 | Split handle | floating |
+| 9 | Bot perch | floating |
+| 10 | Design bot trigger | agent panel |
+| 11-13 | Conversations, New conversation, Collapse panel | agent panel |
+| 14-16 | Three suggestion chips | agent panel |
+| 17 | Composer textarea | agent panel |
+| 18 | Model pill | agent panel |
+| 19 | Add reference image or project file | agent panel |
+| - | wrap through the document, then repeat at 1 | - |
+
+Gaps fixed: the canvas had no Tab stop at all (now `tabindex=0` with an
+accessible name), the `sr-only` reference-image file input was a second
+invisible stop next to its visible button (now `tabindex=-1`), and the tools
+sheet declared itself a panel without moving or trapping focus (it is now a
+`role=dialog` using `useDialogA11y`: focus enters, Tab stays inside, Escape
+closes and returns to the Tools toggle). Remaining flag: the bot perch
+(y=537) follows the split handle (y=555), a minor DOM-order inversion that
+matches how the two are mounted.
