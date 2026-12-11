@@ -401,3 +401,64 @@ describe("parseSkillPreview images", () => {
     ]);
   });
 });
+
+describe("parseSkillPreview reference links", () => {
+  it("links a full reference and hides its definition", () => {
+    const blocks = parseSkillPreview("See [docs][ref] now\n\n[ref]: https://example.com/a");
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].segments).toEqual([
+      { type: "text", text: "See " },
+      { type: "link", label: "docs", href: "https://example.com/a" },
+      { type: "text", text: " now\n" },
+    ]);
+  });
+
+  it("links a collapsed reference", () => {
+    const blocks = parseSkillPreview("[docs][] tail\n\n[docs]: https://example.com/b");
+    expect(blocks[0].segments).toEqual([
+      { type: "link", label: "docs", href: "https://example.com/b" },
+      { type: "text", text: " tail\n" },
+    ]);
+  });
+
+  it("links a shortcut reference", () => {
+    const blocks = parseSkillPreview("Read [docs] first\n\n[docs]: https://example.com/c");
+    expect(blocks[0].segments).toEqual([
+      { type: "text", text: "Read " },
+      { type: "link", label: "docs", href: "https://example.com/c" },
+      { type: "text", text: " first\n" },
+    ]);
+  });
+
+  it("matches a label case-insensitively and ignores extra whitespace", () => {
+    const blocks = parseSkillPreview("[Docs][My  REF]\n\n[my ref]: https://example.com/d");
+    expect(blocks[0].segments).toEqual([
+      { type: "link", label: "Docs", href: "https://example.com/d" },
+      { type: "text", text: "\n" },
+    ]);
+  });
+
+  it("reads an angle-bracket definition destination with a title", () => {
+    const blocks = parseSkillPreview("[a][x]\n\n[x]: <https://example.com/e f> \"Title\"");
+    expect(blocks[0].segments).toEqual([
+      { type: "link", label: "a", href: "https://example.com/e f" },
+      { type: "text", text: "\n" },
+    ]);
+  });
+
+  it("keeps an undefined reference literal", () => {
+    const [block] = parseSkillPreview("See [docs][missing] now");
+    expect(block.segments.every((segment) => segment.type === "text")).toBe(true);
+  });
+
+  it("does not read a definition inside a code fence", () => {
+    const blocks = parseSkillPreview("```md\n[x]: https://example.com/f\n```\n\n[x]");
+    expect(blocks[0]).toMatchObject({ type: "code", text: "[x]: https://example.com/f" });
+    expect(blocks[1].segments.every((segment) => segment.type === "text")).toBe(true);
+  });
+
+  it("keeps an unsafe reference destination literal", () => {
+    const [block] = parseSkillPreview("[bad][x]\n\n[x]: javascript:alert(1)");
+    expect(block.segments.every((segment) => segment.type === "text")).toBe(true);
+  });
+});

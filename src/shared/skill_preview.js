@@ -45,6 +45,31 @@ function unescapeLabel(label) {
   return label.replace(/\\([\\[\]])/g, "$1");
 }
 
+// A reference label is matched case-insensitively, and runs of whitespace
+// (including a line break) count as one space (CommonMark).
+function normalizeLabel(label) {
+  return String(label).trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+// [label]: destination "optional title" - a link reference definition. The
+// destination is a non-space run (with balanced parentheses) or <...>, and the
+// title may be in double quotes, single quotes or parentheses.
+const DEFINITION_PATTERN =
+  /^ {0,3}\[((?:\\.|[^\\[\]])+)\]:[ \t]*(<[^<>\n]+>|\S+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$/;
+
+/**
+ * A link reference definition on its own line, or null. Definitions are
+ * document-wide, can be used before they appear, and are not shown as text.
+ */
+function readDefinition(line) {
+  const match = String(line).match(DEFINITION_PATTERN);
+  if (!match) return null;
+  const label = normalizeLabel(unescapeLabel(match[1]));
+  const href = unescapeDestination(match[2]);
+  if (!label || !href) return null;
+  return { label, href };
+}
+
 /** True when the character at `index` is escaped by an odd run of backslashes. */
 function isEscaped(text, index) {
   let backslashes = 0;
@@ -115,6 +140,33 @@ function readDestination(text, index) {
 }
 
 /**
+ * The reference part after a link's closing bracket: [label], [] (the link text
+ * is the label) or nothing (a shortcut reference, where the link text is the
+ * label). A second bracket that is not a defined label is not a link at all,
+ * so there is no shortcut fallback in that case (CommonMark).
+ */
+function readReference(text, index, definitions, linkText) {
+  if (text[index] !== "[") {
+    const href = definitions.get(normalizeLabel(unescapeLabel(linkText)));
+    return href === undefined ? null : { length: 0, href };
+  }
+  let close = index + 1;
+  for (; close < text.length; close += 1) {
+    if (text[close] === "\\") {
+      close += 1;
+      continue;
+    }
+    // An unescaped "[" makes this label invalid, not nested.
+    if (text[close] === "[") return null;
+    if (text[close] === "]") break;
+  }
+  if (close >= text.length) return null;
+  const rawLabel = text.slice(index + 1, close);
+  const href = definitions.get(normalizeLabel(unescapeLabel(rawLabel || linkText)));
+  return href === undefined ? null : { length: close - index + 1, href };
+}
+
+/**
  * Every markdown link and autolink in `text`, in source order.
  *
  * Labels are read with a bracket stack, not a bracket-excluding pattern: a
@@ -124,7 +176,7 @@ function readDestination(text, index) {
  * link is made the earlier openers are dropped, because a link cannot contain
  * another link.
  */
-function linkMatches(text, codeRanges) {
+function linkMatches(text, codeRanges, definitions) {
   const matches = [];
   const openers = [];
   let rangeIndex = 0;
@@ -150,8 +202,11 @@ function linkMatches(text, codeRanges) {
       continue;
     }
     const open = openers.pop();
-    const destination = readDestination(text, i + 1);
-    // No destination: this bracket is literal text and its opener is spent.
+    const linkText = text.slice(open + 1, i);
+    // Inline link first, then a reference link ([text][label], [text][] or
+    // [text] with a definition); no match leaves the bracket literal text.
+    const destination =
+      readDestination(text, i + 1) ?? readReference(text, i + 1, definitions, linkText);
     if (!destination) {
       i += 1;
       continue;
@@ -161,7 +216,7 @@ function linkMatches(text, codeRanges) {
       index: open,
       length: end - open,
       raw: text.slice(open, end),
-      label: unescapeLabel(text.slice(open + 1, i)),
+      label: unescapeLabel(linkText),
       href: destination.href,
     });
     openers.length = 0;
@@ -173,12 +228,12 @@ function linkMatches(text, codeRanges) {
   return matches.sort((a, b) => a.index - b.index);
 }
 
-function withSegments(block) {
+function withSegments(block, definitions) {
   if (block.type !== "text") return block;
   const segments = [];
   const codeRanges = inlineCodeRanges(block.text);
   let last = 0;
-  for (const link of linkMatches(block.text, codeRanges)) {
+  for (const link of linkMatches(block.text, codeRanges, definitions)) {
     // A match that starts before the previous one ended is inside it; an
     // autolink in an angle-bracket destination must not be read twice.
     if (link.index < last) continue;
@@ -238,6 +293,7 @@ function stripIndent(line, indent) {
 export function parseSkillPreview(raw) {
   const text = String(raw ?? "").replace(/\r\n/g, "\n");
   const blocks = [];
+  const definitions = new Map();
   let buffer = [];
   let code = null;
   const flushText = () => {
@@ -275,9 +331,17 @@ export function parseSkillPreview(raw) {
       };
       continue;
     }
+    // A definition is only a definition at the start of a block; it cannot
+    // interrupt a paragraph, and it is consumed instead of shown as text.
+    const atBlockStart = !buffer.length || !buffer[buffer.length - 1].trim();
+    const definition = atBlockStart ? readDefinition(line) : null;
+    if (definition) {
+      if (!definitions.has(definition.label)) definitions.set(definition.label, definition.href);
+      continue;
+    }
     buffer.push(line);
   }
   if (code) blocks.push({ type: "code", language: code.language, text: code.lines.join("\n") });
   flushText();
-  return blocks.map(withSegments);
+  return blocks.map((block) => withSegments(block, definitions));
 }
