@@ -53,9 +53,13 @@ export default function SettingsTabStrip({
     ? `grid gap-1 rounded-xl bg-white/[0.04] p-1 w-full ${columnsClass}`
     : `grid gap-2 w-full ${columnsClass}`;
 
+  const selectedIndex = tabs.findIndex((tab) => tab.id === selectedId);
+  // A filtered-out selection leaves no selected tab: keep the first tab in the
+  // tab order so the tablist stays keyboard reachable.
+  const focusIndex = selectedIndex === -1 ? 0 : selectedIndex;
+
   const handleKeyDown = (event) => {
-    const index = tabs.findIndex((tab) => tab.id === selectedId);
-    const target = nextTabIndex(event.key, Math.max(index, 0), tabs.length);
+    const target = nextTabIndex(event.key, focusIndex, tabs.length);
     if (target === null) return;
     event.preventDefault();
     const next = tabs[target];
@@ -71,7 +75,7 @@ export default function SettingsTabStrip({
       onKeyDown={handleKeyDown}
       className={containerClass}
     >
-      {tabs.map((tab) => {
+      {tabs.map((tab, index) => {
         const isSelected = tab.id === selectedId;
         return (
           <button
@@ -81,7 +85,7 @@ export default function SettingsTabStrip({
             id={tabDomId(idPrefix, tab.id)}
             aria-selected={isSelected}
             aria-controls={isSelected ? panelDomId(idPrefix) : undefined}
-            tabIndex={isSelected ? 0 : -1}
+            tabIndex={index === focusIndex ? 0 : -1}
             data-testid={tab.testId}
             onClick={() => onSelect(tab.id)}
             className={`${baseClass} ${resolvedLayout} ${isSelected ? selectedClass : idleClass}`}

@@ -409,7 +409,7 @@ export const EDITOR_MODULES = [
       "src/canvas/components/bounded_number_input.jsx", "src/canvas/components/mobile_edit_sheet.jsx",
       "tests/e2e/canvas_long_press_menu.e2e.mjs", "tests/e2e/editor_keyboard_focus.e2e.mjs", "tests/e2e/mobile_a11y.e2e.mjs", "tests/e2e/mobile_touch_targets.e2e.mjs", "tests/e2e/mobile_breakpoint_surfaces.e2e.mjs",
       "tests/e2e/parameter-sliders.e2e.mjs", "tests/unit/no_size_presets.test.jsx", "tests/unit/bounded_number_input_focus.test.jsx", "src/canvas/components/ui/color_field.jsx", "src/canvas/components/inspector_primitives.jsx",
-      "src/canvas/components/design_system_cards.jsx", "src/canvas/components/design_system_actions.jsx", "tests/unit/design_system_actions_contrast.test.jsx", "tests/unit/opacity_icon_blend_bg.test.jsx",
+      "src/canvas/components/design_system_cards.jsx", "src/canvas/components/design_system_actions.jsx", "tests/unit/design_system_actions_contrast.test.jsx", "tests/unit/settings_tab_strip_roving.test.jsx", "tests/unit/opacity_icon_blend_bg.test.jsx",
       "src/canvas/components/anchored_global_popover.jsx", "src/canvas/components/global_overlay_portal.jsx",
       "src/canvas/components/deferred_editor_surface.jsx", "src/canvas/components/editor_mobile_control_targets.css",
       "src/canvas/components/editor_touch_targets.css", "src/canvas/components/editor_mobile*.css",
