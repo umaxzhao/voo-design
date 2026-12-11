@@ -391,3 +391,45 @@ describe("one trial line at a time", () => {
     expect(html).not.toContain('data-testid="agent-first-use-hint"');
   });
 });
+
+describe("a guest whose trial balance is used up", () => {
+  const count = (html, needle) => html.split(needle).length - 1;
+
+  it("offers sign-in once the balance is zero", () => {
+    // The balance line said "0 free credits left" with no next step: the
+    // guest only learned what to do after a failed send.
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::voo-trial", creditsBalance: 0,
+    });
+    expect(html).toContain("agent.guestHint.credits");
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-first-use-hint"');
+  });
+
+  it("does not call the trial used up while credits remain", () => {
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::voo-trial", creditsBalance: 5,
+    });
+    expect(html).not.toContain("agent.guestHint.credits");
+    expect(html).not.toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("keeps the guest sign-in off a signed-in balance", () => {
+    const html = render({
+      shownModelId: "credits::voo-trial", creditsBalance: 0, signedIn: true,
+    });
+    expect(html).not.toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("does not repeat the credits hint on an error that already carries it", () => {
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::voo-trial", creditsBalance: 0,
+      error: "Out of VOO credits", errorCode: "insufficientCredits", creditsError: true,
+    });
+    expect(count(html, "agent.guestHint.credits")).toBe(1);
+    expect(count(html, 'data-testid="agent-credits-signin-btn"')).toBe(1);
+  });
+});

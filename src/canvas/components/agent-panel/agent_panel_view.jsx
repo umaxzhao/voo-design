@@ -163,6 +163,10 @@ export default function AgentPanelView({
   // Both account hints end in the same next step, so both carry the sign-in
   // button; a hint that only says "sign in" with no button would be a dead end.
   const guestAccountHint = guestHint != null && ACCOUNT_REQUIRED_HINTS.has(guestHint);
+  // A known zero balance is the same news as the credits error, just before a
+  // send: nothing is left and the only next step is signing in.
+  const trialExhausted =
+    !signedIn && isTrialModel && typeof creditsBalance === "number" && creditsBalance <= 0;
   const handleComposerChange = (event) => {
     historyIndexRef.current = -1;
     historyDraftRef.current = "";
@@ -502,9 +506,28 @@ export default function AgentPanelView({
       {isTrialModel && typeof creditsBalance === "number" ? (
         <div
           data-testid="agent-credits-balance"
-          className="mx-4 mb-2 text-[11px] text-neutral-400"
+          className="mx-4 mb-2 flex flex-wrap items-center gap-2 text-[11px] text-neutral-400"
         >
-          {t("agent.creditsRemaining", { count: creditsBalance })}
+          <span>{t("agent.creditsRemaining", { count: creditsBalance })}</span>
+          {trialExhausted && !error ? (
+            <>
+              <span data-testid="agent-guest-hint" className="opacity-80">
+                {t("agent.guestHint.credits")}
+              </span>
+              <button
+                type="button"
+                data-testid="agent-credits-signin-btn"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent("voo:open-settings", { detail: { tab: "account" } }),
+                  )
+                }
+                className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
+              >
+                {t("credits.signInToContinue")}
+              </button>
+            </>
+          ) : null}
         </div>
       ) : null}
       {error && (
