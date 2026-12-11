@@ -119,7 +119,9 @@ const storedText = (bytes) => {
   return pageDoc.nodes.find((node) => node.id === "node-a").text;
 };
 
-describe("durability under a kill", () => {
+// Each case kills a real writer process mid-save (~1.2 s alone), which exceeds
+// the 5 s default when the full suite runs in parallel.
+describe("durability under a kill", { timeout: 30_000 }, () => {
   let storage;
 
   beforeEach(() => {
