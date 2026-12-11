@@ -127,6 +127,20 @@ export function handleTreeNavigationKeyDown({
   };
 
   if (key === "Home" || key === "End") {
+    if (shiftKey) {
+      // Range selection only spans layers of the active canvas, so a shifted
+      // jump goes to that edge instead of collapsing onto a canvas row.
+      const selectable = items.filter(
+        (item) => item.type === "layer" && item.canvasId === activeCanvasId,
+      );
+      if (callbacks.onSelectRange && anchorLayerId && selectable.length > 0) {
+        const target =
+          key === "Home" ? selectable[0] : selectable[selectable.length - 1];
+        callbacks.onSelectRange(anchorLayerId, target.layerId);
+        return { handled: true, nextFocusedKey: target.key };
+      }
+      return { handled: true, nextFocusedKey: currentFocusedKey };
+    }
     return focusItem(key === "Home" ? items[0] : items[items.length - 1]);
   }
 
