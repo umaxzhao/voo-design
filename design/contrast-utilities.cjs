@@ -3,6 +3,10 @@ const T = require("./tokens.cjs");
 // overrides none of them), so the shade a class names is read from there
 // rather than copied into tokens.cjs and left to drift.
 const TAILWIND_COLORS = require("tailwindcss/colors");
+// The hue families that carry meaning (Design.md §2). They are both text
+// colours and washes, so one list feeds the foreground and background matchers
+// and the two can never disagree about which hues exist.
+const SEMANTIC_HUES = [...T.ALLOWED_HUES].filter((hue) => hue !== "neutral");
 
 // Capture state variants separately: a hover background cannot excuse text
 // that is invisible before hover. Alpha must be measured after compositing.
@@ -15,8 +19,13 @@ const COLOR_UTILITY =
 // Tailwind's surface.canvas is the stage colour; every other role shares its
 // name with tokens.SURFACE.
 const SURFACE_ROLE = { canvas: "stage" };
-const BACKGROUND_UTILITY =
-  /^(.*?)bg-(?:\[(#[0-9a-f]{3,8})\]|neutral-(\d{2,3})|(white|black)|surface-(canvas|card|panel|raised|hover))(?:\/(\d{1,3}|\[0?\.\d+\]))?$/i;
+// A semantic wash (`bg-amber-500/10`) is a surface too: Design.md §2 pairs it
+// with semantic text, and measuring that text against the darker panel let a
+// sub-3:1 pair pass.
+const BACKGROUND_UTILITY = new RegExp(
+  `^(.*?)bg-(?:\\[(#[0-9a-f]{3,8})\\]|neutral-(\\d{2,3})|(white|black)|surface-(canvas|card|panel|raised|hover)|(${SEMANTIC_HUES.join("|")})-(\\d{2,3}))(?:\\/(\\d{1,3}|\\[0?\\.\\d+\\]))?$`,
+  "i",
+);
 // Named neutral text tones are measured too: the step floor (neutral-500 for
 // text, neutral-400 for placeholders) is derived from the panel, so the same
 // tone can fall under the floor on a lighter wash. Steps the static rules
@@ -36,7 +45,6 @@ const ALPHA_TEXT_UTILITY =
 // components, but nothing measured them: the static tone rule only knows
 // neutral steps, and the hex and alpha rules need a hex or white/black.
 // `text-rose-400/80` is 2.99:1 on the hover surface, under the 3:1 floor.
-const SEMANTIC_HUES = [...T.ALLOWED_HUES].filter((hue) => hue !== "neutral");
 const SEMANTIC_TEXT_UTILITY = new RegExp(
   `^(.*?)(placeholder:text-|placeholder-|text-)(${SEMANTIC_HUES.join("|")})-(\\d{2,3})(?:\\/(\\d{1,3}|\\[0?\\.\\d+\\]))?$`,
   "i",
@@ -83,7 +91,7 @@ function backgroundFor(tokens, variant) {
   for (const token of tokens) {
     const match = BACKGROUND_UTILITY.exec(token);
     if (!match) continue;
-    const [, prefix, hex, step, plain, surface, opacity] = match;
+    const [, prefix, hex, step, plain, surface, hue, hueStep, opacity] = match;
     const color =
       hex ||
       (step
@@ -94,7 +102,9 @@ function backgroundFor(tokens, variant) {
             ? "#000000"
             : surface
               ? T.SURFACE[SURFACE_ROLE[surface] ?? surface]
-              : null);
+              : hue
+                ? TAILWIND_COLORS[hue.toLowerCase()]?.[hueStep]
+                : null);
     if (!color) continue;
     const alpha = opacityPeak(opacity);
     if (!prefix) base = composite(color, alpha, T.SURFACE.panel) || base;

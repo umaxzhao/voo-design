@@ -152,6 +152,24 @@ describe("contrast on translucent surfaces", () => {
     expect(Number.parseFloat(violation.data.ratio)).toBeLessThan(4.5);
   });
 
+  it("measures semantic hue text against the semantic wash it sits on", () => {
+    // Design.md §2 pairs a low-saturation wash with semantic text
+    // (`bg-amber-500/10 text-amber-500/50`), but backgroundFor only knew hex,
+    // neutral, white/black and surface grounds: the hue wash fell back to the
+    // darker panel, where amber-500/50 passes at 3.00:1 while it is 2.85:1 on
+    // the wash it actually sits on.
+    const [violation] = contrastViolations(
+      "bg-amber-500/10 text-amber-500/50",
+    );
+    expect(violation).toBeDefined();
+    expect(violation.messageId).toBe("contrastTextHue");
+    expect(violation.data.background).not.toBe(tokens.SURFACE.panel);
+    expect(Number.parseFloat(violation.data.ratio)).toBeLessThan(3);
+    // The suggestion stays in the same hue family so the warning keeps its
+    // meaning after the fix.
+    expect(violation.data.replacement).toMatch(/^text-amber-/);
+  });
+
   it("keeps legible semantic hue text clean", () => {
     expect(contrastViolations("text-rose-400 bg-surface-raised")).toEqual([]);
     expect(contrastViolations("text-emerald-400")).toEqual([]);
