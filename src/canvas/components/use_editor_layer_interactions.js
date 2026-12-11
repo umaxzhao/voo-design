@@ -1,3 +1,4 @@
+import { BACKGROUND_TREE_KEY } from "./editor_canvas_tree_items.js";
 import { resolveCurrentTreeKey, computeActiveDescendantId, getTreeSelectionSignature, handleTreeNavigationKeyDown, controlOwnsListKey, revealSelectionInTree } from "./editor_canvas_tree_nav.js";
 import { useEffect, useRef } from "react";
 import { usePropertyCommit } from "./editor_properties/use_property_commit.js";
@@ -84,7 +85,7 @@ export default function useEditorLayerInteractions(model) {
   } = model;
   const effectiveCanvasId = activeCanvasId || "default";
   const currentSelectionKey = getSelectionKey(effectiveCanvasId);
-  const fallbackTreeKey = selectedIds.length === 1 ? `layer-${effectiveCanvasId}-${selectedIds[0]}` : isBackgroundSelected ? "canvas-background" : activeIndex >= 0 ? `layer-${effectiveCanvasId}-${objects[activeIndex]?.id}` : activeCanvasId ? `canvas-${activeCanvasId}` : null;
+  const fallbackTreeKey = selectedIds.length === 1 ? `layer-${effectiveCanvasId}-${selectedIds[0]}` : isBackgroundSelected ? BACKGROUND_TREE_KEY : activeIndex >= 0 ? `layer-${effectiveCanvasId}-${objects[activeIndex]?.id}` : activeCanvasId ? `canvas-${activeCanvasId}` : null;
   const currentTreeKey = resolveCurrentTreeKey({
     focusedTreeKey,
     focusedSelectionKey,
@@ -355,7 +356,7 @@ export default function useEditorLayerInteractions(model) {
           onSelectCanvasLayer?.(canvasId, layerId);
         },
         onSelectBackground: () => {
-          focusTreeItem(`background-${effectiveCanvasId}`, `${effectiveCanvasId}:background`);
+          focusTreeItem(BACKGROUND_TREE_KEY, `${effectiveCanvasId}:background`);
           onSelectBackground?.();
         },
         onSelectRange: (anchorId, targetId) => {
