@@ -42,6 +42,7 @@ import {
   skillWriteResult,
   shouldAnnounceEmptySearch,
   shouldApplySearchChange,
+  shouldSubmitOnEnter,
   SKILL_SOURCE_COLORS,
   sliceSkillsForRender,
   uninstallSkill,
@@ -52,6 +53,7 @@ import {
   resolveAgentSkills,
   resolveExternalSkillPacks,
   resolveGroupOrder,
+  saveExternalSkillPackVersion,
   setExternalSkillPackStatus,
   setExternalSkillPackVersion,
   SKILL_FILE_VERSION,
@@ -1444,6 +1446,46 @@ describe("skill error code documentation", () => {
   });
 });
 
+describe("saveExternalSkillPackVersion", () => {
+  const pack = EXTERNAL_SKILL_PACKAGES[0];
+
+  it("passes the next pack state to the writer and reports success", async () => {
+    const writes = [];
+    const result = await saveExternalSkillPackVersion(
+      async (next) => {
+        writes.push(next);
+        return true;
+      },
+      undefined,
+      pack.id,
+      pack.version,
+    );
+    expect(result.ok).toBe(true);
+    expect(result.state[pack.id].version).toBe(pack.version);
+    expect(writes).toEqual([result.state]);
+  });
+
+  it("reports a rejected write without throwing", async () => {
+    const stored = setExternalSkillPackVersion(undefined, pack.id, "1.0.0");
+    const result = await saveExternalSkillPackVersion(async () => false, stored, pack.id, pack.version);
+    expect(result.ok).toBe(false);
+    expect(result.state[pack.id].version).toBe(pack.version);
+  });
+
+  it("keeps the stored state when the writer throws", async () => {
+    const stored = setExternalSkillPackVersion(undefined, pack.id, "1.0.0");
+    const result = await saveExternalSkillPackVersion(
+      async () => {
+        throw new Error("storage unavailable");
+      },
+      stored,
+      pack.id,
+      pack.version,
+    );
+    expect(result).toEqual({ ok: false, state: stored });
+  });
+});
+
 describe("packRefreshNotice", () => {
   it("maps the refresh result to one message", () => {
     expect(packRefreshNotice({ state: "outdated" }, true)).toBe("agent.skills.packUpdated");
@@ -1520,6 +1562,14 @@ describe("shouldAnnounceEmptySearch", () => {
     expect(shouldAnnounceEmptySearch({ empty: false, query: "zzz", previouslyEmpty: false })).toBe(false);
     expect(shouldAnnounceEmptySearch({ empty: true, query: "   ", previouslyEmpty: false })).toBe(false);
     expect(shouldAnnounceEmptySearch()).toBe(false);
+  });
+});
+
+describe("shouldSubmitOnEnter", () => {
+  it("does not submit while an IME composition is in progress", () => {
+    expect(shouldSubmitOnEnter(true)).toBe(false);
+    expect(shouldSubmitOnEnter(false)).toBe(true);
+    expect(shouldSubmitOnEnter(undefined)).toBe(true);
   });
 });
 

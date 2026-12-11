@@ -337,3 +337,107 @@ and WebView2 cannot create a window there. The `EBWebView` error is from a
 second instance in another user context, not from the main app (see the
 WebView2 investigation above). GPU FPS on Windows native was therefore not
 measured; the WSL endpoint covers the RTX 3090 numbers.
+
+## addTextAt Chinese text (release/consolidate-3)
+
+Reproduced on `a1a2bfec…`: `addTextAt({text:"中文验收"})` creates a text node
+whose `text` reads `null` from both `getDocument().nodes` and `getNode()`.
+Root cause: a pending style spread was applied *after* the node so a stale
+`text` field of the style would win and erase the caller's text. The fix
+re-applies the caller's `text` after the style spread.
+
+- Regression test `tests/unit/add_text_at_text.test.js` (4 cases incl. empty
+  creation) passes with the fix and relies on the spread order fix.
+- Live browser retest on `0a31e2606` (editor confirmed mounted, Vite stable):
+  text/pen/select all store `docText = 中文验收` and `getNodeText = 中文验收`,
+  twice (two runs). Before the fix the same probe returned `null`. PASS.
+
+## Windows + WSL matrix (2026-12-11, `0a31e2606`)
+
+Windows reached from WSL via `powershell.exe`/`cmd.exe`:
+`whoami = umax\root`, 102,940,545,024 B RAM, Windows build 10.0.26300,
+RTX 3090 24,576 MiB. Windows Chrome (headless, CDP 9334) drove
+`https://voo.run/editor/` from a Windows Node script
+(`C:\Data\win-accept\win-matrix.cjs`); the installed Tauri app
+(`C:\Program Files\VOO Design\voo-design-tauri.exe`) was also launched.
+
+| Step | Windows Chrome (voo.run) | Windows native app | WSL (headless browser, local build) |
+| --- | --- | --- | --- |
+| Open editor | PASS | SKIP | PASS |
+| New document | PASS | SKIP | PASS (reset doc) |
+| Draw rectangle | PASS | SKIP | PASS |
+| Select and move | PASS | SKIP | PASS |
+| Undo | PASS | SKIP | PASS |
+| Export PNG | PASS (`Design 1.png`, 21,916 B) | SKIP | PASS |
+| Chinese input | PASS (`insertText`) | SKIP | PASS (`addTextAt`, two runs) |
+| IME | SKIP (headless) | SKIP | synthetic composition PASS; real IME SKIP |
+
+- Windows native is SKIP: the SSH session is session 0, WebView2 cannot create
+  a window (`MainWindowTitle` empty after 20 s, `EBWebView` absent afterwards).
+  There was no `EBWebView` to rename.
+- WSL `undo` was FAIL in the programmatic probe because `addRectAt` uses
+  `commit: false`. Retested with real pointer gestures (draw, drag, Ctrl+Z):
+  node created at (50,50) 150x130, moved to (110,90), undo returned it to
+  (50,50). Two consecutive runs. PASS.
+- GPU FPS (WSL, RTX 3090, headed): this run reports the hardware renderer
+  (`ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 3090))`) but the
+  harness exits 1 before completing; earlier full runs measured
+  pan/zoom/drag 59.38 FPS, p95 16.9 ms.
+
+## Remaining items rechecked (2026-12-11)
+
+- **Six previously failing unit tests: no longer present.** At
+  `d62919043` the case files `component_property_apply.test.js` and
+  `voo_design_skill_migration.test.js` no longer exist; the exports they
+  expected are now present (`applyComponentProperties`,
+  `resolveInstanceComponentProperties`, `getDefaultInstalledAgentSkills`,
+  `ensureUniversalSkills`). Root cause was the earlier refactor commits that
+  renamed/removed those exports; not a Linux issue, and nothing remains to run.
+- **App-level OS drag-and-drop: still SKIP.** A debug (non-release) build was
+  produced (`src-tauri/target/debug/voo-design-tauri`, 199 MB) and launched with
+  `WEBKIT_INSPECTOR_SERVER=127.0.0.1:9222` under Xvfb/fluxbox: nothing listens on
+  9222 and the app log has no inspector error. This Tauri build has no devtools
+  feature flag in `Cargo.toml` (`tauri = { features = [] }`); enabling it and
+  using a WebKit inspector client is required. The Xdnd transport itself is
+  verified (see boundaries doc).
+- **Tray icon**: still not implemented (no TrayIcon code/config; tray feature
+  off); a tray host is also absent under fluxbox.
+
+## Release candidate retest (release/consolidate-3, 2026-12-11)
+
+Tested SHA `7eb371bfe9cdf68592e422c0b89fd721f53e487b` (the branch moved past
+`79bce5e83` during the run; 1546 commits ahead of main). Fresh worktree,
+`npm ci` 587 packages, `git lfs pull` OK (4,866,428 B).
+
+| Item | Result |
+| --- | --- |
+| One-click GUI acceptance (`scripts/accept-linux.sh`) | PASS (all steps; one earlier run failed at `cargo metadata` because the toolchain was not on PATH - environment tooling, not the product) |
+| Open / save dialogs | PASS / PASS |
+| Page load (open document) | PASS (mean 0.369, poster OCR) |
+| Export matrix (PPTX/PDF/SVG/PNG, 22 pages) | PASS |
+| Full unit suite | 7753 passed / **11 failed**: `concurrent_editing_qa` x6, `kill_during_save_qa` x1, `ime_regression_e2e` x1, `draft_format_recovery_qa` x1, `bidi_visual_qa` x1, `adversarial_isolation_electron_safety` x1 |
+| IME composition e2e | FAIL as a locator timeout (`textarea[aria-label="title"]` never visible); earlier revision passed with the same test, so this is a candidate regression to triage on the release branch, not a Linux tooling artifact |
+| Previously named six tests | **No longer present.** Both files are gone and their expected exports (`applyComponentProperties`, `resolveInstanceComponentProperties`, `getDefaultInstalledAgentSkills`, `ensureUniversalSkills`) exist in the release tree. Nothing to classify as a Linux defect; vitest exits "No test files found" |
+| GPU FPS (headed, RTX 3090) | not rerun this round |
+
+No product code changed for this retest.
+
+## Release consolidate retest 2 (4d37f49f1)
+
+Built and tested at `4d37f49f1580b6620625b97cedd84cd0756d5f7c` (2026-12-11
+23:33 +0800, "feat(agent): expire the cached balance and align guest hints"),
+1546 commits ahead of main. The branch moved during the run
+(`79bce5e83` -> `4d37f49f1`); this record is for `4d37f49f1`.
+
+| Item | Result | Evidence |
+| --- | --- | --- |
+| One-click GUI acceptance | PASS | open/save dialogs, document open, 48 unit tests |
+| Open dialog | PASS | `Open file`, 752 colors |
+| Save dialog | PASS | zenity, 1267 colors, document unchanged |
+| Open document (command line) | PASS | mean 0.369, poster OCR |
+| Export matrix | PASS | 22 pages PPTX/PDF/SVG/PNG |
+| Chinese `addTextAt` | PASS | `docText`/`getNodeText` = `中文验收` (two runs, previous round) |
+| IME composition e2e | **FAIL (both runs)** | `textarea[aria-label="title"]` never visible. Diagnostic: double-click at (498.5, 337) on the 33x30 node creates no textarea and no contenteditable. Root cause: the editable overlay is not created for this interaction - a product regression on the release branch, not a Linux/headless artifact. Owner: the text-editing session owner |
+| Previously named 11 failures | **2 still fail, 9 gone or fixed** | twice each: `adversarial_isolation_electron_safety` still fails but only because `VOO_LEAK_CHECK_PATH` is unset (test-harness precondition, not code); `bidi_visual_qa` still fails (vertical CJK diffRatio 0.046 > 0.02). The other 9 (concurrent editing x6, kill-during-save, draft recovery, IME regression file) now pass |
+
+No product code changed for this retest.

@@ -1,7 +1,7 @@
 // Narrow-screen layout and keyboard reachability of the skills settings panel.
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { EXTERNAL_SKILL_PACKAGES } from "../../src/shared/agent_skills.js";
+import { EXTERNAL_SKILL_PACKAGES, getDefaultInstalledAgentSkills } from "../../src/shared/agent_skills.js";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
 const width = Number(process.env.VOO_E2E_WIDTH || 390);
@@ -9,13 +9,19 @@ const height = width < 600 ? 844 : 1000;
 
 await withEditorBrowser(
   async ({ page }) => {
-    await page.getByRole("button", { name: "Settings" }).first().click();
-    await page.waitForTimeout(300);
-    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
-    await page.waitForTimeout(300);
-    await page.getByTestId("mcp-skills-tab-skills").focus();
-    await page.keyboard.press("Enter");
-    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    const openSkillsTab = async () => {
+      const settings = page.getByRole("button", { name: "Settings" }).first();
+      await settings.waitFor({ state: "visible", timeout: 10_000 });
+      await settings.click();
+      await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
+      const tab = page.getByTestId("mcp-skills-tab-skills");
+      await tab.waitFor({ state: "visible", timeout: 10_000 });
+      await tab.focus();
+      await page.keyboard.press("Enter");
+      await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    };
+
+    await openSkillsTab();
     const active = () =>
       page.evaluate(() => document.activeElement?.getAttribute("data-testid") || document.activeElement?.tagName || "NONE");
 
@@ -96,6 +102,65 @@ await withEditorBrowser(
     await page.keyboard.press("Enter");
     await page.getByTestId(`agent-skill-external-status-${EXTERNAL_SKILL_PACKAGES[0].id}`).waitFor({ timeout: 5_000 });
     await packRow.getByRole("button", { name: /Cancel|取消/ }).click();
+
+    const packIdForFocus = EXTERNAL_SKILL_PACKAGES[0].id;
+    const installForFocus = page.getByTestId(`agent-skill-install-${packIdForFocus}`);
+    await installForFocus.focus();
+    await page.keyboard.press("Enter");
+    await page.getByTestId(`agent-skill-external-status-${packIdForFocus}`).waitFor({ timeout: 5_000 });
+    assert.equal(await active(), `agent-skill-copy-${packIdForFocus}`, "installing focuses the command actions");
+    await packRow.getByRole("button", { name: /Cancel|取消/ }).focus();
+    await page.keyboard.press("Enter");
+    await installForFocus.waitFor({ timeout: 5_000 });
+    assert.equal(await active(), `agent-skill-install-${packIdForFocus}`, "cancelling returns focus to install");
+
+    // A storage failure while refreshing a pack rolls the version back.
+    const packId = EXTERNAL_SKILL_PACKAGES[0].id;
+    await page.evaluate(
+      ([packId, defaults]) => {
+        const packName = document.querySelector(`[data-testid="agent-skill-external-${packId}"] span`)?.textContent?.trim();
+        const storedSkills = localStorage.getItem("agent.skills");
+        const skills = storedSkills ? JSON.parse(storedSkills) : [...defaults];
+        if (!skills.some((skill) => skill.id === packId)) {
+          skills.push({ id: packId, name: packName || "Appllama Skills", description: "", content: "pack body", enabled: true });
+        }
+        localStorage.setItem("agent.skills", JSON.stringify(skills));
+        localStorage.setItem(
+          "agent.externalSkillPacks",
+          JSON.stringify({ [packId]: { status: "installable", requestedAt: null, version: "1.0.0" } }),
+        );
+      },
+      [packId, getDefaultInstalledAgentSkills()],
+    );
+    await page.reload();
+    await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
+    await openSkillsTab();
+    const versionLine = page.getByTestId(`agent-skill-external-version-${packId}`);
+    assert.match(await versionLine.textContent(), /v1\.0\.0/, "the outdated version is shown");
+    await page.evaluate(() => {
+      window.__originalSetItem = localStorage.setItem;
+      localStorage.setItem = () => {
+        throw new DOMException("quota", "QuotaExceededError");
+      };
+    });
+    await page.getByTestId(`agent-skill-external-refresh-${packId}`).click();
+    await page.getByTestId("agent-skills-error").waitFor({ timeout: 5_000 });
+    assert.match(await page.getByTestId("agent-skills-error").textContent(), /storage|存储/i);
+    assert.match(await versionLine.textContent(), /v1\.0\.0/, "the failed refresh keeps the old version");
+    await page.evaluate(() => {
+      localStorage.setItem = window.__originalSetItem;
+    });
+    await page.getByTestId("agent-skills-retry").click();
+    await page.waitForTimeout(300);
+    assert.equal(await page.getByTestId("agent-skills-error").count(), 0, "the retry clears the error");
+    assert.match(await versionLine.textContent(), /up to date|已是最新/, "the retry applies the update");
+    await page.evaluate((packId) => {
+      const skills = JSON.parse(localStorage.getItem("agent.skills") || "[]").filter((skill) => skill.id !== packId);
+      localStorage.setItem("agent.skills", JSON.stringify(skills));
+    }, packId);
+    await page.reload();
+    await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
+    await openSkillsTab();
 
     const report = await page.evaluate(() => {
       const box = (el) => {
@@ -308,13 +373,7 @@ await withEditorBrowser(
     assert.equal(await page.getByTestId("agent-skills-group-builtin").getAttribute("aria-expanded"), "false");
     await page.reload();
     await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
-    await page.getByRole("button", { name: "Settings" }).first().click();
-    await page.waitForTimeout(300);
-    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
-    await page.waitForTimeout(300);
-    await page.getByTestId("mcp-skills-tab-skills").focus();
-    await page.keyboard.press("Enter");
-    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    await openSkillsTab();
     assert.equal(
       await page.getByTestId("agent-skills-group-builtin").getAttribute("aria-expanded"),
       "false",
@@ -414,6 +473,20 @@ await withEditorBrowser(
     assert.equal(await active(), "agent-skill-name-input", "editing focuses the name field");
     const nameInput = editForm.locator("input").first();
     assert.equal(await nameInput.inputValue(), "Narrow Skill", "the edit form is prefilled");
+    // Enter confirms an IME candidate; it must not submit the form mid-composition.
+    await nameInput.evaluate((input) => {
+      input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+      setValue.call(input, "   ");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.keyboard.press("Enter");
+    assert.equal(await page.getByTestId("agent-skills-error").count(), 0, "Enter during composition does not submit");
+    await nameInput.evaluate((input) => {
+      const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+      setValue.call(input, "Renamed Skill");
+      input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "Renamed Skill" }));
+    });
     await nameInput.fill("Renamed Skill");
     await editForm.locator('button[type="submit"]').click();
     await page.waitForTimeout(200);
@@ -523,13 +596,7 @@ await withEditorBrowser(
     assert.notEqual(checkedAfterClick, checkedBeforeReload, "the row switch toggles");
     await page.reload();
     await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
-    await page.getByRole("button", { name: "Settings" }).first().click();
-    await page.waitForTimeout(300);
-    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
-    await page.waitForTimeout(300);
-    await page.getByTestId("mcp-skills-tab-skills").focus();
-    await page.keyboard.press("Enter");
-    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    await openSkillsTab();
     const reopenedSwitch = page.locator(`[data-testid="agent-skill-item-${id}"] [role="switch"]`);
     assert.equal(
       await reopenedSwitch.getAttribute("aria-checked"),
@@ -573,13 +640,7 @@ await withEditorBrowser(
     await page.waitForTimeout(150);
     await page.reload();
     await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
-    await page.getByRole("button", { name: "Settings" }).first().click();
-    await page.waitForTimeout(300);
-    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
-    await page.waitForTimeout(300);
-    await page.getByTestId("mcp-skills-tab-skills").focus();
-    await page.keyboard.press("Enter");
-    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    await openSkillsTab();
     assert.equal(await page.getByTestId(toggleA).getAttribute("aria-pressed"), "false", "the first rapid toggle persisted");
     assert.equal(await page.getByTestId(toggleB).getAttribute("aria-pressed"), "false", "the second rapid toggle persisted");
 
@@ -590,7 +651,15 @@ await withEditorBrowser(
     await page.keyboard.press("Enter");
     await page.waitForTimeout(200);
     assert.equal(await page.getByTestId(`agent-skill-item-${id}`).count(), 0, "keyboard removes the skill");
+    assert.match(await active(), /agent-skills-list|agent-skill-/, "focus stays in the list after removal");
     assert.match(await page.getByTestId("agent-skills-announcer").textContent(), /removed|已移除/, "removal is announced");
+
+    // Cmd/Ctrl+F focuses the search field from anywhere in the panel.
+    await page.getByTestId("agent-skills-group-builtin").focus();
+    await page.keyboard.press("Control+f");
+    assert.equal(await active(), "agent-skills-search", "Cmd/Ctrl+F focuses the search field");
+    const labelledSearch = page.getByLabel(/Search skills|搜索 Skill/).first();
+    assert.equal(await labelledSearch.getAttribute("data-testid"), "agent-skills-search", "the search field has an accessible name");
 
     // IME composition must not filter until the text is committed.
     const ensureExpanded = async (group) => {
@@ -637,13 +706,7 @@ await withEditorBrowser(
     assert.deepEqual(await headerOrder(), ["external", "builtin", "installed"], "moving up reorders the visible groups");
     await page.reload();
     await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
-    await page.getByRole("button", { name: "Settings" }).first().click();
-    await page.waitForTimeout(300);
-    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
-    await page.waitForTimeout(300);
-    await page.getByTestId("mcp-skills-tab-skills").focus();
-    await page.keyboard.press("Enter");
-    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 20_000 });
+    await openSkillsTab();
     assert.deepEqual(await headerOrder(), ["external", "builtin", "installed"], "the group order survives a reload");
     await page.getByTestId("agent-skills-search").fill("frontend");
     assert.deepEqual(await headerOrder(), ["builtin"], "filtering hides groups without matches");

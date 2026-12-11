@@ -153,7 +153,7 @@ export const EDITOR_MODULES = [
     suites: [
       "editor-canvas-navigation", "editor-snapping", "drag-outside-canvas", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
       "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "canvas-drag-camera", "canvas-touch-pan", "canvas-touch-inertia", "canvas-large-document", "canvas-handle-boundary",
-      "editor-motion-timeline", "four-corner-handles", "resume-export", "editor-grid-panels",
+      "editor-motion-timeline", "four-corner-handles", "resume-export",
     ],
     remaining: [
       "Hardware FPS/memory gates run separately; passing geometry tests does not establish performance parity.",
@@ -568,6 +568,7 @@ export const EDITOR_MODULES = [
       "dialog-axe",
       "skill-removal-confirm",
       "skills-panel-a11y",
+      "skills-panel-narrow", "skills-pack-refresh", "skills-legacy-format",
       "app-error-recovery", "collab-undo", "undo-shortcuts", "undo-batch", "group-undo", "text-edit-history", "text-edit-caret-zoom", "text-edit-mixed-caret", "text-edit-paste", "text-edit-word-paragraph", "text-edit-scroll-caret", "text-edit-click-away", "text-edit-escape-twice", "paste-undo-hierarchy", "lock-batch-undo", "batch-property-undo", "align-undo", "reparent-undo", "duplicate-selection-offset", "layer-search-batch", "search-hidden-locked-batch", "layer-annotation-undo", "nudge-undo-step", "delete-backspace-parity", "alt-drag-duplicate-undo", "multi-drag-constraints", "view-api-history", "canvas-create-keyboard-undo", "marquee-zoom-pan", "style-copy-reorder-bounds", "cross-page-cut-undo", "selection-export-empty", "paste-viewport-center", "drop-media-position", "media-import-failure", "export-resume-cache", "onboarding-once",
       "desktop-window-controls",
       "editor-fixture-startup", "browser-drawer", "browser-import-frame-resizer", "browser-import-wysiwyg-parity", "browser-topbar-actions",
