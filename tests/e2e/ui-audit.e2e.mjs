@@ -6,6 +6,7 @@
 //   node tests/e2e/ui-audit.e2e.mjs                 # audit
 //   UPDATE_UI_BASELINES=1 node tests/e2e/ui-audit.e2e.mjs   # accept new look
 import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
@@ -23,6 +24,10 @@ const TOUCH_WIDTH = 768;
 const MIN_TOUCH_TARGET = 44;
 const BASELINE_DIR = fileURLToPath(new URL(`./ui-baselines/${process.platform}/`, import.meta.url));
 const OUTPUT_DIR = process.env.VOO_UI_AUDIT_OUT || join(tmpdir(), "voo-ui-audit");
+const updating = process.env.UPDATE_UI_BASELINES === "1";
+if (!updating && !existsSync(BASELINE_DIR)) {
+  throw new Error(`No UI baselines for ${process.platform} at ${BASELINE_DIR}. Run UPDATE_UI_BASELINES=1 on ${process.platform}, review the screenshots, and commit that platform's set; pixel comparison is not cross-platform.`);
+}
 
 const settle = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 const waitReady = (page) => page.waitForFunction(() => document.querySelector('[data-testid="design-editor"] [data-open-guard]')
@@ -161,6 +166,7 @@ const STATES = [
 const violations = [];
 const visualChanges = [];
 const created = [];
+const missing = [];
 const skippedStates = [];
 let compared = 0;
 let maxPassedRatio = 0;
@@ -197,6 +203,7 @@ await withEditorBrowser(async ({ page, tool }) => {
             const shot = await stableScreenshot(page);
             const result = await compareScreenshot(shot, { name: label, baselineDir: BASELINE_DIR, outputDir: OUTPUT_DIR });
             if (result.status === "created") created.push(label);
+            else if (result.status === "missing") missing.push(result);
             else if (result.status === "changed") visualChanges.push(result);
             else { compared += 1; maxPassedRatio = Math.max(maxPassedRatio, result.ratio); }
           }
@@ -221,8 +228,11 @@ for (const entry of grouped.values()) {
 for (const change of visualChanges) {
   process.stdout.write(`VISUAL ${change.name}: ${change.reason}\n  actual ${change.actualPath}${change.diffPath ? `\n  diff   ${change.diffPath}` : ""}\n`);
 }
+for (const entry of missing) {
+  process.stdout.write(`MISSING ${entry.name}: ${entry.reason}\n`);
+}
 process.stdout.write(`${JSON.stringify({
-  layoutIssues: grouped.size, visualChanges: visualChanges.length, screenshotsCompared: compared, maxPassedRatio, statesNotApplicable: skippedStates,
+  layoutIssues: grouped.size, visualChanges: visualChanges.length, missingBaselines: missing.length, screenshotsCompared: compared, maxPassedRatio, statesNotApplicable: skippedStates,
   baselinesCreated: created.length, outputDir: OUTPUT_DIR,
 })}\n`);
-if (grouped.size || visualChanges.length) process.exitCode = 1;
+if (grouped.size || visualChanges.length || missing.length) process.exitCode = 1;

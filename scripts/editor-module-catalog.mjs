@@ -405,6 +405,7 @@ export const EDITOR_MODULES = [
       "src/canvas/components/editor_export_dialog.jsx", "tests/unit/export_dialog.test.jsx",
       "tests/e2e/inspector-export-formats.e2e.mjs",
       "src/index.css", "src/theme-light.css", "src/canvas/components/ui/*", "design/*", "eslint-rules/design-system.cjs", "scripts/check-design.mjs",
+      "tests/e2e/ui-audit.e2e.mjs", "tests/e2e/ui-screenshot-baseline.mjs", "tests/e2e/ui-layout-scanner.mjs", "tests/e2e/ui-baselines/README.md", "tests/unit/ui_screenshot_baseline.test.js",
     ],
     related: [
       "selection", "layers", "text", "images", "layout",
