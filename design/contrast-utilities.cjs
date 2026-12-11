@@ -4,8 +4,12 @@ const T = require("./tokens.cjs");
 // that is invisible before hover. Alpha must be measured after compositing.
 const COLOR_UTILITY =
   /^(.*?)(text|stroke|fill|placeholder|placeholder:text)-\[(#[0-9a-f]{3,8})\](?:\/(\d{1,3}))?$/i;
+// Surfaces are not only opaque hexes and neutral steps: the sanctioned raised
+// and hover grounds are alpha washes (`bg-white/[0.08]`, `bg-white/10`). A wash
+// is lighter than the panel, so ignoring it measured text against a darker
+// ground than it actually sits on and let sub-3:1 pairs pass.
 const BACKGROUND_UTILITY =
-  /^(.*?)bg-(?:\[(#[0-9a-f]{3,8})\]|neutral-(\d{2,3}))(?:\/(\d{1,3}))?$/i;
+  /^(.*?)bg-(?:\[(#[0-9a-f]{3,8})\]|neutral-(\d{2,3})|(white|black))(?:\/(\d{1,3}|\[0?\.\d+\]))?$/i;
 
 function composite(hex, suffix, background) {
   const rgb = T.hexToRgb(hex);
@@ -37,9 +41,25 @@ function backgroundFor(tokens, variant) {
   for (const token of tokens) {
     const match = BACKGROUND_UTILITY.exec(token);
     if (!match) continue;
-    const [, prefix, hex, step, alpha] = match;
-    const color = hex || T.NEUTRAL_SCALE[step];
+    const [, prefix, hex, step, plain, opacity] = match;
+    const color =
+      hex ||
+      (step
+        ? T.NEUTRAL_SCALE[step]
+        : plain === "white"
+          ? "#ffffff"
+          : plain === "black"
+            ? "#000000"
+            : null);
     if (!color) continue;
+    // `bg-white/[0.08]` spells the same opacity as `bg-white/8` in Tailwind's
+    // bracket syntax; composite() wants a percentage.
+    const alpha =
+      opacity === undefined
+        ? undefined
+        : opacity.startsWith("[")
+          ? String(Math.round(Number.parseFloat(opacity.slice(1, -1)) * 100))
+          : opacity;
     if (!prefix) base = composite(color, alpha, T.SURFACE.panel) || base;
     else if (prefix === variant) state = { color, alpha };
   }
