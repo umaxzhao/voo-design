@@ -492,6 +492,17 @@ function TemplateDialog({
 
 const IS_BROWSER_ENV = typeof document !== "undefined";
 
+/** The API sends inspiration images as `mediaType: "image"` without a kind. */
+export function isDesignTemplate(template) {
+  return (
+    typeof template?.createDoc === "function" ||
+    Boolean(template?.document) ||
+    template?.kind === COMMUNITY_POST_KIND.DESIGN ||
+    template?.type === COMMUNITY_POST_KIND.DESIGN ||
+    template?.mediaType === "image"
+  );
+}
+
 export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignStyle }) {
   const { t, locale } = useI18n();
   const [viewMode, setViewMode] = useState("templates");
@@ -522,12 +533,6 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
   const [onlineTemplates, setOnlineTemplates] = useState([]);
   const [onlineCategories, setOnlineCategories] = useState([]);
   const [onlineLoadState, setOnlineLoadState] = useState(() => (IS_BROWSER_ENV ? "loading" : "ready"));
-
-  const isDesignTemplate = (template) =>
-    typeof template.createDoc === "function" ||
-    Boolean(template.document) ||
-    template.kind === COMMUNITY_POST_KIND.DESIGN ||
-    template.type === COMMUNITY_POST_KIND.DESIGN;
 
   const userDesignPosts = userPosts.filter((p) => p.kind === COMMUNITY_POST_KIND.DESIGN);
   const userSkillPosts = userPosts.filter((p) => p.kind === COMMUNITY_POST_KIND.SKILL);
