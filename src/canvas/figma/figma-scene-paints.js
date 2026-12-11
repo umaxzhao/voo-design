@@ -2,7 +2,7 @@ import { figmaObject as asObject, figmaArray as asArray, figmaNumber as asNumber
 import { imageBytesToDataUrl } from "./fig-file.js";
 import { formatGradient } from "../color_picker/gradient_fill.js";
 import { blendModeOf } from "./figma-effects.js";
-import { figmaImagePaint } from "./figma-image-paint.js";
+import { figmaImagePaint, IMAGE_FILTER_FIELDS } from "./figma-image-paint.js";
 /** Every channel byte as hex, so a paint costs a lookup instead of a format. */
 const HEX_BYTE = Array.from({ length: 256 }, (_, value) => value.toString(16).padStart(2, "0"));
 import { normalizeAdjustments } from "../editor/scene_model_adjustments.js";
@@ -84,15 +84,18 @@ export function gradientPaintFill(paints) {
     // The native transform maps gradient space to the node box. A radial or
     // diamond gradient's unit radius is 0.5, so a scaled basis shrinks the
     // painted ellipse; ignoring it renders a half-size highlight as full-size.
-    const width = Math.hypot(m("m00", 1), m("m01", 0));
-    const height = Math.hypot(m("m10", 0), m("m11", 1));
+    // Column lengths are the axis sizes; the first column's angle is the
+    // conic start (and any rotated ellipse basis).
+    const width = Math.hypot(m("m00", 1), m("m10", 0));
+    const height = Math.hypot(m("m01", 0), m("m11", 1));
     const geometry = {
       centerX: (m("m02", 0) + (m("m00", 1) + m("m01", 0)) / 2) * 100,
       centerY: (m("m12", 0) + (m("m10", 0) + m("m11", 1)) / 2) * 100,
       width: width > 0 ? width * 100 : 100,
       height: height > 0 ? height * 100 : 100,
     };
-    return formatGradient(kind, "0deg", stops, geometry);
+    const angle = kind === "angular" ? `${((Math.atan2(m("m10", 0), m("m00", 1)) * 180 / Math.PI) + 360) % 360}deg` : "0deg";
+    return formatGradient(kind, angle, stops, geometry);
   }
   return null;
 }
@@ -105,19 +108,6 @@ export function imagePaint(paints) {
   }
   return null;
 }
-
-/** Native image filter slider (-1..1) -> editor adjustment range and value scale. */
-const IMAGE_FILTER_FIELDS = Object.freeze({
-  exposure: 2,
-  contrast: 100,
-  saturation: 100,
-  temperature: 100,
-  tint: 100,
-  highlights: 100,
-  shadows: 100,
-  brightness: 100,
-  vibrance: 100,
-});
 
 /**
  * Editor adjustments for the native image filter sliders on a fill paint.

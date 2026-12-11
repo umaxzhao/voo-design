@@ -15,7 +15,7 @@ import { importedTextCache } from "../editor/imported-text-cache.js";
 import { canReuseNativePath, figmaTextCurve, nativeTextCurveFields, nativeStraightTextFields } from "./figma-text-path.js";
 import { exportFontFace } from "./figma-text.js";
 import { parseFigmaPathContours } from "./figma-path-nodes.js";
-import { nativeImagePaintTransform } from "./figma-image-paint.js";
+import { nativeImagePaintTransform, IMAGE_FILTER_FIELDS } from "./figma-image-paint.js";
 import { booleanOutlineNode } from "../editor/boolean-outline.js";
 import { normalizeConstraints } from "../editor/constraint-values.js";
 
@@ -95,12 +95,37 @@ function exportSettingOf(preset) {
     ...(imageType === "JPEG" && preset.quality != null && Number.isFinite(quality) ? { quality } : {}) };
 }
 
+/** Every stroke paint, like the fill list: primary first, then the stacked extras. */
+function strokePaintsOf(node, imageAssets) {
+  if (Array.isArray(node.strokes) && node.strokes.length) {
+    return node.strokes.flatMap((stroke) => paintOf(stroke.stroke, stroke.strokeOpacity ?? 1, stroke.visible !== false, stroke.blendMode));
+  }
+  if (!(node.strokeWidth > 0)) return [];
+  // An image stroke keeps its asset and sampling style, as an image fill does.
+  const imageAsset = node.strokeImageId ? imageAssets?.get(node.strokeImageId) : null;
+  if (imageAsset) {
+    return paintOf(null, node.strokeOpacity ?? 1, node.strokeHidden !== true, undefined, imageAsset, {
+      imageScaleMode: node.strokeImageScaleMode,
+      imageTransform: node.strokeImageTransform,
+      imageTileScale: node.strokeImageTileScale,
+      imageRotation: node.strokeImageRotation,
+    });
+  }
+  // A gradient stroke has no hex colour; keep it as a native paint. Its own
+  // sub-opacity multiplies the paint opacity, like a fill's.
+  const paints = solidPaints(node.stroke);
+  const opacity = Number.isFinite(node.strokeOpacity) ? Math.max(0, Math.min(1, node.strokeOpacity)) : 1;
+  return paints.length ? paints.map((paint) => ({ ...paint, opacity: paint.opacity * opacity })) : paintOf(node.stroke, opacity);
+}
+
 function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", imageAsset = null, imageStyle = null) {
   const blend = figmaBlendMode(blendMode);
   if (imageAsset) {
     // A manual crop keeps its normalized sampling matrix (six finite numbers).
     const sampling = imageStyle?.imageTransform;
     const matrix = Array.isArray(sampling) && sampling.length === 6 && sampling.every(Number.isFinite) ? sampling : null;
+    const scaleMode = imageStyle?.imageScaleMode ?? "fill";
+    const rotation = Number.isFinite(imageStyle?.imageRotation) ? imageStyle.imageRotation : 0;
     return [{
       type: "IMAGE",
       opacity,
@@ -108,9 +133,11 @@ function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", i
       blendMode: blend,
       transform: matrix ? nativeImagePaintTransform(matrix) : IDENTITY,
       image: { hash: imageAsset.hash, name: imageAsset.name ?? "Image" },
-      imageScaleMode: ({fill:"FILL",fit:"FIT",tile:"TILE",crop:"STRETCH"})[imageStyle?.imageScaleMode] ?? "FILL",
+      imageScaleMode: ({fill:"FILL",fit:"FIT",tile:"TILE",crop:"STRETCH"})[scaleMode] ?? "FILL",
+      // Native rotation is a quarter turn on Fill/Fit/Tile; a crop bakes it into the sampling matrix.
+      ...(rotation !== 0 && scaleMode !== "crop" ? { rotation } : {}),
       // Tiled fills repeat the image at its scale; Figma stores it on the paint.
-      ...(imageStyle?.imageScaleMode === "tile" ? { scale: imageStyle.imageTileScale > 0 ? imageStyle.imageTileScale : 1 } : {}),
+      ...(scaleMode === "tile" ? { scale: imageStyle.imageTileScale > 0 ? imageStyle.imageTileScale : 1 } : {}),
       imageShouldColorManage: true,
       originalImageWidth: imageAsset.width ?? 0,
       originalImageHeight: imageAsset.height ?? 0,
@@ -136,15 +163,21 @@ function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", i
   const g = gradient.geometry ?? gradient;
   if (gradient.type !== "linear") {
     const width = (g.width ?? 100) / 100, height = (g.height ?? 100) / 100;
+    // A conic gradient's start angle is the rotation of its basis.
+    const angle = gradient.type === "angular" ? (parseFloat(gradient.angle) || 0) * Math.PI / 180 : 0;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const m00 = width * cos, m10 = width * sin, m01 = -height * sin, m11 = height * cos;
+    const cx = (g.centerX ?? 50) / 100, cy = (g.centerY ?? 50) / 100;
     return [{ type: kinds[gradient.type], stops, opacity, visible, blendMode: blend,
-      transform: { m00: width, m10: 0, m01: 0, m11: height,
-        m02: (g.centerX ?? 50) / 100 - width / 2, m12: (g.centerY ?? 50) / 100 - height / 2 } }];
+      transform: { m00, m10, m01, m11, m02: cx - (m00 + m01) / 2, m12: cy - (m10 + m11) / 2 } }];
   }
   if (g.startX === undefined) {
+    // A line with no endpoints is centred on the gradient's centre, not 50%.
+    const centerX = g.centerX ?? 50, centerY = g.centerY ?? 50;
     const radians = parseFloat(gradient.angle) * Math.PI / 180;
     const dx = Math.sin(radians), dy = -Math.cos(radians);
-    g.startX = 50 - dx * 50; g.endX = 50 + dx * 50;
-    g.startY = 50 - dy * 50; g.endY = 50 + dy * 50;
+    g.startX = centerX - dx * 50; g.endX = centerX + dx * 50;
+    g.startY = centerY - dy * 50; g.endY = centerY + dy * 50;
   }
   const sx = (g.startX ?? 0) / 100, sy = (g.startY ?? 50) / 100;
   const ex = (g.endX ?? 100) / 100, ey = (g.endY ?? 50) / 100;
@@ -154,13 +187,33 @@ function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", i
     transform: { m00: dx, m10: dy, m01: -dy, m11: dx, m02: sx + dy / 2, m12: sy - dx / 2 } }];
 }
 
+/**
+ * Editor adjustments as the native image filter sliders, or null when none is
+ * set. Only sliders the file's schema declares are written; older schemas name
+ * fewer of them and the encoder would drop the rest.
+ */
+function imageFilterOf(adjustments, schema) {
+  if (!adjustments) return null;
+  const native = enumNames(schema, "PaintFilterMessage");
+  const filter = {};
+  for (const [field, scale] of Object.entries(IMAGE_FILTER_FIELDS)) {
+    if (native.size && !native.has(field)) continue;
+    const entry = adjustments[field];
+    if (!entry || entry.enabled === false) continue;
+    const value = Number(entry.value);
+    if (!Number.isFinite(value) || value === 0) continue;
+    filter[field] = Math.max(-1, Math.min(1, value / scale));
+  }
+  return Object.keys(filter).length ? filter : null;
+}
+
 function fillsOf(node, imageAssets) {
   // A stacked fill owns its own scale mode, crop and tile scale; fall back to the node's for a bare paint.
   if (Array.isArray(node.fills)) return node.fills.flatMap((paint) =>
     paintOf(paint.fill, paint.opacity, paint.visible, paint.blendMode, imageAssets.get(paint.imageId),
       paint.imageScaleMode ? paint : node));
   if (node.kind === NODE_KIND.IMAGE && node.imageId) {
-    return paintOf(null, 1, true, node.blendMode, imageAssets.get(node.imageId), node);
+    return paintOf(null, node.fillOpacity ?? 1, node.fillHidden !== true, node.blendMode, imageAssets.get(node.imageId), node);
   }
   return paintOf(node.fill, node.fillOpacity ?? 1, node.fillHidden !== true, node.fillBlendMode,
     imageAssets.get(node.imageId), node);
@@ -212,6 +265,22 @@ export function figSaveLosses(sceneDoc, { pageCount } = {}) {
   if (unsupportedFills > 0) losses.push({ key: "fig.save.lossFills", params: { count: unsupportedFills } });
   const cachedPsdText = nodes.filter(node => node.kind === NODE_KIND.TEXT && activePsdTextCoverage(node)).length;
   if (cachedPsdText) losses.push({ key: "fig.save.lossPsdTextPixels", params: { count: cachedPsdText } });
+  // Editor-only blend modes are written as NORMAL.
+  const blendLosses = nodes.filter((node) => [node.blendMode, node.fillBlendMode,
+    ...(Array.isArray(node.fills) ? node.fills.map((paint) => paint.blendMode) : []),
+    ...(Array.isArray(node.strokes) ? node.strokes.map((stroke) => stroke.blendMode) : [])]
+    .some((mode) => mode && mode !== "source-over" && figmaBlendMode(mode) === "NORMAL")).length;
+  if (blendLosses) losses.push({ key: "fig.save.lossBlendModes", params: { count: blendLosses } });
+  // Native strokes share one weight; differing per-paint widths collapse to it.
+  const strokeWidthLosses = nodes.filter((node) => Array.isArray(node.strokes) && node.strokes.length > 1
+    && new Set(node.strokes.map((stroke) => stroke?.strokeWidth)).size > 1).length;
+  if (strokeWidthLosses) losses.push({ key: "fig.save.lossStrokeWidths", params: { count: strokeWidthLosses } });
+  // Vertical writing has no native field; the text is saved horizontal.
+  const verticalText = nodes.filter(node => node.kind === NODE_KIND.TEXT && node.direction === "vertical").length;
+  if (verticalText) losses.push({ key: "fig.save.lossVerticalText", params: { count: verticalText } });
+  // Baseline shift is editor-only; the text is saved on its baseline.
+  const baselineShift = nodes.filter(node => node.kind === NODE_KIND.TEXT && Number.isFinite(node.baselineShift) && node.baselineShift !== 0).length;
+  if (baselineShift) losses.push({ key: "fig.save.lossBaselineShift", params: { count: baselineShift } });
   return losses;
 }
 
@@ -328,6 +397,16 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
     ? node : { ...node, x: Number.isFinite(node.x) ? node.x : 0, y: Number.isFinite(node.y) ? node.y : 0,
       width: Number.isFinite(node.width) ? node.width : 0, height: Number.isFinite(node.height) ? node.height : 0 };
   const exportSettings = (Array.isArray(node.exportPresets) ? node.exportPresets : []).map(exportSettingOf).filter(Boolean);
+  // A stacked stroke list may carry the width when the primary field is absent.
+  const strokeWidth = node.strokeWidth > 0 ? node.strokeWidth
+    : (Array.isArray(node.strokes) ? node.strokes.find((stroke) => stroke?.strokeWidth > 0)?.strokeWidth : undefined);
+  const fillPaints = fillsOf(node, imageAssets);
+  // Figma keeps image filters on the paint; the first image fill carries them.
+  const filter = imageFilterOf(node.adjustments, schema);
+  if (filter) {
+    const imagePaint = fillPaints.find((paint) => paint.type === "IMAGE");
+    if (imagePaint) imagePaint.paintFilter = filter;
+  }
   const base = {
     guid,
     phase: "CREATED",
@@ -344,13 +423,13 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
       y: isText ? Math.max(placed.height, fontSize * 1.2, 1) : placed.height,
     },
     transform: nativeLayerTransform(placed, frame),
-    ...(node.strokeWidth > 0 ? { strokeWeight: node.strokeWidth } : {}),
-    fillPaints: fillsOf(node, imageAssets),
-    strokePaints: node.strokeWidth > 0 ? solidPaints(node.stroke) : [],
+    ...(strokeWidth > 0 ? { strokeWeight: strokeWidth } : {}),
+    fillPaints,
+    strokePaints: strokePaintsOf(node, imageAssets),
     ...(exportSettings.length ? { exportSettings } : {}),
   };
   // Optional fields are set only when present: no empty spread object per layer.
-  if (node.strokeWidth > 0) Object.assign(base, nativeStrokeFields(node));
+  if (strokeWidth > 0) Object.assign(base, nativeStrokeFields({ ...node, strokeWidth }));
   // Figma serializes the blur radius. Canvas2D stores Gaussian sigma.
   if (effects.length) base.effects = effects;
   if (node.cornerSmoothing > 0) base.cornerSmoothing = node.cornerSmoothing;
@@ -362,11 +441,17 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
   }
   // A child of an auto-layout frame keeps its stretch/grow sizing.
   if (node.layoutGrow > 0) base.stackChildPrimaryGrow = node.layoutGrow;
+  // An absolutely positioned child ignores the auto-layout flow.
+  if (node.layoutPosition === "absolute") base.stackPositioning = "ABSOLUTE";
   if (node.layoutAlign) {
     const alignSelf = ({ start: "MIN", center: "CENTER", end: "MAX", stretch: "STRETCH" })[node.layoutAlign];
     if (alignSelf) base.stackChildAlignSelf = alignSelf;
   }
-  if (node.maskBase) Object.assign(base, { mask: true, maskType: node.maskType === "luminance" ? "LUMINANCE" : node.maskType === "outline" ? "OUTLINE" : "ALPHA" });
+  if (node.maskBase) {
+    Object.assign(base, { mask: true, maskType: node.maskType === "luminance" ? "LUMINANCE" : node.maskType === "outline" ? "OUTLINE" : "ALPHA" });
+    // Newer files carry the outline flag separately from the legacy enum.
+    if (node.maskType === "outline") base.maskIsOutline = true;
+  }
   if (isText) {
     const curve = node.textPath && figmaTextCurve(node);
     if (curve) base.size = { x: Math.max(1, node.width), y: Math.max(1, node.height) };
@@ -427,6 +512,13 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
   }
   if (node.kind === NODE_KIND.ELLIPSE) {
     base.type = "ELLIPSE";
+    // A pie or ring keeps its native arc: start and sweep in radians, ratio 0-1.
+    const sweep = Number.isFinite(node.arcSweep) ? Math.max(0.01, Math.min(360, node.arcSweep)) : 360;
+    const inner = Math.max(0, Math.min(0.99, node.arcInnerRadius ?? 0));
+    if (sweep !== 360 || inner > 0) {
+      const start = (Number.isFinite(node.arcStart) ? node.arcStart : 0) * Math.PI / 180;
+      base.arcData = { startingAngle: start, endingAngle: start + sweep * Math.PI / 180, innerRadius: inner };
+    }
     return base;
   }
   const corners = nativeCornerFields(node);
@@ -592,15 +684,26 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
     nextLocalId += 1;
     return guid;
   };
+  // The editor paints a frame through a synthetic child; Figma keeps that paint on the frame.
+  const frameBackgroundOf = (node) => node.kind === NODE_KIND.GROUP
+    ? childrenOf.get(node.id)?.find((child) => child.isFrameBackground) : undefined;
+  const withFramePaint = (node, background) => background ? { ...node,
+    ...(background.fill !== undefined ? { fill: background.fill } : {}),
+    ...(background.fills !== undefined ? { fills: background.fills } : {}),
+    ...(background.stroke !== undefined ? { stroke: background.stroke } : {}),
+    ...(background.strokes !== undefined ? { strokes: background.strokes } : {}),
+    ...(background.strokeWidth > 0 ? { strokeWidth: background.strokeWidth } : {}) } : node;
   const emitLayer = (node, parentGuid, position, frame) => {
     const guid = nextGuid();
-    const layer = layerRecord({ guid, parentGuid, position, node, frame, imageAssets, blobs, schema: template.schema });
+    const layer = layerRecord({ guid, parentGuid, position, node: withFramePaint(node, frameBackgroundOf(node)),
+      frame, imageAssets, blobs, schema: template.schema });
     layers.push(layer);
     if (node.kind === NODE_KIND.GROUP) emitChildren(node.id, guid, layer.type === "FRAME" ? node : frame);
     return guid;
   };
   const emitChildren = (parentKey, parentGuid, frame) => {
-    clipEntries(childrenOf.get(parentKey) ?? []).forEach((entry, index) => {
+    // A frame's background is written as the frame's paint, not as a layer of its own.
+    clipEntries(childrenOf.get(parentKey) ?? []).filter((entry) => !entry.node?.isFrameBackground).forEach((entry, index) => {
       if (!entry.group) {
         emitLayer(entry.node, parentGuid, positionKey(index), frame);
         return;
