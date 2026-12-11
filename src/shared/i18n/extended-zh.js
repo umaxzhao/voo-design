@@ -1719,6 +1719,7 @@ export default {
   "provider.routeOwnKey": "自有Key",
   "provider.routeSignIn": "登录后使用VOO积分",
   "provider.useCredits": "使用VOO积分",
+  "credits.signInToContinue": "登录以获得更多 VOO 点数",
   "credits.balance": "VOO积分",
   "credits.redeemPlaceholder": "输入兑换码",
   "credits.redeem": "兑换",

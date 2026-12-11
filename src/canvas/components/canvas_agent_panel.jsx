@@ -790,6 +790,7 @@ export default function CanvasAgentPanel({ onClose }) {
     pipelineProgress, streamingText, candidates, keepCandidate,
     activeContext, setActiveContext, cancelled, lastRequest, send,
     error, configError, creditsError, staleNotice,
+    signedIn: isVooCloudSignedIn,
     onDismissStaleNotice: () => setStaleNotice(null),
     onSubmit, input, onKeyDown, turnRef, references,
     onRetryStuck: retryStuckQueue, onResume: resumeLast, canResume: transcript.some((item) => item.partial),
