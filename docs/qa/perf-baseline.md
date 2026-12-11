@@ -817,6 +817,27 @@ welcome 标题在 88 ms 可见，first paint 24 ms。
 - RSS 的 +182 MB 是 V8/分配器保留的页（堆本身是平的，且第 2 轮后不再增长），
   不是仍被引用的对象。`arrayBuffers` 增长 +0.1 MB。
 
+### 5.29 Memory：50k 夹具的 3 次导入/导出循环
+
+50k FIG 夹具，3 轮（每轮 `figBytesToVooFileStreaming` + `buildFigContainer` +
+`serializeFigFile`），每轮在独立函数里执行，检查点前强制 `gc()`，不保留文档引用：
+
+| 检查点 | 保留堆 MB | RSS MB | external MB |
+| --- | ---: | ---: | ---: |
+| start | 10.7 | 78.6 | 5.6 |
+| cycle 1 | 12.8 | 394.4 | 33.9 |
+| cycle 2 | 13.2 | 423.0 | 18.5 |
+| cycle 3 | 13.2 | 424.4 | 30.5 |
+| 增长 | **+2.5** | +345.8 | +24.9 |
+
+第二次运行相同：堆 10.9 → 13.2 MB（+2.3），RSS 同样在第 2 轮后趋平，
+`arrayBuffers` 前后都是 1.1 MB。
+
+- **堆是平的**：+2.5 MB 是第一次循环后模块/schema/JIT 的一次性保留，第 2、3 轮
+  没有继续增长，因此不需要定位保留对象。
+- RSS 的 +346 MB 是每次 50k 导入约 400 MB 峰值后的分配器保留页，不是仍被引用的
+  对象；external 有波动（图片/Blob 的 off-heap 缓冲回收滞后），arrayBuffers 不变。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
