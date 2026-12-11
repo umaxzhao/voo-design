@@ -19,14 +19,14 @@ const BACKGROUND_UTILITY =
 // already reject are skipped to avoid reporting one class twice.
 const NAMED_TEXT_UTILITY =
   /^(.*?)(placeholder:text-|placeholder-|text-)neutral-(\d{2,3})(?:\/(\d{1,3}))?$/i;
-// Alpha text on white is text too. `text-white/30` is 2.72:1 on the panel,
-// under the 3:1 floor for auxiliary text and icons, but nothing measured it:
-// the static tone rule only knows neutral-600 and darker, and the hex rule
-// needs a hex. Only white is measured — this is a dark-only UI, so white text
-// always sits on a surface, while black text is the pattern for a light chip
-// whose ground is usually on a parent element and would be misjudged here.
+// Alpha text is text too. `text-white/30` is 2.72:1 on the panel, under the
+// 3:1 floor for auxiliary text and icons, but nothing measured it: the static
+// tone rule only knows neutral-600 and darker, and the hex rule needs a hex.
+// White always sits on a surface in this dark-only UI. Black is the light-chip
+// pattern whose ground is usually on a parent element, so it is measured only
+// when the class string itself declares a light ground (see below).
 const ALPHA_TEXT_UTILITY =
-  /^(.*?)(placeholder:text-|placeholder-|text-)white\/(\d{1,3}|\[0?\.\d+\])$/i;
+  /^(.*?)(placeholder:text-|placeholder-|text-)(white|black)\/(\d{1,3}|\[0?\.\d+\])$/i;
 
 function composite(hex, suffix, background) {
   const rgb = T.hexToRgb(hex);
@@ -159,11 +159,19 @@ function namedToneViolation(token, tokens) {
 function alphaTextViolation(token, tokens) {
   const match = ALPHA_TEXT_UTILITY.exec(token);
   if (!match) return null;
-  const [, variant, property, alpha] = match;
+  const [, variant, property, colorName, alpha] = match;
+  const color = colorName.toLowerCase() === "black" ? "#000000" : "#ffffff";
   const placeholder = property.startsWith("placeholder");
   const state = variant.replace(/placeholder:$/, "");
   const background = backgroundFor(tokens, state);
-  const foreground = composite("#ffffff", opacityPeak(alpha), background);
+  // Black text only reads on a light ground, and that ground is usually on a
+  // parent element rather than in this class string. Judge it only when the
+  // string declares a light ground itself; otherwise the dark panel default
+  // would report every active-state label on a white chip.
+  if (color === "#000000" && T.contrastRatio(background, color) < 4.5) {
+    return null;
+  }
+  const foreground = composite(color, opacityPeak(alpha), background);
   if (!foreground) return null;
   const floor = placeholder ? 4.5 : 3;
   const ratio = T.contrastRatio(foreground, background);
@@ -174,9 +182,13 @@ function alphaTextViolation(token, tokens) {
   // hover surface (2.73:1). On the panel that is white/40 (3.84:1) — the alpha
   // equivalent of neutral-500 (3.78:1), the documented auxiliary-text floor.
   let replacement = 100;
+  // White text must clear the floor on every surface it can land on, so the
+  // lighter hover ground is checked too. Black text is only measured on a
+  // declared light ground, which is the ground the suggestion has to clear.
+  const grounds = color === "#000000" ? [background] : [background, T.SURFACE.hover];
   for (let step = 5; step <= 100; step += 5) {
-    const clears = [background, T.SURFACE.hover].every((ground) => {
-      const candidate = composite("#ffffff", String(step), ground);
+    const clears = grounds.every((ground) => {
+      const candidate = composite(color, String(step), ground);
       return candidate && T.contrastRatio(candidate, ground) >= floor;
     });
     if (clears) {
@@ -188,7 +200,7 @@ function alphaTextViolation(token, tokens) {
     messageId: placeholder ? "contrastPlaceholderAlpha" : "contrastTextAlpha",
     data: {
       token,
-      replacement: `${state}${placeholder ? "placeholder:text" : "text"}-white/${replacement}`,
+      replacement: `${state}${placeholder ? "placeholder:text" : "text"}-${colorName.toLowerCase()}/${replacement}`,
       ratio: `${ratio.toFixed(2)}:1`,
       background,
     },

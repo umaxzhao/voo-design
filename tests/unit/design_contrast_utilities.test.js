@@ -105,13 +105,25 @@ describe("contrast on translucent surfaces", () => {
     expect(contrastViolations("text-white")).toEqual([]);
   });
 
-  it("leaves black alpha text to the palette rule", () => {
+  it("measures black alpha text only when the ground is light", () => {
     // This UI is dark-only, so white text always sits on a surface. Black text
     // is the pattern for a light chip (`bg-white text-black/70`), and that
     // ground is often on a parent element rather than in the same class string:
     // measuring it against the panel would report every active-state label.
     expect(contrastViolations("text-black/70")).toEqual([]);
     expect(contrastViolations("text-black placeholder:text-black/45")).toEqual([]);
+
+    // When the class string does declare a light ground we can measure it, and
+    // `placeholder:text-black/45` on neutral-200 is 3.22:1, under the 4.5:1
+    // body floor for placeholders.
+    const [violation] = contrastViolations(
+      "bg-neutral-200 placeholder:text-black/45",
+    );
+    expect(violation).toBeDefined();
+    expect(violation.messageId).toBe("contrastPlaceholderAlpha");
+    expect(Number.parseFloat(violation.data.ratio)).toBeLessThan(4.5);
+    expect(violation.data.replacement).toBe("placeholder:text-black/60");
+    expect(contrastViolations("bg-white text-black/70")).toEqual([]);
   });
 
   it("lets a state background replace the resting one instead of stacking on it", () => {
