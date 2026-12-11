@@ -769,6 +769,13 @@ it("keeps stroke join, cap and miter limit", async () => {
   expect(back.document.nodes[0]).toMatchObject({ strokeJoin: "round", strokeCap: "square", strokeMiterLimit: 7 });
 });
 
+it("reports effects Figma cannot express", () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ff0000", effects: { glow: { enabled: true }, satin: { enabled: true } } }];
+  expect(figSaveLosses({ nodes })).toContainEqual({ key: "fig.save.lossEffects", params: { kinds: "glow, satin" } });
+  expect(figSaveLosses({ nodes: [{ ...nodes[0], effects: { glow: { enabled: false }, shadow: { enabled: true } } }] }))
+    .not.toContainEqual(expect.objectContaining({ key: "fig.save.lossEffects" }));
+});
+
 it("reports a blend mode Figma cannot express", () => {
   const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ff0000", blendMode: "dissolve" }];
   expect(figSaveLosses({ nodes })).toContainEqual({ key: "fig.save.lossBlendModes", params: { count: 1 } });

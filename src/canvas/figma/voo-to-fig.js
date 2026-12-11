@@ -34,6 +34,9 @@ const CONSTRAINT_V = { top: "MIN", bottom: "MAX", topBottom: "STRETCH", center: 
 
 const WRITABLE_KINDS = new Set([NODE_KIND.GROUP, NODE_KIND.RECT, NODE_KIND.ELLIPSE, NODE_KIND.TEXT, NODE_KIND.IMAGE, NODE_KIND.PATH, NODE_KIND.BOOLEAN]);
 
+/** Editor effect kinds with no native Figma EffectType, so effectsOf cannot write them. */
+const UNEXPORTED_EFFECT_KINDS = ["glow", "innerGlow", "satin", "bevel", "glass", "texture", "fill", "gradientOverlay", "stroke"];
+
 /** Figma has no Boolean layer here, so a Boolean writes its merged outline as one editable path. */
 function exportNode(node) {
   return node.kind === NODE_KIND.BOOLEAN ? booleanOutlineNode(node) : node;
@@ -212,6 +215,12 @@ export function figSaveLosses(sceneDoc, { pageCount } = {}) {
   const blendLosses = nodes.filter((node) => lostBlend(node.blendMode) || lostBlend(node.fillBlendMode)
     || (Array.isArray(node.fills) && node.fills.some((paint) => lostBlend(paint.blendMode)))).length;
   if (blendLosses) losses.push({ key: "fig.save.lossBlendModes", params: { count: blendLosses } });
+  // Figma has only shadow, blur and background-blur effects; the rest are dropped.
+  const effectKinds = new Set();
+  for (const node of nodes) {
+    for (const kind of UNEXPORTED_EFFECT_KINDS) if (node.effects?.[kind]?.enabled) effectKinds.add(kind);
+  }
+  if (effectKinds.size > 0) losses.push({ key: "fig.save.lossEffects", params: { kinds: [...effectKinds].join(", ") } });
   let straight = 0, relayout = 0;
   for (const node of nodes) {
     if (node.kind !== NODE_KIND.TEXT || !node.textPath) continue;
