@@ -244,10 +244,9 @@ const auditAt = (scenario) => withEditorBrowser(async ({ page }) => {
     assert.ok(entry.fits, `${label}: ${entry.label} does not fit ${layout.width}px: ${JSON.stringify(entry)}`);
     if (entry.internalOverflow) assert.notEqual(entry.overflowX, "visible", `${label}: ${entry.label} overflows without a scroller: ${JSON.stringify(entry)}`);
   }
-  // The mobile chrome claims safe-area support; the desktop layout at 844px
-  // still paints its portalled overlays under a landscape notch, so that is
-  // reported (outsideSafeArea) rather than asserted.
-  if (layout.mobileLayout) assert.deepEqual(outsideSafeArea, [], `${label}: panels outside the safe area: ${outsideSafeArea.join(", ")}`);
+  // Every inset scenario must keep panels inside the notch on the horizontal
+  // axis, in the desktop layout at 844px as well as the mobile one.
+  if (insets) assert.deepEqual(outsideSafeArea, [], `${label}: panels outside the safe area: ${outsideSafeArea.join(", ")}`);
   assert.ok(menuFacts && menuFacts.role === "menu" && menuFacts.name, `${label}: menu is not an accessible menu: ${JSON.stringify(menuFacts)}`);
   assert.ok(menuFacts.menuItems > 0, `${label}: menu has no menuitems`);
   assert.deepEqual(menuFacts.nonMenuItemControls.filter((control) => control.tag === "BUTTON"), [], `${label}: menu buttons without menuitem role: ${JSON.stringify(menuFacts.nonMenuItemControls)}`);

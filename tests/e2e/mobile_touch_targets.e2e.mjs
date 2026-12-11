@@ -132,6 +132,14 @@ const targetsAt = (scenario) => withEditorBrowser(async ({ page }) => {
     await page.getByRole("menuitem", { name: "Export" }).click();
   }
   await page.locator('[data-testid="design-export-dialog"]').waitFor();
+  const exportRect = await page.locator('[data-testid="design-export-dialog"]').evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return { x: Math.round(rect.x), right: Math.round(rect.right) };
+  });
+  if (insets) {
+    assert.ok(exportRect.x >= (insets.left ?? 0) - 2, `${label}: export dialog starts inside the left inset: ${JSON.stringify(exportRect)}`);
+    assert.ok(exportRect.right <= layout.width - (insets.right ?? 0) + 2, `${label}: export dialog ends inside the right inset: ${JSON.stringify(exportRect)}`);
+  }
   const exportButtons = await readSizes("button", '[data-testid="design-export-dialog"]');
   assert.ok(exportButtons.length >= 15, `${label}: expected export options, got ${exportButtons.length}`);
   for (const control of exportButtons) assert.ok(control.w >= 44 && control.h >= 44, `${label}: export ${control.id} is ${control.w}x${control.h}`);
@@ -155,6 +163,7 @@ const targetsAt = (scenario) => withEditorBrowser(async ({ page }) => {
     layerRow: rows[0] ?? null,
     layerActions: layerActions.map((entry) => `${entry.id}:${entry.w}x${entry.h}`),
     exportButtons: exportButtons.length,
+    exportRect,
   }));
 }, {
   hasTouch: true,

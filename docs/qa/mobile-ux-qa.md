@@ -172,12 +172,13 @@ mobile edit sheet, the settings drawer and the export dialog.
 | 320x844 portrait | mobile | 0 | 8/8 panels fit | pass (44px, unclipped) |
 | 844x390 landscape | desktop (breakpoint is 768px) | 0 | 5 mounted panels fit; edit sheet and bot menu are not mounted | titlebar and export chips pass; bot pins and edit sheet skipped |
 | 390x844 portrait, top 47 / bottom 34 notch | mobile | 0 | 8/8 panels fit | pass; panels stay inside the safe area |
-| 844x390 landscape, left 47 / right 47 / bottom 21 notch | desktop | 0 | mounted panels fit | titlebar and export chips pass |
+| 844x390 landscape, left 47 / right 47 / bottom 21 notch | desktop | 0 | mounted panels fit inside the insets | titlebar and export chips pass; export dialog 541..797 |
 
 Observations: at 844px wide the app deliberately switches to the desktop layout,
 so the mobile edit sheet and bot menu do not exist there; the landscape audit covers
 the long-press menu, settings drawer, export dialog, titlebar and panel overflow
-instead. With the landscape notch the portalled settings drawer (`24..820`) and
-export dialog (`572..828`) still paint past the 797px right safe edge, while the
-titlebar itself respects the insets; the mobile chrome does respect top/bottom
-insets.
+instead. The portalled overlays now repeat the insets through
+`editor-settings-overlay` / `editor-export-overlay`: with the landscape notch the
+settings drawer spans 47..797 and the export dialog 541..797 against a 797px right
+safe edge (before the fix they reached 820 and 828). The titlebar already respected
+the insets, and the mobile chrome handles top/bottom insets.

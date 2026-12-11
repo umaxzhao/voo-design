@@ -86,7 +86,7 @@ export default function SettingsDrawer({
   return createPortal(
     <div
       role="presentation"
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-6"
+      className="editor-settings-overlay fixed inset-0 z-[120] flex items-center justify-center bg-black/70 backdrop-blur-sm"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) {
           onClose?.();

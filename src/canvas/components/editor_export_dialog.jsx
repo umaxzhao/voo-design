@@ -189,7 +189,7 @@ export default function EditorExportDialog({
   return createPortal(
     <div
       data-testid="design-export-overlay"
-      className="fixed inset-0 z-[110] flex items-center justify-center sm:items-start sm:justify-end p-4 sm:pt-16"
+      className="editor-export-overlay fixed inset-0 z-[110] flex items-center justify-center sm:items-start sm:justify-end"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
