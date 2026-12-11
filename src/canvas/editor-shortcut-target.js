@@ -118,6 +118,27 @@ function isSidebarSingleKeyEvent(event) {
   return Boolean(event.target?.closest?.(SIDEBAR_REGION_SELECTOR));
 }
 
+/** Navigation keys the Layers tree consumes while it has focus. */
+const LAYERS_TREE_NAV_KEYS = new Set([
+  "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+  "Home", "End", "PageUp", "PageDown",
+]);
+
+/**
+ * True when an unmodified navigation key belongs to the Layers tree.
+ *
+ * The editor's shortcut listener is a capture listener on window, so it runs
+ * before the tree's React handler: without this guard a plain arrow in the
+ * panel would nudge the canvas selection (and Shift+Arrow, ten px) before the
+ * tree moved its own row focus. ⌘/Ctrl+↑↓ stay with the editor stage, which
+ * reorders the stack, matching the tree's own modifier split.
+ */
+function layersTreeOwnsKey(event) {
+  if (event.metaKey || event.ctrlKey) return false;
+  if (!LAYERS_TREE_NAV_KEYS.has(event.key)) return false;
+  return Boolean(event.target?.closest?.("[data-layers-list]"));
+}
+
 /** Resolve keyboard ownership before running gesture or canvas commands. */
 export function shortcutTargetContext(event, context) {
   const { engine, toolRef, modalOpen, currentCanvasType, onTool } = context;
@@ -141,6 +162,9 @@ export function shortcutTargetContext(event, context) {
   // moved activeElement: the keydown target is still a panel div, not an input,
   // so the text-editing guard above misses it and tool shortcuts fire instead.
   if (isSidebarSingleKeyEvent(event)) return null;
+  // Navigation keys in the Layers tree move its focus/selection; the canvas
+  // nudge must not also run for the same keydown.
+  if (layersTreeOwnsKey(event)) return null;
 
   const is3DTarget = Boolean(
     event.target.closest?.(
