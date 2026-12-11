@@ -13,6 +13,7 @@
     "dev": "vite",
     "prebuild": "npm run copy:ort && npm run copy:canvaskit && npm run notices",
     "build": "vite build",
+    "build:offline": "VOO_OFFLINE_SHELL=1 npm run build",
     "preview": "vite preview",
     "electron:dev": "npm run copy:ort && npm run copy:canvaskit && concurrently -k \"vite\" \"wait-on tcp:5173 && electron .\"",
     "electron:build": "npm run copy:ort && npm run copy:canvaskit && npm run notices && vite build --mode electron && node scripts/build-connector-resource.mjs && node scripts/signing-env.mjs --dir",
