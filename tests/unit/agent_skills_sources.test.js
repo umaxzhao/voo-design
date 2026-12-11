@@ -43,6 +43,7 @@ import {
   skillWriteResult,
   shouldAnnounceEmptySearch,
   shouldApplySearchChange,
+  shouldClearSearchOnEscape,
   shouldSubmitOnEnter,
   SKILL_SOURCE_COLORS,
   sliceSkillsForRender,
@@ -1636,6 +1637,16 @@ describe("shouldApplySearchChange", () => {
   it("ignores text while composing", () => {
     expect(shouldApplySearchChange(true)).toBe(false);
     expect(shouldApplySearchChange(false)).toBe(true);
+  });
+});
+
+describe("shouldClearSearchOnEscape", () => {
+  it("leaves the query alone while an IME composition is active", () => {
+    // Escape first cancels the IME candidate window; wiping the search box at
+    // the same time loses the text the user already committed.
+    expect(shouldClearSearchOnEscape(true)).toBe(false);
+    expect(shouldClearSearchOnEscape(false)).toBe(true);
+    expect(shouldClearSearchOnEscape(undefined)).toBe(true);
   });
 });
 
