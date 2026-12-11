@@ -23,6 +23,11 @@ function applyCommon(node, ctx, layer) {
   if (opacity < 1) layer.opacity = Math.max(0, opacity);
   if (node.raw.visible === false) layer.visible = false;
   layer.blendMode = blendModeOf(node.raw);
+  // Per-layer layout grids have no editor counterpart.
+  if (asArray(node.raw.layoutGrids).length > 0) note(ctx, "layout-grids-dropped");
+  // The editor models neither a hyperlink nor prototype interactions.
+  if (node.raw.hyperlink) note(ctx, "hyperlink-dropped");
+  if (asArray(node.raw.prototypeInteractions).length > 0) note(ctx, "interactions-dropped");
   if (layer.kind !== NODE_KIND.GROUP && !(VECTOR_TYPES.has(node.type) && asArray(node.raw.strokeGeometry).length > 0 && asArray(node.raw.fillGeometry).length === 0)) {
     const paints = fillPaintsOf(node.raw, ctx);
     if (paints.length) {
@@ -79,8 +84,24 @@ function buildLeaf(node, box, ctx) {
   const fills = node.raw.fillPaints;
   const strokes = node.raw.strokePaints;
   if (node.type === "TEXT" || node.type === "TEXT_PATH") {
-    const text = asString(asObject(node.raw.textData)?.characters);
-    if (!text) return null;
+    const textData = asObject(node.raw.textData);
+    const text = asString(textData?.characters);
+    // The editor's text has one fill and no per-character runs.
+    if (asArray(textData?.characterStyleIDs).length > 0 || asArray(textData?.styleOverrideTable).length > 0) {
+      note(ctx, "text-styles-dropped");
+    }
+    // Nor a truncation mode: a truncated box is imported as a fixed box.
+    if (node.raw.textAutoResize === "TRUNCATE" || asNumber(node.raw.maxLines) > 0) {
+      note(ctx, "text-truncation-dropped");
+    }
+    // The editor has paragraph spacing but no first-line indent.
+    if (asNumber(node.raw.paragraphIndent) > 0) note(ctx, "paragraph-indent-dropped");
+    // Text is always laid out from the top; there is no vertical align field.
+    if (node.raw.textAlignVertical && node.raw.textAlignVertical !== "TOP") note(ctx, "text-vertical-align-dropped");
+    if (!text) {
+      note(ctx, "text-content-missing");
+      return null;
+    }
     const fontSize = asNumber(node.raw.fontSize, 0) > 0 ? asNumber(node.raw.fontSize) : undefined;
     const style = textStyleOf(node.raw, fontSize);
     const curved = node.type === "TEXT_PATH";
@@ -104,11 +125,16 @@ function buildLeaf(node, box, ctx) {
       ...fields,
       ...(path || textPath ? { width: box.width, height: box.height } : {}),
       ...(textPath ? { textPath } : {}),
-      ...(curved && solidPaintHex(strokes) ? { stroke: solidPaintHex(strokes), strokeWidth: asNumber(node.raw.strokeWeight) } : {}),
+      // A text stroke is painted by the text renderer for straight and curved text.
+      ...((gradientPaintFill(strokes) ?? solidPaintHex(strokes)) && asNumber(node.raw.strokeWeight) > 0
+        ? { stroke: gradientPaintFill(strokes) ?? solidPaintHex(strokes), strokeWidth: asNumber(node.raw.strokeWeight) } : {}),
       figmaFont,
       fontMissing: !isFigmaFontAvailable(figmaFont.family),
       name: node.name,
     });
+    // A native text background is the editor's highlight band.
+    const highlight = solidPaintHex(asArray(node.raw.backgroundPaints));
+    if (highlight) layer.highlight = highlight;
     if (path) {
       const native = (!curved || textPath) && captureNativeText(node.raw, ctx.blobs, textPath, style.align);
       layer.figmaText = { path, width: box.width, height: box.height, originalFill: layer.fill,
@@ -128,7 +154,8 @@ function buildLeaf(node, box, ctx) {
           note(ctx, "image-fill-missing");
           return null;
         }
-        ctx.assets[imageId] = imageBytesToDataUrl(bytes);
+        // One image can fill many layers; encode its data URL once per asset.
+        ctx.assets[imageId] ??= imageBytesToDataUrl(bytes);
       }
       return applyCommon(node, ctx, createImageNode({ ...box, imageId, name: node.name }));
     }
@@ -306,6 +333,9 @@ function emitNode(node, originX, originY, parentId, out, ctx) {
     return;
   }
 
+  // A type this copy predates may still carry children; keep the node and say
+  // they were dropped instead of losing them silently.
+  if (node.children.length > 0) note(ctx, `unsupported-children:${node.type}`);
   const regions = figmaVectorRegions(node, box, ctx);
   if (regions) {
     if (regions.length === 1) {

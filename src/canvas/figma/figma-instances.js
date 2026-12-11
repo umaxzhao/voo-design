@@ -78,6 +78,8 @@ function applyOverride(copy, override) {
 
 /** Returns a new change list with every instance's content copied under it. */
 export function expandInstances(changes) {
+  // No instance to expand: skip building the lookup indexes entirely.
+  if (!changes.some((change) => change.type === "INSTANCE")) return changes;
   const byKey = new Map(changes.map((change) => [keyOf(change.guid), change]));
   const childrenOf = indexBy(changes, (change) => (change.parentIndex ? keyOf(change.parentIndex.guid) : null));
   const out = [...changes];

@@ -12,13 +12,17 @@ import ScrubField from "./scrub_field.jsx";
 import { IconAlertTriangle, IconChevronDown } from "../icons.jsx";
 
 export async function serializeVooToFig(doc, options = {}) {
-  const { buildFigContainer } = await import("../figma/voo-to-fig.js");
-  const { createFigmaExportTemplate } = await import("../figma/figma-schema.js");
-  const { serializeFigArchive } = await import("../figma/fig-file.js");
+  const [{ buildFigContainer }, { createFigmaExportTemplate }, { serializeFigArchive },
+    { collectFigmaImageAssets }, { readRequiredAsset }] = await Promise.all([
+    import("../figma/voo-to-fig.js"), import("../figma/figma-schema.js"),
+    import("../figma/fig-file.js"), import("../figma/figma-image-assets.js"),
+    import("../store/project_io.js")]);
   const template = await createFigmaExportTemplate();
   const name = options.name || doc?.name || "Page 1";
-  const container = buildFigContainer(doc, template, { pageName: name });
-  return serializeFigArchive(container, { name });
+  // A referenced picture must be written into the archive, not just named by a paint.
+  const imageAssets = await collectFigmaImageAssets(doc, readRequiredAsset);
+  const container = buildFigContainer(doc, template, { pageName: name, imageAssets });
+  return serializeFigArchive(container, { name, images: imageAssets });
 }
 
 export const FORMATS = [

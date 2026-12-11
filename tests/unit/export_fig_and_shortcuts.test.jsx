@@ -127,6 +127,8 @@ describe("Figma (.fig) export integration", () => {
   });
 
   it("serializes VOO document to valid .fig archive via serializeVooToFig", async () => {
+    const { useDesignStore } = await import("../../src/store/design_store.js");
+    useDesignStore.setState({ images: { "img-1": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==" } });
     const sceneDoc = {
       width: 500,
       height: 400,
@@ -143,6 +145,7 @@ describe("Figma (.fig) export integration", () => {
           fill: "#ff5500",
           visible: true,
         },
+        { id: "img-1", kind: NODE_KIND.IMAGE, name: "Photo", imageId: "img-1", x: 40, y: 40, width: 60, height: 60, visible: true },
       ],
     };
 
@@ -157,6 +160,12 @@ describe("Figma (.fig) export integration", () => {
     expect(canvasNode).toBeDefined();
     expect(canvasNode.name).toBe("Test Page");
     expect(parsed.message.nodeChanges.some((n) => n.name === "Hero Card")).toBe(true);
+    // The referenced picture is written once, not just named by a paint.
+    expect(parsed.images.size).toBe(1);
+    const photo = parsed.message.nodeChanges.find((n) => n.name === "Photo");
+    const [hashHex] = [...parsed.images.keys()];
+    expect(Buffer.from(photo.fillPaints[0].image.hash).toString("hex")).toBe(hashHex);
+    useDesignStore.setState({ images: {} });
   });
 
   it("exports .fig through exportEditorImage using voo-to-fig serializer", async () => {

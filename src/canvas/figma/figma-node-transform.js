@@ -1,4 +1,4 @@
-import { fromNodeLocal, toNodeLocal } from "../editor/scene_geometry_transform.js";
+import { fromNodeLocal, toNodeLocal, transformTerms } from "../editor/scene_geometry_transform.js";
 
 const IDENTITY = [1, 0, 0, 1, 0, 0];
 const number = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
@@ -15,6 +15,11 @@ function multiply(a, b) {
 
 /** Express the layer's local coordinate basis in its nearest native frame's space. */
 export function nativeLayerTransform(node, frame) {
+  // No rotation, shear or flip: the mapping is a translation, so skip the six
+  // point objects and the trig terms.
+  if (!transformTerms(node) && (!frame || !transformTerms(frame))) {
+    return { m00: 1, m01: 0, m02: node.x - (frame?.x ?? 0), m10: 0, m11: 1, m12: node.y - (frame?.y ?? 0) };
+  }
   const map = (x, y) => {
     const world = fromNodeLocal(node, { x, y });
     return frame ? toNodeLocal(frame, world) : world;
@@ -67,14 +72,26 @@ export function applyFigmaGeometry(node, layer) {
   return layer;
 }
 
-/** Root bounds include rotated corners, keeping fit/labels in the same world. */
+/**
+ * Root bounds include rotated corners, keeping fit/labels in the same world.
+ * Accumulated in a loop: spreading every point into Math.min overflows the
+ * stack once a page has tens of thousands of top-level layers.
+ */
 export function figmaRootBounds(roots) {
   if (!roots.length) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
-  const points = roots.flatMap(node => {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const include = (x, y) => {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  };
+  for (const node of roots) {
     const [a, b, c, d, x, y] = node.matrix ?? figmaMatrix(node.raw.transform);
-    return [[0, 0], [node.w, 0], [node.w, node.h], [0, node.h]]
-      .map(([u, v]) => ({ x: a * u + c * v + x, y: b * u + d * v + y }));
-  });
-  return { minX: Math.min(...points.map(p => p.x)), minY: Math.min(...points.map(p => p.y)),
-    maxX: Math.max(...points.map(p => p.x)), maxY: Math.max(...points.map(p => p.y)) };
+    include(x, y);
+    include(a * node.w + x, b * node.w + y);
+    include(a * node.w + c * node.h + x, b * node.w + d * node.h + y);
+    include(c * node.h + x, d * node.h + y);
+  }
+  return { minX, minY, maxX, maxY };
 }

@@ -44,6 +44,24 @@ describe("VOO to Figma writer", () => {
     expect(effectsOf(group).layerBlur).toBe(12.5);
   });
 
+  it("writes every shadow and the outline mask type back as native records", async () => {
+    const shadow = { enabled: true, color: "#000000", blur: 8, spread: 2, offsetX: 3, offsetY: 4, opacity: 50 };
+    const second = { enabled: true, color: "#ff0000", blur: 12, spread: 0, offsetX: -2, offsetY: 1, opacity: 25 };
+    const inner = { enabled: true, color: "#00ff00", blur: 5, spread: 1, offsetX: 1, offsetY: 1, opacity: 100 };
+    const nodes = [{ id: "card", kind: NODE_KIND.RECT, name: "Shadowed", x: 0, y: 0, width: 80, height: 60, fill: "#ffffff",
+      effects: { shadow, shadows: [shadow, second], innerShadow: inner, innerShadows: [inner] },
+      maskBase: true, maskType: "outline" }];
+    const container = buildFigContainer({ ...SCENE, nodes }, await createFigmaExportTemplate());
+    const reopened = await parseFigFile(await serializeFigFile(container));
+    const node = reopened.message.nodeChanges.find(n => n.name === "Shadowed");
+    const effects = (node.effects ?? []).filter(effect => effect.visible !== false);
+    expect(effects.filter(effect => effect.type === "DROP_SHADOW")).toHaveLength(2);
+    expect(effects.filter(effect => effect.type === "INNER_SHADOW")).toHaveLength(1);
+    expect(effects.find(effect => effect.type === "DROP_SHADOW")).toMatchObject({ radius: 8, spread: 2, offset: { x: 3, y: 4 } });
+    expect(effects.find(effect => effect.type === "DROP_SHADOW").color.a).toBeCloseTo(0.5);
+    expect(node.maskType).toBe("OUTLINE");
+  });
+
   it("creates a native Figma file from a VOO document without an imported Figma source", async () => {
     const template = await createFigmaExportTemplate();
     const container = buildFigContainer(SCENE, template, { pageName: "Cover" });
@@ -85,6 +103,20 @@ describe("VOO to Figma writer", () => {
     const archive = await serializeFigArchive(container, { name: "Cover", images: new Map([["cover", image]]) });
     const parsed = await parseFigFile(archive);
     expect(parsed.images.get(image.hashHex)).toEqual(image.bytes);
+  });
+
+  it("writes a cropped image's native sampling matrix", async () => {
+    const image = { hash: new Uint8Array(20).fill(7), hashHex: "07".repeat(20), bytes: new Uint8Array([1, 2, 3]), name: "cover" };
+    const scene = {
+      nodes: [{ id: "image", kind: NODE_KIND.IMAGE, imageId: "cover", name: "Cover", x: 0, y: 0, width: 80, height: 60, visible: true,
+        imageScaleMode: "crop", imageTransform: [.5, 0, 0, .5, .25, .25] }],
+    };
+    const container = buildFigContainer(scene, await createFigmaExportTemplate(), {
+      imageAssets: new Map([["cover", image]]),
+    });
+    const paint = container.message.nodeChanges.at(-1).fillPaints[0];
+    expect(paint.imageScaleMode).toBe("STRETCH");
+    expect(paint.transform).toEqual({ m00: .5, m01: 0, m02: .25, m10: 0, m11: .5, m12: .25 });
   });
 
   it("writes editable vector geometry and a matching vector network blob", async () => {
@@ -168,6 +200,14 @@ describe("VOO to Figma writer", () => {
     const canvas = message.nodeChanges.find((node) => node.type === "CANVAS");
     expect(canvas.name).toBe("Cover");
     expect(canvas.backgroundColor.r).toBeCloseTo(16 / 255);
+  });
+
+  it("writes a path with more anchors than a spread can carry", async () => {
+    const points = Array.from({ length: 150000 }, (_, i) => ({ x: i % 1000, y: Math.floor(i / 1000), close: i === 149999 }));
+    const container = buildFigContainer({ nodes: [{ id: "p", kind: NODE_KIND.PATH, name: "Long", x: 0, y: 0, width: 1000, height: 1000, fill: "#ff0000", points }] }, await createFigmaExportTemplate());
+    const layer = container.message.nodeChanges.find((node) => node.name === "Long");
+    expect(layer.type).toBe("VECTOR");
+    expect(layer.vectorData.normalizedSize).toEqual({ x: 1000, y: 1000 });
   });
 
   it("reports text, lost fills and extra pages before a save", () => {

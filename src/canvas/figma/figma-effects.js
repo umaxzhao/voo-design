@@ -90,7 +90,8 @@ function grainOf(effect) {
   const multitone = effect.noiseType === "MULTITONE" && effect.secondaryColor;
   return {
     opacity: Math.min(1, Math.max(0, Number(effect.opacity ?? 1))),
-    size: Math.max(1, Number(effect.noiseSize) || 1),
+    // Native noise size is a Vector; older records may carry a scalar.
+    size: Math.max(1, Number(effect.noiseSize?.x ?? effect.noiseSize) || 1),
     density: Math.min(1, Math.max(0, Number(effect.density ?? 0.5))),
     seed: Number(effect.seed) || 0,
     color,
@@ -104,13 +105,16 @@ function grainOf(effect) {
  * and the blur and grain fields the renderer reads directly from the node.
  */
 export function effectsOf(raw) {
+  const list = Array.isArray(raw.effects) ? raw.effects : [];
+  // Most layers carry no effect; skip normalizing thirteen empty slots for them.
+  if (!list.some((effect) => effect && effect.visible !== false)) return { effects: null };
   const shadows = {};
   const node = {};
   // Figma allows several shadows on one layer; the editor model keeps the
   // first in the legacy single fields and every one in the arrays.
   const dropShadows = [];
   const innerShadows = [];
-  for (const effect of Array.isArray(raw.effects) ? raw.effects : []) {
+  for (const effect of list) {
     if (!effect || effect.visible === false) continue;
     if (effect.type === 'DROP_SHADOW') dropShadows.push(shadowOf(effect));
     else if (effect.type === 'INNER_SHADOW') innerShadows.push(shadowOf(effect));

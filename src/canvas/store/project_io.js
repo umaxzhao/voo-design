@@ -22,6 +22,7 @@ import { announceImportWarnings, isSvgFileName, svgBytesToVooFile } from "./svg_
 import { buildFigContainer } from "../figma/voo-to-fig.js";
 import { serializeFigArchive } from "../figma/fig-file.js";
 import { createFigmaExportTemplate } from "../figma/figma-schema.js";
+import { collectFigmaImageAssets } from "../figma/figma-image-assets.js";
 import {
   SAVE_FORMATS,
   formatSaveLosses,
@@ -264,7 +265,7 @@ async function encodeForFormat(format, { vooFile, engine, sceneDoc, figSource, p
   }
   if (format === "fig") {
     const template = await createFigmaExportTemplate(figSource, sceneDoc);
-    const imageAssets = await collectFigmaImageAssets(sceneDoc);
+    const imageAssets = await collectFigmaImageAssets(sceneDoc, readRequiredAsset, { onMissing: "throw" });
     const container = buildFigContainer(sceneDoc, template, { pageName, imageAssets });
     return serializeFigArchive(container, { name: fileName, images: imageAssets });
   }
@@ -277,26 +278,6 @@ async function encodeForFormat(format, { vooFile, engine, sceneDoc, figSource, p
   return encodeVooBinary(vooFile);
 }
 
-async function collectFigmaImageAssets(sceneDoc) {
-  const imageIds = new Set();
-  for (const node of sceneDoc?.nodes ?? []) {
-    if (node.imageId) imageIds.add(node.imageId);
-    for (const fill of node.fills ?? []) {
-      if (fill.imageId) imageIds.add(fill.imageId);
-    }
-  }
-
-  const assets = new Map();
-  for (const id of imageIds) {
-    const dataUrl = await readRequiredAsset(id);
-    const blob = dataUrlToBlob(dataUrl);
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
-    const hashHex = Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("");
-    assets.set(id, { hash, hashHex, bytes, name: id });
-  }
-  return assets;
-}
 
 /**
  * Builds the v2 `.voo` envelope for the current project (all pages, preview)

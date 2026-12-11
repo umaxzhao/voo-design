@@ -3,9 +3,11 @@ import { imageBytesToDataUrl } from "./fig-file.js";
 import { formatGradient } from "../color_picker/gradient_fill.js";
 import { blendModeOf } from "./figma-effects.js";
 import { figmaImagePaint } from "./figma-image-paint.js";
+/** Every channel byte as hex, so a paint costs a lookup instead of a format. */
+const HEX_BYTE = Array.from({ length: 256 }, (_, value) => value.toString(16).padStart(2, "0"));
 function channelHex(unit) {
   const clamped = Math.min(1, Math.max(0, unit));
-  return Math.round(clamped * 255).toString(16).padStart(2, "0");
+  return HEX_BYTE[Math.round(clamped * 255)];
 }
 
 /** A CANVAS record's page background as opaque hex, or null when it has none. */
@@ -112,7 +114,8 @@ export function fillPaintsOf(raw, ctx) {
       if (ctx.externalAssets) fill = "transparent";
       else {
         if (!bytes) return null;
-        ctx.assets[imageId] = imageBytesToDataUrl(bytes);
+        // One image can fill many layers; encode its data URL once per asset.
+        ctx.assets[imageId] ??= imageBytesToDataUrl(bytes);
         fill = ctx.assets[imageId];
       }
     }

@@ -12,3 +12,8 @@ export function figmaImagePaint(paint) {
   if (mode === "TILE") fields.imageTileScale = paint.scale > 0 ? paint.scale : 1;
   return fields;
 }
+
+/** The inverse of figmaMatrix: an editor sampling matrix (a,b,c,d,e,f) as a native paint transform. */
+export function nativeImagePaintTransform(sampling) {
+  return { m00: sampling[0], m01: sampling[2], m02: sampling[4], m10: sampling[1], m11: sampling[3], m12: sampling[5] };
+}
