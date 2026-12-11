@@ -36,6 +36,7 @@ import { generateImageWeb, isEditableWebDesignPrompt, resolveWebImageBridge } fr
 import { insertWebImageBatch } from "../agent/web_image_batch.js";
 import { buildWebDesignPrompt } from "../agent/web_design_prompt.js";
 import { getSetting } from "../../shared/settings.js";
+import { buildSelectionContext } from "../agent/selection_context.js";
 import { useActiveDesignBot, useDesignBotRoster } from "./agent-panel/use_active_design_bot.js";
 import { useDesignStore } from "../../store/design_store.js";
 import { LIGHTWEIGHT_WEB_PLATFORM_KEY, ONBOARDING_MODE_KEY } from "./onboarding/onboarding_state.js";
@@ -76,6 +77,21 @@ const AI_PROMPT_MODES = Object.freeze({
   "video-edit": { triggerTestId: "editor-taskbar-video-to-video", placeholderKey: "editor.taskbar.videoToVideoPlaceholder", intent: "video-to-video" },
   "model3d-edit": { triggerTestId: "editor-taskbar-ai-edit-3d", placeholderKey: "editor.taskbar.aiEdit3dPlaceholder", intent: "model3d-edit" },
 });
+
+/**
+ * Which reference modality an action needs: a bitmap result keeps the rendered
+ * image, a code/structure result gets the selected object tree instead.
+ */
+function selectionTargetForMode(mode) {
+  return mode === "selection-to-html" || mode === "web-design"
+    ? "code"
+    : "raster";
+}
+
+/** Prompt prefix carrying the structured selection snapshot, if any. */
+function selectionContextPrompt(context) {
+  return context?.structure ? `[Selection context]\n${context.structure}` : "";
+}
 
 function WebAiBrandIcon({ providerId, size = 14 }) {
   const iconFile = providerId === "gemini" ? "brand-icons/gemini.svg" : "brand-icons/openai.svg";
@@ -691,8 +707,7 @@ function EditorContextualTaskBar({
       return (a?.x ?? 0) - (b?.x ?? 0);
     });
   };
-  const extractSelectedReferenceImages = (limit = 4) => {
-    const candidates = collectStoryboardCandidates();
+  const extractSelectedReferenceImages = (limit = 4, candidates = collectStoryboardCandidates()) => {
     const results = [];
     for (const item of candidates) {
       if (!item || results.length >= limit) continue;
@@ -705,6 +720,30 @@ function EditorContextualTaskBar({
     }
     return results;
   };
+  /** Selection snapshot for the AI: rendered pixels and/or the object tree. */
+  const readSelectionReferenceContext = (target, limit = 6, { keepImages = false } = {}) => {
+    const candidates = collectStoryboardCandidates();
+    const rendered =
+      target === "raster" || keepImages
+        ? extractSelectedReferenceImages(limit, candidates)
+        : [];
+    const context = buildSelectionContext(
+      {
+        nodes: candidates,
+        documentNodes: engine?.getDocument?.()?.nodes ?? [],
+        images: rendered,
+      },
+      target,
+    );
+    return { context, rendered };
+  };
+  const referenceAttachments = (entries = []) =>
+    entries.map((entry, index) => ({
+      kind: "image",
+      name: entry.name || `Frame ${index + 1}`,
+      dataUrl: entry.dataUrl,
+      mimeType: "image/png",
+    }));
   const extractSelectionBundleContext = (baseContext) => {
     const candidates = collectStoryboardCandidates();
     const items = candidates.map((item) => extractNodeContext(item)).filter(Boolean);
@@ -766,7 +805,17 @@ function EditorContextualTaskBar({
       effectiveAiMode === "web-design"
         ? buildWebDesignPrompt(prompt, previousDesignHtml)
         : prompt;
-    const images = extractSelectedReferenceImages().map((entry) => entry.dataUrl);
+    const contextTarget = htmlJob ? "code" : "raster";
+    const { context: referenceContext, rendered } = readSelectionReferenceContext(
+      contextTarget,
+      4,
+      { keepImages: isWebRedesign },
+    );
+    const images = rendered.map((entry) => entry.dataUrl);
+    const contextPrompt = selectionContextPrompt(referenceContext);
+    const promptWithContext = contextPrompt
+      ? `${contextPrompt}\n\n${nextPrompt}`
+      : nextPrompt;
     const controller = new AbortController();
     const canCommit = () => !controller.signal.aborted && useDesignStore.getState().activeDocumentId === activeDocumentId;
     webGenRequest.current = controller;
@@ -794,8 +843,8 @@ function EditorContextualTaskBar({
       });
       const result = await generate(
         htmlJob
-          ? [images.length ? t("editor.taskbar.imageRedesignPrompt") : "", nextPrompt].filter(Boolean).join("\n")
-          : t("editor.taskbar.webImage.generateFromBrief", { prompt: nextPrompt }),
+          ? [images.length ? t("editor.taskbar.imageRedesignPrompt") : "", promptWithContext].filter(Boolean).join("\n")
+          : t("editor.taskbar.webImage.generateFromBrief", { prompt: promptWithContext }),
         ({ stage }) => {
           if (stage === "login_required") {
             setWebGenStatus({ text: t("agent.error.loginRequired", { provider }) });
@@ -1606,15 +1655,15 @@ function EditorContextualTaskBar({
               return runWebAiPrompt(prompt);
             }
             if (effectiveAiMode === "image-redesign") {
-              const refEntries = extractSelectedReferenceImages();
-              const attachments = refEntries.map((entry, idx) => ({
-                kind: "image",
-                name: idx === 0 ? (node?.name || entry.name || "Image") : entry.name || `Reference ${idx + 1}`,
-                dataUrl: entry.dataUrl,
-                mimeType: "image/png",
-              }));
+              const { context: referenceContext } = readSelectionReferenceContext("raster", 6);
+              const attachments = referenceAttachments(referenceContext.images);
               const basePrompt = t("editor.taskbar.imageRedesignPrompt");
-              const finalPrompt = prompt ? `${basePrompt}\n${prompt}` : basePrompt;
+              const finalPrompt = [
+                prompt ? `${basePrompt}\n${prompt}` : basePrompt,
+                selectionContextPrompt(referenceContext),
+              ]
+                .filter(Boolean)
+                .join("\n");
               dispatch(finalPrompt, context, "image-redesign", attachments);
               return;
             }
@@ -1625,15 +1674,17 @@ function EditorContextualTaskBar({
               effectiveAiMode === "selection-to-3d"
             ) {
               const modeCfg = AI_PROMPT_MODES[effectiveAiMode];
-              const refEntries = extractSelectedReferenceImages(6);
-              const attachments = refEntries.map((entry, idx) => ({
-                kind: "image",
-                name: entry.name || `Frame ${idx + 1}`,
-                dataUrl: entry.dataUrl,
-                mimeType: "image/png",
-              }));
+              const target = selectionTargetForMode(effectiveAiMode);
+              const { context: referenceContext } = readSelectionReferenceContext(target, 6);
+              const attachments =
+                target === "raster" ? referenceAttachments(referenceContext.images) : null;
               const basePrompt = t(modeCfg.defaultPromptKey);
-              const finalPrompt = prompt ? `${basePrompt}\n${prompt}` : basePrompt;
+              const finalPrompt = [
+                prompt ? `${basePrompt}\n${prompt}` : basePrompt,
+                selectionContextPrompt(referenceContext),
+              ]
+                .filter(Boolean)
+                .join("\n");
               dispatch(finalPrompt, extractSelectionBundleContext(context), modeCfg.intent, attachments);
               return;
             }
