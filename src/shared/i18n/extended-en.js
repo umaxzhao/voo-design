@@ -2394,6 +2394,8 @@ export default {
   "agent.guestHint.blocked": "The request was blocked. Rephrase it and retry.",
   "agent.guestHint.credits": "The free trial is used up. Sign in to keep going with VOO Cloud.",
   "agent.guestHint.video": "The clip length is not supported. Shorten it or pick another duration.",
+  "agent.guestHint.adjust": "Adjust the prompt or the selected layers, then retry.",
+  "agent.guestHint.format": "This format is not supported here. Convert the file and retry.",
   "agent.guestHint.retry": "The reply stopped early. Retry to continue.",
   "agent.guestHint.context": "The conversation is too long for this model. Start a new chat or shorten the prompt.",
   "agent.guestHint.steps": "The assistant hit its tool-step limit. Ask for a smaller piece, then continue.",
