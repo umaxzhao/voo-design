@@ -367,7 +367,7 @@ RTX 3090 24,576 MiB. Windows Chrome (headless, CDP 9334) drove
 | New document | PASS | SKIP | PASS (reset doc) |
 | Draw rectangle | PASS | SKIP | PASS |
 | Select and move | PASS | SKIP | PASS |
-| Undo | PASS | SKIP | FAIL |
+| Undo | PASS | SKIP | PASS |
 | Export PNG | PASS (`Design 1.png`, 21,916 B) | SKIP | PASS |
 | Chinese input | PASS (`insertText`) | SKIP | PASS (`addTextAt`, two runs) |
 | IME | SKIP (headless) | SKIP | synthetic composition PASS; real IME SKIP |
@@ -375,9 +375,10 @@ RTX 3090 24,576 MiB. Windows Chrome (headless, CDP 9334) drove
 - Windows native is SKIP: the SSH session is session 0, WebView2 cannot create
   a window (`MainWindowTitle` empty after 20 s, `EBWebView` absent afterwards).
   There was no `EBWebView` to rename.
-- WSL `undo` FAIL here is a probe artifact: `addRectAt` uses `commit: false`,
-  so `undo()` has nothing to undo in that fixture; the Windows run used real
-  pointer gestures and its undo passed.
+- WSL `undo` was FAIL in the programmatic probe because `addRectAt` uses
+  `commit: false`. Retested with real pointer gestures (draw, drag, Ctrl+Z):
+  node created at (50,50) 150x130, moved to (110,90), undo returned it to
+  (50,50). Two consecutive runs. PASS.
 - GPU FPS (WSL, RTX 3090, headed): this run reports the hardware renderer
   (`ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 3090))`) but the
   harness exits 1 before completing; earlier full runs measured
