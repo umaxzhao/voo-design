@@ -194,7 +194,7 @@ export function VectorizeModeToggle({ mode = "fill", onChange, disabled = false 
             event.stopPropagation();
             onChange?.(value);
           }}
-          className={`rounded px-1.5 py-0.5 text-[9px] font-medium transition-colors disabled:opacity-40 ${
+          className={`rounded-md px-1.5 py-0.5 text-[9px] font-medium transition-colors disabled:opacity-40 ${
             mode === value
               ? "bg-white/15 text-white"
               : "text-neutral-400 hover:text-neutral-200"
@@ -237,7 +237,7 @@ export function VectorizeAdvancedControls({
             onThresholdChange(VECTORIZE_THRESHOLD_DEFAULT);
             onDetailChange(VECTORIZE_DETAIL_DEFAULT);
           }}
-          className="rounded px-1.5 py-0.5 text-[9px] font-medium text-neutral-400 transition-colors hover:bg-white/[0.06] hover:text-neutral-200 disabled:opacity-40"
+          className="rounded-md px-1.5 py-0.5 text-[9px] font-medium text-neutral-400 transition-colors hover:bg-white/[0.06] hover:text-neutral-200 disabled:opacity-40"
         >
           {t("editor.vectorize.reset")}
         </button>

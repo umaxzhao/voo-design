@@ -212,7 +212,10 @@
   width: max-content;
   max-width: calc(100vw - 1.5rem) !important;
   box-sizing: border-box;
-  overflow: hidden;
+  /* Popovers (More, AI tools, adjust) hang above the pill; clipping them here
+     made them invisible (though still laid out) on narrow screens. The actions
+     row owns horizontal scrolling, so the pill itself does not need to clip. */
+  overflow: visible;
   transform: translateX(-50%) !important;
   touch-action: pan-x;
 }
