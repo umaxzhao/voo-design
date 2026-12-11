@@ -181,4 +181,6 @@ instead. The portalled overlays now repeat the insets through
 `editor-settings-overlay` / `editor-export-overlay`: with the landscape notch the
 settings drawer spans 47..797 and the export dialog 541..797 against a 797px right
 safe edge (before the fix they reached 820 and 828). The titlebar already respected
-the insets, and the mobile chrome handles top/bottom insets.
+the insets, and the mobile chrome handles top/bottom insets. Both axes are asserted
+now: the drawer is clamped to the padded overlay (24..366) and the export dialog to
+64..369 against a 369px bottom safe edge.

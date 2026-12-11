@@ -134,11 +134,13 @@ const targetsAt = (scenario) => withEditorBrowser(async ({ page }) => {
   await page.locator('[data-testid="design-export-dialog"]').waitFor();
   const exportRect = await page.locator('[data-testid="design-export-dialog"]').evaluate((el) => {
     const rect = el.getBoundingClientRect();
-    return { x: Math.round(rect.x), right: Math.round(rect.right) };
+    return { x: Math.round(rect.x), right: Math.round(rect.right), y: Math.round(rect.y), bottom: Math.round(rect.bottom) };
   });
   if (insets) {
     assert.ok(exportRect.x >= (insets.left ?? 0) - 2, `${label}: export dialog starts inside the left inset: ${JSON.stringify(exportRect)}`);
     assert.ok(exportRect.right <= layout.width - (insets.right ?? 0) + 2, `${label}: export dialog ends inside the right inset: ${JSON.stringify(exportRect)}`);
+    assert.ok(exportRect.y >= (insets.top ?? 0) - 2, `${label}: export dialog starts inside the top inset: ${JSON.stringify(exportRect)}`);
+    assert.ok(exportRect.bottom <= layout.height - (insets.bottom ?? 0) + 2, `${label}: export dialog ends inside the bottom inset: ${JSON.stringify(exportRect)}`);
   }
   const exportButtons = await readSizes("button", '[data-testid="design-export-dialog"]');
   assert.ok(exportButtons.length >= 15, `${label}: expected export options, got ${exportButtons.length}`);

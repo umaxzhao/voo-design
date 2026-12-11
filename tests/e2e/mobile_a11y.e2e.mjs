@@ -62,7 +62,8 @@ const auditAt = (scenario) => withEditorBrowser(async ({ page }) => {
     const style = getComputedStyle(el);
     return {
       label: panelLabel,
-      x: Math.round(rect.x), right: Math.round(rect.right), w: Math.round(rect.width), h: Math.round(rect.height),
+      x: Math.round(rect.x), right: Math.round(rect.right), y: Math.round(rect.y), bottom: Math.round(rect.bottom),
+      w: Math.round(rect.width), h: Math.round(rect.height),
       viewport: innerWidth,
       fits: rect.x >= -1 && rect.right <= innerWidth + 1,
       scrollW: el.scrollWidth, clientW: el.clientWidth,
@@ -220,12 +221,21 @@ const auditAt = (scenario) => withEditorBrowser(async ({ page }) => {
   await page.waitForTimeout(300);
 
   // Panels are measured against the viewport; record where that crosses a notch.
+  // Centred portalled dialogs must clear it on both axes; bottom-anchored
+  // sheets legitimately reach the viewport edge and pad their content instead.
+  const VERTICAL_SAFE = new Set(["settings drawer", "export dialog"]);
+  const inViewport = (entry) => !entry.skipped && !entry.missing;
   const outsideSafeArea = insets
-    ? panels.filter((entry) => !entry.skipped && !entry.missing &&
+    ? panels.filter((entry) => inViewport(entry) &&
         (entry.x < (insets.left ?? 0) - 2 || entry.right > layout.width - (insets.right ?? 0) + 2))
       .map((entry) => `${entry.label} ${entry.x}..${entry.right}`)
     : [];
-  console.log(JSON.stringify({ label, layout, insets: insets ?? null, axe: audit, panels, outsideSafeArea, menuFacts, focusBeforeClose, arrowKeys: { firstItem, secondItem, backToFirst }, afterClose }, null, 1));
+  const outsideSafeAreaY = insets
+    ? panels.filter((entry) => inViewport(entry) && VERTICAL_SAFE.has(entry.label) &&
+        (entry.y < (insets.top ?? 0) - 2 || entry.bottom > layout.height - (insets.bottom ?? 0) + 2))
+      .map((entry) => `${entry.label} ${entry.y}..${entry.bottom}`)
+    : [];
+  console.log(JSON.stringify({ label, layout, insets: insets ?? null, axe: audit, panels, outsideSafeArea, outsideSafeAreaY, menuFacts, focusBeforeClose, arrowKeys: { firstItem, secondItem, backToFirst }, afterClose }, null, 1));
 
   // Assertions: dark theme, axe clean, mounted panels fit, menu keyboard contract.
   assert.equal(layout.theme, "dark", `${label}: expected the dark theme, got ${layout.theme}`);
@@ -246,7 +256,10 @@ const auditAt = (scenario) => withEditorBrowser(async ({ page }) => {
   }
   // Every inset scenario must keep panels inside the notch on the horizontal
   // axis, in the desktop layout at 844px as well as the mobile one.
-  if (insets) assert.deepEqual(outsideSafeArea, [], `${label}: panels outside the safe area: ${outsideSafeArea.join(", ")}`);
+  if (insets) {
+    assert.deepEqual(outsideSafeArea, [], `${label}: panels outside the safe area: ${outsideSafeArea.join(", ")}`);
+    assert.deepEqual(outsideSafeAreaY, [], `${label}: dialogs outside the safe area vertically: ${outsideSafeAreaY.join(", ")}`);
+  }
   assert.ok(menuFacts && menuFacts.role === "menu" && menuFacts.name, `${label}: menu is not an accessible menu: ${JSON.stringify(menuFacts)}`);
   assert.ok(menuFacts.menuItems > 0, `${label}: menu has no menuitems`);
   assert.deepEqual(menuFacts.nonMenuItemControls.filter((control) => control.tag === "BUTTON"), [], `${label}: menu buttons without menuitem role: ${JSON.stringify(menuFacts.nonMenuItemControls)}`);
