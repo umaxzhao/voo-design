@@ -102,7 +102,7 @@ export default function LocalModelDownloadProgress({
         />
       </div>
       <div className="flex items-center justify-between gap-3 text-[10px] text-neutral-500">
-        <span className="min-w-0 truncate">
+        <span className="min-w-0 flex-1 break-words">
           {label}
           {transfer ? ` · ${transfer}` : ""}
         </span>
