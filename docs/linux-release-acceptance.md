@@ -660,3 +660,58 @@ a WSL/Linux host.
 Still not verified: Linux packaging, native dialogs, Linux GUI
 rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
 host.
+
+## Acceptance X - code-level only (2026-12-12, no WSL, branch `work/linux-x-0359`)
+
+Same environment limit as V-IX: macOS arm64 (Darwin 25.5.0), no `wsl.exe`,
+no `/mnt`, no Linux GUI toolchain and no Linux container/VM runtime. **No Linux
+build, window, dialog, IME or GPU step was run or is claimed as passed here.**
+The real-WSL records above still stand at their revisions.
+
+Branch state: `origin/release/consolidate-3` (`d4f53adc6`) merged in; one
+content conflict in `scripts/editor-module-catalog.mjs` (both sides appended
+feature names to the same line). Resolved as the union: `camera-lod-settle`
+from the release branch plus `editor-grid-panels`, keeping the branch's
+`resume-export` and `canvas-handle-boundary`. `node scripts/editor-module-catalog.mjs --check`
+is silent and the design gate is clean afterwards.
+
+Gap found (the one Acceptance IX left open): the Tauri shell never pushed the
+maximize state. `onMaximizedChange` in `src/shared/tauri_desktop_bridge.js` was
+`() => () => {}`, while `useWindowControls` subscribes to it to keep the title
+bar icon honest. So a maximize done without the buttons - a title bar
+double-click on the drag region, a keyboard shortcut, or a tiling compositor -
+left the Linux title bar showing "Maximize" on a maximized window (and the
+reverse after a restore) until the window was toggled again. Electron is not
+affected: `electron/window-chrome.cjs` forwards the native `maximize` /
+`unmaximize` events as `window:maximized`.
+
+Fix in this round:
+
+- `src/shared/tauri_desktop_bridge.js`: `onMaximizedChange(handler)` subscribes
+  to the WebView `resize` event and re-reads `plugin:window|is_maximized`,
+  calling `handler(Boolean(value))`; it returns a function that removes the
+  listener. The state is re-read rather than inferred from the window size, and
+  a failed invoke is swallowed like the other optional bridge calls. This needs
+  no new Rust code or capability (`core:window:allow-is-maximized` is already
+  granted in `src-tauri/capabilities/default.json`).
+- `tests/unit/tauri_window_controls.test.js`: a third case pins the push and its
+  unsubscribe. It failed before the change (`expected 'undefined' to be
+  'function'`) and passes after.
+
+| Check | Result | Command |
+| --- | --- | --- |
+| New push test, before the fix | FAIL, 1/3 (`expected 'undefined' to be 'function'`) | `npx vitest run tests/unit/tauri_window_controls.test.js` |
+| New push test, after | PASS, 3/3 | same |
+| Related Linux/Tauri/window title bar suites, twice in a row | PASS, 13 files / 97 tests each run | `npx vitest run tests/unit/tauri_window_controls.test.js tests/unit/tauri_desktop_file_io.test.js tests/unit/window_chrome.test.js tests/unit/window-chrome.test.js tests/unit/linux_menu_accelerators.test.js tests/unit/platform_router.test.js tests/unit/workspace_platform_badge.test.js tests/unit/titlebar_actions.test.jsx tests/unit/titlebar_hit_targets.test.jsx tests/unit/desktop-release.test.js tests/unit/appimage_compression.test.js tests/unit/patch_appimage_desktop.test.js tests/unit/gpu_memory.test.js` |
+| Design gate on the whole tree | PASS: `design: clean - 1721 file(s)` | `node scripts/check-design.mjs` |
+| Design indexes | PASS: stringers 301/301, getdesign 26/26, 0 problems | `npm run check:indexes` |
+
+Not measured here: whether the WebKitGTK `resize` event actually fires for a
+window-manager maximize on a real Linux desktop (it is the standard signal for
+a geometry change, but only a mocked listener is exercised here), the latency
+between the compositor change and the icon update, and the real window manager
+behavior itself. They need a WSL/Linux host.
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host.

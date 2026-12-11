@@ -222,7 +222,19 @@ export function installTauriDesktopBridge() {
         },
         isMaximized: () => tauriInvoke("plugin:window|is_maximized"),
         close: () => tauriInvoke("plugin:window|close"),
-        onMaximizedChange: () => () => {},
+        // The window manager maximizes without the buttons (double-click on a
+        // drag region, a shortcut, tiling), and Tauri has no maximize event on
+        // the JS side here, so the resize event is the only signal. Re-read the
+        // state instead of inferring it from the size.
+        onMaximizedChange: (handler) => {
+          const onResize = () => {
+            Promise.resolve(tauriInvoke("plugin:window|is_maximized"))
+              .then((value) => handler(Boolean(value)))
+              .catch(() => {});
+          };
+          window.addEventListener("resize", onResize);
+          return () => window.removeEventListener("resize", onResize);
+        },
       },
       localEngine: {
         status: () => tauriInvoke("local_engine_status"),
