@@ -126,7 +126,7 @@ export default function CanvasAgentPanel({ onClose }) {
   );
   // The engine can run a smaller model than the one requested; label that one
   // and gate image input on what actually runs.
-  const localRuntime = useRunningLocalModel(selectedModel);
+  const localRuntime = useRunningLocalModel(selectedModel, { busy });
   const runningLocalModelId = localRuntime.modelId;
   const activeModelId = runningLocalModelId || selectedModel;
   const imageInput = localImageInputState(activeModelId);

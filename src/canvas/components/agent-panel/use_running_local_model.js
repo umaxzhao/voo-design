@@ -7,6 +7,7 @@ import {
 import { VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT } from "../../../shared/local_engine_contract.js";
 import {
   loadedLocalLlmModelId,
+  nextLocalModelPollMs,
   plannedLocalLlmModelId,
   resolveEffectiveLocalModel,
 } from "./local_runtime_model.js";
@@ -17,7 +18,10 @@ import {
  * LLM; before the first request `/models/planned` resolves the memory-aware
  * choice, so the first turn already sees the right capability.
  */
-export function useRunningLocalModel(requestedModelId, { pollMs = 4000 } = {}) {
+export function useRunningLocalModel(
+  requestedModelId,
+  { busy = false, loadingPollMs = 500, idlePollMs = 4000 } = {},
+) {
   const isLocal = String(requestedModelId ?? "").startsWith("local::");
   const [runtime, setRuntime] = useState({ modelId: null, loadedModelId: null });
 
@@ -59,14 +63,19 @@ export function useRunningLocalModel(requestedModelId, { pollMs = 4000 } = {}) {
       } catch {
         if (active) setRuntime({ modelId: null, loadedModelId: null });
       }
-      if (active) timer = setTimeout(read, pollMs);
+      if (active) {
+        timer = setTimeout(
+          read,
+          nextLocalModelPollMs({ busy, loadedModelId, loadingPollMs, idlePollMs }),
+        );
+      }
     };
     void read();
     return () => {
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [isLocal, requestedModelId, pollMs]);
+  }, [busy, idlePollMs, isLocal, loadingPollMs, requestedModelId]);
 
   return runtime;
 }

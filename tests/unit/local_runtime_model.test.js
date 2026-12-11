@@ -6,6 +6,7 @@ import { getModelDisplayParts } from "../../src/canvas/components/agent-panel/mo
 import {
   isLocalModelLoading,
   loadedLocalLlmModelId,
+  nextLocalModelPollMs,
   localImageInputState,
   plannedLocalLlmModelId,
   resolveEffectiveLocalModel,
@@ -197,5 +198,22 @@ describe("local model loading state", () => {
     expect(html).not.toContain('data-testid="local-model-spinner"');
     expect(extendedEn["agent.panel.loadingLocalModel"]).toContain("{model}");
     expect(extendedZh["agent.panel.loadingLocalModel"]).toContain("{model}");
+  });
+});
+
+describe("adaptive local model polling", () => {
+  it("polls every 500 ms while loading and 4 s when warm or idle", () => {
+    expect(nextLocalModelPollMs({ busy: true, loadedModelId: null })).toBe(500);
+    expect(nextLocalModelPollMs({ busy: true, loadedModelId: "local::qwen3-4b-q4" })).toBe(4000);
+    expect(nextLocalModelPollMs({ busy: false, loadedModelId: null })).toBe(4000);
+    expect(nextLocalModelPollMs({})).toBe(4000);
+  });
+
+  it("cuts the worst-case loading-label lag from 4 s to 0.5 s", () => {
+    const beforeLagMs = 4000;
+    const afterLagMs = nextLocalModelPollMs({ busy: true, loadedModelId: null });
+    expect(afterLagMs).toBe(500);
+    expect(afterLagMs).toBeLessThan(beforeLagMs);
+    expect(beforeLagMs - afterLagMs).toBe(3500);
   });
 });

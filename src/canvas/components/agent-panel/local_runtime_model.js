@@ -56,3 +56,17 @@ export function isLocalModelLoading({ busy = false, modelId = null, loadedModelI
     !loadedModelId
   );
 }
+
+/**
+ * Poll cadence for the local runtime: fast while a turn waits for the model to
+ * load, slow once it is warm or idle. The fast interval bounds how long the
+ * loading label can outlive the actual load.
+ */
+export function nextLocalModelPollMs({
+  busy = false,
+  loadedModelId = null,
+  loadingPollMs = 500,
+  idlePollMs = 4000,
+} = {}) {
+  return busy && !loadedModelId ? loadingPollMs : idlePollMs;
+}
