@@ -206,7 +206,7 @@ it("keeps component instance overrides", async () => {
     change(20, 1, "\"", { type: "INSTANCE", name: "Instance", ...box(200, 0, 100, 60), symbolData: { symbolID: guid(10), uniformScaleFactor: 1,
       symbolOverrides: [
         { guidPath: { guids: [guid(12)] }, textData: { characters: "Override" } },
-        { guidPath: { guids: [guid(11)] }, fillPaints: [{ type: "SOLID", color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }], opacity: 0.5, visible: false },
+        { guidPath: { guids: [guid(11)] }, fillPaints: [{ type: "SOLID", color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }], opacity: 0.5, visible: false, size: { x: 30, y: 20 } },
       ] } }),
   ];
   const bytes = await serializeFigFile({ version: 106, schema: await loadFigmaSchema(), message: { nodeChanges: records } });
@@ -214,9 +214,9 @@ it("keeps component instance overrides", async () => {
   const read = (doc) => {
     const host = doc.nodes.find((n) => n.name === "Instance");
     return Object.fromEntries(doc.nodes.filter((n) => ["Box", "Label"].includes(n.name) && n.parentId === host.id)
-      .map((n) => [n.name, { fill: n.fill, text: n.text, opacity: n.opacity, visible: n.visible }]));
+      .map((n) => [n.name, { fill: n.fill, text: n.text, opacity: n.opacity, visible: n.visible, width: n.width, height: n.height }]));
   };
-  const expected = { Box: { fill: "#0000ff", opacity: 0.5, visible: false }, Label: { text: "Override" } };
+  const expected = { Box: { fill: "#0000ff", opacity: 0.5, visible: false, width: 30, height: 20 }, Label: { text: "Override" } };
   expect(read(first.document)).toMatchObject(expected);
   const second = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer(first.document, await createFigmaExportTemplate()))))).vooFile;
   expect(read(second.document)).toMatchObject(expected);
