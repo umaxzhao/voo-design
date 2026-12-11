@@ -43,7 +43,13 @@ export function useEditorAutosave({
         latest.current.setApplyError(
           isQuotaError(error) ? "quotaExceeded" : true,
         ),
-      onSaved: () => latest.current.setApplyError(false),
+      onSaved: () => {
+        latest.current.setApplyError(false);
+        // The draft now holds the scene, so the active tab no longer shows
+        // unpersisted edits; an explicit project save still owns the file
+        // identity and its own dirty reset.
+        useDesignStore.getState().setIsDirty(false);
+      },
       schedule: (callback, delay) => window.setTimeout(callback, delay),
       cancel: (timer) => window.clearTimeout(timer),
     });
