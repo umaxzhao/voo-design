@@ -994,8 +994,8 @@ async function runConversationManagement(browser) {
 }
 
 /** Conversations list at 390px with 100 sessions and very long titles. */
-async function runConversationStress(browser) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+async function runConversationStress(browser, width = 390) {
+  const context = await browser.newContext({ viewport: { width, height: 844 } });
   try {
     await context.addInitScript(() => {
       const longTitle = "超长会话标题用于验证在窄屏下的截断表现".repeat(3);
@@ -1086,7 +1086,7 @@ async function runConversationStress(browser) {
     assert.deepEqual(confirmSmall, []);
     await page.locator('[data-testid="agent-session-delete-confirm-button"]').click();
     assert.equal(await opens.count(), 99);
-    console.log(`PASS conversations at 390px x100: opens in ${openMs}ms, scroll ${layout.scrollMs.toFixed(1)}ms, truncation/search/rename/delete ok, ${layout.controlCount} controls >= 44px`);
+    console.log(`PASS conversations at ${width}px x100: opens in ${openMs}ms, scroll ${layout.scrollMs.toFixed(1)}ms, truncation/search/rename/delete ok, ${layout.controlCount} controls >= 44px`);
   } finally {
     await context.close();
   }
@@ -1169,8 +1169,9 @@ try {
   // 14. Conversation management.
   await runConversationManagement(browser);
 
-  // 15. Conversations list under stress at 390px.
-  await runConversationStress(browser);
+  // 15. Conversations list under stress at narrow widths.
+  await runConversationStress(browser, 390);
+  await runConversationStress(browser, 320);
 
   assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join("\n")}`);
   console.log("agent_multi_bot_models: PASS");
