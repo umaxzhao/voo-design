@@ -91,7 +91,7 @@ export const DESIGN_SHORTCUT_GROUPS = Object.freeze([
         key: "⇧[ / ⇧]",
         labelKey: "editor.shortcut.brushHardness",
       }),
-      Object.freeze({ key: "⌘1–7", labelKey: "editor.shortcut.toolMode" }),
+      Object.freeze({ key: "⌘1–7", labelKey: "editor.shortcut.toolMode", noteKey: "editor.shortcut.toolModeContext" }),
     ]),
   }),
   Object.freeze({

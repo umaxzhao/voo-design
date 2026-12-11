@@ -6,6 +6,8 @@ import { documentRenderListener } from "./render_notifications.js";
 import { evaluateMotionDocument } from "./scene-motion.js";
 import { releaseStagePictureCache, cancelStagePictureRefinement } from "./stage_picture_cache.js";
 import { TOOL } from "./editor_constants.js";
+import { HANDLE_GRAB_RADIUS } from "./render_canvas_base.js";
+import { gradientControlGrab } from "./editor_pointer_gradient.js";
 import { previewDirtyRect } from "./preview_dirty_rect.js";
 import { unionRect } from "./dirty_rect.js";
 /**
@@ -119,6 +121,7 @@ export function createEditor({
   let marqueeRect = null;
   let textDraftRect = null;
   let gradientAdjusting = null;
+  let gradientEditor = null;
   let bypassAdjustments = false;
   let frame = 0;
   let notifyFrame = 0;
@@ -437,6 +440,7 @@ export function createEditor({
       marqueeRect,
       textDraftRect,
       gradientAdjusting,
+      gradientEditorIndex: api.getGradientEditorIndex(api.getSelectedId()),
       crop: ctrl.crop,
       annotations: ctrl.annotations,
       maskTools: ctrl.maskTools,
@@ -868,7 +872,13 @@ export function createEditor({
     // Viewport & overlay controls
     zoomToFit: viewportTools.zoomToFit,
     zoomToSelection: (nodes) =>
-      viewportTools.zoomToSelection(nodes ?? selection.getSelectedNodes()),
+      viewportTools.zoomToSelection(
+        nodes ??
+          selection
+            .getIds()
+            .map((id) => findNode(doc, id))
+            .filter(Boolean),
+      ),
     zoomAt: viewportTools.zoomAt,
     zoomStep: viewportTools.zoomStep,
     zoomToHundred: viewportTools.zoomToHundred,
@@ -956,6 +966,29 @@ export function createEditor({
     setGradientAdjusting(val) {
       gradientAdjusting = Boolean(val);
       requestRender();
+    },
+    openGradientEditor(nodeId, fillIndex) {
+      const target = { nodeId, fillIndex };
+      gradientEditor = target;
+      requestRender();
+      return () => {
+        if (gradientEditor !== target) return;
+        gradientEditor = null;
+        requestRender();
+      };
+    },
+    getGradientEditorIndex(nodeId) {
+      const ids = api.getSelectedIds();
+      return gradientEditor?.nodeId === nodeId && ids.length === 1 && ids[0] === nodeId
+        ? gradientEditor.fillIndex : null;
+    },
+    isGradientEditorPoint(nodeId, fillIndex, clientX, clientY) {
+      if (api.getGradientEditorIndex(nodeId) !== fillIndex) return false;
+      const node = findNode(getPresentedDocument(), nodeId);
+      if (!node || node.locked) return false;
+      const point = viewportTools.toDocPoint(clientX, clientY);
+      return Boolean(gradientControlGrab(getEffectiveNode(node), point,
+        HANDLE_GRAB_RADIUS / (viewportTools.getViewport()?.zoom || 1), fillIndex));
     },
     getSelectedPuppetPin: () => selectedPuppetPinId,
     setSelectedPuppetPin(next) {

@@ -720,6 +720,7 @@ export default {
   "editor.shortcut.requiresImage": "需先选中图片或形状",
   "editor.shortcut.requiresColorTool": "需先启用颜色工具",
   "editor.shortcut.fillFamily": "再在填充菜单中选择渐变",
+  "editor.shortcut.toolModeContext": "仅在带子模式的工具中生效；否则 ⌘1/⌘2 为缩放",
   "editor.shortcut.paste": "粘贴图层",
   "editor.shortcut.bringForward": "上移一层",
   "editor.shortcut.sendBackward": "下移一层",
