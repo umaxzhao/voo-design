@@ -36,6 +36,37 @@ describe("cached credits balance", () => {
     expect(globalThis.localStorage.getItem("voo.user.creditsBalance")).toBeNull();
   });
 
+  it("uses a configurable TTL with the 24 hour default", async () => {
+    globalThis.localStorage.setItem("voo.user.creditsBalance",
+      JSON.stringify({ balance: 37, at: Date.now() - 2000 }));
+    const mod = await import("../../src/canvas/store/user_store.js");
+    expect(mod.creditsBalanceCacheTtl()).toBe(24 * 60 * 60 * 1000);
+    expect(mod.useUserStore.getState().creditsBalance).toBe(37);
+    // A shorter TTL (a deployment or test override) expires the same entry.
+    mod.setCreditsBalanceCacheTtl(1000);
+    expect(mod.readCachedCreditsBalance()).toBeNull();
+    expect(globalThis.localStorage.getItem("voo.user.creditsBalance")).toBeNull();
+    mod.setCreditsBalanceCacheTtl(24 * 60 * 60 * 1000);
+  });
+
+  it("reads the TTL from the environment when configured", async () => {
+    vi.stubEnv("VITE_CREDITS_BALANCE_TTL_MS", "1500");
+    try {
+      vi.resetModules();
+      const mod = await import("../../src/canvas/store/user_store.js");
+      expect(mod.creditsBalanceCacheTtl()).toBe(1500);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("keeps a zero balance visible instead of hiding it", async () => {
+    const { useUserStore } = await import("../../src/canvas/store/user_store.js");
+    useUserStore.getState().acceptCreditsBalance(0);
+    expect(useUserStore.getState().creditsBalance).toBe(0);
+    expect(JSON.parse(globalThis.localStorage.getItem("voo.user.creditsBalance")).balance).toBe(0);
+  });
+
   it("ignores an expired cache", async () => {
     globalThis.localStorage.setItem("voo.user.creditsBalance",
       JSON.stringify({ balance: 37, at: Date.now() - 25 * 60 * 60 * 1000 }));
