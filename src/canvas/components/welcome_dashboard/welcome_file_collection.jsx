@@ -110,7 +110,7 @@ export function WelcomeFileCollection({
               <button
                 type="button"
                 onClick={() => setViewMode("grid")}
-                className={`p-1 rounded-lg cursor-pointer transition-colors ${
+                className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
                   viewMode === "grid" ? "text-white bg-neutral-800" : "hover:text-neutral-200"
                 }`}
                 title={t("welcome.view.grid")}
@@ -122,7 +122,7 @@ export function WelcomeFileCollection({
               <button
                 type="button"
                 onClick={() => setViewMode("list")}
-                className={`p-1 rounded-lg cursor-pointer transition-colors ${
+                className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
                   viewMode === "list" ? "text-white bg-neutral-800" : "hover:text-neutral-200"
                 }`}
                 title={t("welcome.view.list")}
