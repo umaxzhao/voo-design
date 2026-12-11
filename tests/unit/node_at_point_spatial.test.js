@@ -3,15 +3,28 @@ import { nodeAtPoint } from '../../src/canvas/editor/doc_ops_nodes.js';
 import { buildSpatialIndex } from '../../src/canvas/editor/viewport_culling.js';
 import { NODE_KIND } from '../../src/canvas/editor/scene_model.js';
 const node = (id, x, extra = {}) => ({ id, kind: NODE_KIND.RECT, x, y: 0, width: 30, height: 30, visible: true, ...extra });
+function medianMs(run, rounds = 5) {
+  const times = [];
+  for (let i = 0; i < rounds; i++) {
+    const start = performance.now();
+    run();
+    times.push(performance.now() - start);
+  }
+  times.sort((a, b) => a - b);
+  return times[Math.floor(times.length / 2)];
+}
 describe('spatial nodeAtPoint', () => {
-  it('matches linear hits for 5k nodes and completes 200 queries under 100ms', () => {
+  it('matches linear hits for 5k nodes and is several times faster than a linear scan', () => {
     const doc = { width: 500000, height: 500, nodes: Array.from({ length: 5000 }, (_, i) => node(`${i}`, i * 80)) };
     const index = buildSpatialIndex(doc.nodes);
     const points = Array.from({ length: 200 }, (_, i) => ({ x: (i * 23 % 5000) * 80 + 10, y: 10 }));
     const expected = points.map(p => nodeAtPoint(doc, p));
-    const start = performance.now();
+    // A wall-clock budget flakes when the suite runs in parallel: compare the
+    // two paths measured back to back instead of an absolute millisecond cap.
+    const linear = medianMs(() => points.map(p => nodeAtPoint(doc, p)));
+    const indexed = medianMs(() => points.map(p => nodeAtPoint(doc, p, { spatialIndex: index })));
     const actual = points.map(p => nodeAtPoint(doc, p, { spatialIndex: index }));
-    expect(performance.now() - start).toBeLessThan(100);
+    expect(indexed).toBeLessThan(linear / 4);
     expect(actual).toEqual(expected);
   });
   it('preserves z order, lock, reject, groups, booleans and multiple fill instances', () => {
