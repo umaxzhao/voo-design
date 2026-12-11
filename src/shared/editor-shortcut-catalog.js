@@ -32,7 +32,6 @@ export const DESIGN_SHORTCUT_GROUPS = Object.freeze([
       Object.freeze({ key: "Q", labelKey: "editor.tool.perspective" }),
       Object.freeze({ key: "F", labelKey: "editor.tool.frame" }),
       Object.freeze({ key: "⇧S", labelKey: "editor.tool.section" }),
-      Object.freeze({ key: "⌘T", labelKey: "editor.tool.transform" }),
       Object.freeze({ key: "Z", labelKey: "editor.tool.region", noteKey: "editor.shortcut.requiresImage" }),
       Object.freeze({ key: "M", labelKey: "editor.tool.marquee", noteKey: "editor.shortcut.requiresImage" }),
       Object.freeze({ key: "W", labelKey: "editor.tool.wand", noteKey: "editor.shortcut.requiresImage" }),

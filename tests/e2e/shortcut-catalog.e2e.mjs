@@ -36,6 +36,7 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(await sheet.getByText("Arrow", { exact: true }).count() > 0, true, "cheatsheet lists Arrow");
   await sheet.getByText("Arrow", { exact: true }).first().waitFor({ timeout: 10000 });
   assert.equal(await sheet.getByText("⌘T / Q", { exact: true }).count(), 0, "Q is not documented as transform");
+  assert.equal(await sheet.getByText("⌘T", { exact: true }).count(), 0, "unsupported Transform shortcut is not documented");
   assert.ok(await sheet.getByText("Perspective", { exact: true }).count() > 0, "Q is documented as perspective");
   assert.ok(await sheet.getByText("Then choose Gradient in the Fill menu", { exact: false }).count() > 0, "Gradient explains the G family");
   assert.ok(await sheet.getByText("Requires an image or shape selection", { exact: false }).count() > 0, "gated entries carry a note");
