@@ -173,6 +173,18 @@ export function handleModifierShortcut(event, context) {
         event.preventDefault();
         engine.sendToBack?.();
         return true;
+      // ⌘/Ctrl+↑↓ step through the stack (Alt jumps to the extreme). The
+      // modifier stage must own these before the drawing stage nudges.
+      case "ArrowUp":
+        event.preventDefault();
+        if (event.altKey) engine.bringToFront?.();
+        else engine.bringForward?.();
+        return true;
+      case "ArrowDown":
+        event.preventDefault();
+        if (event.altKey) engine.sendToBack?.();
+        else engine.sendBackward?.();
+        return true;
       case "Digit0":
         event.preventDefault();
         if (onZoomToHundred) onZoomToHundred();
