@@ -726,6 +726,8 @@ export default {
   "editor.shortcut.paste": "粘贴图层",
   "editor.shortcut.pasteInPlace": "原位粘贴",
   "editor.shortcut.placeImage": "置入图片",
+  "editor.shortcut.flipHorizontal": "水平翻转",
+  "editor.shortcut.flipVertical": "垂直翻转",
   "editor.shortcut.bringForward": "上移一层",
   "editor.shortcut.sendBackward": "下移一层",
   "editor.shortcut.zoom100": "实际大小100%",

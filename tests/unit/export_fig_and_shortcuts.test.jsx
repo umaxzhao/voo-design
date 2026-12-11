@@ -11,9 +11,12 @@ import { handleModifierShortcut } from "../../src/canvas/editor-shortcut-modifie
 import { handleViewShortcut } from "../../src/canvas/editor-shortcut-view.js";
 import { handleDrawingShortcut } from "../../src/canvas/editor-shortcut-drawing.js";
 import { useEditorShortcuts } from "../../src/canvas/use_editor_shortcuts.js";
+import { handleToolShortcut } from "../../src/canvas/editor-shortcut-tools.js";
 import {
   DESIGN_SHORTCUT_GROUPS,
 } from "../../src/shared/editor-shortcut-catalog.js";
+import en from "../../src/shared/i18n/extended-en.js";
+import zh from "../../src/shared/i18n/extended-zh.js";
 import { mediaExportFormat, mediaExportFilename } from "../../src/shared/media-export.js";
 import { exportFilename } from "../../src/canvas/editor/export_filename.js";
 import { parseFigFile } from "../../src/canvas/figma/fig-file.js";
@@ -529,5 +532,33 @@ describe("Agent shortcut conflict resolution", () => {
     expect(handled).toBe(true);
     expect(event.preventDefault).toHaveBeenCalled();
     expect(layoutSelection).toHaveBeenCalledWith(expect.any(Function), "left");
+  });
+});
+
+describe("Flip shortcut parity (Figma Shift+H / Shift+V)", () => {
+  it.each([
+    ["KeyH", "⇧H", "editor.shortcut.flipHorizontal", "flipHorizontal"],
+    ["KeyV", "⇧V", "editor.shortcut.flipVertical", "flipVertical"],
+  ])("routes %s to the matching engine flip and lists %s in the cheat sheet", (code, key, labelKey, engineMethod) => {
+    const engine = {
+      flipHorizontal: vi.fn(),
+      flipVertical: vi.fn(),
+      getSelectionTransform: () => null,
+    };
+    const event = createKeyEvent({ code, shiftKey: true });
+    const toolRef = { current: TOOL.SELECT };
+
+    const handled = handleToolShortcut(event, { engine, toolRef });
+
+    expect(handled).toBe(true);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(engine[engineMethod]).toHaveBeenCalledOnce();
+
+    const editGroup = DESIGN_SHORTCUT_GROUPS.find((g) => g.id === "edit");
+    const row = editGroup.shortcuts.find((s) => s.key === key);
+    expect(row).toBeDefined();
+    expect(row.labelKey).toBe(labelKey);
+    expect(en[labelKey]).toBeTruthy();
+    expect(zh[labelKey]).toBeTruthy();
   });
 });

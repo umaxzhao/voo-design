@@ -741,6 +741,8 @@ export default {
   "editor.shortcut.paste": "Paste layer",
   "editor.shortcut.pasteInPlace": "Paste in place",
   "editor.shortcut.placeImage": "Place image",
+  "editor.shortcut.flipHorizontal": "Flip horizontal",
+  "editor.shortcut.flipVertical": "Flip vertical",
   "editor.shortcut.bringForward": "Bring forward",
   "editor.shortcut.sendBackward": "Send backward",
   "editor.shortcut.zoom100": "Zoom to 100%",
