@@ -33,6 +33,7 @@ function parseArgs(argv) {
     label: "run",
     profile: false,
     zoomFactor: 1,
+    gpu: false,
   };
   for (const arg of argv) {
     const [flag, ...rest] = arg.split("=");
@@ -47,6 +48,7 @@ function parseArgs(argv) {
     else if (flag === "--profile") options.profile = true;
     else if (flag === "--zoom-factor") options.zoomFactor = Number(value);
     else if (flag === "--zoom") options.zoomFactor = Number(value);
+    else if (flag === "--gpu") options.gpu = true;
     else throw new Error(`Unknown option: ${flag}`);
   }
   if (options.nodes.some(n => !Number.isInteger(n) || n < 1)) throw new Error("--nodes must be positive integers");
@@ -179,8 +181,18 @@ async function main() {
   const options = parseArgs(process.argv.slice(2));
   const results = [];
   let browserVersion = "unknown";
+  let gpu = "unknown";
+  // Hardware ANGLE/Metal is available in headless Chromium on this platform;
+  // without the flag the browser falls back to SwiftShader.
+  const launchOptions = options.gpu ? { args: ["--enable-gpu"] } : {};
   await withEditorBrowser(async ({ page }) => {
     browserVersion = page.context().browser()?.version() ?? "unknown";
+    gpu = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+      const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+      return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "no webgl";
+    });
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Performance.enable");
     if (options.profile) await cdp.send("Profiler.enable");
@@ -242,7 +254,7 @@ async function main() {
         });
       }
     }
-  });
+  }, { launchOptions });
 
   const result = {
     schemaVersion: 1,
@@ -254,6 +266,7 @@ async function main() {
     zoomFactor: options.zoomFactor,
     nodeCounts: options.nodes,
     scenarios: options.scenarios,
+    gpu,
     environment: { node: process.version, platform: process.platform, arch: process.arch, cpu: os.cpus()[0]?.model ?? "unknown" },
     cases: results,
   };

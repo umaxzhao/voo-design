@@ -38,6 +38,28 @@ zoom drops from 13.2 ms to 1.0 ms of main-thread work per frame. The 400-layer
 FPS differences are inside run-to-run noise on this shared machine; the action
 time is the stable signal there.
 
+## Real GPU re-check
+
+The same command with `--gpu` launches headless Chromium with `--enable-gpu`, which
+gives hardware ANGLE over Metal on this machine
+(`ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version)`) instead of
+the SwiftShader software rasterizer. One run before and one after the change:
+
+| Layers | Scenario | FPS before → after | p50 action (ms) |
+| ---: | --- | ---: | ---: |
+| 400 | pan | 60.0 → 60.0 | 1.5 → 0.4 |
+| 400 | zoom | 60.0 → 60.0 | 1.4 → 0.4 |
+| 1,000 | pan | 60.0 → 60.0 | 2.7 → 0.5 |
+| 1,000 | zoom | 60.0 → 60.0 | 2.6 → 0.5 |
+| 5,000 | pan | 60.0 → 60.0 | 11.1 → 0.9 |
+| 5,000 | zoom | 38.7 → 60.0 | 11.5 → 0.9 |
+
+On a GPU most cases are already at the 60 FPS cap, so the frame rate cannot show
+a gain there; the camera write's main-thread time still drops about 12×, and the
+one case that was not capped (5,000-layer zoom, 38.7 FPS) reaches 60 FPS with
+the shortcut. Both environments agree on the direction and on the crossover:
+at the default fit zoom nothing is sub-pixel and nothing changes.
+
 ## Limits
 
 - These are single runs under software rendering in headless Chromium. Treat
