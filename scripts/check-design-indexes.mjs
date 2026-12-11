@@ -11,6 +11,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { STRINGERS_APP_TYPES, STRINGERS_STYLES } from "../src/canvas/stringers_styles_index.js";
 import { STRINGERS_BRAND_TYPES, STRINGERS_BRANDS } from "../src/canvas/stringers_brands_index.js";
 import { SCREENBENCH_STYLES } from "../src/canvas/screenbench_styles_index.js";
@@ -257,7 +258,26 @@ export function checkDesignIndexes() {
   return { ...indexes, problems };
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop())) {
+/**
+ * Compare a filesystem path with a file: URL path regardless of platform
+ * separators: on Windows argv[1] is `C:\\repo\\scripts\\x.mjs` while the URL
+ * yields `C:/repo/scripts/x.mjs` (or `/C:/…` when read on POSIX).
+ */
+function pathKey(value) {
+  return value.replace(/\\/g, "/").replace(/\/+/g, "/").replace(/^\/([A-Za-z]:)/, "$1");
+}
+
+/** Whether this module is the file node was asked to run. */
+export function isMainModule(entry = process.argv[1], moduleUrl = import.meta.url) {
+  if (!entry) return false;
+  // A drive-letter path is absolute on Windows but relative to `path.resolve`
+  // when this module is read on POSIX (and the reverse for a leading slash).
+  const absolute = /^(?:[A-Za-z]:[\\/]|[\\/])/.test(entry);
+  const entryPath = absolute ? entry : resolve(entry);
+  return pathKey(entryPath) === pathKey(fileURLToPath(moduleUrl));
+}
+
+if (isMainModule()) {
   const { indexes, problems } = checkCatalog();
   for (const [name, index] of Object.entries(indexes)) {
     console.log(`${name}: ${index.entries} entries · ${index.uniqueIds} unique ids · ${index.uniqueSlugs} unique slugs · ${index.problems.length} problems`);

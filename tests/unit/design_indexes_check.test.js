@@ -1,11 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { checkCatalog, checkCn, checkCnIndexSync, checkDesignIndexes, checkGetdesign, checkGetdesignIndexSync, checkScreenbench, checkStringers, checkStringersBrands } from "../../scripts/check-design-indexes.mjs";
+import { checkCatalog, checkCn, checkCnIndexSync, checkDesignIndexes, checkGetdesign, checkGetdesignIndexSync, checkScreenbench, checkStringers, checkStringersBrands, isMainModule } from "../../scripts/check-design-indexes.mjs";
 import { buildGetdesignSystems } from "../../scripts/build-getdesign-index.mjs";
 import { CN_STYLES } from "../../src/canvas/cn_styles_index.js";
 import { STRINGERS_STYLES } from "../../src/canvas/stringers_styles_index.js";
 import { STRINGERS_BRANDS } from "../../src/canvas/stringers_brands_index.js";
 import { SCREENBENCH_STYLES } from "../../src/canvas/screenbench_styles_index.js";
 import { GETDESIGN_MD_SYSTEMS } from "../../src/canvas/getdesign_md_index.js";
+
+describe("design index CLI entry", () => {
+  it("recognises the executed file on every platform", () => {
+    // `npm run check:indexes` is the gate; if this returns false the CLI does
+    // nothing and exits 0, so every index problem is silently hidden.
+    expect(isMainModule("/repo/scripts/check-design-indexes.mjs", "file:///repo/scripts/check-design-indexes.mjs")).toBe(true);
+    expect(isMainModule("C:\\repo\\scripts\\check-design-indexes.mjs", "file:///C:/repo/scripts/check-design-indexes.mjs")).toBe(true);
+  });
+
+  it("does not mistake another file with the same name for the entry", () => {
+    expect(isMainModule("/tmp/check-design-indexes.mjs", "file:///repo/scripts/check-design-indexes.mjs")).toBe(false);
+    expect(isMainModule(undefined, "file:///repo/scripts/check-design-indexes.mjs")).toBe(false);
+  });
+});
 
 describe("design index check", () => {
   it("reports no duplicate or malformed entries", () => {
