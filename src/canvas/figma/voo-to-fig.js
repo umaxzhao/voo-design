@@ -642,6 +642,8 @@ function autoLayoutFields(layout, schema) {
     stackPaddingRight: padding.right ?? 0,
     stackPaddingBottom: padding.bottom ?? 0,
     stackWrap: layout.wrap ? "WRAP" : "NO_WRAP",
+    // Native line distribution is only packed or space-between.
+    stackCounterAlignContent: layout.alignContent === "space-between" ? "SPACE_BETWEEN" : "AUTO",
   };
 }
 

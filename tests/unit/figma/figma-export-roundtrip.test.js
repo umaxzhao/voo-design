@@ -218,6 +218,19 @@ it("keeps auto-layout container and child sizing", async () => {
   expect(child).toMatchObject({ layoutGrow: 1, layoutAlign: "stretch" });
 });
 
+it("keeps a wrapped auto-layout's line distribution", async () => {
+  const nodes = [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200,
+      autoLayout: { direction: "horizontal", gap: 12, wrap: true, alignContent: "space-between",
+        padding: { left: 0, top: 0, right: 0, bottom: 0 } } },
+  ];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  const frame = container.message.nodeChanges.find((n) => n.name === "Frame");
+  expect(frame.stackCounterAlignContent).toBe("SPACE_BETWEEN");
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes[0].autoLayout).toMatchObject({ wrap: true, alignContent: "space-between" });
+});
+
 it("keeps pin constraints of a frame child", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
