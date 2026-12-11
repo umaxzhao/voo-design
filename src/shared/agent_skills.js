@@ -436,15 +436,38 @@ function exportSkillBase(name) {
 export function exportSkillFileName(skill, skills = []) {
   // Group by the final base, not the raw name: "Poster" and "poster", or
   // "Swiss Grid!" and "swiss-grid", share one file on most file systems.
-  const safe = exportSkillBase(skill?.name);
   const list = Array.isArray(skills) ? skills : [];
-  const sameName = list.filter((item) => exportSkillBase(item?.name) === safe);
-  if (sameName.length > 1) {
-    const index = sameName.findIndex((item) => item?.id === skill?.id);
-    // A skill missing from the list takes the next free slot instead of "-0".
-    return `${safe}-${index < 0 ? sameName.length + 1 : index + 1}.md`;
+  const bases = list.map((item) => exportSkillBase(item?.name));
+  const totals = new Map();
+  for (const value of bases) totals.set(value, (totals.get(value) ?? 0) + 1);
+  const taken = new Set();
+  // A suffixed base can equal another skill's plain base ("Poster 1" vs the
+  // second "Poster"), so keep bumping the trailing number until it is free.
+  const reserve = (preferred) => {
+    let name = preferred;
+    while (taken.has(name)) {
+      const numbered = name.match(/^(.*-)(\d+)$/);
+      name = numbered ? `${numbered[1]}${Number(numbered[2]) + 1}` : `${name}-1`;
+    }
+    taken.add(name);
+    return name;
+  };
+  // Assign in list order so the result does not depend on which row is exported.
+  const seen = new Map();
+  let target = null;
+  list.forEach((item, index) => {
+    const value = bases[index];
+    const position = (seen.get(value) ?? 0) + 1;
+    seen.set(value, position);
+    const name = reserve(totals.get(value) > 1 ? `${value}-${position}` : value);
+    if (target === null && item && skill && item.id === skill.id) target = name;
+  });
+  // A skill missing from the list takes the next free slot instead of "-0".
+  if (target === null) {
+    const count = totals.get(exportSkillBase(skill?.name)) ?? 0;
+    target = reserve(count ? `${exportSkillBase(skill?.name)}-${count + 1}` : exportSkillBase(skill?.name));
   }
-  return `${safe}.md`;
+  return `${target}.md`;
 }
 
 /**

@@ -1180,6 +1180,19 @@ describe("exportSkillFileName", () => {
     ];
     expect(exportSkillFileName({ id: "x", name: "Same" }, list)).toBe("same-3.md");
   });
+
+  it("never hands two skills the same file name", () => {
+    // A suffixed base can equal another skill's plain base: "Poster 1"
+    // sanitises to "poster-1", which is also the second "Poster" export.
+    const skills = [
+      { id: "a", name: "Poster" },
+      { id: "b", name: "Poster" },
+      { id: "c", name: "Poster 1" },
+      { id: "d", name: "poster-2" },
+    ];
+    const names = skills.map((skill) => exportSkillFileName(skill, skills));
+    expect(new Set(names).size).toBe(skills.length);
+  });
 });
 
 describe("normalizeStoredSkills", () => {
