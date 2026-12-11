@@ -647,7 +647,9 @@ export function createEditor({
         ctrl.historyApi.commit?.("editor.tool.update");
       }, 250);
     },
-    getNode: (id) => getDoc()?.nodes?.find((n) => n.id === id) ?? null,
+    // Shares findNode's per-node-array id index; a linear scan here ran once
+    // per layer while scrolling a large document.
+    getNode: (id) => findNode(getDoc(), id),
     getDoc: () => getDoc(),
     // Selection state lives in the nodes controller; the selection controller
     // only owns pixel selections, so it must not shadow these readers.
