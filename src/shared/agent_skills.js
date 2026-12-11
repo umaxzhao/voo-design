@@ -659,6 +659,19 @@ export function skillPreviewMeta(entry) {
 /** Same cap as an imported SKILL.md, so a stored preview cannot grow unbounded. */
 export const MAX_SKILL_PREVIEW_CHARS = 12000;
 
+/**
+ * The first `maxChars` units of `content`, never splitting a surrogate pair.
+ * A cut between an emoji's two units would leave a lone surrogate, which the
+ * renderer shows as a replacement glyph, so the pair is dropped whole.
+ */
+function capPreviewContent(content, maxChars) {
+  if (content.length <= maxChars) return content;
+  const head = content.charCodeAt(maxChars - 1);
+  const tail = content.charCodeAt(maxChars);
+  const splitsPair = head >= 0xd800 && head <= 0xdbff && tail >= 0xdc00 && tail <= 0xdfff;
+  return content.slice(0, splitsPair ? maxChars - 1 : maxChars);
+}
+
 /** Normalises a list entry into what the preview modal renders. */
 export function prepareSkillPreview(entry, { maxChars = MAX_SKILL_PREVIEW_CHARS } = {}) {
   const content = String(entry?.content ?? "");
@@ -667,7 +680,7 @@ export function prepareSkillPreview(entry, { maxChars = MAX_SKILL_PREVIEW_CHARS 
     title: entry?.title ?? entry?.name ?? "",
     source: entry?.source ?? null,
     description: entry?.description ?? "",
-    blocks: parseSkillPreview(truncated ? content.slice(0, maxChars) : content),
+    blocks: parseSkillPreview(capPreviewContent(content, maxChars)),
     truncated,
   };
 }

@@ -556,6 +556,15 @@ describe("skills flow: search → select → preview → remove → cancel", () 
     expect(preview.truncated).toBe(true);
     expect(preview.blocks.reduce((sum, block) => sum + block.text.length, 0)).toBe(100);
   });
+
+  it("does not split a surrogate pair when the cap falls inside one", () => {
+    // 99 units then an emoji (two units): the cap at 100 lands between them.
+    const preview = prepareSkillPreview({ title: "Emoji", content: `${"a".repeat(99)}\u{1F600} tail` }, { maxChars: 100 });
+    expect(preview.truncated).toBe(true);
+    const text = preview.blocks.map((block) => block.text).join("");
+    expect(text).toBe("a".repeat(99));
+    expect(text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|[^\uD800-\uDBFF][\uDC00-\uDFFF]/);
+  });
 });
 
 describe("persistSkillSetting", () => {
