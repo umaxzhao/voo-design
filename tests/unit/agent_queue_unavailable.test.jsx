@@ -228,3 +228,20 @@ describe("guest hints for media generation", () => {
     expect(html).toContain(key);
   });
 });
+
+describe("one credits guidance for chat and media", () => {
+  it.each(["insufficientCredits", "providerQuota", "modelNotPriced"])(
+    "points a guest to sign-in for the credits code %s",
+    (errorCode) => {
+      const html = render({ error: "Something failed", errorCode, signedIn: false });
+      expect(html).toContain("agent.guestHint.credits");
+    },
+  );
+
+  it("keeps a retry hint for a media failure that is not about credits", () => {
+    // "Quota used up" would be wrong for a failed render; retry is the truth.
+    const html = render({ error: "Something failed", errorCode: "generateImageFailed", signedIn: false });
+    expect(html).toContain("agent.guestHint.retry");
+    expect(html).not.toContain("agent.guestHint.credits");
+  });
+});
