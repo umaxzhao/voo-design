@@ -35,6 +35,7 @@ export function renderEngineStage({
   marqueeRect,
   textDraftRect,
   gradientAdjusting,
+  gradientEditorActive = false,
   crop,
   annotations,
   maskTools,
@@ -175,6 +176,7 @@ export function renderEngineStage({
     marqueeRect,
     textDraftRect,
     gradientAdjusting,
+    gradientEditorActive,
     selectionHandles:
       !hideSelection &&
       !isAdjustmentNode &&

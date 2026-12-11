@@ -93,6 +93,7 @@ function drawUncached(
     marqueeRect = null,
     textDraftRect = null,
     gradientAdjusting = false,
+    gradientEditorActive = false,
     selectionHandles = true,
     selectionPaintOutline = false,
     showCornerRadius = false,
@@ -306,6 +307,7 @@ function drawUncached(
       gradientAdjusting,
       selectedPuppetPin,
       selectionPaintOutline,
+      gradientEditorActive,
     );
 
   if (hoveredNode && hoveredNode.id !== selectionNode?.id) {

@@ -17,7 +17,8 @@ export default function FillPaintRow({
   selectedPaints,
   getBitmap,
   imageTools = null,
-  onRemove
+  onRemove,
+  onEditorOpenChange = null
 }) {
   const {
     t
@@ -35,7 +36,7 @@ export default function FillPaintRow({
     imageScaleMode: object.imageScaleMode ?? "fill"
   } : null;
   return <div className={sectionRowClass} data-fill-paint-row>
-    <Swatch triggerRef={swatchTriggerRef} value={object.fill} onPick={fill => editAndCommit({
+    <Swatch triggerRef={swatchTriggerRef} value={object.fill} onOpenChange={onEditorOpenChange} onPick={fill => editAndCommit({
       fill
     })} onPaintChange={editAndCommit} ariaLabel={t("editor.props.fill")} allowMedia previewImage={preview} isImage={type === "image" || type === "texture"} imageScaleMode={object.imageScaleMode ?? "fill"} imagePaint={imagePaint} imageTools={imageTools} opacity={mixed ? null : fillOpacity} onOpacityChange={mixed ? null : value => edit(opacityPatch("fillOpacity", value))} onOpacityCommit={commitNow} blendMode={object.fillBlendMode ?? "source-over"} onBlendModeChange={fillBlendMode => editAndCommit({
       fillBlendMode
@@ -65,5 +66,6 @@ FillPaintRow.propTypes = {
   selectedPaints: PropTypes.array.isRequired,
   getBitmap: PropTypes.func,
   imageTools: PropTypes.node,
-  onRemove: PropTypes.func.isRequired
+  onRemove: PropTypes.func.isRequired,
+  onEditorOpenChange: PropTypes.func
 };
