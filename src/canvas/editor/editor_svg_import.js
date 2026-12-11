@@ -18,6 +18,7 @@ import {
 import { createImageNode } from "./scene_doc_factory.js";
 import { dataUrlImageSize } from "./image_header_size.js";
 import { getLocale } from "../../shared/i18n.js";
+import { orderRingsForChain } from "./svg-boolean.js";
 import { parseSvgPath } from "./editor_svg_parse.js";
 import {
   measureSvgTextWidth,
@@ -39,25 +40,84 @@ export function isSvgString(str) {
 }
 
 const XML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const XML_ENTITY_RE = /&(amp|lt|gt|quot|apos|#x[\da-f]+|#\d+);/gi;
+function decodeEntity(match, entity) {
+  if (entity[0] !== "#") return XML_ENTITIES[entity] ?? match;
+  const hex = entity[1].toLowerCase() === "x";
+  const point = parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
+  return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : match;
+}
 function decodeXml(value) {
-  return value.replace(/&(amp|lt|gt|quot|apos|#x[\da-f]+|#\d+);/gi, (match, entity) => {
-    if (entity[0] !== "#") return XML_ENTITIES[entity] ?? match;
-    const hex = entity[1].toLowerCase() === "x";
-    const point = parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
-    return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : match;
-  });
+  if (!value.includes("&")) return value;
+  return value.replace(XML_ENTITY_RE, decodeEntity);
 }
 
-/** Parses XML/HTML attributes from an attribute string. */
-function parseAttributes(attrStr) {
+const isSpaceCode = (code) =>
+  code === 32 || code === 9 || code === 10 || code === 13 || code === 12 || code === 11;
+const isNameCode = (code) =>
+  (code >= 97 && code <= 122) ||
+  (code >= 65 && code <= 90) ||
+  (code >= 48 && code <= 57) ||
+  code === 95 ||
+  code === 58 ||
+  code === 45;
+
+/** The original regex parser, kept as the exact fallback for odd markup. */
+function parseAttributesRegex(attrStr) {
   const attrs = {};
-  if (!attrStr) return attrs;
   const re = /([a-zA-Z0-9_:-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^>\s]+)))?/g;
   let match;
   while ((match = re.exec(attrStr)) !== null) {
-    const key = match[1];
-    const val = match[2] ?? match[3] ?? match[4] ?? "";
-    attrs[key] = decodeXml(val);
+    attrs[match[1]] = decodeXml(match[2] ?? match[3] ?? match[4] ?? "");
+  }
+  return attrs;
+}
+
+/**
+ * Parses XML/HTML attributes from an attribute string. Well-formed markup is
+ * scanned with indexOf so no match arrays are allocated; anything unusual
+ * falls back to the regex parser for identical behaviour.
+ */
+function parseAttributes(attrStr) {
+  if (!attrStr) return {};
+  const attrs = {};
+  const length = attrStr.length;
+  let cursor = 0;
+  while (cursor < length) {
+    const equals = attrStr.indexOf("=", cursor);
+    if (equals < 0) break;
+    let keyEnd = equals;
+    while (keyEnd > cursor && isSpaceCode(attrStr.charCodeAt(keyEnd - 1))) keyEnd -= 1;
+    let keyStart = keyEnd;
+    while (keyStart > cursor && isNameCode(attrStr.charCodeAt(keyStart - 1))) keyStart -= 1;
+    if (keyStart === keyEnd) break;
+    // Only whitespace may separate the previous value from this key.
+    for (let index = cursor; index < keyStart; index += 1) {
+      if (!isSpaceCode(attrStr.charCodeAt(index))) return parseAttributesRegex(attrStr);
+    }
+    const key = attrStr.slice(keyStart, keyEnd);
+    const valueStart = equals + 1;
+    if (valueStart >= length) break;
+    const first = attrStr.charCodeAt(valueStart);
+    if (isSpaceCode(first) || first === 62) break;
+    if (first === 34 || first === 39) {
+      const end = attrStr.indexOf(first === 34 ? '"' : "'", valueStart + 1);
+      if (end < 0) break;
+      attrs[key] = decodeXml(attrStr.slice(valueStart + 1, end));
+      cursor = end + 1;
+    } else {
+      let end = valueStart;
+      while (end < length) {
+        const code = attrStr.charCodeAt(end);
+        if (isSpaceCode(code) || code === 62) break;
+        end += 1;
+      }
+      attrs[key] = decodeXml(attrStr.slice(valueStart, end));
+      cursor = end;
+    }
+  }
+  for (let index = cursor; index < length; index += 1) {
+    if (!isSpaceCode(attrStr.charCodeAt(index))) return parseAttributesRegex(attrStr);
   }
   return attrs;
 }
@@ -789,6 +849,69 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       penNode.fillRule = fillRule === "evenodd" ? "evenodd" : "nonzero";
       if (groupId) penNode.parentId = groupId;
       if (clipId) penNode.clipTo = clipId;
+
+      // A tagged boolean outline carries its rings as subpaths and the
+      // operation sequence that rebuilds the same even-odd chain.
+      const booleanOperations = String(attrs["data-voo-boolean"] ?? "")
+        .split(",")
+        .map((operation) => operation.trim())
+        .filter((operation) =>
+          ["union", "subtract", "intersect", "exclude"].includes(operation),
+        );
+      if (booleanOperations.length) {
+        const rings = [];
+        let current = [];
+        for (const anchor of anchors) {
+          if (anchor.moveTo && current.length) {
+            rings.push(current);
+            current = [];
+          }
+          current.push(anchor);
+          if (anchor.close) {
+            rings.push(current);
+            current = [];
+          }
+        }
+        if (current.length) rings.push(current);
+        const ringList = rings.filter((ring) => ring.length > 1);
+        const ordered = orderRingsForChain(ringList);
+        // A containment cycle cannot be rebuilt faithfully; keep the path.
+        if (ordered.length !== ringList.length) return penNode;
+        const usable = ordered;
+        if (usable.length >= 2) {
+          let boolean = createPenNode(
+            usable[0].ring,
+            penNode.stroke,
+            penNode.strokeWidth,
+          );
+          for (let index = 1; index < usable.length; index++) {
+            const operation =
+              booleanOperations[index - 1] ??
+              (usable[index].depth % 2 === 1 ? "subtract" : "union");
+            boolean = createBooleanNode(
+              [
+                boolean,
+                createPenNode(
+                  usable[index].ring,
+                  penNode.stroke,
+                  penNode.strokeWidth,
+                ),
+              ],
+              operation,
+            );
+          }
+          boolean.fill = penNode.fill;
+          boolean.opacity = penNode.opacity;
+          boolean.stroke = penNode.stroke;
+          boolean.strokeWidth = penNode.strokeWidth;
+          boolean.strokeCap = penNode.strokeCap;
+          boolean.strokeJoin = penNode.strokeJoin;
+          boolean.strokeDash = penNode.strokeDash;
+          boolean.parentId = groupId ?? null;
+          if (clipId) boolean.clipTo = clipId;
+          return boolean;
+        }
+      }
       return penNode;
     }
 

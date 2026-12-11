@@ -4,8 +4,10 @@ import {
   encodeVooBinary,
   isVooBinary,
   sniffImageMime,
+  VOO_BINARY_MAGIC,
 } from "../../src/canvas/store/voo_binary.js";
 import { base64ToBytes, bytesToBase64 } from "../../src/shared/base64.js";
+import { NEUTRAL_ADJUSTMENTS } from "../../src/canvas/editor/scene_doc_factory.js";
 
 const PNG_HEADER = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -15,6 +17,16 @@ function pngBytes(length) {
   for (let index = PNG_HEADER.length; index < length; index += 1) {
     bytes[index] = (index * 131) % 256;
   }
+  return bytes;
+}
+
+/** A binary container with a hand-written header, like an older build wrote. */
+function binaryOf(envelope) {
+  const header = new TextEncoder().encode(JSON.stringify(envelope));
+  const bytes = new Uint8Array(12 + header.length);
+  bytes.set(new TextEncoder().encode(VOO_BINARY_MAGIC), 0);
+  new DataView(bytes.buffer).setUint32(8, header.length, true);
+  bytes.set(header, 12);
   return bytes;
 }
 
@@ -47,6 +59,70 @@ describe("binary .voo container", () => {
     expect(decoded.assets.a).toBe(pngDataUrl(original));
     expect(decoded.assets.b).toBe(pngDataUrl(original));
     expect(decoded.preview).toBe(pngDataUrl(pngBytes(64)));
+  });
+
+  it("drops neutral adjustments from the header and restores them on decode", () => {
+    const edited = {
+      ...NEUTRAL_ADJUSTMENTS,
+      brightness: { ...NEUTRAL_ADJUSTMENTS.brightness, value: 20 },
+    };
+    const document = {
+      version: 1,
+      width: 10,
+      height: 10,
+      backgroundColor: "transparent",
+      nodes: [
+        { id: "a", kind: "rect", x: 1, y: 2, width: 3, height: 4, clipTo: null, adjustments: NEUTRAL_ADJUSTMENTS, fill: "#111111" },
+        { id: "b", kind: "rect", x: 5, y: 6, width: 7, height: 8, adjustments: edited, fill: "#222222" },
+      ],
+    };
+    const vooFile = { format: "voo-editor", version: 1, document, images: {} };
+    const bytes = encodeVooBinary(vooFile);
+    const headerLength = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(8, true);
+    const header = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + headerLength)));
+
+    expect(header.document.adjustmentsOmitted).toEqual([]);
+    expect(header.document.nodes[0].adjustments).toBeUndefined();
+    expect(header.document.nodes[1].adjustments).toEqual(edited);
+
+    const decoded = decodeVooBinary(bytes);
+    expect(decoded.document.adjustmentsOmitted).toBeUndefined();
+    // Same content and same key order as before the save.
+    expect(JSON.stringify(decoded.document)).toBe(JSON.stringify(document));
+    expect(decoded.document.nodes[0].adjustments).toBe(NEUTRAL_ADJUSTMENTS);
+  });
+
+  it("restores omitted adjustments in page copies too", () => {
+    const sceneDoc = {
+      version: 1,
+      width: 10,
+      height: 10,
+      nodes: [{ id: "a", kind: "rect", clipTo: null, adjustments: NEUTRAL_ADJUSTMENTS, x: 1 }],
+    };
+    const document = { ...sceneDoc, pages: [{ id: "page", sceneDoc }] };
+    const vooFile = { format: "voo-editor", version: 2, kind: "design", document, assets: {} };
+
+    const decoded = decodeVooBinary(encodeVooBinary(vooFile));
+
+    expect(JSON.stringify(decoded.document)).toBe(JSON.stringify(document));
+    expect(decoded.document.nodes[0].adjustments).toBe(NEUTRAL_ADJUSTMENTS);
+    expect(decoded.document.pages[0].sceneDoc.nodes[0].adjustments).toBe(NEUTRAL_ADJUSTMENTS);
+  });
+
+  it("decodes an old file with explicit adjustments unchanged", () => {
+    const explicit = JSON.parse(JSON.stringify(NEUTRAL_ADJUSTMENTS));
+    const document = {
+      version: 1,
+      width: 5,
+      height: 5,
+      nodes: [{ id: "old", kind: "rect", clipTo: null, adjustments: explicit, x: 1 }],
+    };
+    // No adjustmentsOmitted marker: an older file that stored the tree in full.
+    const decoded = decodeVooBinary(binaryOf({ format: "voo-editor", version: 1, document, images: {} }));
+
+    expect(JSON.stringify(decoded.document)).toBe(JSON.stringify(document));
+    expect(decoded.document.nodes[0].adjustments).toEqual(explicit);
+    expect(decoded.document.nodes[0].adjustments).not.toBe(NEUTRAL_ADJUSTMENTS);
   });
 
   it("keeps the v1 images key for v1 envelopes", () => {

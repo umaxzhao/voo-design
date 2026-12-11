@@ -42,6 +42,36 @@ describe("svg document io", () => {
     expect(losses).toEqual([]);
   });
 
+  it("reports only boolean outlines that cannot keep their identity", () => {
+    const losses = svgSaveLosses({
+      pageCount: 1,
+      sceneDoc: {
+        nodes: [
+          { id: "base", kind: NODE_KIND.RECT, visible: true, maskBase: true, fill: "#000000" },
+          { id: "bool", kind: NODE_KIND.BOOLEAN, visible: true, maskType: "luminance" },
+          { id: "child", kind: NODE_KIND.RECT, visible: true, clipTo: "base" },
+          { id: "hidden", kind: NODE_KIND.BOOLEAN, visible: false },
+        ],
+      },
+    });
+    expect(losses.map((loss) => loss.key)).toEqual(["svg.save.lossBoolean"]);
+    expect(losses[0].params).toEqual({ count: 1 });
+  });
+
+  it("does not warn for a plain clip group that now round-trips", () => {
+    expect(
+      svgSaveLosses({
+        pageCount: 1,
+        sceneDoc: {
+          nodes: [
+            { id: "base", kind: NODE_KIND.RECT, visible: true, maskBase: true },
+            { id: "child", kind: NODE_KIND.RECT, visible: true, clipTo: "base" },
+          ],
+        },
+      }),
+    ).toEqual([]);
+  });
+
   it("reports multiple pages and unsupported visible layers as losses", () => {
     const losses = svgSaveLosses({
       pageCount: 2,

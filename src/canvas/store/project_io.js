@@ -56,6 +56,482 @@ import {
 } from "../../../electron/voo_format.js";
 import { flushEditorPendingWrites } from "../components/editor_hooks/editor-autosave.js";
 
+/** Outcomes of the save-conflict prompt when the file changed on disk. */
+export const SAVE_CONFLICT_CHOICE = Object.freeze({
+  OVERWRITE: "overwrite",
+  COPY: "copy",
+  CANCEL: "cancel",
+});
+
+/**
+ * Fingerprint of file bytes. Content-based, so it works for every host
+ * (Electron path, File System Access handle, workspace storage) without a
+ * stat API; the length is included so truncation is visible too.
+ */
+async function bytesFingerprint(bytes) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (globalThis.crypto?.subtle) {
+    const digest = new Uint8Array(
+      await globalThis.crypto.subtle.digest("SHA-256", data),
+    );
+    const hex = [...digest]
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    return `sha256:${hex}:${data.length}`;
+  }
+  // Deterministic fallback for hosts without SubtleCrypto.
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < data.length; index++) {
+    hash ^= data[index];
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `fnv1a:${(hash >>> 0).toString(16)}:${data.length}`;
+}
+
+/** Current on-disk fingerprint, or null when the file cannot be read. */
+async function readFileFingerprint(targetPath, handle = null) {
+  try {
+    if (handle && typeof handle.getFile === "function") {
+      const file = await handle.getFile();
+      return await bytesFingerprint(new Uint8Array(await file.arrayBuffer()));
+    }
+    if (typeof window !== "undefined" && window.electronAPI?.readFileBytes) {
+      const bytes = await window.electronAPI.readFileBytes(targetPath);
+      return bytes == null ? null : await bytesFingerprint(bytes);
+    }
+    const bytes = await workspaceStorage.readFileBytes(targetPath);
+    return bytes == null ? null : await bytesFingerprint(bytes);
+  } catch {
+    // Missing/unreadable file: keep the old write behaviour instead of blocking.
+    return null;
+  }
+}
+
+/** Cheap mtime+size stamp, or null when the host cannot stat the file. */
+async function readFileStamp(targetPath, handle = null) {
+  try {
+    if (handle && typeof handle.getFile === "function") {
+      const file = await handle.getFile();
+      return `${file.lastModified}:${file.size}`;
+    }
+    if (
+      targetPath &&
+      typeof window !== "undefined" &&
+      window.electronAPI?.statFile
+    ) {
+      const stat = await window.electronAPI.statFile(targetPath);
+      if (stat) return `${stat.mtimeMs}:${stat.size}`;
+    }
+  } catch {
+    // No stat support or the file vanished: callers fall back to hashing.
+  }
+  return null;
+}
+
+/**
+ * Compares the file on disk with what was loaded. mtime+size is only a
+ * pre-check: an unchanged stamp skips the expensive hash, a changed one still
+ * hashes so a touch is not reported as a conflict.
+ */
+async function detectDiskChange({ targetPath, handle, fingerprint, stamp }) {
+  const diskStamp = await readFileStamp(targetPath, handle);
+  if (stamp && diskStamp && diskStamp === stamp) {
+    return { changed: false, fingerprint, stamp: diskStamp };
+  }
+  const diskFingerprint = await readFileFingerprint(targetPath, handle);
+  return {
+    changed: Boolean(
+      diskFingerprint && fingerprint && diskFingerprint !== fingerprint,
+    ),
+    fingerprint: diskFingerprint,
+    stamp: diskStamp,
+  };
+}
+
+/** Temp paths with a write in progress in this process; never cleaned up. */
+const activeSaveTempPaths = new Set();
+
+/**
+ * Writes through a temp file and re-checks the target before renaming it into
+ * place, so a change that lands during our write is not silently replaced.
+ */
+async function writeWithRecheck({
+  targetPath,
+  fileBytes,
+  expectedFingerprint,
+  expectedStamp,
+  handle,
+  conflictResolver,
+}) {
+  const api = window.electronAPI;
+  if (!api.renameFile || !api.deleteFile) {
+    await api.writeFileBytes(targetPath, fileBytes);
+    return { targetPath, conflictCopy: false };
+  }
+  const tempPath = `${targetPath}.${Date.now()}-${Math.random().toString(36).slice(2)}.tmp`;
+  activeSaveTempPaths.add(tempPath);
+  try {
+    await api.writeFileBytes(tempPath, fileBytes);
+    const recheckStamp = await readFileStamp(targetPath, handle);
+    let recheckFingerprint = expectedFingerprint;
+    if (!recheckStamp || !expectedStamp || recheckStamp !== expectedStamp) {
+      recheckFingerprint = await readFileFingerprint(targetPath, handle);
+    }
+    if (
+      recheckFingerprint &&
+      expectedFingerprint &&
+      recheckFingerprint !== expectedFingerprint
+    ) {
+      const choice = await conflictResolver({
+        fileName: targetPath.split(/[/\\]/).pop(),
+        filePath: targetPath,
+        duringWrite: true,
+      });
+      if (choice === SAVE_CONFLICT_CHOICE.COPY) {
+        const copyPath = await uniqueConflictedCopyPath(
+          targetPath,
+          fileExistsAt,
+        );
+        await api.renameFile(tempPath, copyPath);
+        return { targetPath: copyPath, conflictCopy: true };
+      }
+      if (choice !== SAVE_CONFLICT_CHOICE.OVERWRITE) {
+        await api.deleteFile(tempPath);
+        return { canceled: true, conflict: true };
+      }
+    }
+    await api.renameFile(tempPath, targetPath);
+    return { targetPath, conflictCopy: false };
+  } catch (error) {
+    try {
+      await api.deleteFile(tempPath);
+    } catch {
+      // Best effort cleanup; the original error is the useful one.
+    }
+    throw error;
+  } finally {
+    activeSaveTempPaths.delete(tempPath);
+  }
+}
+
+/** Temp saves older than this are orphans from a process that died mid-save. */
+export const STALE_SAVE_TEMP_MS = 60 * 60 * 1000;
+
+/**
+ * Removes temp files left beside `targetPath` by a killed save. Only files
+ * named `<target>.<timestamp>-<random>.tmp` are considered; in-flight writes
+ * and files younger than `olderThanMs` are kept. Best effort: never throws.
+ */
+export async function cleanupStaleSaveTemps({
+  targetPath,
+  now = Date.now(),
+  olderThanMs = STALE_SAVE_TEMP_MS,
+  active = activeSaveTempPaths,
+  listDir = (dir) => window.electronAPI.readdir(dir),
+  statFile = (path) => window.electronAPI.statFile(path),
+  deleteFile = (path) => window.electronAPI.deleteFile(path),
+} = {}) {
+  if (!targetPath) return [];
+  const slash = Math.max(
+    targetPath.lastIndexOf("/"),
+    targetPath.lastIndexOf("\\"),
+  );
+  const dirPrefix = slash >= 0 ? targetPath.slice(0, slash + 1) : "";
+  const baseName = targetPath.slice(slash + 1);
+  let entries;
+  try {
+    entries = await listDir(slash >= 0 ? targetPath.slice(0, slash) : ".");
+  } catch {
+    return [];
+  }
+  const removed = [];
+  for (const name of entries ?? []) {
+    if (typeof name !== "string") continue;
+    if (!name.startsWith(`${baseName}.`) || !name.endsWith(".tmp")) continue;
+    const fullPath = dirPrefix + name;
+    if (active.has(fullPath)) continue;
+    let stat = null;
+    try {
+      stat = await statFile(fullPath);
+    } catch {
+      continue;
+    }
+    if (!stat || now - Number(stat.mtimeMs || 0) < olderThanMs) continue;
+    try {
+      await deleteFile(fullPath);
+      removed.push(fullPath);
+    } catch {
+      // Another process may own it; leaving it is safer than failing the open.
+    }
+  }
+  return removed;
+}
+
+/** Filesystems cap one name at ~255 bytes; keep room for the marker and suffix. */
+const MAX_CONFLICT_COPY_BASENAME_BYTES = 240;
+const nameEncoder = new TextEncoder();
+
+function utf8Length(value) {
+  return nameEncoder.encode(value).length;
+}
+
+function truncateToUtf8Bytes(value, maxBytes) {
+  if (utf8Length(value) <= maxBytes) return value;
+  let used = 0;
+  let shortened = "";
+  for (const char of value) {
+    const size = nameEncoder.encode(char).length;
+    if (used + size > maxBytes) break;
+    used += size;
+    shortened += char;
+  }
+  return shortened;
+}
+
+/**
+ * Name for the user's version when the original must not be overwritten.
+ * `attempt` adds a " (2)", " (3)"… suffix and the stem is shortened so the
+ * whole basename stays inside the filesystem's byte budget.
+ */
+/** How often an open document checks whether its file changed on disk. */
+export const DISK_CHANGE_POLL_MS = 3000;
+
+/** Directory watch for the open document, when the host supports one. */
+function watchDocumentFile({ filePath, onChange }) {
+  if (
+    !filePath ||
+    typeof window === "undefined" ||
+    !window.electronAPI?.watchFile
+  ) {
+    return null;
+  }
+  return window.electronAPI.watchFile(filePath, onChange);
+}
+
+/**
+ * Polls the source file of the open document. A change is only reported when
+ * the content fingerprint differs from the one the document was loaded from;
+ * mtime+size is a cheap pre-check, and a save that finishes during the read
+ * wins over the stale observation.
+ */
+export function createDiskChangeWatcher({
+  getState = () => useDesignStore.getState(),
+  onExternalChange = async () => {},
+  intervalMs = DISK_CHANGE_POLL_MS,
+  setInterval: schedule = setInterval,
+  clearInterval: cancel = clearInterval,
+  watch = watchDocumentFile,
+  readStamp = readFileStamp,
+  readFingerprint = readFileFingerprint,
+} = {}) {
+  let timer = null;
+  let unwatch = null;
+  let checking = false;
+  let stopped = false;
+  let lastReported = null;
+
+  async function check() {
+    if (checking || stopped) return null;
+    const before = getState();
+    if ((!before?.filePath && !before?.fileHandle) || !before.fileFingerprint) {
+      return null;
+    }
+    // Our own save is staging/renaming right now: do not read it as external.
+    if (
+      before.filePath &&
+      [...activeSaveTempPaths].some((temp) =>
+        temp.startsWith(`${before.filePath}.`),
+      )
+    ) {
+      return null;
+    }
+    checking = true;
+    try {
+      const stamp = await readStamp(before.filePath, before.fileHandle);
+      if (stamp && before.fileStamp && stamp === before.fileStamp) return null;
+      const fingerprint = await readFingerprint(
+        before.filePath,
+        before.fileHandle,
+      );
+      if (!fingerprint) return null;
+      const current = getState();
+      // Our own save may have completed while the file was being read.
+      if (current.fileFingerprint !== before.fileFingerprint) return null;
+      if (fingerprint === current.fileFingerprint) return null;
+      if (fingerprint === lastReported) return null;
+      lastReported = fingerprint;
+      await onExternalChange({
+        filePath: current.filePath,
+        fileHandle: current.fileHandle,
+        fingerprint,
+        stamp,
+      });
+      return { fingerprint, stamp };
+    } finally {
+      checking = false;
+    }
+  }
+
+  return {
+    check,
+    start() {
+      if (timer !== null || unwatch || stopped) return;
+      const state = getState();
+      if (state?.filePath || state?.fileHandle) {
+        try {
+          const watched = watch({
+            filePath: state.filePath,
+            fileHandle: state.fileHandle,
+            onChange: () => {
+              void check();
+            },
+          });
+          if (typeof watched === "function") unwatch = watched;
+        } catch {
+          // No watch support: fall back to the poll below.
+        }
+      }
+      if (unwatch) return;
+      timer = schedule(() => {
+        void check();
+      }, intervalMs);
+    },
+    stop() {
+      stopped = true;
+      if (timer !== null) cancel(timer);
+      timer = null;
+      if (unwatch) unwatch();
+      unwatch = null;
+    },
+  };
+}
+
+/** Default reload prompt for a file that changed while it was open. */
+async function defaultDiskChangePrompt({ fileName }) {
+  if (typeof window !== "undefined" && typeof window.confirm === "function") {
+    return window.confirm(t("diskChange.reload", { name: fileName }))
+      ? "reload"
+      : "keep";
+  }
+  return "keep";
+}
+
+/**
+ * Asks what to do with a changed file, reloads it from disk when requested and
+ * drops the previous tab so the unsaved edits are really gone.
+ */
+export async function reloadDocumentFromDisk({
+  store = useDesignStore.getState(),
+  open = openVooProject,
+  prompt = defaultDiskChangePrompt,
+} = {}) {
+  const filePath = store?.filePath ?? null;
+  const fileHandle = store?.fileHandle ?? null;
+  if (!filePath && !fileHandle) return { reloaded: false, reason: "no-source" };
+  const choice = await prompt({
+    fileName: store.fileName || "Untitled.voo",
+    filePath,
+  });
+  if (choice !== "reload") return { reloaded: false, choice: choice ?? "keep" };
+
+  const bytes = fileHandle?.getFile
+    ? new Uint8Array(await (await fileHandle.getFile()).arrayBuffer())
+    : await window.electronAPI.readFileBytes(filePath);
+  const previousId = store.activeDocumentId ?? null;
+  const result = await open({
+    store,
+    pickedSource: {
+      bytes,
+      name: store.fileName || "Untitled.voo",
+      path: filePath,
+      handle: fileHandle,
+    },
+  });
+  // Reload means losing the local edits, not keeping them in a second tab.
+  if (previousId && store.closeDocument) {
+    store.closeDocument(previousId, () => true);
+  }
+  return { reloaded: true, result };
+}
+
+export function conflictedCopyPath(targetPath, now = new Date(), attempt = 1) {
+  const slash = Math.max(
+    targetPath.lastIndexOf("/"),
+    targetPath.lastIndexOf("\\"),
+  );
+  const dirPrefix = slash >= 0 ? targetPath.slice(0, slash + 1) : "";
+  const dot = targetPath.lastIndexOf(".");
+  const hasExtension = dot > slash;
+  const base = hasExtension ? targetPath.slice(slash + 1, dot) : targetPath.slice(slash + 1);
+  const extension = hasExtension ? targetPath.slice(dot) : "";
+  const stamp = now.toISOString().replace(/[:.]/g, "-").slice(0, 23);
+  const marker = ` (conflicted copy ${stamp})`;
+  const suffix = attempt > 1 ? ` (${attempt})` : "";
+  const fixed = marker + suffix + extension;
+  const stem = truncateToUtf8Bytes(
+    base,
+    Math.max(1, MAX_CONFLICT_COPY_BASENAME_BYTES - utf8Length(fixed)),
+  );
+  return `${dirPrefix}${stem}${marker}${suffix}${extension}`;
+}
+
+/** First free conflicted-copy name; existing copies are never overwritten. */
+export async function uniqueConflictedCopyPath(
+  targetPath,
+  exists = async () => false,
+  { now = new Date(), maxAttempts = 50 } = {},
+) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const candidate = conflictedCopyPath(targetPath, now, attempt);
+    let taken = false;
+    try {
+      taken = await exists(candidate);
+    } catch {
+      taken = false;
+    }
+    if (!taken) return candidate;
+  }
+  throw new Error("conflicted-copy-name-exhausted");
+}
+
+/** Whether a file already exists at this path (unknown API => assume free). */
+async function fileExistsAt(targetPath) {
+  try {
+    if (typeof window !== "undefined" && window.electronAPI?.statFile) {
+      return Boolean(await window.electronAPI.statFile(targetPath));
+    }
+    if (typeof window !== "undefined" && window.electronAPI?.readFileBytes) {
+      await window.electronAPI.readFileBytes(targetPath);
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+/** Default three-way prompt: native dialog on desktop, confirmations in a browser. */
+async function defaultSaveConflictPrompt({ fileName, filePath }) {
+  if (typeof window !== "undefined" && window.electronAPI?.confirmSaveConflict) {
+    const choice = await window.electronAPI.confirmSaveConflict({
+      fileName,
+      filePath,
+    });
+    if (choice === SAVE_CONFLICT_CHOICE.OVERWRITE) return choice;
+    if (choice === SAVE_CONFLICT_CHOICE.COPY) return choice;
+    return SAVE_CONFLICT_CHOICE.CANCEL;
+  }
+  if (typeof window !== "undefined" && typeof window.confirm === "function") {
+    if (window.confirm(t("save.conflict.overwrite", { name: fileName }))) {
+      return SAVE_CONFLICT_CHOICE.OVERWRITE;
+    }
+    if (window.confirm(t("save.conflict.copy", { name: fileName }))) {
+      return SAVE_CONFLICT_CHOICE.COPY;
+    }
+  }
+  return SAVE_CONFLICT_CHOICE.CANCEL;
+}
+
 export async function readRequiredAsset(id, store = null) {
   // Check memory store first
   const memoryImage =
@@ -431,6 +907,7 @@ export async function saveVooProject({
   saveAs = false,
   formatOverride = null,
   pageTitle = null,
+  conflictResolver = defaultSaveConflictPrompt,
 } = {}) {
   const { vooFile, pages, primaryDoc, primaryPage, focusedEngine, primaryPreview } =
     await buildProjectVooFile({ store, enginesRef, snapshotsRef });
@@ -464,6 +941,7 @@ export async function saveVooProject({
   // 1. Electron Desktop
   if (window.electronAPI?.saveFileDialog && window.electronAPI?.writeFileBytes) {
     let targetPath = store.filePath;
+    let pickedNewTarget = false;
     if (saveAs || preserveWorkingDocument || !targetPath) {
       const defaultPath = await resolveWorkspaceDefaultSavePath(finalSuggestedName);
       targetPath = await window.electronAPI.saveFileDialog({
@@ -471,13 +949,65 @@ export async function saveVooProject({
         filters: [SAVE_FORMATS[format].electronFilter],
       });
       if (!targetPath) return { canceled: true };
+      pickedNewTarget = true;
     }
-    await window.electronAPI.writeFileBytes(targetPath, fileBytes);
+
+    // Another window may have written the file since it was opened. Never
+    // replace that version without an explicit choice.
+    let conflictCopy = false;
+    let expectedFingerprint = store.fileFingerprint;
+    let expectedStamp = store.fileStamp;
+    if (
+      !pickedNewTarget &&
+      !preserveWorkingDocument &&
+      targetPath &&
+      store.fileFingerprint
+    ) {
+      const disk = await detectDiskChange({
+        targetPath,
+        handle: store.fileHandle,
+        fingerprint: store.fileFingerprint,
+        stamp: store.fileStamp,
+      });
+      expectedFingerprint = disk.fingerprint ?? expectedFingerprint;
+      expectedStamp = disk.stamp ?? expectedStamp;
+      if (disk.changed) {
+        const choice = await conflictResolver({
+          fileName: targetPath.split(/[/\\]/).pop(),
+          filePath: targetPath,
+        });
+        if (choice === SAVE_CONFLICT_CHOICE.COPY) {
+          conflictCopy = true;
+          targetPath = await uniqueConflictedCopyPath(targetPath, fileExistsAt);
+        } else if (choice !== SAVE_CONFLICT_CHOICE.OVERWRITE) {
+          return { canceled: true, conflict: true };
+        }
+      }
+    }
+
+    if (conflictCopy) {
+      // A fresh path cannot be overwritten by another window.
+      await window.electronAPI.writeFileBytes(targetPath, fileBytes);
+    } else {
+      const written = await writeWithRecheck({
+        targetPath,
+        fileBytes,
+        expectedFingerprint,
+        expectedStamp,
+        handle: store.fileHandle,
+        conflictResolver,
+      });
+      if (written.canceled) return written;
+      targetPath = written.targetPath;
+      conflictCopy = written.conflictCopy;
+    }
     const fileName = targetPath.split(/[/\\]/).pop();
     if (!preserveWorkingDocument) {
       store.setFilePath?.(targetPath);
       store.setFileName?.(fileName);
       store.setIsDirty?.(false);
+      store.setFileFingerprint?.(await bytesFingerprint(fileBytes));
+      store.setFileStamp?.(await readFileStamp(targetPath, store.fileHandle));
     }
 
     if (!preserveWorkingDocument && enginesRef?.current) {
@@ -486,7 +1016,12 @@ export async function saveVooProject({
       }
     }
     addRecentFile({ name: fileName, path: targetPath, preview: primaryPreview });
-    return { success: true, filePath: targetPath, fileName };
+    return {
+      success: true,
+      filePath: targetPath,
+      fileName,
+      ...(conflictCopy ? { conflictCopy: true } : {}),
+    };
   }
 
   // 2. Modern Web Browser (File System Access API)
@@ -495,6 +1030,7 @@ export async function saveVooProject({
     typeof window.showSaveFilePicker === "function"
   ) {
     let handle = store.fileHandle;
+    let pickedNewHandle = false;
     if (saveAs || preserveWorkingDocument || !handle) {
       try {
         const pickerOptions = {
@@ -509,6 +1045,7 @@ export async function saveVooProject({
           pickerOptions.startIn = driver.dirHandle;
         }
         handle = await window.showSaveFilePicker(pickerOptions);
+        pickedNewHandle = true;
       } catch (err) {
         if (err.name === "AbortError") return { canceled: true };
         console.warn(
@@ -518,14 +1055,76 @@ export async function saveVooProject({
       }
     }
     if (handle) {
-      const writable = await handle.createWritable();
+      let targetHandle = handle;
+      let conflictCopy = false;
+      if (!pickedNewHandle && !preserveWorkingDocument && store.fileFingerprint) {
+        const disk = await detectDiskChange({
+          targetPath: null,
+          handle,
+          fingerprint: store.fileFingerprint,
+          stamp: store.fileStamp,
+        });
+        if (disk.changed) {
+          const choice = await conflictResolver({
+            fileName: handle.name,
+            filePath: null,
+          });
+          if (choice === SAVE_CONFLICT_CHOICE.COPY) {
+            const dirHandle =
+              typeof workspaceStorage?.getDriver === "function"
+                ? workspaceStorage.getDriver()?.dirHandle
+                : null;
+            const copyExists = dirHandle?.getFileHandle
+              ? async (candidate) => {
+                  try {
+                    await dirHandle.getFileHandle(
+                      candidate.split(/[/\\]/).pop(),
+                    );
+                    return true;
+                  } catch {
+                    return false;
+                  }
+                }
+              : async () => false;
+            const copyName = (
+              await uniqueConflictedCopyPath(handle.name, copyExists)
+            )
+              .split(/[/\\]/)
+              .pop();
+            targetHandle = await window.showSaveFilePicker({
+              suggestedName: copyName,
+              types: [SAVE_FORMATS[format].pickerType],
+            });
+            if (!targetHandle) return { canceled: true };
+            conflictCopy = true;
+          } else if (choice !== SAVE_CONFLICT_CHOICE.OVERWRITE) {
+            return { canceled: true, conflict: true };
+          }
+        }
+      }
+      const writtenFingerprint = await bytesFingerprint(fileBytes);
+      const writable = await targetHandle.createWritable();
       await writable.write(fileBytes);
       await writable.close();
 
+      // FSA has no atomic temp+rename here, so re-read after the write and
+      // report a concurrent change instead of claiming success.
+      const afterFingerprint =
+        typeof targetHandle.getFile === "function"
+          ? await readFileFingerprint(null, targetHandle)
+          : null;
+      const writeIntact =
+        !afterFingerprint || afterFingerprint === writtenFingerprint;
+
       if (!preserveWorkingDocument) {
-        store.setFileHandle?.(handle);
-        store.setFileName?.(handle.name);
-        store.setIsDirty?.(false);
+        store.setFileHandle?.(targetHandle);
+        store.setFileName?.(targetHandle.name);
+        // A concurrent writer invalidates the claim that this save is on disk.
+        store.setIsDirty?.(!writeIntact);
+        if (writeIntact) {
+          store.setFileFingerprint?.(writtenFingerprint);
+          store.setFileStamp?.(await readFileStamp(null, targetHandle));
+        }
       }
 
       if (!preserveWorkingDocument && enginesRef?.current) {
@@ -533,8 +1132,13 @@ export async function saveVooProject({
           entry?.engine?.markApplied?.();
         }
       }
-      addRecentFile({ name: handle.name, path: null, preview: primaryPreview });
-      return { success: true, fileName: handle.name };
+      addRecentFile({ name: targetHandle.name, path: null, preview: primaryPreview });
+      return {
+        success: writeIntact,
+        fileName: targetHandle.name,
+        ...(conflictCopy ? { conflictCopy: true } : {}),
+        ...(writeIntact ? {} : { conflict: true, uncertain: true }),
+      };
     }
   }
 
@@ -593,7 +1197,7 @@ async function binaryDesignToVooFile(bytes, sourceName, callbacks = {}) {
 }
 
 /** Opens a picked PSD as a new, unsaved design: its layers become editable nodes. */
-async function openBinaryDesignSource({ store, bytes, sourceName, sourcePath, handle, onProgress: userOnProgress, onChunk }) {
+async function openBinaryDesignSource({ store, bytes, sourceName, sourcePath, handle, fileFingerprint = null, fileStamp = null, onProgress: userOnProgress, onChunk }) {
   const onProgress = (p) => {
     if (/\.fig$/i.test(sourceName)) {
       const pct = typeof p?.percent === "number" ? Math.round(p.percent) : null;
@@ -660,6 +1264,8 @@ async function openBinaryDesignSource({ store, bytes, sourceName, sourcePath, ha
     filePath: keepsSource ? sourcePath : null,
     fileName,
     fileHandle: keepsSource ? handle : null,
+    fileFingerprint,
+    fileStamp,
     figSource,
     psdSource,
   });
@@ -735,7 +1341,7 @@ async function openVooProjectUnlocked({
  * Opens an SVG as an editable design. It keeps the `.svg` name and its file
  * location, so saving writes back to the same file.
  */
-async function openSvgSource({ store, bytes, name, path, handle }) {
+async function openSvgSource({ store, bytes, name, path, handle, fileFingerprint = null, fileStamp = null }) {
   const vooFile = svgBytesToVooFile(bytes);
   announceImportWarnings(vooFile.warnings, name);
   store.loadVooProject?.({
@@ -743,6 +1349,8 @@ async function openSvgSource({ store, bytes, name, path, handle }) {
     filePath: path,
     fileName: name,
     fileHandle: handle,
+    fileFingerprint,
+    fileStamp,
   });
   addRecentFile({ name, path, preview: null });
   return { success: true, fileName: name, filePath: path };
@@ -753,7 +1361,7 @@ async function openSvgSource({ store, bytes, name, path, handle }) {
  * keeps a "(Pen)" suffix (and the `.pen` extension) so Save As proposes a
  * `.voo` beside it and never writes over the Pen file itself.
  */
-async function openPenSource({ store, bytes, name, path, handle }) {
+async function openPenSource({ store, bytes, name, path, handle, fileFingerprint = null, fileStamp = null }) {
   // `penImport.*` ships in its own dictionary slice; before that slice is
   // wired into the locale, keep showing the generic opening label.
   const importing = t("penImport.importing");
@@ -775,6 +1383,8 @@ async function openPenSource({ store, bytes, name, path, handle }) {
     filePath: null,
     fileName,
     fileHandle: null,
+    fileFingerprint,
+    fileStamp,
   });
   addRecentFile({ name, path, preview: null });
   return {
@@ -788,14 +1398,28 @@ async function openPenSource({ store, bytes, name, path, handle }) {
 
 /** Loads one already-read file: PSD, Figma and Pen convert; `.voo` parses by its format. */
 async function openVooSource({ store, bytes, name, path, handle }) {
+  // One fingerprint/stamp for every open path, not only `.voo`, so a save back
+  // to the source file can detect changes made by another window.
+  const fileFingerprint = await bytesFingerprint(bytes);
+  const fileStamp = await readFileStamp(path, handle);
+  if (
+    path &&
+    typeof window !== "undefined" &&
+    window.electronAPI?.readdir &&
+    window.electronAPI?.statFile &&
+    window.electronAPI?.deleteFile
+  ) {
+    // Best effort: a cleanup failure must never block opening the document.
+    await cleanupStaleSaveTemps({ targetPath: path }).catch(() => {});
+  }
   if (isSvgFileName(name)) {
-    return openSvgSource({ store, bytes, name, path, handle });
+    return openSvgSource({ store, bytes, name, path, handle, fileFingerprint, fileStamp });
   }
   if (isPenFileName(name)) {
-    return openPenSource({ store, bytes, name, path, handle });
+    return openPenSource({ store, bytes, name, path, handle, fileFingerprint, fileStamp });
   }
   if (isBinaryDesignName(name)) {
-    return openBinaryDesignSource({ store, bytes, sourceName: name, sourcePath: path, handle });
+    return openBinaryDesignSource({ store, bytes, sourceName: name, sourcePath: path, handle, fileFingerprint, fileStamp });
   }
   // Snapshot packages are a zip holding document.voo: unwrap before the
   // regular envelope validation so Open accepts both formats.
@@ -829,6 +1453,8 @@ async function openVooSource({ store, bytes, name, path, handle }) {
     filePath: path,
     fileName: name || "Untitled.voo",
     fileHandle: handle,
+    fileFingerprint,
+    fileStamp,
   });
 
   addRecentFile({
