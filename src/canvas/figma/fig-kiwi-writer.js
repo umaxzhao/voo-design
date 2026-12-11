@@ -67,8 +67,14 @@ class ByteWriter {
         this.writeByte(bits >> 24);
     }
     writeString(value) {
-        this.writeBytes(textEncoder.encode(value));
-        this.writeByte(0);
+        // UTF-8 needs at most 3 bytes per UTF-16 code unit. Encode straight
+        // into the output buffer instead of allocating a temporary array and
+        // copying it; the trailing NUL terminates the Kiwi string.
+        const capacity = value.length * 3 + 1;
+        this.ensure(capacity);
+        const { written } = textEncoder.encodeInto(value, this.buffer.subarray(this.length, this.length + capacity - 1));
+        this.length += written;
+        this.buffer[this.length++] = 0;
     }
     toUint8Array() {
         return this.buffer.slice(0, this.length);

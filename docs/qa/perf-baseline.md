@@ -642,6 +642,26 @@ Kiwi writer 优化后重新 profile 10k 导出：writer 仍占 69.5% 采样，�
 
 约 **2.1×**，超过保留所需的 20%，且输出逐字节一致，因此保留。
 
+### 5.22 后续：`writeString` 直接编码进输出缓冲
+
+生成式编码器之后重新 profile 10k 导出（10 轮，self time）的新前三：
+
+| 项 | self ms | 占比 |
+| --- | ---: | ---: |
+| 生成的编码函数（实际写入工作） | 254.4 | 18.2% |
+| `writeDefinition` 包装 | 240.6 | 17.2% |
+| idle | 155.8 | 11.2% |
+| `TextEncoder` encode + `encodeUtf8String` | 96.4 + 30.9 | 约 9% |
+
+- 编码器缓存确认：`compiledDefinitions` 是以 definition 对象为键的 `WeakMap`，
+  definition 来自 `schema.definitions` 的同一批对象，因此每个 shape 只生成一次，
+  不会按记录重新生成。现有实现已经如此，无需新增测试。
+- 再优化一处：`writeString` 改用 `TextEncoder.encodeInto` 直接写入
+  `ByteWriter` 的 `Uint8Array`，不再为每个字符串分配临时数组再复制；容量按
+  UTF-16 长度 × 3 + 1 预留。
+- 对照（10k FIG message）：827,892 字节与 SHA-256 `f6c44c2f…4dc4` 不变；
+  `encodeKiwiMessage` 中位数 **39.1 → 37.9 ms**，最小值 **38.1 → 36.6 ms**。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
