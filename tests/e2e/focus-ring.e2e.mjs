@@ -137,6 +137,27 @@ await withEditorBrowser(async ({ page, tool }) => {
   await page.getByTestId("agent-panel").waitFor();
   const agentRows = await auditIconButtons(page, "agent panel", ['[data-testid="agent-panel"] button']);
   assert.ok(agentRows.length >= 3, `audited ${agentRows.length} agent icon buttons`);
+
+  // Narrow layout: a different control set is visible at 390px.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(400);
+  const narrowRows = await auditIconButtons(page, "390px controls", ["button"]);
+  assert.ok(narrowRows.length >= 10, `audited ${narrowRows.length} icon buttons at 390px`);
+
+  // Welcome page and the settings drawer.
+  await page.locator('[data-testid="editor-top-bar"] .app-title-brand-row button').first().click();
+  await page.locator(".welcome-dashboard").waitFor();
+  await page.waitForTimeout(300);
+  const welcomeRows = await auditIconButtons(page, "welcome page", [".welcome-dashboard button"]);
+  assert.ok(welcomeRows.length >= 5, `audited ${welcomeRows.length} welcome icon buttons`);
+
+  await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+  await page.getByTestId("settings-drawer").waitFor();
+  await page.waitForTimeout(300);
+  const settingsRows = await auditIconButtons(page, "settings drawer", [
+    '[data-testid="settings-drawer"] button',
+  ]);
+  assert.ok(settingsRows.length >= 3, `audited ${settingsRows.length} settings icon buttons`);
 }, {
   viewport: { width: 1440, height: 1000 },
   preparePage: (page) =>
@@ -145,5 +166,5 @@ await withEditorBrowser(async ({ page, tool }) => {
     }),
 });
 console.log(
-  "Focus rings: 38 editor and 5 agent-panel icon buttons resolve to a >= 3:1 ring (tool menus expose no icon-only buttons); the 4 light-bar controls use the dark ring.",
+  "Focus rings at 1440px and 390px: editor, menus, agent panel, welcome page and settings drawer all resolve icon buttons to a >= 3:1 ring; the 4 light-bar controls use the dark ring.",
 );
