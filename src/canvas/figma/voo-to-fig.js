@@ -512,6 +512,13 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
   }
   if (node.kind === NODE_KIND.ELLIPSE) {
     base.type = "ELLIPSE";
+    // A pie or ring keeps its native arc: start and sweep in radians, ratio 0-1.
+    const sweep = Number.isFinite(node.arcSweep) ? Math.max(0.01, Math.min(360, node.arcSweep)) : 360;
+    const inner = Math.max(0, Math.min(0.99, node.arcInnerRadius ?? 0));
+    if (sweep !== 360 || inner > 0) {
+      const start = (Number.isFinite(node.arcStart) ? node.arcStart : 0) * Math.PI / 180;
+      base.arcData = { startingAngle: start, endingAngle: start + sweep * Math.PI / 180, innerRadius: inner };
+    }
     return base;
   }
   const corners = nativeCornerFields(node);

@@ -53,6 +53,38 @@ it("keeps a frame's background paint on the frame through the save path", async 
   expect(back.document.nodes.filter((n) => !n.parentId)).toHaveLength(1);
 });
 
+it("keeps an ellipse's arc through the save path", async () => {
+  const nodes = [{ id: "e", name: "E", kind: "ellipse", x: 0, y: 0, width: 100, height: 60, fill: "#ff0000",
+    arcStart: 30, arcSweep: 120, arcInnerRadius: 0.5 }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  const ellipse = container.message.nodeChanges.find((n) => n.name === "E");
+  expect(ellipse.type).toBe("ELLIPSE");
+  expect(ellipse.arcData.startingAngle).toBeCloseTo(Math.PI / 6, 5);
+  expect(ellipse.arcData.endingAngle).toBeCloseTo(Math.PI * 5 / 6, 5);
+  expect(ellipse.arcData.innerRadius).toBeCloseTo(0.5, 5);
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  const reopened = back.document.nodes.find((n) => n.name === "E");
+  expect(reopened).toMatchObject({ kind: "ellipse" });
+  expect(reopened.arcStart).toBeCloseTo(30, 5);
+  expect(reopened.arcSweep).toBeCloseTo(120, 5);
+  expect(reopened.arcInnerRadius).toBeCloseTo(0.5, 5);
+  // A plain ellipse keeps no arc fields.
+  const plain = buildFigContainer({ nodes: [{ ...nodes[0], arcStart: 0, arcSweep: 360, arcInnerRadius: 0 }] }, await createFigmaExportTemplate());
+  expect(plain.message.nodeChanges.find((n) => n.name === "E").arcData).toBeUndefined();
+});
+
+it("reads a native ellipse arc", () => {
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "ELLIPSE",
+    arcData: { startingAngle: Math.PI / 2, endingAngle: Math.PI, innerRadius: 0.25 } })] }, new Map());
+  expect(out.pages[0].nodes[0]).toMatchObject({ kind: "ellipse", arcStart: 90, arcInnerRadius: 0.25 });
+  expect(out.pages[0].nodes[0].arcSweep).toBeCloseTo(90, 5);
+  // A full ring with no inner radius stays a plain ellipse.
+  const plain = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "ELLIPSE",
+    arcData: { startingAngle: 0, endingAngle: Math.PI * 2, innerRadius: 0 } })] }, new Map());
+  expect(plain.pages[0].nodes[0].arcStart).toBeUndefined();
+  expect(plain.pages[0].nodes[0].arcSweep).toBeUndefined();
+});
+
 it("keeps blend modes through export", async () => {
   const doc = { backgroundColor: "#ffffff", nodes: [
     { id: "a", name: "Card", kind: "group", x: 0, y: 0, width: 320, height: 200, isFrame: true },

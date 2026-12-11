@@ -112,6 +112,21 @@ export function applyFigmaNodeProperties(raw, layer, { outlinedStroke = false, c
       ctx?.warnings?.set("stroke-cap-size-dropped", (ctx.warnings.get("stroke-cap-size-dropped") ?? 0) + 1);
     }
   }
+  if (layer.kind === "ellipse" && raw.arcData) {
+    // Figma angles are radians in the same y-down space as the editor's degrees.
+    const start = Number(raw.arcData.startingAngle) || 0;
+    const end = Number(raw.arcData.endingAngle);
+    const inner = Number(raw.arcData.innerRadius) || 0;
+    const sweep = Number.isFinite(end) ? end - start : Math.PI * 2;
+    // A full ring with no inner radius is an ordinary ellipse.
+    if (inner > 0 || Math.abs(sweep - Math.PI * 2) > 1e-6) {
+      const degrees = (value) => value * 180 / Math.PI;
+      const startDegrees = degrees(start);
+      layer.arcStart = startDegrees >= -360 && startDegrees <= 360 ? startDegrees : ((startDegrees % 360) + 360) % 360;
+      layer.arcSweep = Math.min(360, Math.max(0.01, degrees(sweep)));
+      if (inner > 0) layer.arcInnerRadius = Math.min(0.99, inner);
+    }
+  }
   if (layer.kind === "text") {
     if (raw.textDecoration === "UNDERLINE") layer.underline = true;
   }
