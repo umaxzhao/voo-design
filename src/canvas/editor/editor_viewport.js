@@ -277,6 +277,11 @@ export function createViewport({
     zoomToSelection,
     zoomAt,
     zoomStep: (direction) => zoomAt(ZOOM_STEP ** direction, stageCentre()),
+    // View > Zoom In / Zoom Out (and Cmd/Ctrl+Plus/Minus) reach the engine as
+    // zoomIn/zoomOut. They are one step of the same ladder as zoomStep, so the
+    // menu and the zoom bar cannot drift apart.
+    zoomIn: () => zoomAt(ZOOM_STEP, stageCentre()),
+    zoomOut: () => zoomAt(1 / ZOOM_STEP, stageCentre()),
     zoomToHundred: () => zoomAt(1 / viewport.zoom, stageCentre()),
     panBy,
     toDocPoint,
