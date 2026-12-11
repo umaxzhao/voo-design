@@ -624,6 +624,24 @@ Kiwi writer 优化后重新 profile 10k 导出：writer 仍占 69.5% 采样，�
   已经很小。要继续需要结构性改动（例如按 definition 生成专用编码函数），
   不是本轮的最小改动范围。
 
+### 5.21 后续：按 definition 生成的专用编码器（保留）
+
+- `compiledDefinition(definition)` 为每种 definition 形状生成一个直线式编码函数：
+  字段顺序、tag 和原生写入器都固化在函数体里，不再对每个值做类型分派；数组字段
+  仍走通用 `writeField`，复杂类型走 `writeComplex`。字段名和 tag 全部用
+  `JSON.stringify` 变成字面量，不会把 schema 内容当代码拼接。
+- 若严格 CSP 禁止 `new Function`，自动回退到原来的通用循环，输出相同。
+- 对照（10k FIG message）：
+
+| | BEFORE | AFTER |
+| --- | ---: | ---: |
+| 字节数 | 827,892 | 827,892 |
+| SHA-256 | `f6c44c2f…4dc4` | `f6c44c2f…4dc4` |
+| `encodeKiwiMessage` 中位数 | 83.9–85.3 ms | **39.1 ms** |
+| 最小值 | 83.3 ms | **38.1 ms** |
+
+约 **2.1×**，超过保留所需的 20%，且输出逐字节一致，因此保留。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
