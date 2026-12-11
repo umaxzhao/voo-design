@@ -662,6 +662,36 @@ Kiwi writer 优化后重新 profile 10k 导出：writer 仍占 69.5% 采样，�
 - 对照（10k FIG message）：827,892 字节与 SHA-256 `f6c44c2f…4dc4` 不变；
   `encodeKiwiMessage` 中位数 **39.1 → 37.9 ms**，最小值 **38.1 → 36.6 ms**。
 
+### 5.23 总览：所有优化后的 10k 端到端数字
+
+同一份 `fig-10000.fig` 夹具（导入后 10,008 个场景图层），本机 M4 Pro，
+各 5 轮中位数：
+
+| 路径 | 组成 | 结果 |
+| --- | --- | ---: |
+| 导入 `.fig` → 文档 | 映射 + worker→编辑器 clone | **70.7 + 14.2 ≈ 84.9 ms**（首轮 132.1） |
+| 导出 文档 → `.fig` | `buildFigContainer` + `serializeFigArchive` | **12.2 + 47.4 ≈ 59.6 ms**（其中 Kiwi 序列化 42.6，ZIP 约 4.8） |
+| 导出 文档 → `.voo` 字节 | `encodeVooBinary` | **63.5 ms**（32.31 MB，version 3） |
+| 导入 5 次峰值 RSS | | 236.5 MB |
+
+相对本次优化前：FIG 序列化 **134.5 → 42.6 ms（约 3.2×）**；10k 导入完成时的
+clone **254.1 → 14.2 ms**；`.voo` header 在 50k 原型上 **323.15 → 161.58 MB**。
+`.voo` 导出 / 导入往返已由 `decodeVooBinary` 验证恢复页面节点引用。
+
+剩余主要项与估计（10k 导出的 profile，按每轮折算）：
+
+| 项 | 估计 | 说明 |
+| --- | ---: | --- |
+| 生成的编码函数实际写入 | ~25 ms | 本质工作，需减少写入字节或字段 |
+| `writeDefinition` 包装/调用开销 | ~24 ms | 进一步内联可争 10–20%，整体收益 <5% |
+| UTF-8 字符串编码 | ~13 ms | 已是 `encodeInto`，剩下是真实编码量 |
+| GC | ~6 ms | 减少临时对象 |
+| UZIP deflate | ~3 ms | 压缩字节必须不变，不能换实现 |
+| `layerRecord` / `buildFigContainer` | ~4 ms | 已做过轮次 |
+
+没有单项还能带来确定的 >20% 端到端收益（需要结构性改动或改变输出字节），
+因此优化到此为止。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
