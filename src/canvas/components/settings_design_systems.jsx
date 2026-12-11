@@ -24,7 +24,7 @@ import DesignSystemCards, {
   DESIGN_SYSTEM_TAB_PREFIX,
   DesignSystemExpandButton,
 } from "./design_system_cards.jsx";
-import { SettingsTabPanel } from "./settings_tab_strip.jsx";
+import { SettingsTabPanel, tabDomId } from "./settings_tab_strip.jsx";
 import DesignTokenFields from "./design_token_fields.jsx";
 import { editorReducer, initialEditorState } from "./design_system_editor_state.js";
 import { useCustomDesignSystems } from "./use_custom_design_systems.js";
@@ -212,6 +212,9 @@ export default function SettingsDesignSystems() {
     await commit(deleteDesignSystem(custom, selected.id));
     dispatch({ type: "select", system: systems[0] });
     setStatus(t("designSystems.deleted"));
+    // The confirm row unmounts with the deleted system: keep focus in the panel
+    // on the tab of the system that is now selected.
+    document.getElementById(tabDomId(DESIGN_SYSTEM_TAB_PREFIX, systems[0].id))?.focus();
   });
 
   const use = () => run(async () => {

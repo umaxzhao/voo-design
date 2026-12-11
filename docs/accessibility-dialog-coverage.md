@@ -30,7 +30,7 @@ entries and what was measured (1440x1000, dark theme, axe 4.10.2).
 
 | Dialog | Entry in source | Reachable | axe | Keyboard |
 |---|---|---|---|---|
-| Design System delete confirmation | `settings_design_systems.jsx:359` (`confirmDelete`) -> `design_system_actions.jsx:82`; needs a non-built-in system, so Duplicate a built-in first | Yes | `color-contrast` 2 nodes on the confirm buttons + `meta-viewport` | Opening the row focuses Cancel; Escape cancels only the confirmation and returns focus to Delete (verified by `design-system-delete-focus`) |
+| Design System delete confirmation | `settings_design_systems.jsx:359` (`confirmDelete`) -> `design_system_actions.jsx:82`; needs a non-built-in system, so Duplicate a built-in first | Yes | `color-contrast` 2 nodes on the confirm buttons + `meta-viewport` | Opening the row focuses Cancel; Escape cancels only the confirmation and returns focus to Delete; confirming moves focus to the selected system tab (verified by `design-system-delete-focus`) |
 | Reset settings confirmation | Not found in `src`: the only reset is the inline `editor.props.resetAllOverrides` button (`instance_section.jsx:178`), with no confirmation | No (does not exist) | - | - |
 
 Notes:
