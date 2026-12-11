@@ -62,7 +62,7 @@ export const DESIGN_SHORTCUT_GROUPS = Object.freeze([
       Object.freeze({ key: "⌘V", labelKey: "editor.shortcut.paste" }),
       Object.freeze({ key: "⌘D", labelKey: "editor.menu.duplicate" }),
       Object.freeze({ key: "⌘X", labelKey: "editor.menu.cut" }),
-      Object.freeze({ key: "X", labelKey: "editor.shortcut.swapColors" }),
+      Object.freeze({ key: "X", labelKey: "editor.shortcut.swapColors", noteKey: "editor.shortcut.requiresColorTool" }),
       Object.freeze({ key: "⌘\\", labelKey: "editor.shortcut.fillForeground" }),
       Object.freeze({ key: "⌥\\", labelKey: "editor.shortcut.fillBackground" }),
       Object.freeze({ key: "⌘J", labelKey: "editor.menu.layerFromSelection" }),
