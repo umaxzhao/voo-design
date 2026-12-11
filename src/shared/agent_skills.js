@@ -1457,12 +1457,14 @@ const MOTION_SKILL_META_RE =
   /\b(?:motion|lottie|storyboard|animat\w*|choreograph\w*|video\s+delivery|keyframe)\b|(?:动效|动画|分镜|关键帧|宣传视频)/i;
 
 /**
- * Case fold for one mention check: composed, lowercase, one sigma. A name
- * read from disk can be decomposed, and lowercasing is context-sensitive
- * ("ΟΔΟΣ" ends in a final sigma), while the brief may spell either form.
+ * Case fold for one mention check: composed, lowercase, one sigma, one space
+ * per whitespace run. A name read from disk can be decomposed, lowercasing is
+ * context-sensitive ("ΟΔΟΣ" ends in a final sigma), and a pasted brief can
+ * carry a no-break space; the name identity already collapses that run, so a
+ * mention has to as well or the same skill reads as two.
  */
 function foldMention(value) {
-  return foldSearchText(value);
+  return foldSearchText(value).replace(/\s+/g, " ");
 }
 
 /** True when a skill name is mentioned in the brief as a word, not inside one. */

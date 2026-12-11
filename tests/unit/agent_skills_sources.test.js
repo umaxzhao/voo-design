@@ -1805,6 +1805,14 @@ describe("mentionsSkillName", () => {
     expect(mentionsSkillName("use οδοσ layout", "ΟΔΟΣ")).toBe(true);
     expect(mentionsSkillName("use οδος layout", "ΟΔΟΣ")).toBe(true);
   });
+
+  it("matches a name across a whitespace run, like the skill identity", () => {
+    // The brief can be pasted with a no-break space or typed with a double
+    // space; it names the same skill, so the explicit mention must count.
+    expect(mentionsSkillName("use Poster  Dark layout", "Poster Dark")).toBe(true);
+    expect(mentionsSkillName("use Poster\u00a0Dark layout", "Poster Dark")).toBe(true);
+    expect(mentionsSkillName("use Poster Dark layout", "Poster  Dark")).toBe(true);
+  });
 });
 
 describe("resultCountLabel", () => {
