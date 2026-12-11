@@ -126,6 +126,14 @@ function withSegments(block) {
     if (isEscaped(block.text, link.index)) continue;
     // A link inside an inline code span is sample text, not a link.
     if (inRanges(codeRanges, link.index)) continue;
+    // ![alt](src) is an image, not a link. The preview does not render images,
+    // so the whole construct stays literal text, and its source is not read as
+    // an autolink; an escaped \! is a literal bang followed by a real link.
+    if (link.index > 0 && block.text[link.index - 1] === "!" && !isEscaped(block.text, link.index - 1)) {
+      segments.push({ type: "text", text: block.text.slice(last, link.index + link.length) });
+      last = link.index + link.length;
+      continue;
+    }
     if (link.index > last) segments.push({ type: "text", text: block.text.slice(last, link.index) });
     if (isSafePreviewUrl(link.href)) segments.push({ type: "link", label: link.label, href: link.href });
     else segments.push({ type: "text", text: link.raw });

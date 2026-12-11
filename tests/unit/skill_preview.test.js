@@ -317,3 +317,27 @@ describe("parseSkillPreview angle-bracket autolinks", () => {
     ]);
   });
 });
+
+describe("parseSkillPreview images", () => {
+  it("keeps an image literal instead of a stray bang plus a link", () => {
+    const raw = "![diagram](https://example.com/x.png)";
+    const [block] = parseSkillPreview(raw);
+    expect(block.segments.every((segment) => segment.type === "text")).toBe(true);
+    expect(block.segments.map((segment) => segment.text).join("")).toBe(raw);
+  });
+
+  it("keeps an image with an angle-bracket source literal", () => {
+    const raw = "![diagram](<https://example.com/x.png>)";
+    const [block] = parseSkillPreview(raw);
+    expect(block.segments.every((segment) => segment.type === "text")).toBe(true);
+    expect(block.segments.map((segment) => segment.text).join("")).toBe(raw);
+  });
+
+  it("still links after an escaped bang", () => {
+    const [block] = parseSkillPreview("\\![x](https://example.com/x)");
+    expect(block.segments).toEqual([
+      { type: "text", text: "\\!" },
+      { type: "link", label: "x", href: "https://example.com/x" },
+    ]);
+  });
+});
