@@ -83,6 +83,23 @@ describe("design index check", () => {
     ]));
   });
 
+  it("fails a brand entry whose DESIGN.md is missing", () => {
+    // Every brand's cardUrl is a local DESIGN.md, so the index can point at a
+    // spec that was renamed or deleted. The structural check never reads the
+    // file, so the design system would serve a dead card and the gate stayed
+    // green; only the cn-* index verified its specs existed.
+    const brand = STRINGERS_BRANDS[0];
+    const report = checkStringersBrands([
+      {
+        ...brand,
+        id: "brand-missing-spec",
+        slug: "missing-spec",
+        cardUrl: "community/design-md/missing-spec/DESIGN.md",
+      },
+    ]);
+    expect(report.problems).toContain("brand-missing-spec: no DESIGN.md");
+  });
+
   it("fails a cn index with a duplicate, a bad palette or an unknown family", () => {
     const base = CN_STYLES[0];
     const report = checkCn([

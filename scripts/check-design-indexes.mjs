@@ -86,11 +86,15 @@ export function checkStringersBrands(entries = STRINGERS_BRANDS) {
   return checkCatalogIndex("Stringers brands", entries, {
     families: new Set(STRINGERS_BRAND_TYPES.map((item) => item.slug)),
     slugOf: (entry) => entry.slug ?? entry.id,
+    // A brand's cardUrl is a local DESIGN.md; the cn check already required
+    // its spec to exist, but the brand check only validated the entry shape,
+    // so a renamed or deleted spec kept serving a dead card.
+    specOf: (entry) => entry.cardUrl ?? `community/design-md/${entry.slug ?? entry.id}/DESIGN.md`,
   });
 }
 
 /** Shared shape check for the two catalog indexes built like Stringers. */
-function checkCatalogIndex(label, entries, { families, slugOf }) {
+function checkCatalogIndex(label, entries, { families, slugOf, specOf }) {
   const problems = [];
   for (const slug of duplicates(entries.map((entry) => entry.id))) problems.push(`duplicate id ${slug}`);
   for (const slug of duplicates(entries.map(slugOf))) problems.push(`duplicate slug ${slug}`);
@@ -101,6 +105,10 @@ function checkCatalogIndex(label, entries, { families, slugOf }) {
     for (const role of PALETTE_ROLES) if (!HEX.test(entry.colors?.[role] ?? "")) problems.push(`${entry.id}: bad ${role}`);
     if (!(entry.appTypes ?? []).length) problems.push(`${entry.id}: no appTypes`);
     for (const type of entry.appTypes ?? []) if (!families.has(type)) problems.push(`${entry.id}: unknown family ${type}`);
+    if (specOf) {
+      const spec = specOf(entry);
+      if (!spec || !existsSync(resolve(ROOT, "public", spec))) problems.push(`${entry.id}: no DESIGN.md`);
+    }
   }
   return { label, entries: entries.length, uniqueIds: new Set(entries.map((entry) => entry.id)).size, uniqueSlugs: new Set(entries.map(slugOf)).size, problems };
 }
