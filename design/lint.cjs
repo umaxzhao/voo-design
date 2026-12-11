@@ -141,6 +141,10 @@ function wrapRuleWithContrast(baseRule) {
           "`{{token}}` measures {{ratio}} against `{{background}}`, under the 3:1 floor for auxiliary text and icons. Alpha text is still text: use `{{replacement}}` (Design.md §2, §11).",
         contrastPlaceholderAlpha:
           "`{{token}}` measures {{ratio}} against `{{background}}`, under the 4.5:1 floor for placeholders. Use `{{replacement}}` (Design.md §11).",
+        contrastTextHue:
+          "`{{token}}` measures {{ratio}} against `{{background}}`, under the 3:1 floor for auxiliary text and icons. Semantic colour is still text: use `{{replacement}}` (Design.md §2, §11).",
+        contrastPlaceholderHue:
+          "`{{token}}` measures {{ratio}} against `{{background}}`, under the 4.5:1 floor for placeholders. Use `{{replacement}}` (Design.md §11).",
         ...aiTells.MESSAGES,
       },
     },
@@ -305,6 +309,8 @@ const LABEL = {
   contrastPlaceholderTone: "palette",
   contrastTextAlpha: "palette",
   contrastPlaceholderAlpha: "palette",
+  contrastTextHue: "palette",
+  contrastPlaceholderHue: "palette",
   flat: "flat",
   shadowScale: "shadow",
   shadowNamed: "shadow",

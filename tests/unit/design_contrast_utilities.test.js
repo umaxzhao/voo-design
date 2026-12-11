@@ -126,6 +126,38 @@ describe("contrast on translucent surfaces", () => {
     expect(contrastViolations("bg-white text-black/70")).toEqual([]);
   });
 
+  it("measures semantic hue text against the surface it sits on", () => {
+    // Design.md §2 keeps colour for meaning: success is emerald, warning amber,
+    // error rose. Those are text colours like any other, but no rule measured
+    // them: the static tone rule only knows neutral steps, and the hex and
+    // alpha rules need a hex or white/black. `text-rose-400/80` is 2.99:1 on
+    // the hover surface, under the 3:1 floor for auxiliary text and icons.
+    const [violation] = contrastViolations("text-rose-400/80 bg-surface-hover");
+    expect(violation).toBeDefined();
+    expect(violation.messageId).toBe("contrastTextHue");
+    expect(violation.data.background).toBe(tokens.SURFACE.hover);
+    expect(Number.parseFloat(violation.data.ratio)).toBeLessThan(3);
+    // The suggestion stays in the same hue family: replacing an error tone
+    // with a neutral step would silence the finding and lose the meaning.
+    expect(violation.data.replacement).toMatch(/^text-rose-/);
+  });
+
+  it("holds semantic hue placeholders to the body floor", () => {
+    // 4.12:1 on the raised surface, under the 4.5:1 floor for placeholders.
+    const [violation] = contrastViolations(
+      "placeholder:text-rose-500 bg-surface-raised",
+    );
+    expect(violation).toBeDefined();
+    expect(violation.messageId).toBe("contrastPlaceholderHue");
+    expect(Number.parseFloat(violation.data.ratio)).toBeLessThan(4.5);
+  });
+
+  it("keeps legible semantic hue text clean", () => {
+    expect(contrastViolations("text-rose-400 bg-surface-raised")).toEqual([]);
+    expect(contrastViolations("text-emerald-400")).toEqual([]);
+    expect(contrastViolations("bg-amber-500/10 text-amber-300")).toEqual([]);
+  });
+
   it("lets a state background replace the resting one instead of stacking on it", () => {
     // `disabled:bg-white/[0.08]` overrides `bg-white` on the same element; it
     // does not paint a wash on top of it. Compositing over the resting colour

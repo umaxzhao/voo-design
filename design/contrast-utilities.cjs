@@ -1,4 +1,8 @@
 const T = require("./tokens.cjs");
+// The semantic hue families are Tailwind's own palette (tailwind.config.js
+// overrides none of them), so the shade a class names is read from there
+// rather than copied into tokens.cjs and left to drift.
+const TAILWIND_COLORS = require("tailwindcss/colors");
 
 // Capture state variants separately: a hover background cannot excuse text
 // that is invisible before hover. Alpha must be measured after compositing.
@@ -27,6 +31,16 @@ const NAMED_TEXT_UTILITY =
 // when the class string itself declares a light ground (see below).
 const ALPHA_TEXT_UTILITY =
   /^(.*?)(placeholder:text-|placeholder-|text-)(white|black)\/(\d{1,3}|\[0?\.\d+\])$/i;
+// Semantic colour is text too. Design.md §2 keeps colour for meaning (emerald
+// success, amber warning, rose error), and these classes are used in dozens of
+// components, but nothing measured them: the static tone rule only knows
+// neutral steps, and the hex and alpha rules need a hex or white/black.
+// `text-rose-400/80` is 2.99:1 on the hover surface, under the 3:1 floor.
+const SEMANTIC_HUES = [...T.ALLOWED_HUES].filter((hue) => hue !== "neutral");
+const SEMANTIC_TEXT_UTILITY = new RegExp(
+  `^(.*?)(placeholder:text-|placeholder-|text-)(${SEMANTIC_HUES.join("|")})-(\\d{2,3})(?:\\/(\\d{1,3}|\\[0?\\.\\d+\\]))?$`,
+  "i",
+);
 
 function composite(hex, suffix, background) {
   const rgb = T.hexToRgb(hex);
@@ -95,6 +109,26 @@ function backgroundFor(tokens, variant) {
     : base;
 }
 
+function suggestHue(hue, foreground, background, floor) {
+  const scale = TAILWIND_COLORS[hue];
+  if (!scale) return null;
+  const luminance = T.relativeLuminance(T.hexToRgb(foreground));
+  let best = null;
+  let delta = Infinity;
+  for (const [step, candidate] of Object.entries(scale)) {
+    if (typeof candidate !== "string") continue;
+    if (T.contrastRatio(candidate, background) < floor) continue;
+    const distance = Math.abs(
+      T.relativeLuminance(T.hexToRgb(candidate)) - luminance,
+    );
+    if (distance < delta) {
+      best = `${hue}-${step}`;
+      delta = distance;
+    }
+  }
+  return best;
+}
+
 function suggestNeutral(hex, background, floor) {
   const luminance = T.relativeLuminance(T.hexToRgb(hex));
   const maxStep =
@@ -117,6 +151,40 @@ function suggestNeutral(hex, background, floor) {
     best ??
     (T.contrastRatio("#000000", background) >= floor ? "black" : "white")
   );
+}
+
+function hueTextViolation(token, tokens) {
+  const match = SEMANTIC_TEXT_UTILITY.exec(token);
+  if (!match) return null;
+  const [, variant, property, hue, step, alpha] = match;
+  const hueName = hue.toLowerCase();
+  const color = TAILWIND_COLORS[hueName]?.[step];
+  if (typeof color !== "string") return null;
+  const placeholder = property.startsWith("placeholder");
+  const state = variant.replace(/placeholder:$/, "");
+  const background = backgroundFor(tokens, state);
+  const foreground = composite(color, opacityPeak(alpha), background);
+  if (!foreground) return null;
+  const floor = placeholder ? 4.5 : 3;
+  const ratio = T.contrastRatio(foreground, background);
+  if (ratio >= floor) return null;
+  const replacementProperty = placeholder ? "placeholder:text" : "text";
+  // Semantics survive the fix: the suggestion stays in the same hue family,
+  // because replacing an error tone with a neutral step would silence the
+  // finding and lose the meaning. A neutral is only the fallback when no step
+  // of that hue clears the floor on this ground.
+  const hueStep = suggestHue(hueName, foreground, background, floor);
+  return {
+    messageId: placeholder ? "contrastPlaceholderHue" : "contrastTextHue",
+    data: {
+      token,
+      replacement: `${state}${replacementProperty}-${
+        hueStep ?? suggestNeutral(foreground, background, floor)
+      }`,
+      ratio: `${ratio.toFixed(2)}:1`,
+      background,
+    },
+  };
 }
 
 function namedToneViolation(token, tokens) {
@@ -214,7 +282,9 @@ function contrastViolations(text) {
     const match = COLOR_UTILITY.exec(token);
     if (!match) {
       const violation =
-        namedToneViolation(token, tokens) ?? alphaTextViolation(token, tokens);
+        namedToneViolation(token, tokens) ??
+        alphaTextViolation(token, tokens) ??
+        hueTextViolation(token, tokens);
       if (violation) violations.push(violation);
       continue;
     }
