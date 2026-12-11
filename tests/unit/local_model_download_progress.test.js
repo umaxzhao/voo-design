@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest";
 import LocalModelDownloadProgress, {
   announcementPercent,
   downloadSpeedBytesPerSecond,
+  estimateEtaSeconds,
   formatDownloadSize,
+  formatEtaSeconds,
+  smoothSpeedBytesPerSecond,
 } from "../../src/canvas/components/local_model_download_progress.jsx";
 
 const t = (key, vars) =>
@@ -97,5 +100,62 @@ describe("download transfer text", () => {
     expect(html).toContain("localEngine.panel.paused");
     expect(html).toContain('aria-label="localEngine.panel.paused"');
     expect(html).not.toContain("MB/s");
+  });
+});
+
+describe("download ETA", () => {
+  it("formats seconds, minutes and hours", () => {
+    expect(formatEtaSeconds(0)).toBe("");
+    expect(formatEtaSeconds(-4)).toBe("");
+    expect(formatEtaSeconds(30)).toBe("~30s left");
+    expect(formatEtaSeconds(130)).toBe("~2 min left");
+    expect(formatEtaSeconds(5400)).toBe("~1 h 30 min left");
+    expect(formatEtaSeconds(7200)).toBe("~2 h left");
+  });
+
+  it("derives the ETA from remaining bytes and speed, or nothing when unknown", () => {
+    expect(
+      estimateEtaSeconds({
+        downloadedBytes: 10 * 1024 ** 2,
+        totalBytes: 130 * 1024 ** 2,
+        speedBytesPerSecond: 1024 ** 2,
+      }),
+    ).toBe(120);
+    expect(
+      estimateEtaSeconds({ downloadedBytes: 10, totalBytes: 100, speedBytesPerSecond: 0 }),
+    ).toBe(0);
+    expect(
+      estimateEtaSeconds({ downloadedBytes: 100, totalBytes: 100, speedBytesPerSecond: 10 }),
+    ).toBe(0);
+  });
+
+  it("smooths speed samples without dropping to zero on a stall", () => {
+    expect(smoothSpeedBytesPerSecond(0, 200)).toBe(200);
+    expect(smoothSpeedBytesPerSecond(100, 200, 0.5)).toBe(150);
+    expect(smoothSpeedBytesPerSecond(150, 0)).toBe(150);
+    expect(smoothSpeedBytesPerSecond(undefined, undefined)).toBe(0);
+  });
+
+  it("renders the ETA only when a speed is known", () => {
+    const withSpeed = renderToStaticMarkup(
+      React.createElement(LocalModelDownloadProgress, {
+        percent: 10,
+        downloadedBytes: 10 * 1024 ** 2,
+        totalBytes: 130 * 1024 ** 2,
+        speedBytesPerSecond: 1024 ** 2,
+        t,
+      }),
+    );
+    expect(withSpeed).toContain("~2 min left");
+    const withoutSpeed = renderToStaticMarkup(
+      React.createElement(LocalModelDownloadProgress, {
+        percent: 10,
+        downloadedBytes: 10 * 1024 ** 2,
+        totalBytes: 130 * 1024 ** 2,
+        speedBytesPerSecond: 0,
+        t,
+      }),
+    );
+    expect(withoutSpeed).not.toContain("left");
   });
 });

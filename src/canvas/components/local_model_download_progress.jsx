@@ -29,6 +29,36 @@ export function downloadSpeedBytesPerSecond(previous, next) {
   return (deltaBytes * 1000) / elapsedMs;
 }
 
+/** Exponentially smoothed speed so the byte counter and ETA do not jitter. */
+export function smoothSpeedBytesPerSecond(previous, sample, alpha = 0.3) {
+  const next = Number(sample) || 0;
+  const prior = Number(previous) || 0;
+  if (next <= 0) return prior > 0 ? prior : 0;
+  if (prior <= 0) return next;
+  const weight = Math.max(0, Math.min(1, Number(alpha) || 0.3));
+  return prior * (1 - weight) + next * weight;
+}
+
+/** Seconds until the remaining bytes arrive at the current speed; 0 if unknown. */
+export function estimateEtaSeconds({ downloadedBytes, totalBytes, speedBytesPerSecond } = {}) {
+  const remaining = (Number(totalBytes) || 0) - (Number(downloadedBytes) || 0);
+  const speed = Number(speedBytesPerSecond) || 0;
+  if (!(remaining > 0) || !(speed > 0)) return 0;
+  return remaining / speed;
+}
+
+/** "~2 min left" style ETA; empty when the speed or remaining size is unknown. */
+export function formatEtaSeconds(seconds) {
+  const value = Math.round(Number(seconds) || 0);
+  if (!(value > 0)) return "";
+  if (value < 60) return `~${value}s left`;
+  const minutes = Math.round(value / 60);
+  if (minutes < 60) return `~${minutes} min left`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `~${hours} h ${rest} min left` : `~${hours} h left`;
+}
+
 /** Accessible download progress: visible bar + percent + bytes and speed. */
 export default function LocalModelDownloadProgress({
   percent,
@@ -43,12 +73,17 @@ export default function LocalModelDownloadProgress({
   const label = paused
     ? t("localEngine.panel.paused")
     : t("localEngine.panel.downloading", { percent: value });
+  const eta = paused
+    ? ""
+    : formatEtaSeconds(
+        estimateEtaSeconds({ downloadedBytes, totalBytes, speedBytesPerSecond }),
+      );
   const transfer = downloadedBytes
     ? `${formatDownloadSize(downloadedBytes)} / ${formatDownloadSize(totalBytes)}${
         !paused && speedBytesPerSecond > 0
           ? ` · ${formatDownloadSize(speedBytesPerSecond)}/s`
           : ""
-      }`
+      }${eta ? ` · ${eta}` : ""}`
     : "";
   return (
     <div className="flex flex-col gap-1">

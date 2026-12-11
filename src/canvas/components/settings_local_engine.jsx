@@ -40,6 +40,7 @@ import {
 import { useI18n } from "../use_i18n.js";
 import LocalModelDownloadProgress, {
   downloadSpeedBytesPerSecond,
+  smoothSpeedBytesPerSecond,
 } from "./local_model_download_progress.jsx";
 import {
   IconAlertTriangle,
@@ -232,7 +233,11 @@ export default function SettingsLocalEngine() {
           setProgressByModel((prev) => {
             const at = Date.now();
             const next = { ...progress, at };
-            next.speedBytesPerSecond = downloadSpeedBytesPerSecond(prev[modelId], next);
+            const sample = downloadSpeedBytesPerSecond(prev[modelId], next);
+            next.speedBytesPerSecond = smoothSpeedBytesPerSecond(
+              prev[modelId]?.speedBytesPerSecond,
+              sample,
+            );
             return { ...prev, [modelId]: next };
           });
           if (progress.status !== "downloading") {
