@@ -812,3 +812,51 @@ Fix in this round:
 Still not verified: Linux packaging, native dialogs, Linux GUI
 rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
 host with a display and a built app.
+
+## Acceptance XIV - real Linux host, full unit suite (2026-12-12, branch `work/linux-xiv-0445`)
+
+This round ran the whole unit suite on the same remote Ubuntu x86_64 host
+(`pt`, Node 20.20.2, ffprobe 4.4.2). The checkout was synced over SSH without
+`.git`, `node_modules` was reused from the previous round, and no Linux
+packaging, GUI window, native dialog, IME or GPU step was run (the host is
+headless), so those stay unverified as before.
+
+Branch state: `origin/release/consolidate-3` (`1a95bdf74`) is already an
+ancestor of HEAD, so nothing was merged this round.
+
+Baseline on Linux: `npm test` = 7 failed files / 16 failed tests of 7837 (999
+passed files). Most are environment limits, not product defects: no
+Playwright Chromium (`bidi_visual_qa`, the three IME files), no `.git` in the
+synced tree (`module-import-integrity`), a 5s timeout under load
+(`figma-export-roundtrip`), and a Node-version race in
+`local_upscale_cancel_timeout` (the cancellation poll runs before the mocked
+`shouldStop` flips; reproducible in isolation, not in this round's scope).
+
+Gap found and fixed: `tests/unit/windows_acceptance_verifier.test.js` was
+host-dependent. Its MP4 fixture was a 240-byte hand-built header blob that only
+satisfies the verifier's structural checks. `verify-acceptance-report.mjs`
+probes the MP4 whenever `ffprobe` exists, so the same tests passed on macOS
+(no `ffprobe` on `PATH`, structural-only fallback) and failed on Linux with
+`ffprobe failed: ... moov atom not found`. That is the intended behaviour of
+the verifier, so the fixture was wrong, not the product.
+
+Fix in this round:
+
+- `tests/unit/windows_acceptance_verifier.test.js`: the fixture (and the
+  package-check case) now use the tracked, decodable
+  `tests/fixtures/media/multi-audio.mp4` (video + two audio tracks), and a new
+  case asserts that the fixture MP4 is decodable by `ffprobe` on hosts that
+  have it. The new case failed before the change
+  (`AssertionError: ... moov atom not found`) and passes after; the three
+  previously failing cases pass too.
+
+| Check | Result | Command (on `pt`) |
+| --- | --- | --- |
+| New decodable-fixture test, before the fix | FAIL, 1/6 (`AssertionError: [mov,mp4,...] moov atom not found`) | `npx vitest run tests/unit/windows_acceptance_verifier.test.js` |
+| Verifier suite, after the fix, twice in a row | PASS, 6/6 each run | same |
+| Related media/acceptance suites, twice in a row | PASS, 4 files / 13 tests each run | `npx vitest run tests/unit/mp4_audio_decode.test.js tests/unit/mp4_audio_tracks.test.js tests/unit/windows_acceptance_verifier.test.js tests/unit/check_acceptance_state.test.js` |
+| Design gate on the whole tree | PASS: `design: clean - 1721 file(s)` | `node scripts/check-design.mjs` |
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host with a display and a built app.
