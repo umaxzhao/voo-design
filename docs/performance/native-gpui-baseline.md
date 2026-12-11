@@ -53,8 +53,14 @@ median except where noted.
   usvg's tree parse, 55 ms on CPU rasterization and 24 ms shaping text, so
   roughly 165 ms end to end. Raster and SVG serialization dominate; the
   document model itself (open, reflow, expansion) stays under 3 ms.
-- Text shaping does not get cheaper on the warm pass: each run still shapes
-  every string, and only the font-face lookup is cached.
+- Text shaping used to repeat on every call: only the font-face and glyph
+  outline lookups were cached, so measuring the same document again re-shaped
+  every string. `TextMeasurer` now caches shaped runs by face and text, and the
+  warm pass at 5,000 nodes dropped from 36-51 ms to 0.25-0.66 ms across three
+  runs (`cargo test` covers it: the same run is shaped once whatever the font
+  size or caller). A document that repeats strings also shapes fewer runs during
+  SVG generation; the synthetic document uses unique labels, so its SVG pass is
+  unchanged.
 - The first process pays a one-off system font scan (171 ms here) that later
   runs on the same machine do not repeat. Compare runs started the same way.
 - The 9 CLI integration tests and 193 unit tests pass on this baseline
