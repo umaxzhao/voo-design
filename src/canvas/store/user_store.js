@@ -31,8 +31,17 @@ import { applyAccountCloudDefaults } from "../components/onboarding/account_defa
 const LIKES_STORAGE_KEY = "voo.user.likes";
 const CREDITS_BALANCE_KEY = "voo.user.creditsBalance";
 
-/** A cached balance older than this is not worth showing. */
-const DEFAULT_CREDITS_BALANCE_TTL_MS = 24 * 60 * 60 * 1000;
+/**
+ * A cached balance older than this is not worth showing. Deployments may set
+ * VITE_CREDITS_BALANCE_TTL_MS; without it the 24 hour default applies.
+ */
+const CONFIGURED_CREDITS_BALANCE_TTL_MS = Number(
+  import.meta.env?.VITE_CREDITS_BALANCE_TTL_MS,
+);
+const DEFAULT_CREDITS_BALANCE_TTL_MS =
+  Number.isFinite(CONFIGURED_CREDITS_BALANCE_TTL_MS) && CONFIGURED_CREDITS_BALANCE_TTL_MS > 0
+    ? CONFIGURED_CREDITS_BALANCE_TTL_MS
+    : 24 * 60 * 60 * 1000;
 let creditsBalanceTtlMs = DEFAULT_CREDITS_BALANCE_TTL_MS;
 
 /** How long a cached balance stays valid (24 hours unless overridden). */
