@@ -521,3 +521,47 @@ Linux gate is green.
 Still not verified: Linux packaging, native dialogs, Linux GUI
 rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
 host.
+
+## Acceptance VII - code-level only (2026-12-12, no WSL, branch `work/linux-vii-0235`)
+
+Same environment limit as V and VI: macOS arm64 (Darwin 25.5.0) with no
+`wsl.exe`, no `/mnt`, no Linux GUI toolchain and no Linux container or VM
+runtime (no docker, podman, colima or lima). **No Linux build, window, dialog,
+IME or GPU step was run or is claimed as passed here.** The real-WSL records
+above still stand at their revisions.
+
+Branch state: `origin/release/consolidate-3` merged in (already up to date,
+no conflicts), then seven stability fixes on top.
+
+Code-level checks on this branch:
+
+| Check | Result | Command |
+| --- | --- | --- |
+| Full unit suite, twice in a row after the fixes | PASS, 1003 files / 7823 tests each run | `npx vitest run --reporter=dot` (dist built once by `scripts/ensure-dist.mjs`) |
+| Full unit suite before the fixes (five runs) | one failure in four of five runs, always a different load-sensitive file | same command |
+
+The failures reproduced under load, each passing in isolation:
+
+| File | Symptom | Cause |
+| --- | --- | --- |
+| `html_pipeline/conversion` | 5 s timeout | Dynamic imports pull in `render_text_node.js`, ~1.2 s cold |
+| `concurrent_editing_qa` | 5 s timeout | Several app instances plus real file writes, ~1 s alone |
+| `draft_format_recovery_qa` | 5 s timeout | Real draft files, ~1.6 s alone |
+| `kill_during_save_qa` | 5 s timeout | A killed writer process, ~1.2 s alone |
+| `agent_skills_sources` | `72.5 < 50` assertion | One wall-clock burst sample; warm cost is 4-10 ms |
+
+Fixes in this round (each committed after its failing run):
+
+- `4c375a709 test(unit)`: the four suites above now use the repo's existing
+  per-suite `{ timeout: 30_000 }` convention (as in `ime_regression_e2e` and
+  `image_trace`) instead of the 5 s default.
+- `c196cd99d test(skills)`: the performance cases take the minimum of seven
+  rounds instead of one sample. Contention only adds time, so the minimum is
+  the closest estimate of the real cost while a regression still fails every
+  round. Budgets are unchanged. Measured calibration ratios were rejected: a
+  tight numeric loop barely slows under load while the allocation-heavy filter
+  slows ~10x, so a ratio could not tell a slow machine from a regression.
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host.
