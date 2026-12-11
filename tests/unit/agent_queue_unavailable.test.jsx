@@ -163,6 +163,38 @@ describe("free trial quota and guest error hints", () => {
     expect(html).toContain(key);
   });
 
+  it("offers the sign-in the unavailable hint promises a guest", () => {
+    // "The service is unavailable right now. Retry shortly, or sign in for
+    // another route." names sign-in as the way forward, yet this hint was
+    // left out of the account-required set, so the banner had no button to
+    // take it — the same dead end the other sign-in hints no longer have.
+    const html = render({ error: "Service busy", errorCode: "providerServerBusy", signedIn: false });
+    expect(html).toContain("agent.guestHint.unavailable");
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("offers it for the other routes that share the unavailable copy", () => {
+    const html = render({ error: "Engine down", errorCode: "localBackend.unreachable", signedIn: false });
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+  });
+
+  it("keeps one sign-in action when a paid model is selected too", () => {
+    // The error banner and the composer's model row must not both offer a
+    // sign-in for the same failure.
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [],
+      shownModelId: "credits::gpt-6-luna", creditsBalance: 12,
+      error: "Service busy", errorCode: "providerServerBusy",
+    });
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-model-signin-btn"');
+  });
+
+  it("keeps that action off for a signed-in user", () => {
+    const html = render({ error: "Service busy", errorCode: "providerServerBusy", signedIn: true });
+    expect(html).not.toContain('data-testid="agent-credits-signin-btn"');
+  });
+
   it("does not repeat the hint for a signed-in user", () => {
     const html = render({ error: "Something failed", errorCode: "networkInterrupted", signedIn: true });
     expect(html).not.toContain("agent.guestHint.network");

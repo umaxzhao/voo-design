@@ -29,6 +29,14 @@ describe("the guest hint on a failed tool call", () => {
     expect(html).toContain('data-testid="tool-call-signin-btn"');
   });
 
+  it("carries it when the unavailable hint says sign in for another route", () => {
+    // The copy of agent.guestHint.unavailable promises sign-in as a way out;
+    // a card showing it with no action would leave the guest at a dead end.
+    const html = render({ name: "create_frame", status: "failed", error: "providerServerBusy" });
+    expect(html).toContain("agent.guestHint.unavailable");
+    expect(html).toContain('data-testid="tool-call-signin-btn"');
+  });
+
   it("keeps the action off a hint that is not about an account", () => {
     const html = render({ name: "generate_image", status: "failed", error: "networkInterrupted" });
     expect(html).toContain("agent.guestHint.network");

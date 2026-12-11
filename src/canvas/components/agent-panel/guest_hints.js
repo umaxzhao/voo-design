@@ -112,6 +112,9 @@ export function guestHintKey(errorCode) {
 export const ACCOUNT_REQUIRED_HINTS = new Set([
   "agent.guestHint.credits",
   "agent.guestHint.signIn",
+  // Its copy names sign-in ("Retry shortly, or sign in for another route"),
+  // so every surface showing it must offer that action too.
+  "agent.guestHint.unavailable",
 ]);
 
 /** Whether the hint for `errorCode` ends in "sign in". */
