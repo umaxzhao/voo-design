@@ -1004,6 +1004,23 @@ FPS harness 的文本层改为 5 种文种（拉丁、中文、阿拉伯、天�
 - 没有可安全优化的 JS 热点（改渲染路径会改变像素），因此没有代码改动，
   文本密集文档方向到此为止。
 
+### 5.38 后续：fit zoom 下的 5k 节点（owner 基准复现）
+
+| 配置（5000 节点，zoomToFit，硬件 GPU） | 平移 FPS | 缩放 FPS | p95 ms |
+| --- | ---: | ---: | ---: |
+| 混合场景（Frame/图片/文本） | 60 | 60 | 16.7 |
+| 混合场景 + 100 张 512² 图片 + 文本 | **54.7** | 60 | 16.8 |
+
+- 复现到均值下降（owner 报 53.1–57.4），但**没有复现 11.2% 的 50–67 ms 慢帧**：
+  本机 p95 仍是 16.8 ms。
+- Profile（54.7 FPS 那次平移）：idle 66.5%、program 22.9%、原生 `encode` 149.4 ms、
+  `encodeVooBinary` 69.0 ms、draft store 15.1 ms；绘制侧只有 `render` 9.0 ms、
+  `bitmapSourceOf` 7.7 ms、`getArtworkStamp` 5.2 ms、`clearRect` 4.8 ms。
+  主成本是**草稿自动保存的二进制编码**，不是低缩放下的逐节点绘制或裁剪/LOD。
+- 没有做代码改动：编码是草稿恢复语义的一部分，进一步安全优化需要改草稿格式
+  （资产按引用而非内嵌）或把编码移到 worker，属于更大的改动。建议 owner 复测时
+  排除草稿自动保存（或用已保存文件），以区分 autosave 与绘制成本。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
