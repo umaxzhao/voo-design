@@ -197,6 +197,8 @@ export default function CanvasAgentPanel({ onClose }) {
   const sessionRename = useSessionRename(sessionsRef, setSessions, () => Boolean(turnRef.current));
   const transcriptRef = useRef([]);
   transcriptRef.current = transcript;
+  // Latest streamed text, so Stop can keep what already arrived.
+  const streamingTextRef = useRef("");
   const persist = (session) => {
     const existing = sessionsRef.current.find((entry) => entry.id === session.id);
     const next = upsertSession(sessionsRef.current, {
@@ -374,6 +376,7 @@ export default function CanvasAgentPanel({ onClose }) {
       setError(null); setConfigError(false); setCreditsError(false); setCancelled(false);
       setLastRequest(recoveryRequest ?? { text, context: targetContext, generation: generationIntent ?? null, attachments: images });
       lastAgentActivityRef.current = Date.now();
+      streamingTextRef.current = "";
       setBusy(true); setStreamingText(""); setCandidates([]);
       const variantCount = Math.max(1, Math.min(3, Number(generationIntent?.candidates) || 1));
       const sessionId = activeId ?? createSessionId();
@@ -414,6 +417,7 @@ export default function CanvasAgentPanel({ onClose }) {
           executeTool: (name, args, context) => name.startsWith("mcp__") ? external.execute(name, args, context) : executeCanvasTool(name, args, context),
           onText: (text) => {
             lastAgentActivityRef.current = Date.now();
+            streamingTextRef.current = text;
             if (!controller.signal.aborted) setStreamingText(text);
           },
           onProgress: (progress) => {
@@ -464,6 +468,22 @@ export default function CanvasAgentPanel({ onClose }) {
         succeeded = true;
       } catch (caught) {
         if (generationIntent) await persistGenerationIfHasLayers(generationIntent);
+        if (controller.signal.aborted) {
+          // Stop is not undo: whatever streamed so far stays in the conversation
+          // as a partial assistant reply.
+          const partial = streamingTextRef.current.trim();
+          if (partial) {
+            const partialItem = { kind: "text", role: "assistant", content: partial, botId: activeBot.id };
+            historyRef.current = [
+              ...historyRef.current,
+              { role: "user", content: text },
+              { role: "assistant", content: partial },
+            ];
+            const messages = [...transcriptRef.current, partialItem];
+            setTranscript(messages);
+            persist({ id: sessionId, messages, history: historyRef.current, createdAt: Date.now() });
+          }
+        }
         if (!controller.signal.aborted) {
           const code = caught?.code ?? caught?.message;
           const isInsufficientCredits =

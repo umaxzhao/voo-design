@@ -505,3 +505,20 @@ CLI 会话为什么停止产出事件（子进程卡住、上游模型无响应�
 2. 正常运行场景：第二次 advance 每 100 ms 发文本并在 1.2 s 后完成 → 期间切换模型 → 断言出现排队提示、cancel 次数不变（未中止）、运行正常完成。
 
 连续两次运行通过；相关单元测试 26 个用例也通过。
+
+## 第二十一轮：Stop 按钮
+
+### 行为与修复
+
+- **卡住的请求**：点 Stop 后 68–72 ms 内运行结束（`agentState=false`），Cancel 按钮和 busy 行都消失；假 bridge 收到与挂起请求相同 `requestId` 的 cancel，且没有启动重试。
+- **正常流式**：原先 Stop 会丢弃已流出的部分回复（abort 分支只清空 streaming 文本）。现在 `streamingTextRef` 跟踪最新文本，中止时把已收到的内容作为一条 assistant 消息追加到对话并持久化会话，所以 Stop 后部分回复仍在，且不显示错误。
+- 相关更新：`agent_cancel_polish.e2e.mjs` 的流式文本定位改为 `.last()`，因为保留的部分回复会让同一文案出现两次。
+
+### 测试
+
+`tests/e2e/agent_stop_button.e2e.mjs`（本地 Vite 编辑器 + 真实面板 + 假 web-cli-bridge）：
+
+1. 卡住场景：advance 永不返回 → 点 Stop → 断言 <2 s 结束、无 Cancel、匹配 requestId 被 cancel、advance 仍只有 1 次。
+2. 流式场景：advance 每 100 ms 发文本且不返回 → 点 Stop → 断言运行结束、部分文本仍可见、没有 alert。
+
+连续两次运行通过；`agent_cancel_polish` 与 25 个相关单元用例也通过。
