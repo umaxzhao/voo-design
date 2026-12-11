@@ -1,7 +1,7 @@
 import { abortable } from "./abortable.js";
 import { preflightChatRequest, reasoningEffortForTools } from "./agent_request_preflight.js";
 import { supportsVision } from "../../shared/providers.js";
-import { creditsBalanceFromResponse } from "../../shared/providers/provider_credentials.js";
+import { creditsBalanceFromPayload, creditsBalanceFromResponse } from "../../shared/providers/provider_credentials.js";
 import {
   classifyLlmTurn,
   isLoopbackBaseUrl,
@@ -314,6 +314,19 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
       parsedError?.error === "insufficientCredits" ||
       parsedError?.code === "insufficientCredits"
     ) {
+      // The body's balance is as authoritative as the header: without it the
+      // balance line keeps claiming credits remain after the server said none
+      // do. The header, when present, has already been reported above.
+      const bodyBalance = creditsBalanceFromPayload(parsedError);
+      if (
+        nextBalance === null &&
+        bodyBalance !== null &&
+        typeof window !== "undefined"
+      ) {
+        window.dispatchEvent(
+          new CustomEvent("voo-credits-balance", { detail: { balance: bodyBalance } }),
+        );
+      }
       throw Object.assign(new Error("insufficientCredits"), {
         code: "insufficientCredits",
         status: response.status,

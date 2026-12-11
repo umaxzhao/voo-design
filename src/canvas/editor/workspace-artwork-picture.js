@@ -58,7 +58,7 @@ export function createArtworkPicture(canvas, engine) {
       target.clearRect(margin * dpr, margin * dpr, canvas.width, canvas.height);
       target.drawImage(canvas, margin * dpr, margin * dpr);
       release();
-      picture = { canvas: bitmap, surface, stamp, margin, dpr };
+      picture = { canvas: bitmap, surface: { ...surface, viewport: { ...surface.viewport } }, stamp, margin, dpr };
       canvas.dataset.artworkWarm = margin ? "true" : "false";
     } catch (error) { bitmap.width = bitmap.height = 0; throw error; }
   };
@@ -70,8 +70,10 @@ export function createArtworkPicture(canvas, engine) {
     if (margin) copy(margin, surface, stamp);
   };
   const preview = (surface, stamp) => {
+    // The stage may resize during a zoom (panel layout); identical stage
+    // size is not required — the coverage check below already proves the
+    // scaled picture covers the new surface.
     if (!picture || picture.stamp !== stamp ||
-        picture.surface.stageWidth !== surface.stageWidth || picture.surface.stageHeight !== surface.stageHeight ||
         picture.dpr !== (window.devicePixelRatio || 1)) return false;
     const scale = surface.viewport.zoom / picture.surface.viewport.zoom;
     if (scale < .5 || scale > 2) return false;

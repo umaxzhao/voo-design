@@ -7,6 +7,7 @@ import {
 } from "./image-transparency.js";
 import {
   creditsApiBase,
+  creditsBalanceFromPayload,
   creditsBalanceFromResponse,
   providerErrorCode,
   PROVIDER_AUTH_MODE,
@@ -445,6 +446,7 @@ export async function submitOpenAIImageJob({
 
     const response = await fetch(url, fetchOptions);
     const payload = await response.json().catch(() => ({}));
+    const nextBalance = creditsBalanceFromResponse(response);
 
     if (!response.ok) {
       const message =
@@ -458,6 +460,21 @@ export async function submitOpenAIImageJob({
         (response.status === 401
           ? "providerUnauthorized"
           : "providerRequestFailed");
+      // The trial also pays for images. A failed render is the only place the
+      // server tells a guest the balance is gone, and the header is not
+      // guaranteed (a proxy can strip it), so cache whichever number the
+      // response carries: otherwise the balance line keeps claiming credits
+      // remain and the guest retries a render that cannot succeed.
+      const bodyBalance =
+        code === "insufficientCredits" || code === "modelNotPriced"
+          ? creditsBalanceFromPayload(payload)
+          : null;
+      const balance = nextBalance ?? bodyBalance;
+      if (balance !== null && typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("voo-credits-balance", { detail: { balance } }),
+        );
+      }
       throw new ProviderError(code, message);
     }
 
@@ -471,7 +488,7 @@ export async function submitOpenAIImageJob({
 
     const taskId = `${OPENAI_SYNC_TASK_PREFIX}${crypto.randomUUID()}`;
     await stashSyncResult(taskId, urls);
-    const creditsBalance = creditsBalanceFromResponse(response);
+    const creditsBalance = nextBalance;
     if (creditsBalance !== null && typeof window !== "undefined") {
       window.dispatchEvent(
         new CustomEvent("voo-credits-balance", {

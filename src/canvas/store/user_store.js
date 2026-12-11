@@ -320,7 +320,11 @@ export const useUserStore = create((set, get, api) => {
         const serverUser = await loginAccount({ email, password });
         const local = serverUserToLocal(serverUser);
         saveUser(local);
-        set({ user: local, isAuthModalOpen: false, authBusy: false });
+        // The cached balance belongs to the signed-out trial. It must not be
+        // read as the account's balance while the fresh one is still loading
+        // (or when the service is unreachable and it never arrives).
+        saveCachedCreditsBalance(null);
+        set({ user: local, isAuthModalOpen: false, authBusy: false, creditsBalance: null });
         void applyAccountCloudDefaults().catch(() => {});
         const available = await get().probeCreditsAvailability({ force: true });
         if (available) {
@@ -346,7 +350,8 @@ export const useUserStore = create((set, get, api) => {
         });
         const local = serverUserToLocal(serverUser);
         saveUser(local);
-        set({ user: local, isAuthModalOpen: false, authBusy: false });
+        saveCachedCreditsBalance(null);
+        set({ user: local, isAuthModalOpen: false, authBusy: false, creditsBalance: null });
         void applyAccountCloudDefaults().catch(() => {});
         const available = await get().probeCreditsAvailability({ force: true });
         if (available) {
@@ -399,11 +404,13 @@ export const useUserStore = create((set, get, api) => {
         if (activeOAuthController === controller) activeOAuthController = null;
         const local = serverUserToLocal(serverUser);
         saveUser(local);
+        saveCachedCreditsBalance(null);
         set({
           user: local,
           isAuthModalOpen: false,
           authBusy: false,
           oauthBusyProvider: null,
+          creditsBalance: null,
         });
         void applyAccountCloudDefaults().catch(() => {});
         const available = await get().probeCreditsAvailability({ force: true });

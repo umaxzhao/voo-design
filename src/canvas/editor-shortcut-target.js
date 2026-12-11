@@ -1,5 +1,6 @@
 import { isTextEditingTarget, shortcutBlockedByTarget } from '../shared/dom_targets.js';
 import { TOOL } from './editor/tool_ids.js';
+import { layerDragOwnsEscape } from './editor/layer_drag_keyboard.js';
 
 /** A pointer-opened menu can leave focus on its trigger outside the portal. */
 function hasVisibleEscapeSurface(event) {
@@ -117,9 +118,50 @@ function isSidebarSingleKeyEvent(event) {
   return Boolean(event.target?.closest?.(SIDEBAR_REGION_SELECTOR));
 }
 
+/** Navigation keys the Layers tree consumes while it has focus. */
+const LAYERS_TREE_NAV_KEYS = new Set([
+  "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+  "Home", "End", "PageUp", "PageDown",
+]);
+
+/** Action Keys the layers tree consumes while it has focus. */
+const LAYERS_TREE_ACTION_KEYS = new Set([
+  "Delete", "Backspace", "Enter", "F2",
+]);
+
+/**
+ * True when a key belongs to the Layers tree while it has focus.
+ *
+ * The editor's shortcut listener is a capture listener on window, so it runs
+ * before the tree's React handler: without this guard a plain arrow in the
+ * panel would nudge the canvas selection (and Shift+Arrow, ten px) before the
+ * tree moved its own row focus, plain Delete would delete here and again in
+ * the tree, Enter would enter a group instead of renaming the row, and
+ * Escape would unwind the editor selection before the tree could collapse a
+ * multi-selection back to the focused row. Modified chords keep their editor
+ * meaning (⌘/Ctrl+↑↓ reorders the stack, ⌘/Ctrl+⌫ fills with the background
+ * colour, ⌘Enter ends a canvas edit), matching the tree's own modifier split.
+ */
+function layersTreeOwnsKey(event, engine) {
+  if (!event.target?.closest?.("[data-layers-list]")) return false;
+  if (LAYERS_TREE_NAV_KEYS.has(event.key)) {
+    return !event.metaKey && !event.ctrlKey;
+  }
+  if (event.metaKey || event.ctrlKey || event.altKey) return false;
+  if (LAYERS_TREE_ACTION_KEYS.has(event.key)) return true;
+  if (event.key === "Escape") {
+    return (engine?.getSelectedIds?.()?.length ?? 0) > 1;
+  }
+  return false;
+}
+
 /** Resolve keyboard ownership before running gesture or canvas commands. */
 export function shortcutTargetContext(event, context) {
   const { engine, toolRef, modalOpen, currentCanvasType, onTool } = context;
+  // A live layer drag owns Escape: it cancels the drag and keeps the selection
+  // it started from. The drag's listener is registered later than this one, so
+  // it cannot stop the key itself.
+  if (layerDragOwnsEscape(event)) return null;
   // A capture listener sees events before a dialog's DOM handlers. Pause
   // editor actions explicitly so export controls, dialogs, drawers, and menus retain their native keys.
   if (
@@ -136,6 +178,10 @@ export function shortcutTargetContext(event, context) {
   // moved activeElement: the keydown target is still a panel div, not an input,
   // so the text-editing guard above misses it and tool shortcuts fire instead.
   if (isSidebarSingleKeyEvent(event)) return null;
+  // Keys the layers tree owns (navigation, Delete/Enter/F2 rename, and
+  // Escape with a multi-selection) run in the tree only; the canvas stages
+  // would otherwise act on the same keydown first.
+  if (layersTreeOwnsKey(event, engine)) return null;
 
   const is3DTarget = Boolean(
     event.target.closest?.(
@@ -179,6 +225,21 @@ export function shortcutTargetContext(event, context) {
       "s",
       "S",
     ].includes(event.key)
+  )
+    return null;
+
+  // Tablists own their plain navigation keys (APG tabs pattern): without
+  // this, ArrowRight on the focused Design tab nudged the selected artwork
+  // instead of reaching Prototype, because this capture handler runs before
+  // the strip's own keydown. Modified combos (undo over the inspector)
+  // still pass, matching the timeline rule above.
+  const isTablistTarget = Boolean(event.target.closest?.('[role="tablist"]'));
+  if (
+    isTablistTarget &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)
   )
     return null;
   const activeTool = engine?.getTool?.() ?? toolRef.current;

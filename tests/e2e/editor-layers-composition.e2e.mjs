@@ -34,7 +34,7 @@ await withEditorBrowser(async ({ page, tool }) => {
   const properties = page.getByTestId("editor-properties-panel");
   assert.ok((await panel.boundingBox()).x > (await properties.boundingBox()).x);
   assert.equal(await panel.getByRole("button", { name: /check design|检查设计/i }).count(), 0);
-  const edges = await panel.getByRole("listbox").evaluate(list => [
+  const edges = await panel.locator("[data-layers-list]").evaluate(list => [
     getComputedStyle(list.previousElementSibling).borderBottomWidth,
     getComputedStyle(list.nextElementSibling).borderTopWidth,
   ]);

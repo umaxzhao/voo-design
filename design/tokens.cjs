@@ -132,6 +132,10 @@ const ACCENTS = {
   "#ffe066": "yellow — library & assets highlight",
   "#fb7185": "error text (rose-400) — semantic --voo-error",
   "#fcd34d": "warning text (amber-300) — semantic --voo-warning",
+  "#be123c":
+    "error text, light theme (rose-700) — semantic --voo-error on light surfaces (>= 4.5:1)",
+  "#92400e":
+    "warning text, light theme (amber-800) — semantic --voo-warning on light surfaces (>= 4.5:1)",
 };
 
 /**

@@ -9,6 +9,7 @@ import {
 import { computeDropSlot } from "../editor/layer_drag_math.js";
 import { moveAffectedIds } from "../editor/doc_ops_move.js";
 import { isContainerNode } from "../editor/scene_model.js";
+import { setLayerDragActive } from "../editor/layer_drag_keyboard.js";
 
 /** Movement that distinguishes a drag from a click, in px. */
 export const DRAG_THRESHOLD_PX = 4;
@@ -49,6 +50,8 @@ export default function useLayerDrag({
         session.measure?.();
       }
       sessionRef.current = null;
+      // The shortcut stage checks this marker before unwinding Escape.
+      setLayerDragActive(listRef.current, false);
       window.removeEventListener("pointermove", session.onMove);
       window.removeEventListener("pointerup", session.onUp);
       window.removeEventListener("pointercancel", session.onCancel);
@@ -98,7 +101,7 @@ export default function useLayerDrag({
       if (target !== session.fromDocIndex)
         onDrop?.(session.id, target, null, "root", session.ids);
     },
-    [nodes.length, onDrop],
+    [nodes.length, onDrop, listRef],
   );
 
   const finishRef = useRef(finish);
@@ -293,6 +296,10 @@ export default function useLayerDrag({
       };
 
       sessionRef.current = session;
+      // Mark the list so Escape cancels this drag instead of unwinding the
+      // selection as well: this session's keydown listener runs after the
+      // editor's capture shortcut listener, never before it.
+      setLayerDragActive(listRef.current, true);
       window.addEventListener("pointermove", session.onMove);
       window.addEventListener("pointerup", session.onUp);
       window.addEventListener("pointercancel", session.onCancel);

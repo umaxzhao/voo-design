@@ -361,6 +361,12 @@ export default function ProfileSection() {
   const authBusy = useUserStore((s) => s.authBusy);
   const oauthBusyProvider = useUserStore((s) => s.oauthBusyProvider);
   const authError = useUserStore((s) => s.authError);
+  // A sign-in action elsewhere in the app asks for this form before opening
+  // Settings; without consuming that intent the visitor lands on the tab with
+  // the form still collapsed.
+  const authIntent = useUserStore((s) => s.isAuthModalOpen);
+  const authIntentMode = useUserStore((s) => s.authModalMode);
+  const closeAuthModal = useUserStore((s) => s.closeAuthModal);
   const isLoggedIn = Boolean(user?.isLoggedIn);
   const [identity, setIdentity] = useState(loadIdentity);
   const [broken, setBroken] = useState(false);
@@ -368,13 +374,24 @@ export default function ProfileSection() {
   const [avatarColor, setAvatarColor] = useState(ACCOUNT_AVATAR_COLORS[1]);
   const [avatarSaving, setAvatarSaving] = useState(false);
   const [avatarError, setAvatarError] = useState("");
-  const [mode, setMode] = useState("login");
+  const [mode, setMode] = useState(() =>
+    authIntentMode === "register" ? "register" : "login",
+  );
   const [authOpen, setAuthOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [submitError, setSubmitError] = useState("");
-  const showAuthForm = !isLoggedIn && (authOpen || Boolean(submitError || authError));
+  const showAuthForm =
+    !isLoggedIn && (authOpen || authIntent || Boolean(submitError || authError));
+
+  useEffect(() => {
+    if (!authIntent) return;
+    setMode(authIntentMode === "register" ? "register" : "login");
+    setSubmitError("");
+    setAuthOpen(true);
+    closeAuthModal();
+  }, [authIntent, authIntentMode, closeAuthModal]);
 
   useEffect(() => {
     if (showAuthForm && oauthProvidersState === "idle") {
@@ -560,7 +577,10 @@ export default function ProfileSection() {
       )}
 
       {showAuthForm && (
-        <div className="flex flex-col gap-3 rounded-xl bg-white/[0.03] p-3.5">
+        <div
+          data-testid="profile-auth-form"
+          className="flex flex-col gap-3 rounded-xl bg-white/[0.03] p-3.5"
+        >
           <div className="flex flex-col gap-2">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {["google", "github"].map((provider) => {
@@ -614,6 +634,7 @@ export default function ProfileSection() {
                 <input
                   type="text"
                   required
+                  data-testid="profile-auth-register"
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   className={SETTINGS_INPUT_CLASS}
