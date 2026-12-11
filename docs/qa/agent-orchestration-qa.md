@@ -446,3 +446,15 @@ CLI 会话为什么停止产出事件（子进程卡住、上游模型无响应�
 ### 测试
 
 `tests/unit/codex_transport_stall.test.js` 共 5 个用例：诊断 payload 字段、最后事件类型与年龄、180 s 桥超时（fake timers）、看门狗触发、持续有事件时不误杀。连续两次运行通过；`cli_bridge_protocol` 12 个用例与队列 UI 2 个用例也通过。
+
+## 第十七轮：真实停顿的浏览器 e2e
+
+新增 `tests/e2e/agent_stall_recovery.e2e.mjs`（本地 Vite 编辑器 + 真实 Agent 面板）：
+
+- 通过 `page.route` 替换 `web-cli-bridge.js`，让 `createWebCliBridge` 返回一个假 bridge：第一次 `advance` 先发两个 chunk（30 ms / 90 ms），然后永不返回；第二次 `advance` 立即返回成功文本。
+- 用环境变量 `VITE_CLI_STALL_TIMEOUT_MS=700` 缩短看门狗（`codex_transport` 的默认值现在支持该变量覆盖，仅用于测试/调试）。
+- 断言：
+  1. 捕获到一条 `agent_cli_stall` 诊断：`lastEventType="text"`、`lastEventAgeMs≥600`、`cliChild.observable=false`、`cliChild.pendingAdvance=true`、`bridge.open=true`、`signalAborted=false`；
+  2. 面板显示可读错误（"The model stopped responding before it started…"）；
+  3. 点 Retry 后第二次 `advance` 成功，显示 "Recovered after stall retry"，`advanceCount=2`。
+- 连续两次运行通过；`codex_transport_stall` 的 5 个单元用例也仍然通过。

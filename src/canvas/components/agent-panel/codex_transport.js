@@ -43,7 +43,11 @@ export async function closeCodexSession(signal) {
  * hung run; this watchdog names the stall much sooner and lets the panel show
  * an error with Retry/Cancel.
  */
-export const DEFAULT_CLI_STALL_TIMEOUT_MS = CLI_BRIDGE_ADVANCE_TIMEOUT_MS;
+const envStallTimeout = Number(import.meta.env?.VITE_CLI_STALL_TIMEOUT_MS);
+export const DEFAULT_CLI_STALL_TIMEOUT_MS =
+  Number.isFinite(envStallTimeout) && envStallTimeout > 0
+    ? envStallTimeout
+    : CLI_BRIDGE_ADVANCE_TIMEOUT_MS;
 
 export async function* streamCodexCompletion({
   messages,
