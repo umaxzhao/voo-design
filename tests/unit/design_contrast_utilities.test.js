@@ -66,6 +66,54 @@ describe("contrast on translucent surfaces", () => {
     expect(contrastViolations("text-neutral-400 bg-surface-raised")).toEqual([]);
   });
 
+  it("measures white alpha text against the surface it sits on", () => {
+    // `text-white/30` is 2.72:1 on the panel, under the 3:1 floor for auxiliary
+    // text and icons, but neither rule saw it: the static tone rule only knows
+    // neutral-600 and darker, and the hex rule needs a hex. Alpha text is still
+    // text, so it is measured like every other tone.
+    const [violation] = contrastViolations("text-white/30");
+    expect(violation).toBeDefined();
+    expect(violation.messageId).toBe("contrastTextAlpha");
+    expect(Number.parseFloat(violation.data.ratio)).toBeLessThan(3);
+    // The first 5% step that clears the floor: on the panel white/40 is 3.84:1,
+    // the alpha equivalent of neutral-500 (3.78:1), the documented floor.
+    expect(violation.data.replacement).toBe("text-white/40");
+  });
+
+  it("measures white alpha text against a wash or a semantic surface too", () => {
+    // The wash is lighter than the panel (2.65:1) and the semantic surface
+    // lighter still (2.38:1 on hover), so the ground is read the same way as
+    // for every other foreground.
+    const [wash] = contrastViolations("text-white/30 bg-white/[0.08]");
+    expect(wash.data.background).not.toBe(tokens.SURFACE.panel);
+    const [surface] = contrastViolations("text-white/30 bg-surface-hover");
+    expect(surface.data.background).toBe(tokens.SURFACE.hover);
+  });
+
+  it("holds white alpha placeholders to the 4.5:1 body floor", () => {
+    const [violation] = contrastViolations("placeholder:text-white/40");
+    expect(violation).toBeDefined();
+    expect(violation.messageId).toBe("contrastPlaceholderAlpha");
+    // white/50 clears 4.5:1 on the panel but not on the hover surface, so the
+    // suggestion is the first step that is legible on either.
+    expect(violation.data.replacement).toBe("placeholder:text-white/60");
+  });
+
+  it("keeps a legible white alpha tone clean", () => {
+    expect(contrastViolations("text-white/60")).toEqual([]);
+    expect(contrastViolations("hover:text-white/75")).toEqual([]);
+    expect(contrastViolations("text-white")).toEqual([]);
+  });
+
+  it("leaves black alpha text to the palette rule", () => {
+    // This UI is dark-only, so white text always sits on a surface. Black text
+    // is the pattern for a light chip (`bg-white text-black/70`), and that
+    // ground is often on a parent element rather than in the same class string:
+    // measuring it against the panel would report every active-state label.
+    expect(contrastViolations("text-black/70")).toEqual([]);
+    expect(contrastViolations("text-black placeholder:text-black/45")).toEqual([]);
+  });
+
   it("lets a state background replace the resting one instead of stacking on it", () => {
     // `disabled:bg-white/[0.08]` overrides `bg-white` on the same element; it
     // does not paint a wash on top of it. Compositing over the resting colour

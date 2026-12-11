@@ -19,6 +19,14 @@ const BACKGROUND_UTILITY =
 // already reject are skipped to avoid reporting one class twice.
 const NAMED_TEXT_UTILITY =
   /^(.*?)(placeholder:text-|placeholder-|text-)neutral-(\d{2,3})(?:\/(\d{1,3}))?$/i;
+// Alpha text on white is text too. `text-white/30` is 2.72:1 on the panel,
+// under the 3:1 floor for auxiliary text and icons, but nothing measured it:
+// the static tone rule only knows neutral-600 and darker, and the hex rule
+// needs a hex. Only white is measured — this is a dark-only UI, so white text
+// always sits on a surface, while black text is the pattern for a light chip
+// whose ground is usually on a parent element and would be misjudged here.
+const ALPHA_TEXT_UTILITY =
+  /^(.*?)(placeholder:text-|placeholder-|text-)white\/(\d{1,3}|\[0?\.\d+\])$/i;
 
 function composite(hex, suffix, background) {
   const rgb = T.hexToRgb(hex);
@@ -44,6 +52,17 @@ function composite(hex, suffix, background) {
   );
 }
 
+/**
+ * Tailwind spells one opacity two ways: `bg-white/8` and `bg-white/[0.08]`.
+ * composite() wants a percentage, whichever form the class used.
+ */
+function opacityPeak(opacity) {
+  if (opacity === undefined) return undefined;
+  return opacity.startsWith("[")
+    ? String(Math.round(Number.parseFloat(opacity.slice(1, -1)) * 100))
+    : opacity;
+}
+
 function backgroundFor(tokens, variant) {
   let base = T.SURFACE.panel;
   let state = null;
@@ -63,14 +82,7 @@ function backgroundFor(tokens, variant) {
               ? T.SURFACE[SURFACE_ROLE[surface] ?? surface]
               : null);
     if (!color) continue;
-    // `bg-white/[0.08]` spells the same opacity as `bg-white/8` in Tailwind's
-    // bracket syntax; composite() wants a percentage.
-    const alpha =
-      opacity === undefined
-        ? undefined
-        : opacity.startsWith("[")
-          ? String(Math.round(Number.parseFloat(opacity.slice(1, -1)) * 100))
-          : opacity;
+    const alpha = opacityPeak(opacity);
     if (!prefix) base = composite(color, alpha, T.SURFACE.panel) || base;
     else if (prefix === variant) state = { color, alpha };
   }
@@ -144,13 +156,53 @@ function namedToneViolation(token, tokens) {
   };
 }
 
+function alphaTextViolation(token, tokens) {
+  const match = ALPHA_TEXT_UTILITY.exec(token);
+  if (!match) return null;
+  const [, variant, property, alpha] = match;
+  const placeholder = property.startsWith("placeholder");
+  const state = variant.replace(/placeholder:$/, "");
+  const background = backgroundFor(tokens, state);
+  const foreground = composite("#ffffff", opacityPeak(alpha), background);
+  if (!foreground) return null;
+  const floor = placeholder ? 4.5 : 3;
+  const ratio = T.contrastRatio(foreground, background);
+  if (ratio >= floor) return null;
+  // The first 5% step that clears the floor is the smallest legible change,
+  // but it must clear it on every surface the class can land on, not only the
+  // one measured here: white/35 passes on the panel (3.22:1) and fails on the
+  // hover surface (2.73:1). On the panel that is white/40 (3.84:1) — the alpha
+  // equivalent of neutral-500 (3.78:1), the documented auxiliary-text floor.
+  let replacement = 100;
+  for (let step = 5; step <= 100; step += 5) {
+    const clears = [background, T.SURFACE.hover].every((ground) => {
+      const candidate = composite("#ffffff", String(step), ground);
+      return candidate && T.contrastRatio(candidate, ground) >= floor;
+    });
+    if (clears) {
+      replacement = step;
+      break;
+    }
+  }
+  return {
+    messageId: placeholder ? "contrastPlaceholderAlpha" : "contrastTextAlpha",
+    data: {
+      token,
+      replacement: `${state}${placeholder ? "placeholder:text" : "text"}-white/${replacement}`,
+      ratio: `${ratio.toFixed(2)}:1`,
+      background,
+    },
+  };
+}
+
 function contrastViolations(text) {
   const tokens = text.split(/\s+/);
   const violations = [];
   for (const token of tokens) {
     const match = COLOR_UTILITY.exec(token);
     if (!match) {
-      const violation = namedToneViolation(token, tokens);
+      const violation =
+        namedToneViolation(token, tokens) ?? alphaTextViolation(token, tokens);
       if (violation) violations.push(violation);
       continue;
     }
