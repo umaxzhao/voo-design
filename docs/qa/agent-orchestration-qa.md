@@ -592,3 +592,24 @@ CLI 会话为什么停止产出事件（子进程卡住、上游模型无响应�
 | `agent-authoring.e2e.mjs` | HTML 流式授权：合成 SSE 服务器发出第一段 HTML 后，30 s 内没有出现预期的 `#ff0000` 图层（`waitForFunction` 超时）。属于流式解析/增量落层的深层问题，或 harness 与当前流水线漂移。 | 未处理（需要单独深入流水线）。 |
 
 选择的修复是 `agent-model-catalog.e2e.mjs`：只改了一处过时的选择器，测试完整通过。
+
+## 第二十六轮：agent-paint-text 与 agent-authoring 跟进
+
+### agent-paint-text（未能按"打开抽屉"修复）
+
+在 390×844、`hasTouch` 下逐项探测：
+
+- 初始：图层/属性面板 `display:none`，尺寸为 0；`data-mobile-layers-expanded=false`、`data-agent-open=true`、`data-mobile-bot-split=true`。
+- 用触摸 pointer 拖动图层把手后：`data-mobile-layers-expanded=true`，但面板仍是 `display:none`、尺寸 0。
+- 关闭 Agent 面板（`Collapse panel`）后：`data-agent-open=false`，面板仍是 `display:none`、尺寸 0。
+- 打开移动工具栏（`data-mobile-tools-open=true`）后：仍为 `display:none`。
+
+因此"先打开抽屉再断言留白"并不能让断言成立：在当前移动端布局里这些面板在 390px 下被整体隐藏（split/tools 态），不是单纯的 harness 漂移。需要产品层确认移动端是否应显示这两个面板，或把断言改为针对实际可见的移动抽屉。
+
+### agent-authoring（有界诊断：倾向流水线问题）
+
+在 HTML 流式场景中：
+
+- 合成 SSE 已发出第一段 HTML（`<div data-voo-id="first" … background:#ff0000>`）。
+- 等待 15 s 后：authoring harness 已跑 901 帧、`done=false`、`error=null`，但编辑器文档 **0 个节点**（`window.__vooEditor` 与唯一的 `window.__vooEditors["page-mxim4ota-1"]` 都是 0）。
+- 即 HTML 被消费、没有报错，也没有任何图层被放置。没有证据表明是 harness 拿错了编辑器实例（只有一个编辑器），更像增量落层/写入没有发生，属于流水线问题，按约定不再继续修复。
