@@ -181,6 +181,21 @@ export function shortcutTargetContext(event, context) {
     ].includes(event.key)
   )
     return null;
+
+  // Tablists own their plain navigation keys (APG tabs pattern): without
+  // this, ArrowRight on the focused Design tab nudged the selected artwork
+  // instead of reaching Prototype, because this capture handler runs before
+  // the strip's own keydown. Modified combos (undo over the inspector)
+  // still pass, matching the timeline rule above.
+  const isTablistTarget = Boolean(event.target.closest?.('[role="tablist"]'));
+  if (
+    isTablistTarget &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)
+  )
+    return null;
   const activeTool = engine?.getTool?.() ?? toolRef.current;
   const isCropArmed = activeTool === TOOL.CROP;
 

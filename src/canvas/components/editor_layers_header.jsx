@@ -1,6 +1,7 @@
 import { IconSearch, IconSwap, IconChevronDown, IconClose } from "../icons.jsx";
 import { layerPanelModelType } from "./editor_layers_contract.js";
 import EditorTooltip from "./editor_tooltip.jsx";
+import { nextTabIndex } from "./settings_tab_strip.jsx";
 export default function EditorLayersHeader({
   model
 }) {
@@ -27,6 +28,15 @@ export default function EditorLayersHeader({
     label: t("editor.assets")
   }];
   const activePanelTab = Math.max(0, panelTabs.findIndex(tab => tab.key === panelTab));
+  // APG tabs pattern, as in SettingsTabStrip: one roving tab stop, arrows
+  // select and focus the neighbouring tab instead of nudging artwork.
+  const handleTabKeyDown = (event) => {
+    const target = nextTabIndex(event.key, activePanelTab, panelTabs.length);
+    if (target === null) return;
+    event.preventDefault();
+    setPanelTab(panelTabs[target].key);
+    event.currentTarget.querySelectorAll('[role="tab"]')[target]?.focus();
+  };
   const panelHeader = <div
     className="flex items-center justify-between gap-2 px-1 pb-1.5 pt-1 mb-2"
   >
@@ -34,6 +44,7 @@ export default function EditorLayersHeader({
       role="tablist"
       aria-label={t("editor.props.panelTabs")}
       data-testid="editor-layers-tabs"
+      onKeyDown={handleTabKeyDown}
       className="relative flex min-w-0 flex-1 items-center rounded-xl bg-white/[0.04] p-0.5"
     >
       <span
@@ -49,6 +60,7 @@ export default function EditorLayersHeader({
         type="button"
         role="tab"
         aria-selected={panelTab === tab.key}
+        tabIndex={panelTab === tab.key ? 0 : -1}
         aria-label={tab.label}
         title={tab.label}
         data-testid={`editor-layers-tab-${tab.key}`}
