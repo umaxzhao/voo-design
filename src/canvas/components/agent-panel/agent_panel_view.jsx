@@ -61,75 +61,9 @@ HeaderButton.propTypes = {
 };
 
 /** Presentation for the Design Bot conversation and its single model-picker entry. */
-/** A signed-out visitor cannot top up; the hint names the next useful step. */
-const GUEST_HINT = {
-  // Connection
-  networkInterrupted: "agent.guestHint.network",
-  agentNetworkError: "agent.guestHint.network",
-  providerNetworkError: "agent.guestHint.network",
-  // Capacity
-  tooManyRequests: "agent.guestHint.busy",
-  providerQuota: "agent.guestHint.busy",
-  providerUpstreamTimeout: "agent.guestHint.busy",
-  providerServerBusy: "agent.guestHint.unavailable",
-  providerChannelUnavailable: "agent.guestHint.unavailable",
-  agentHttpError: "agent.guestHint.unavailable",
-  "localBackend.unreachable": "agent.guestHint.unavailable",
-  // Reply stopped early: nothing was lost, so retry is the next step.
-  streamInterrupted: "agent.guestHint.retry",
-  agentStreamStalled: "agent.guestHint.retry",
-  agentNoCanvasContent: "agent.guestHint.retry",
-  // The request itself needs a different shape.
-  agentContextOverflow: "agent.guestHint.context",
-  agentStepLimit: "agent.guestHint.steps",
-  // Credits: the sign-in button sits next to this line.
-  insufficientCredits: "agent.guestHint.credits",
-  // Codes the backend itself emits (provider_credentials.providerErrorCode).
-  modelNotPriced: "agent.guestHint.model",
-  upstreamNotConfigured: "agent.guestHint.unavailable",
-  // Model choice / setup
-  providerModelNotFound: "agent.guestHint.model",
-  providerNotConfigured: "agent.guestHint.model",
-  providerKeyRequired: "agent.guestHint.setup",
-  providerKeyRequiredForBaseUrlChange: "agent.guestHint.setup",
-  agentNotConfigured: "agent.guestHint.setup",
-  providerUnauthorized: "agent.guestHint.signIn",
-  notSignedIn: "agent.guestHint.signIn",
-  loginRequired: "agent.guestHint.signIn",
-  // The request needs a different shape or another surface
-  providerModerationBlocked: "agent.guestHint.blocked",
-  "agent.connection.desktopOnly": "agent.guestHint.desktop",
-  // Media generation shares the same wording as chat.
-  generateImageFailed: "agent.guestHint.retry",
-  generateImageNoResult: "agent.guestHint.retry",
-  generateImageTimeout: "agent.guestHint.busy",
-  mediaGenerationIncomplete: "agent.guestHint.retry",
-  mediaCollectionIncomplete: "agent.guestHint.retry",
-  noImage: "agent.guestHint.retry",
-  noVideo: "agent.guestHint.retry",
-  jobTimeout: "agent.guestHint.busy",
-  videoDurationInvalid: "agent.guestHint.video",
-  videoDurationUnsupported: "agent.guestHint.video",
-  // Retryable provider failures
-  providerRequestFailed: "agent.guestHint.retry",
-  providerInvalidResponse: "agent.guestHint.retry",
-  providerJobFailed: "agent.guestHint.retry",
-  providerNoResult: "agent.guestHint.retry",
-  mediaUploadNetworkError: "agent.guestHint.network",
-  providerTimeout: "agent.guestHint.busy",
-  quotaExceeded: "agent.guestHint.busy",
-  noRepaintRouteAvailable: "agent.guestHint.unavailable",
-  localModelUnavailable: "agent.guestHint.unavailable",
-  "localBackend.blockedByHttps": "agent.guestHint.unavailable",
-  "cli.notInstalled": "agent.guestHint.unavailable",
-  "cli.bridgeDisconnected": "agent.guestHint.unavailable",
-  "cli.connectionClosed": "agent.guestHint.unavailable",
-  "cli.failed": "agent.guestHint.unavailable",
-};
+import { guestHintKey } from "./guest_hints.js";
 
-export function guestHintKey(errorCode) {
-  return GUEST_HINT[errorCode] ?? null;
-}
+export { guestHintKey };
 
 export default function AgentPanelView({
   t, activeTitle, activeBot, botMenuOpen, setBotMenuOpen, handleSelectBot,
@@ -342,6 +276,14 @@ export default function AgentPanelView({
               <h2 className="max-w-[280px] text-[15px] leading-snug text-neutral-200">
                 {t(resolvedBot.bot.greetingKey)}
               </h2>
+              {!signedIn && creditsBalance == null ? (
+                <p
+                  data-testid="agent-first-use-hint"
+                  className="max-w-[280px] text-[11px] leading-snug text-neutral-400"
+                >
+                  {t("agent.firstUse.guest")}
+                </p>
+              ) : null}
             </div>
             {!activeContext && <ul className="flex flex-col gap-2">
               {suggestionKeys.map((key) => (

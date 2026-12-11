@@ -228,3 +228,70 @@ describe("guest hints for media generation", () => {
     expect(html).toContain(key);
   });
 });
+
+describe("one credits guidance for chat and media", () => {
+  it.each(["insufficientCredits", "providerQuota", "modelNotPriced"])(
+    "points a guest to sign-in for the credits code %s",
+    (errorCode) => {
+      const html = render({ error: "Something failed", errorCode, signedIn: false });
+      expect(html).toContain("agent.guestHint.credits");
+    },
+  );
+
+  it("keeps a retry hint for a media failure that is not about credits", () => {
+    // "Quota used up" would be wrong for a failed render; retry is the truth.
+    const html = render({ error: "Something failed", errorCode: "generateImageFailed", signedIn: false });
+    expect(html).toContain("agent.guestHint.retry");
+    expect(html).not.toContain("agent.guestHint.credits");
+  });
+});
+
+describe("media and provider triage", () => {
+  // Retryable: the same request can succeed later.
+  it.each([
+    "providerTimeout", "providerRequestFailed", "providerNoResult", "providerJobFailed",
+    "replyIncomplete", "staleReply", "layerMaskNotReady",
+  ])("retries %s", (errorCode) => {
+    const html = render({ error: "x", errorCode, signedIn: false });
+    expect(html).toMatch(/agent\.guestHint\.(retry|busy)/);
+  });
+
+  // Not retryable as-is: the request or the setup must change.
+  it.each([
+    "emptyPrompt", "noText", "textUnsupported", "providerUnsupportedMedia",
+    "providerTransparentFormatRequired", "providerModelRequired",
+    "providerInvalidBaseUrl", "providerHostDenied", "providerUnsupported",
+    "providerStorageUnavailable", "layoutParse", "layoutNoHtml",
+  ])("adjusts for %s", (errorCode) => {
+    const html = render({ error: "x", errorCode, signedIn: false });
+    expect(html).toMatch(/agent\.guestHint\.(adjust|format|setup|model)/);
+  });
+
+  // Unknown: nothing invented, the raw message stays.
+  it("falls back to the raw text for an unknown media code", () => {
+    const html = render({ error: "Raw media detail", errorCode: "mediaMystery", signedIn: false });
+    expect(html).toContain("Raw media detail");
+    expect(html).not.toContain('data-testid="agent-guest-hint"');
+  });
+});
+
+describe("first use as a guest", () => {
+  it("explains the guest trial on an empty panel", () => {
+    const html = render({ isEmpty: true, signedIn: false, transcript: [] });
+    expect(html).toContain('data-testid="agent-first-use-hint"');
+    expect(html).toContain("agent.firstUse.guest");
+  });
+
+  it("shows what is left instead of the first-use greeting when the balance is known", () => {
+    const html = render({ isEmpty: true, signedIn: false, transcript: [], shownModelId: "credits::voo-trial", creditsBalance: 12 });
+    expect(html).toContain("agent.creditsRemaining");
+    // The trial is already in use, so "you can try it" would be stale, and two
+    // trial lines must not stack on one screen.
+    expect(html).not.toContain('data-testid="agent-first-use-hint"');
+  });
+
+  it("does not greet a signed-in user as a guest", () => {
+    const html = render({ isEmpty: true, signedIn: true, transcript: [] });
+    expect(html).not.toContain("agent.firstUse.guest");
+  });
+});
