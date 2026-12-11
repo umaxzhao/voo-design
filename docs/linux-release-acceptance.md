@@ -348,6 +348,6 @@ re-applies the caller's `text` after the style spread.
 
 - Regression test `tests/unit/add_text_at_text.test.js` (4 cases incl. empty
   creation) passes with the fix and relies on the spread order fix.
-- Live probe in the browser: first run exposed `__vooEditor undefined` (welcome
-  state); repeated attempts hit Vite startup timeouts, so browser-level
-  verification is recorded as SKIP, not PASS.
+- Live browser retest on `0a31e2606` (editor confirmed mounted, Vite stable):
+  text/pen/select all store `docText = 中文验收` and `getNodeText = 中文验收`,
+  twice (two runs). Before the fix the same probe returned `null`. PASS.
