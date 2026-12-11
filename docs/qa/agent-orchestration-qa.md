@@ -308,3 +308,17 @@ patchMap.set(item.id, { ...(patchMap.get(item.id) ?? {}), ...patch });
 2. **中文移动端指引把 screens 写成"主要页面"**
    - 修复：`welcome-zh.js` 的 `welcome.guide.mobile` 改为"列出主要屏幕、导航与空态"。
    - 测试：`tests/unit/mobile_guidance_wording.test.js` 加载中文词典，断言包含"主要屏幕"且不包含"主要页面"；`i18n-lifecycle.test.js` 7 个用例通过。
+
+## 第十轮：移动端登录流程生成的浏览器 e2e
+
+新增 `tests/e2e/mobile_login_flow.e2e.mjs`（本地 Vite 编辑器 + 真实 Agent 循环 + 真实画布工具，模型步骤由 `agent_provider.js` 的 mock 脚本给出一个 `build_layout` 调用，因此结果是确定性的）：
+
+- 请求：`3-page mobile login flow with a title and button on each page`
+- 实际输出（从 `window.__vooEditor` 文档读取）：
+  - 3 个顶层 frame（文档中为 `group`），均为 **393×852**，y=0，x 依次为 **0 / 433 / 866**（间距 40，并排）；
+  - 每个 frame 内有一个可编辑的标题文本层（`01 Sign in title` 等）和一个按钮 frame（`… primary button`），按钮内的标签也是可编辑文本层；
+  - 文档中的节点类型只有 `group` / `text`，**没有 image**，即不是被拍平成图片。
+- 断言：3 个顶层 frame、尺寸、递增的 x、每屏标题与按钮、无 image。
+- 连续运行两次均通过（`Passed: 3 mobile screens of 393x852 side by side, each with an editable title and button`）。
+
+顺带修复的平凡问题：`DesignBotDock` 在 Bot 归位时传 `mood="happy"`，但 `DesignBotAvatar` 的 PropTypes 只允许 idle/thinking，会在浏览器 console 报 prop 契约错误并让 e2e 收尾失败。已在 Avatar 的允许值中加入 `happy`（当前渲染等同 idle），`design_bots.test.jsx` 10 个用例仍通过。
