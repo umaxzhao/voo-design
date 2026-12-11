@@ -37,29 +37,29 @@ npm run test:e2e:browsers
 ## Matrix
 
 Playwright 1.64.1 on macOS (arm64), headless. `pass` means the step completed
-with its real pointer/download assertions; `fail` means it threw and the
+with its real pointer/download assertions; `fail` would mean it threw and the
 remaining steps were not run. Errors are console and page errors collected for
-the whole session.
+the whole session. Two consecutive runs produced this matrix.
 
 | Profile | Browser | Engine | open | draw | select | move | undo | export PNG | import FIG | export SVG | import PSD | export PDF | Errors |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | desktop | Chromium | 156.0.8078.4 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
-| desktop | WebKit | 27.2 | pass | pass | pass | pass | pass | pass | pass | pass | fail | n/a | 1 |
+| desktop | WebKit | 27.2 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
 | desktop | Firefox | 157.0 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
 | mobile-390 | Chromium | 156.0.8078.4 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
-| mobile-390 | WebKit | 27.2 | pass | pass | pass | pass | pass | pass | pass | pass | fail | n/a | 1 |
+| mobile-390 | WebKit | 27.2 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
 
-### Known failure: PSD import in WebKit
+### Fixed: PSD import in WebKit
 
-WebKit cannot import the PSD fixture: the import promise rejects with
-`open .voo failed null` on the console and no `Artwork` node appears; the
-60-second step timeout is reported as `import-psd: page.waitForFunction:
-Timeout 60000ms exceeded`. It reproduces standalone (without the preceding
-FIG/SVG steps) in both WebKit profiles, while Chromium and Firefox import the
-same file, so this is a real engine-specific gap, not a fixture race. It is
-not a trivial fix, so the smoke deliberately stays red for these two rows
-(the script exits 1) instead of skipping or hiding them; PDF export after the
-failed import is therefore unverified in WebKit.
+WebKit used to fail the PSD import with `open .voo failed null` and no
+`Artwork` node. The swallowed error came from IndexedDB: WebKit rejects
+Blob/File records with `UnknownError: Error preparing Blob/File data to be
+stored in object store`, and `putImage` only rejected with `tx.error`, which
+is `null` at that point. `src/storage/db.js` now stores asset bytes as an
+`ArrayBuffer` plus MIME type and rebuilds the `Blob` on read (existing Blob
+records remain readable), so PSD import and the following PDF export pass in
+desktop and mobile WebKit. ArrayBuffer records are supported by every engine,
+so this is not a WebKit-only storage format.
 
 ## Evidence and limits
 

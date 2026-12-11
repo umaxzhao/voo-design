@@ -54,12 +54,21 @@ export async function putImage(id, source) {
     return true;
   }
 
+  // Some WebKit builds reject Blob/File records in IndexedDB with
+  // "Error preparing Blob/File data to be stored in object store", while
+  // ArrayBuffer records work everywhere. Store the bytes and rebuild the
+  // Blob on read; existing Blob records remain readable.
+  const record = blob instanceof Blob
+    ? { id, bytes: await blob.arrayBuffer(), type: blob.type, updatedAt: Date.now() }
+    : { id, blob, updatedAt: Date.now() };
+
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_ASSETS, "readwrite");
     const store = tx.objectStore(STORE_ASSETS);
-    store.put({ id, blob, updatedAt: Date.now() });
+    store.put(record);
     tx.oncomplete = () => resolve(true);
-    tx.onerror = () => reject(tx.error);
+    tx.onerror = () => reject(tx.error ?? new Error("indexeddb-asset-put-failed"));
+    tx.onabort = () => reject(tx.error ?? new Error("indexeddb-asset-put-aborted"));
   });
 }
 
@@ -78,7 +87,13 @@ export async function getImageBlob(id) {
     const tx = db.transaction(STORE_ASSETS, "readonly");
     const store = tx.objectStore(STORE_ASSETS);
     const req = store.get(id);
-    req.onsuccess = () => resolve(req.result ? req.result.blob : null);
+    req.onsuccess = () => {
+      const record = req.result;
+      if (!record) return resolve(null);
+      if (record.blob) return resolve(record.blob);
+      if (record.bytes) return resolve(new Blob([record.bytes], { type: record.type || "" }));
+      resolve(null);
+    };
     req.onerror = () => resolve(null);
   });
 }
