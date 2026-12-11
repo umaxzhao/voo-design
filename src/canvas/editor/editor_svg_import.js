@@ -1037,7 +1037,33 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     return null;
   }
 
+  // A clipPath referenced by both a mask and a clip-path used to be parsed
+  // twice, which reimported the same base rect as two layers. Top-level
+  // resolutions are cached by def, matrix, parent clip and element box; nested
+  // resolutions (inside an ancestor stack) stay uncached because they depend
+  // on the stack.
+  const resolvedDefCache = new Map();
+
   function resolveMaskOrClip(refAttr, matrix, parentClipId = null, ancestors = new Set(), elementBounds = null, viewport = { x: vbX, y: vbY, width: vbWidth, height: vbHeight }) {
+    // The element box only changes the result for objectBoundingBox units.
+    const def = defsMap.get(/^url\(["']?#([^"')]+)["']?\)/i.exec(String(refAttr ?? "").trim())?.[1]);
+    // A def that is already being resolved is a reference cycle, never a hit.
+    if (def && ancestors.has(def)) return null;
+    const boundingBoxUnits = Boolean(def) &&
+      ((def.tag === "clippath" && def.attrs?.clipPathUnits === "objectBoundingBox") ||
+        (def.tag === "mask" && def.attrs?.maskContentUnits === "objectBoundingBox"));
+    // The ancestor stack is deliberately not part of the key: it only guards
+    // against cycles, so the same def under the same matrix, parent clip and
+    // box resolves to the same node whether it is reached through a mask's
+    // inner group or from the document root.
+    const key = JSON.stringify([refAttr, matrix ?? null, parentClipId, boundingBoxUnits ? elementBounds : null]);
+    if (resolvedDefCache.has(key)) return resolvedDefCache.get(key);
+    const resolved = resolveMaskOrClipUncached(refAttr, matrix, parentClipId, ancestors, elementBounds, viewport);
+    resolvedDefCache.set(key, resolved);
+    return resolved;
+  }
+
+  function resolveMaskOrClipUncached(refAttr, matrix, parentClipId = null, ancestors = new Set(), elementBounds = null, viewport = { x: vbX, y: vbY, width: vbWidth, height: vbHeight }) {
     if (!refAttr) return null;
     const match = /^url\(["']?#([^"')]+)["']?\)/i.exec(String(refAttr).trim());
     if (!match) return null;
@@ -1172,6 +1198,10 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             width: Math.abs(bottomRight.x - topLeft.x),
             height: Math.abs(bottomRight.y - topLeft.y),
             fill: "#ffffff",
+            // The region is a geometric mask, not a painted shape: a stroke
+            // would add alpha to the mask edge and differ from the skew path.
+            stroke: "transparent",
+            strokeWidth: 0,
           });
         }
         region.maskBase = true;
