@@ -4,6 +4,7 @@
  * without references stay decodable.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import {
   createAssetHasher,
   hydrateDraftPayload,
@@ -232,4 +233,128 @@ describe("draft asset references", () => {
       name: "Old.voo",
     });
   });
+
+  it("keeps the asset store bounded across 100 autosave cycles and recovers the same document", async () => {
+    globalThis.window = globalThis;
+    const memory = new Map();
+    Object.defineProperty(globalThis, "localStorage", {
+      value: {
+        get length() { return memory.size; },
+        key: (index) => [...memory.keys()][index] ?? null,
+        getItem: (key) => memory.get(String(key)) ?? null,
+        setItem: (key, value) => memory.set(String(key), String(value)),
+        removeItem: (key) => memory.delete(String(key)),
+        clear: () => memory.clear(),
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    const IMAGES = 100;
+    const imageBytes = (index) => {
+      const bytes = Buffer.alloc(200 * 1024);
+      for (let i = 0; i < bytes.length; i += 1) bytes[i] = (i * 31 + index * 17) % 256;
+      return `data:image/png;base64,${bytes.toString("base64")}`;
+    };
+    const images = Object.fromEntries(
+      Array.from({ length: IMAGES }, (_, index) => [`img-${index}`, imageBytes(index)]),
+    );
+    const pageDoc = {
+      version: 1,
+      width: 2000,
+      height: 2000,
+      backgroundColor: "#ffffff",
+      nodes: Array.from({ length: IMAGES }, (_, index) => ({
+        id: `image-${index}`,
+        kind: "image",
+        imageId: `img-${index}`,
+        x: index * 10,
+        y: index * 10,
+        width: 512,
+        height: 512,
+        visible: true,
+        adjustments: NEUTRAL_ADJUSTMENTS,
+        fill: "#000000",
+        stroke: "transparent",
+        strokeWidth: 0,
+      })),
+    };
+    const { useDesignStore } = await import("../../src/store/design_store.js");
+    const { writeDraftSnapshot } = await import("../../src/canvas/store/draft_autosave.js");
+    const draftStore = await import("../../src/canvas/store/draft_store.js");
+    useDesignStore.setState({
+      editingNodeId: "page-1",
+      editingNodeIds: ["page-1"],
+      nodes: [{
+        id: "page-1",
+        type: "imageEditor",
+        position: { x: 0, y: 0 },
+        data: { label: "Images", canvasType: "design", editorDoc: pageDoc },
+      }],
+      editorArtboardLayouts: {},
+      editorCamera: { panX: 0, panY: 0, zoom: 1 },
+      filePath: null,
+      fileHandle: null,
+      fileName: "Images.voo",
+      isDirty: true,
+      images,
+    });
+
+    const draftIdOf = () =>
+      [...draftRowsOf(fake).keys()].find((key) => !key.startsWith("asset:"));
+    const totals = () => {
+      const rows = [...draftRowsOf(fake).values()];
+      const assetBytes = rows
+        .filter((row) => row.id.startsWith("asset:"))
+        .reduce((total, row) => total + row.dataUrl.length, 0);
+      const draftBytes = rows
+        .filter((row) => !row.id.startsWith("asset:"))
+        .reduce((total, row) => total + row.bytes.length, 0);
+      return { assetBytes, draftBytes, assetCount: assetKeysOf(fake).length };
+    };
+
+    const curve = [];
+    for (let cycle = 1; cycle <= 100; cycle += 1) {
+      const written = await writeDraftSnapshot({
+        store: useDesignStore.getState(),
+        enginesRef: { current: new Map() },
+        snapshotsRef: { current: new Map() },
+        skipCover: true,
+      });
+      expect(written).toBe(true);
+      const { assetBytes, draftBytes, assetCount } = totals();
+      if ([1, 2, 10, 25, 50, 100].includes(cycle)) {
+        curve.push({ cycle, assetCount, assetBytes, draftBytes, totalBytes: assetBytes + draftBytes });
+      }
+      if (cycle > 1) {
+        // Dedupe holds: no new asset bytes and the skeleton does not grow.
+        expect(assetBytes).toBe(curve[0].assetBytes);
+        expect(assetCount).toBe(IMAGES);
+        expect(draftBytes).toBe(curve[0].draftBytes);
+        expect(draftBytes).toBeLessThan(200_000);
+      }
+    }
+    console.log("draft-asset curve:", JSON.stringify(curve));
+
+    const loaded = await draftStore.loadDraftBytes(draftIdOf());
+    const recovered = decodeVooBinary(loaded.bytes);
+    const canonical = (value) =>
+      Array.isArray(value)
+        ? value.map(canonical)
+        : value && typeof value === "object"
+          ? Object.fromEntries(
+              Object.keys(value).sort().map((key) => [key, canonical(value[key])]),
+            )
+          : value;
+    const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+    expect(recovered.document.nodes).toEqual(pageDoc.nodes);
+    expect(recovered.document.pages[0].sceneDoc.nodes).toEqual(pageDoc.nodes);
+    expect(hash(canonical(recovered.document.nodes))).toBe(hash(canonical(pageDoc.nodes)));
+    expect(hash(canonical(recovered.document.pages[0].sceneDoc.nodes))).toBe(
+      hash(canonical(pageDoc.nodes)),
+    );
+
+    await draftStore.deleteDraft(draftIdOf());
+    expect(assetKeysOf(fake)).toHaveLength(0);
+  }, 120000);
 });
