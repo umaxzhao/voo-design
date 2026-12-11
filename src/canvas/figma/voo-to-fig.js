@@ -179,7 +179,7 @@ function fillsOf(node, imageAssets) {
     paintOf(paint.fill, paint.opacity, paint.visible, paint.blendMode, imageAssets.get(paint.imageId),
       paint.imageScaleMode ? paint : node));
   if (node.kind === NODE_KIND.IMAGE && node.imageId) {
-    return paintOf(null, 1, true, node.blendMode, imageAssets.get(node.imageId), node);
+    return paintOf(null, node.fillOpacity ?? 1, node.fillHidden !== true, node.blendMode, imageAssets.get(node.imageId), node);
   }
   return paintOf(node.fill, node.fillOpacity ?? 1, node.fillHidden !== true, node.fillBlendMode,
     imageAssets.get(node.imageId), node);
