@@ -23,6 +23,19 @@ export const PRIMARY_FILL_TYPES = [{
 }];
 
 /** One type switcher for the paint editor, with roving keyboard focus. */
+/**
+ * The next paint-type tab index for a key, or null when the key does not
+ * navigate. Wraps at both ends; Home/End jump to the edges.
+ */
+export function nextPaintTypeIndex(key, index, count) {
+  if (count <= 0) return null;
+  const delta = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[key];
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  if (delta === undefined) return null;
+  return (index + delta + count) % count;
+}
+
 export function PickerHeader({
   showTypeTabs,
   activeType,
@@ -36,13 +49,7 @@ export function PickerHeader({
   } = useI18n();
   const types = PRIMARY_FILL_TYPES.filter(type => !type.media || allowMedia);
   const navigate = (event, index) => {
-    const offsets = {
-      ArrowLeft: -1,
-      ArrowRight: 1,
-      ArrowUp: -1,
-      ArrowDown: 1
-    };
-    const next = event.key === "Home" ? 0 : event.key === "End" ? types.length - 1 : event.key in offsets ? (index + offsets[event.key] + types.length) % types.length : null;
+    const next = nextPaintTypeIndex(event.key, index, types.length);
     if (next === null) return;
     event.preventDefault();
     event.stopPropagation();

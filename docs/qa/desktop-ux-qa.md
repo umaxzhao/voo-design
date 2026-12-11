@@ -586,3 +586,9 @@ Browser-verified twice with identical output on a rectangle fill switched to gra
 | Delete | PASS (0/50/100 -> 0/100, never below the 2-stop minimum) |
 
 Unit tests `gradient_stops_keyboard.test.js` and `color_presets_gradient.test.js` pass 7/7 twice.
+
+## Paint-type tabs (Solid/Gradient/Image/Texture) keyboard pattern (local branch)
+
+The buttons already formed a proper ARIA tab pattern rather than needing a radio-style conversion: the header is `role="tablist"`, each paint type is `role="tab"` with `aria-selected`, roving `tabIndex`, `aria-controls` pointing at the picker panel, and that panel is `role="tabpanel"` with an `aria-labelledby` that follows the selected tab. Arrow keys (both axes, wrapping) and Home/End switch the tab and move focus; verified twice in the browser (`ArrowRight` selected Gradient, roving focus followed, panel labelledby changed).
+
+The inline key arithmetic was extracted to `nextPaintTypeIndex` and covered by `tests/unit/picker_tabs_keyboard.test.js` (red first, then green twice). A scoped axe run on the tablist and tabpanel reports no tab-pattern violations; it still reports 4 colour-contrast nodes in the picker content (Presets / Document colours labels), which are outside the tab pattern and not fixed here.
