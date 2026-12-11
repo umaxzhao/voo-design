@@ -2317,6 +2317,7 @@ export default {
   "agent.guestHint.setup": "请先在设置中连接一个模型。",
   "agent.guestHint.desktop": "该功能需要桌面版应用。",
   "agent.guestHint.blocked": "请求被拦截，请调整提示词后重试。",
+  "agent.guestHint.credits": "免费试用额度已用完，登录后可继续使用 VOO Cloud。",
   "agent.guestHint.retry": "回复提前中断，可重试继续。",
   "agent.guestHint.context": "对话超出该模型的上下文，请新建会话或缩短提示词。",
   "agent.guestHint.steps": "助手达到了工具步数上限，可拆成更小的任务后继续。",
