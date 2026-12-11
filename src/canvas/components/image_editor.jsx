@@ -58,6 +58,8 @@ import { normalizeComments } from "../comments/comment_model.js";
 import EditorPieMenu from "./editor_pie_menu.jsx";
 import DeferredEditorSurface from "./deferred_editor_surface.jsx";
 const EditorContextMenu = lazy(() => import("./editor_context_menu.jsx"));
+// Warm the menu chunk at editor boot: the first long-press must not wait on it.
+void import("./editor_context_menu.jsx");
 const EditorCommandPalette = lazy(() => import("./editor_command_palette.jsx"));
 const EditorFindReplace = lazy(() => import("./editor_find_replace.jsx"));
 const ShortcutReferenceModal = lazy(() => import("./shortcut_reference_modal.jsx"));
@@ -364,14 +366,6 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     canvasLongPressRef.current = null;
   }, []);
   useEffect(() => () => cancelCanvasLongPress(), [cancelCanvasLongPress]);
-
-  // The canvas menu is a lazy chunk. Warm it while the editor is idle: the
-  // first long-press otherwise pays the module load on top of the 500ms hold
-  // (measured ~96ms, 609ms vs 514ms cold/warm).
-  useEffect(() => {
-    // Start after the first paint so the load never lands mid-gesture.
-    void import("./editor_context_menu.jsx");
-  }, []);
 
   const contextMenuReturnFocusRef = useRef(null);
   const openCanvasContextMenu = useCallback((clientX, clientY) => {

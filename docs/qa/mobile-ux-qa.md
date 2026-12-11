@@ -355,3 +355,31 @@ first mount with 500 rows still costs one 50-100ms frame; `content-visibility`
 on the rows and a scroll-state render guard were measured and did not beat
 run-to-run noise, so both were reverted. The 500ms hold threshold dominates the
 long-press number by design.
+
+## Context-menu preload placement and the 5000-layer sheet
+
+Two bench runs per preload placement (390x844, dark, cold then warm
+long-press):
+
+| Placement | Cold open | Median | Warm |
+| --- | ---: | ---: | ---: |
+| No preload | 549.1, 543.6 ms | 546.4 ms | 514.0 ms |
+| After first paint | 523.1, 524.3 ms | 523.7 ms | 513.3 ms |
+| At editor boot | 517.3, 507.0 ms | 512.1 ms | 513.0 ms |
+
+Preloading at boot puts the cold open on the warm floor (34 ms below no
+preload). The boot-vs-after-paint difference is 11 ms - inside one frame - but
+boot is the only placement with no residual cold penalty, so it is the one
+kept.
+
+Edit sheet with 5000 layers (`VOO_LATENCY_LAYERS=5000`):
+
+| Open | First frame | Worst frame | Dropped frames | p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 915.7 ms | 916.6 ms | 3 | 216.7 ms |
+| 2 | 0.6 ms | 666.6 ms | 2 | 233.3 ms |
+
+Closing stays at 33-50 ms worst with one dropped frame, and the long-press
+menu is unaffected (539.4 ms cold / 513.5 ms warm). Mounting 5000 layer rows
+is a clear remaining hot spot - windowing the layer list is the next step, not
+done here.
