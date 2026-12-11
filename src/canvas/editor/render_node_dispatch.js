@@ -79,6 +79,28 @@ export function drawNode(
   const paintOne = (targetCtx, node) => {
     if (node.fillHidden) node = { ...node, fillOpacity: 0 };
     node = primaryStrokePaint(node);
+    // A native image stroke paints through a pattern, exactly like an image fill.
+    if (!node.strokeHidden) {
+      const strokeSource = isImagePaint(node.stroke)
+        ? { ...node, imageId: undefined, src: node.stroke }
+        : node.strokeImageId && node.stroke === "transparent"
+          ? { ...node, imageId: node.strokeImageId }
+          : null;
+      const strokeBitmap = strokeSource ? bitmapOf(strokeSource) : null;
+      if (strokeBitmap) {
+        const pattern = targetCtx.createPattern(strokeBitmap,
+          node.strokeImageScaleMode === "tile" ? "repeat" : "no-repeat");
+        if (pattern) {
+          pattern.setTransform(new DOMMatrix(imagePaintMatrix({ ...node,
+            imageTransform: node.strokeImageTransform,
+            imageScaleMode: node.strokeImageScaleMode,
+            imageRotation: node.strokeImageRotation },
+          strokeBitmap.naturalWidth ?? strokeBitmap.width,
+          strokeBitmap.naturalHeight ?? strokeBitmap.height)));
+          node = { ...node, stroke: pattern };
+        }
+      }
+    }
     const imageFill = isImagePaint(node.fill);
     if (imageFill || (node.imageId && node.kind !== NODE_KIND.IMAGE && node.fill === "transparent")) {
       const bitmap = bitmapOf(imageFill ? { ...node, imageId: undefined, src: node.fill } : node);
@@ -171,6 +193,7 @@ export function drawNode(
         imageScaleMode: paint.imageScaleMode ?? node.imageScaleMode,
         // Each fill owns its sampling; a cover fill must not inherit another crop.
         imageTransform: paint.imageTransform,
+        imageRotation: paint.imageRotation,
         imageTileScale: paint.imageTileScale };
 
       paintOne(targetCtx, painted);

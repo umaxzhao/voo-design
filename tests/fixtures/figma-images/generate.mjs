@@ -54,6 +54,10 @@ const STRIPES = ["#ff0000", "#00ff00", "#0000ff", "#ffff00"].map(hex =>
 const image = encodePng(40, 10, (x) => [...STRIPES[Math.floor(x / 10)], 255]);
 const hashHex = createHash("sha1").update(image).digest("hex");
 const hash = new Uint8Array(Buffer.from(hashHex, "hex"));
+// A flat mid-grey asset makes a native exposure change measurable.
+const greyImage = encodePng(4, 4, () => [64, 64, 64, 255]);
+const greyHashHex = createHash("sha1").update(greyImage).digest("hex");
+const greyHash = new Uint8Array(Buffer.from(greyHashHex, "hex"));
 
 const guid = localID => ({ sessionID: 0, localID });
 const paint = (r, g, b, a = 1) => ({ type: "SOLID", color: { r, g, b, a }, opacity: 1, visible: true });
@@ -108,8 +112,36 @@ const badgeMaster = add("SYMBOL", internal, { name: "BadgeMaster", position: '"'
 add("INSTANCE", badgeMaster, { name: "IconInstance", position: "!", symbolData: { symbolID: guid(iconMaster), uniformScaleFactor: 1 }, size: { x: 60, y: 60 } });
 add("INSTANCE", board, { name: "Badge", position: "&", transform: { m02: 280, m12: 120 }, size: { x: 60, y: 60 }, symbolData: { symbolID: guid(badgeMaster), uniformScaleFactor: 1 } });
 
+// Image paint on a stroke, per-region vector image fills, a rotated image paint
+// and native image filters.
+const pathBlob = (commands) => {
+  const bytes = [];
+  const view = new DataView(new ArrayBuffer(4));
+  for (const [command, ...values] of commands) {
+    bytes.push(command);
+    for (const value of values) {
+      view.setFloat32(0, value, true);
+      bytes.push(...new Uint8Array(view.buffer));
+    }
+  }
+  return Uint8Array.from(bytes);
+};
+const triangle = (x) => [[1, x, 0], [2, x + 30, 0], [2, x + 15, 25], [0]];
+const paintCase = add("FRAME", board, { name: "PaintCase", position: "'", frameMaskDisabled: true, transform: { m02: 10, m12: 230 }, size: { x: 380, y: 60 } });
+add("RECTANGLE", paintCase, { name: "StrokeImage", position: "!", size: { x: 80, y: 40 }, fillPaints: [], strokePaints: [imagePaint()], strokeWeight: 8 });
+add("VECTOR", paintCase, { name: "RegionIcon", position: '"', transform: { m02: 90 }, size: { x: 70, y: 30 },
+  fillPaints: [],
+  fillGeometry: [{ windingRule: "NONZERO", commandsBlob: 0, styleID: 0 }, { windingRule: "NONZERO", commandsBlob: 1, styleID: 1 }],
+  vectorData: { normalizedSize: { x: 70, y: 30 }, styleOverrideTable: [
+    { styleID: 0, fillPaints: [paint(1, 0, 0)] },
+    { styleID: 1, fillPaints: [imagePaint()] },
+  ] } });
+add("RECTANGLE", paintCase, { name: "RotatedImage", position: "#", transform: { m02: 170 }, size: { x: 40, y: 40 }, fillPaints: [imagePaint({ rotation: 90 })] });
+add("RECTANGLE", paintCase, { name: "FilteredImage", position: "$", transform: { m02: 220 }, size: { x: 40, y: 40 }, fillPaints: [imagePaint({ image: { hash: greyHash }, paintFilter: { exposure: 0.5 } })] });
+
 const schema = await loadFigmaSchema();
-const bytes = await serializeFigArchive({ version: 106, schema, message: { nodeChanges: changes } },
-  { name: "Image mask gradient", images: new Map([[hashHex, { hashHex, bytes: image }]]) });
+const bytes = await serializeFigArchive({ version: 106, schema, message: { nodeChanges: changes,
+  blobs: [{ bytes: pathBlob(triangle(0)) }, { bytes: pathBlob(triangle(40)) }] } },
+  { name: "Image mask gradient", images: new Map([[hashHex, { hashHex, bytes: image }], [greyHashHex, { hashHex: greyHashHex, bytes: greyImage }]]) });
 await writeFile(new URL("image-mask-gradient.fig", import.meta.url), bytes);
 console.log(`image-mask-gradient.fig written (${bytes.length} bytes, image ${hashHex.slice(0, 12)}…)`);

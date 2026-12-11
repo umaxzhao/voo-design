@@ -233,6 +233,13 @@ await withEditorBrowser(async ({ page, errors }) => {
       radialCenter: pixel(200, 170),
       radial30: pixel(230, 170),
       radial12: pixel(212, 170),
+      strokeBorder: pixel(14, 250),
+      strokeCenter: pixel(50, 250),
+      regionRed: pixel(115, 235),
+      regionImage: pixel(163, 235),
+      rotatedTop: pixel(200, 235),
+      rotatedBottom: pixel(200, 265),
+      filtered: pixel(250, 250),
     };
   });
   assert.equal(sampled.maskBase, true);
@@ -246,6 +253,19 @@ await withEditorBrowser(async ({ page, errors }) => {
   // Native radius 25 px: 30 px out is fully transparent, 12 px keeps about half.
   assert.deepEqual(sampled.radial30, [0, 0, 0, 0]);
   assert.ok(Math.abs(sampled.radial12[3] - 127) <= 12, `radial half ${sampled.radial12}`);
-  console.log("Native image/frame-mask/radial-gradient fixture: image fills, frame mask clipping and scaled radial ramp pixels passed.");
+  // Image paint on a stroke shows the image inside the stroke band only.
+  assert.deepEqual(sampled.strokeBorder, [0, 255, 0, 255]);
+  assert.deepEqual(sampled.strokeCenter, [0, 0, 0, 0]);
+  // Per-region image fills stay separate editable paths.
+  assert.deepEqual(sampled.regionRed, [255, 0, 0, 255]);
+  assert.deepEqual(sampled.regionImage, [0, 0, 255, 255]);
+  // A 90-degree native paint rotation turns the horizontal stripes vertical.
+  assert.deepEqual(sampled.rotatedTop, [0, 255, 0, 255]);
+  assert.deepEqual(sampled.rotatedBottom, [0, 0, 255, 255]);
+  // Exposure 0.5 doubles the grey asset from 64 to about 128.
+  assert.ok(sampled.filtered[0] > 100 &&
+    sampled.filtered[0] === sampled.filtered[1] && sampled.filtered[1] === sampled.filtered[2],
+  `filtered grey ${sampled.filtered}`);
+  console.log("Native image/frame-mask/radial-gradient/rotation/filter fixture: image fills, frame mask clipping, scaled radial ramp, image stroke, region image, paint rotation and filters passed.");
   assert.deepEqual(errors, []);
 }, { openDocument: false, mcpLink: false });
