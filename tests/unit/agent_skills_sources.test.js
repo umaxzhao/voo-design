@@ -294,6 +294,14 @@ describe("skillRelevance", () => {
     expect(skillRelevance({ name: "Other" }, "design")).toBe(0);
     expect(skillRelevance({ name: "Design" }, "")).toBe(0);
   });
+
+  it("scores one search with the same words in another order the same", () => {
+    // Matching and history already treat word order and a repeated word as no
+    // change, so the ranking must not demote the same search either.
+    expect(skillRelevance({ name: "Swiss Grid" }, "grid swiss")).toBe(skillRelevance({ name: "Swiss Grid" }, "swiss grid"));
+    expect(skillRelevance({ name: "Design" }, "design design")).toBe(skillRelevance({ name: "Design" }, "design"));
+    expect(skillRelevance({ name: "Design Systems" }, " systems  design ")).toBe(skillRelevance({ name: "Design Systems" }, "design systems"));
+  });
 });
 
 describe("unified list edge states", () => {

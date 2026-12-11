@@ -149,9 +149,17 @@ function foldSearchCase(value) {
   return String(value ?? "").toLowerCase().replace(/\u03c2/g, "\u03c3");
 }
 
+/**
+ * The words of a search: case folded, each one once, in a stable order. Matching
+ * ignores order and repeats, so ranking and history must too.
+ */
+function searchTokens(value) {
+  return [...new Set(foldSearchCase(value).trim().split(/\s+/).filter(Boolean))].sort();
+}
+
 /** The identity matching gives a search: every word counts once, in any order. */
 function searchHistoryKey(value) {
-  return [...new Set(foldSearchCase(value).split(/\s+/).filter(Boolean))].sort().join(" ");
+  return searchTokens(value).join(" ");
 }
 
 /** Cleans a stored search history: strings only, trimmed, unique, capped. */
@@ -307,10 +315,7 @@ export function groupSkillsBySource(entries) {
 
 /** Case-insensitive match of a search query against any display field. */
 export function skillMatchesQuery(query, ...fields) {
-  const tokens = foldSearchCase(query)
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+  const tokens = searchTokens(query);
   if (!tokens.length) return true;
   const haystack = fields.map((field) => foldSearchCase(field));
   // Every token must appear somewhere: "swiss grid" matches "Swiss International Grid".
@@ -320,7 +325,7 @@ export function skillMatchesQuery(query, ...fields) {
 /** Splits text into matched/unmatched segments for the search highlight. */
 export function highlightMatches(text, query) {
   const source = String(text ?? "");
-  const tokens = [...new Set(foldSearchCase(query).trim().split(/\s+/).filter(Boolean))];
+  const tokens = searchTokens(query);
   if (!source || !tokens.length) return [{ text: source, match: false }];
   // Lowercasing can change the length ("İ" -> "i" + combining dot), so keep a
   // map from every lowercased unit back to the source character it came from.
@@ -373,11 +378,13 @@ export function highlightMatches(text, query) {
 
 /** 3 exact name, 2 prefix / all tokens in the name, 1 name hit, 0 description-only. */
 export function skillRelevance(skill, query) {
-  const tokens = foldSearchCase(query).trim().split(/\s+/).filter(Boolean);
+  const tokens = searchTokens(query);
   if (!tokens.length) return 0;
   const name = foldSearchCase(skill?.name);
   const joined = tokens.join(" ");
-  if (name === joined) return 3;
+  // Compare word identity, not order: "grid swiss" is the same search as
+  // "swiss grid", so an exact name must not rank lower for it.
+  if (searchTokens(name).join(" ") === joined) return 3;
   if (name.startsWith(joined) || (tokens.length > 1 && tokens.every((token) => name.includes(token)))) return 2;
   if (tokens.some((token) => name.includes(token))) return 1;
   return 0;
