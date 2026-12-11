@@ -275,13 +275,17 @@
  * of their edge, like the handle under an iPhone floating window. Hovering
  * the pill (or the panel it opens) expands the panel in place; leaving
  * collapses it back to the pill. The phone layout below the mobile breakpoint is unchanged.
+ *
+ * A panel that must stay a pinned column opts out with data-rail-static (the
+ * comments drawer, which replaces the inspector): only that shell loses the
+ * pill, so opening comments never expands the Layers rail beside it.
  * -------------------------------------------------------------------------- */
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-layers-panel"],
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-properties-panel"],
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-history-panel"] {
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-layers-panel"]:not([data-rail-static="true"]),
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-properties-panel"]:not([data-rail-static="true"]),
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-history-panel"]:not([data-rail-static="true"]) {
   position: absolute;
   top: auto;
   bottom: 5rem;
@@ -300,27 +304,27 @@
   transition: width 160ms ease;
 }
 
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-layers-panel"] {
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-layers-panel"]:not([data-rail-static="true"]) {
   left: 0.75rem;
   right: auto;
 }
 
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-properties-panel"],
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-history-panel"] {
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-properties-panel"]:not([data-rail-static="true"]),
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-history-panel"]:not([data-rail-static="true"]) {
   right: 0.75rem;
   left: auto;
 }
 
 /* The visible grabber: a short rounded bar, no text. */
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-layers-panel"]::after,
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-properties-panel"]::after,
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-history-panel"]::after {
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-layers-panel"]:not([data-rail-static="true"])::after,
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-properties-panel"]:not([data-rail-static="true"])::after,
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-history-panel"]:not([data-rail-static="true"])::after {
   content: "";
   position: absolute;
   left: 50%;
@@ -334,24 +338,24 @@
 }
 
 /* A 4px bar is hard to hit: the invisible pad makes the hover target usable. */
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-layers-panel"]::before,
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-properties-panel"]::before,
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-history-panel"]::before {
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-layers-panel"]:not([data-rail-static="true"])::before,
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-properties-panel"]:not([data-rail-static="true"])::before,
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-history-panel"]:not([data-rail-static="true"])::before {
   content: "";
   position: absolute;
   inset: -0.75rem -0.5rem;
 }
 
 /* Expanded: the panel takes its usual column while hovered. */
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-layers-panel"]:is(:hover, :focus-within),
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-properties-panel"]:is(:hover, :focus-within),
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-history-panel"]:is(:hover, :focus-within) {
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-layers-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within),
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-properties-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within),
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-history-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within) {
   top: 6.5rem;
   bottom: 5rem;
   height: auto;
@@ -365,38 +369,38 @@
   z-index: 45;
 }
 
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-layers-panel"]:is(:hover, :focus-within)::after,
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-properties-panel"]:is(:hover, :focus-within)::after,
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-history-panel"]:is(:hover, :focus-within)::after,
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-layers-panel"]:is(:hover, :focus-within)::before,
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-properties-panel"]:is(:hover, :focus-within)::before,
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-history-panel"]:is(:hover, :focus-within)::before {
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-layers-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within)::after,
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-properties-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within)::after,
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-history-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within)::after,
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-layers-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within)::before,
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-properties-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within)::before,
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-history-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within)::before {
   display: none;
 }
 
 /* Resting: the panel keeps its layout but stays invisible behind the pill. */
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-layers-panel"] > *,
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-properties-panel"] > *,
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-history-panel"] > * {
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-layers-panel"]:not([data-rail-static="true"]) > *,
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-properties-panel"]:not([data-rail-static="true"]) > *,
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-history-panel"]:not([data-rail-static="true"]) > * {
   visibility: hidden;
   pointer-events: none;
 }
 
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-layers-panel"]:is(:hover, :focus-within) > *,
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-properties-panel"]:is(:hover, :focus-within) > *,
-[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-history-panel"]:is(:hover, :focus-within) > * {
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-layers-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within) > *,
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-properties-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within) > *,
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-history-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within) > * {
   visibility: visible;
   pointer-events: auto;
 }
@@ -415,12 +419,12 @@
 
 /* Touch needs a real 44px target, not the 4px visual grabber. */
 @media (pointer: coarse) {
-  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-    [data-testid="editor-layers-panel"]::before,
-  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-    [data-testid="editor-properties-panel"]::before,
-  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-    [data-testid="editor-history-panel"]::before {
+  [data-testid="design-editor"].editor-compact-rail
+    [data-testid="editor-layers-panel"]:not([data-rail-static="true"])::before,
+  [data-testid="design-editor"].editor-compact-rail
+    [data-testid="editor-properties-panel"]:not([data-rail-static="true"])::before,
+  [data-testid="design-editor"].editor-compact-rail
+    [data-testid="editor-history-panel"]:not([data-rail-static="true"])::before {
     inset: -1rem -0.75rem;
   }
 }

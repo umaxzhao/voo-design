@@ -84,8 +84,9 @@ const SCENE_RAIL_MIN_WIDTH = 640;
  *   measured engine stage has a different width.
  *   `reserveBothPanels` keeps both side bands clear when both panels are shown
  *   in a narrow editor.
- *   `commentsOpen` disables the compact rails: the comments drawer restores
- *   the regular floating columns, so Fit must reserve them again.
+ *   `commentsOpen` swaps the compact rails for the comments inspector's
+ *   full column: only that side stops being a pill, so the Layers rail and
+ *   its inset stay in place.
  * @returns {{ wide: boolean, insets: { left: number, right: number, top: number, bottom: number } }}
  *   `wide`: both panel columns fit at this width. It remains false when the
  *   caller reserves both panels explicitly in a narrower stage.
@@ -106,17 +107,27 @@ export function editorPanelLayout({
     bottom: EDITOR_ZOOM_INSET,
   };
   // Both panels are slim rails at the stage edges: nothing to reserve for a
-  // full inspector, so the artboard keeps the middle of the stage. The rail
-  // CSS is inactive while the comments drawer is open, so the regular
-  // columns come back in that state.
-  if (compactRail && !commentsOpen) {
+  // full inspector, so the artboard keeps the middle of the stage.
+  if (compactRail) {
+    if (!commentsOpen) {
+      return {
+        wide: false,
+        insets: {
+          left: COMPACT_RAIL_INSET,
+          right: COMPACT_RAIL_INSET,
+          ...vertical,
+        },
+      };
+    }
+    // The comments drawer replaces the inspector with a pinned column while
+    // Layers keeps its pill. Reserve the column on the inspector's side only;
+    // the add-canvas allowance stays beside the artboard on the right.
+    const inspector = EDITOR_PANEL_INSET + ADD_CANVAS_ALLOWANCE;
     return {
       wide: false,
-      insets: {
-        left: COMPACT_RAIL_INSET,
-        right: COMPACT_RAIL_INSET,
-        ...vertical,
-      },
+      insets: swapped
+        ? { left: inspector, right: COMPACT_RAIL_INSET, ...vertical }
+        : { left: COMPACT_RAIL_INSET, right: inspector, ...vertical },
     };
   }
   const wide =

@@ -50,20 +50,31 @@ describe("compact rail layout (tablet band)", () => {
     expect(insets.left).toBeLessThan(80);
   });
 
-  it("opens the full panel column while comments are open", () => {
-    // The rail CSS only applies while comments are closed; opening the
-    // comments drawer restores the regular floating columns. Fit must follow
-    // that state instead of reserving two 44px pills under a 256px panel.
+  it("keeps the Layers rail while the comments inspector is open", () => {
+    // Only the comments inspector needs its full column: it replaces the
+    // Properties panel. Expanding Layers too leaves ~190px of canvas at
+    // 769px, so the Layers side stays a pill and Fit keeps its rail inset.
     const { insets } = editorPanelLayout({
       stageWidth: 900,
       compactRail: true,
       commentsOpen: true,
     });
-    expect(insets.left).toBe(EDITOR_PANEL_INSET);
-    expect(insets.right).toBe(ADD_CANVAS_ALLOWANCE);
+    expect(insets.left).toBe(COMPACT_RAIL_INSET);
+    expect(insets.right).toBe(EDITOR_PANEL_INSET + ADD_CANVAS_ALLOWANCE);
   });
 
-  it("reserves both full columns for Fit while comments are open", () => {
+  it("mirrors the rail to the Layers side when the panels are swapped", () => {
+    const { insets } = editorPanelLayout({
+      stageWidth: 900,
+      compactRail: true,
+      commentsOpen: true,
+      swapped: true,
+    });
+    expect(insets.left).toBe(EDITOR_PANEL_INSET + ADD_CANVAS_ALLOWANCE);
+    expect(insets.right).toBe(COMPACT_RAIL_INSET);
+  });
+
+  it("reserves the inspector column for Fit while comments are open", () => {
     const insets = editorPageFitInsets({
       stageWidth: 900,
       compactRail: true,
@@ -71,7 +82,7 @@ describe("compact rail layout (tablet band)", () => {
       layersPanelShown: true,
       propertiesOpen: true,
     });
-    expect(insets.left).toBe(EDITOR_PANEL_INSET);
+    expect(insets.left).toBe(COMPACT_RAIL_INSET);
     expect(insets.right).toBe(EDITOR_PANEL_INSET + ADD_CANVAS_ALLOWANCE);
   });
 
@@ -102,6 +113,26 @@ describe("compact rail layout (tablet band)", () => {
     expect(fitCall).toContain("commentsOpen");
   });
 
+  it("opts only the comments inspector out of the rail, not Layers", () => {
+    const css = readFileSync("src/canvas/components/editor_compact_layout.css", "utf8")
+      .replace(/\s+/g, " ");
+    // The drawer state must not switch the whole rail band off: that restored
+    // the 256px Layers column beside the comments inspector.
+    expect(css).not.toContain('.editor-compact-rail:not([data-comments-open="true"])');
+    expect(css).toContain(
+      '[data-testid="editor-properties-panel"]:not([data-rail-static="true"])',
+    );
+    expect(css).toContain(
+      '[data-testid="editor-layers-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within)',
+    );
+    // The comments shell is the panel that stays a pinned column.
+    const comments = readFileSync(
+      "src/canvas/components/editor_comments_panel.jsx",
+      "utf8",
+    );
+    expect(comments).toContain("railStatic");
+  });
+
   it("renders Layers as well as the inspector in the rail band", () => {
     const shown = editorPanelVisibility({
       multi: false,
@@ -128,8 +159,8 @@ describe("compact rail layout (tablet band)", () => {
     expect(css).not.toContain("content: attr(data-rail-label)");
     // Hovering or focusing either pill opens its panel (focus covers touch and
     // the keyboard).
-    expect(css).toContain('[data-testid="editor-layers-panel"]:is(:hover, :focus-within)');
-    expect(css).toContain('[data-testid="editor-properties-panel"]:is(:hover, :focus-within)');
+    expect(css).toContain('[data-testid="editor-layers-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within)');
+    expect(css).toContain('[data-testid="editor-properties-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within)');
     expect(css).toContain("width: 16rem");
     expect(css).toContain("border-radius: 0.875rem");
   });
