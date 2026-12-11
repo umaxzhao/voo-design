@@ -306,3 +306,29 @@ sheet declared itself a panel without moving or trapping focus (it is now a
 closes and returns to the Tools toggle). The bot perch now precedes the
 split handle in both DOM and visual order (537 vs 555), asserted by the focus
 test instead of flagged.
+
+## Touch FPS at 390 with 500 layers
+
+`scripts/bench-mobile-touch-fps.mjs` in the dark theme at 390x844 over a
+500-rectangle document (hand-tool pan, two-finger pinch). Two runs after the
+change, one before.
+
+| Metric | Before | After (run 1 / run 2) |
+| --- | ---: | ---: |
+| Pan FPS | 60.00 | 59.51 / 60.00 |
+| Pan p95 / worst frame | 16.7 / 16.8 ms | 16.8 / 33.3, 16.7 / 16.8 ms |
+| Pinch FPS | 56.72 | 55.31 / 56.19 |
+| Pinch p95 frame | 16.8 ms | 16.8 / 16.7 ms |
+| React render in a 4s pinch | 666.18 ms | 428.38 / 447.10 ms |
+| Camera after the fixed pinch | zoom 0.734246, pan 0/0 | identical |
+| Canvas screenshot md5 | `2842ff57…` | `2842ff57…` |
+
+Hot spot: the pinch CPU profile is dominated by React's synchronous render
+(`flushSyncCallbacks` -> `performSyncWorkOnRoot`), because each finger's
+pointermove published a camera update. `applyMobilePinch` now composes the
+camera locally with the same `zoomCameraAt` calls and publishes one store
+update per animation frame. The composed camera and the painted canvas are
+identical (screenshot md5 matches before, after-1 and after-2), while render
+time drops by roughly a third. Both gestures already sit at the 60 FPS cap, so
+the gain is main-thread headroom rather than a higher FPS number; the worst
+frame in every run is the profiler-start frame (~270-300 ms), not the gesture.
