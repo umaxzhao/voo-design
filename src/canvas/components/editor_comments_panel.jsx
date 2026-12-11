@@ -6,6 +6,7 @@ import { Check, MessageSquare, MessageSquarePlus, X } from "lucide-react";
 import { label, authorName, formatWhen, pointText, CommentAvatar } from "./comment_view_helpers.jsx";
 import { commentViewModelType } from "./comment_view_types.js";
 import { useDialogA11y } from "./editor_hooks/use_dialog_a11y.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 export default function EditorCommentsPanel({ model, t, open, addMode, onClose, onToggleAddMode, swapSide = false, isNarrow = false }) {
   const { openCount, list, filter, setFilter, threads, selectedId, focusThread, unreadIds } = model;
@@ -42,21 +43,23 @@ export default function EditorCommentsPanel({ model, t, open, addMode, onClose, 
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            data-testid="editor-comments-add-mode"
-            onClick={onToggleAddMode}
-            aria-pressed={Boolean(addMode)}
-            aria-label={label(t, "editor.comments.addMode", "Comment mode")}
-            title={label(t, "editor.comments.addMode", "Comment mode")}
-            className={`flex size-7 items-center justify-center rounded-lg outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
-              addMode
-                ? "bg-[#a7ffd4] text-black"
-                : "text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
-            }`}
-          >
-            <MessageSquarePlus size={13} />
-          </button>
+          <EditorTooltip title={label(t, "editor.comments.addMode", "Comment mode")}>
+            <button
+              type="button"
+              data-testid="editor-comments-add-mode"
+              onClick={onToggleAddMode}
+              aria-pressed={Boolean(addMode)}
+              aria-label={label(t, "editor.comments.addMode", "Comment mode")}
+              title={label(t, "editor.comments.addMode", "Comment mode")}
+              className={`flex size-7 items-center justify-center rounded-lg outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                addMode
+                  ? "bg-[#a7ffd4] text-black"
+                  : "text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+              }`}
+            >
+              <MessageSquarePlus size={13} />
+            </button>
+          </EditorTooltip>
           <button
             ref={closeRef}
             type="button"

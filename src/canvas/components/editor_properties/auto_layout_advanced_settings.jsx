@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { SlidersHorizontal } from "lucide-react";
 import { useI18n } from "../../use_i18n.js";
 import { usePopoverFocus } from "../use_popover_focus.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 const useViewportLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /** The inspector scrolls; advanced fields must float outside its clipping box. */
@@ -57,18 +58,20 @@ export default function AutoLayoutAdvancedSettings({ children }) {
   }, [open]);
 
   return <>
-    <button
-      ref={triggerRef}
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      onClick={() => setOpen((value) => !value)}
-      className="flex size-7 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/[0.06]"
-    >
-      <SlidersHorizontal size={14} />
-    </button>
+    <EditorTooltip title={label}>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={label}
+        title={label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="flex size-7 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/[0.06]"
+      >
+        <SlidersHorizontal size={14} />
+      </button>
+    </EditorTooltip>
     {open ? createPortal(
       <div
         ref={panelRef}

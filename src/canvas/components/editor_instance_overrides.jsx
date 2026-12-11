@@ -15,6 +15,7 @@ import {
   setNodeOverride,
 } from "../editor/instance-overrides.js";
 import { ColorRow, InspectorGroup } from "./inspector_primitives.jsx";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const ICON_BUTTON =
   "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-white/[0.06] hover:text-neutral-100 disabled:opacity-40";
@@ -44,16 +45,18 @@ export default function EditorInstanceOverrides({
       testId="editor-instance-overrides-group"
       extra={
         hasOverrides(instance) ? (
-          <button
-            type="button"
-            data-testid="editor-instance-reset-overrides"
-            aria-label={t("editor.instance.resetOverrides")}
-            title={t("editor.instance.resetOverrides")}
-            className={ICON_BUTTON}
-            onClick={() => onPatch({ instance: clearAllOverrides(instance) })}
-          >
-            <IconRefresh size={12} strokeWidth={ICON_STROKE_WIDTH} />
-          </button>
+          <EditorTooltip title={t("editor.instance.resetOverrides")}>
+            <button
+              type="button"
+              data-testid="editor-instance-reset-overrides"
+              aria-label={t("editor.instance.resetOverrides")}
+              title={t("editor.instance.resetOverrides")}
+              className={ICON_BUTTON}
+              onClick={() => onPatch({ instance: clearAllOverrides(instance) })}
+            >
+              <IconRefresh size={12} strokeWidth={ICON_STROKE_WIDTH} />
+            </button>
+          </EditorTooltip>
         ) : null
       }
     >
@@ -91,46 +94,50 @@ export default function EditorInstanceOverrides({
                       : "editor.instance.fromMaster",
                   )}
                 </span>
-                <button
-                  type="button"
-                  data-testid="editor-instance-override-visible"
-                  aria-label={t("editor.instance.overrideVisible")}
-                  title={t("editor.instance.overrideVisible")}
-                  aria-pressed={visible}
-                  className={ICON_BUTTON}
-                  onClick={() =>
-                    onPatch({
-                      instance: setNodeOverride(instance, node.id, {
-                        // Back to what the component says removes the override.
-                        visible:
-                          visible === (node.visible !== false)
-                            ? !visible
-                            : null,
-                      }),
-                    })
-                  }
-                >
-                  {visible ? (
-                    <IconEye size={13} strokeWidth={ICON_STROKE_WIDTH} />
-                  ) : (
-                    <IconEyeOff size={13} strokeWidth={ICON_STROKE_WIDTH} />
-                  )}
-                </button>
-                {overridden ? (
+                <EditorTooltip title={t("editor.instance.overrideVisible")}>
                   <button
                     type="button"
-                    data-testid="editor-instance-override-reset"
-                    aria-label={t("editor.instance.resetOverride")}
-                    title={t("editor.instance.resetOverride")}
+                    data-testid="editor-instance-override-visible"
+                    aria-label={t("editor.instance.overrideVisible")}
+                    title={t("editor.instance.overrideVisible")}
+                    aria-pressed={visible}
                     className={ICON_BUTTON}
                     onClick={() =>
                       onPatch({
-                        instance: clearNodeOverride(instance, node.id),
+                        instance: setNodeOverride(instance, node.id, {
+                          // Back to what the component says removes the override.
+                          visible:
+                            visible === (node.visible !== false)
+                              ? !visible
+                              : null,
+                        }),
                       })
                     }
                   >
-                    <IconRefresh size={12} strokeWidth={ICON_STROKE_WIDTH} />
+                    {visible ? (
+                      <IconEye size={13} strokeWidth={ICON_STROKE_WIDTH} />
+                    ) : (
+                      <IconEyeOff size={13} strokeWidth={ICON_STROKE_WIDTH} />
+                    )}
                   </button>
+                </EditorTooltip>
+                {overridden ? (
+                  <EditorTooltip title={t("editor.instance.resetOverride")}>
+                    <button
+                      type="button"
+                      data-testid="editor-instance-override-reset"
+                      aria-label={t("editor.instance.resetOverride")}
+                      title={t("editor.instance.resetOverride")}
+                      className={ICON_BUTTON}
+                      onClick={() =>
+                        onPatch({
+                          instance: clearNodeOverride(instance, node.id),
+                        })
+                      }
+                    >
+                      <IconRefresh size={12} strokeWidth={ICON_STROKE_WIDTH} />
+                    </button>
+                  </EditorTooltip>
                 ) : null}
               </div>
               {support.text ? (

@@ -1028,25 +1028,27 @@ function EditorContextualTaskBar({
   const ai = aiTools.length ? (
     <div data-testid="editor-taskbar-ai-group" className="flex items-center gap-0.5">
       <div className="relative">
-        <button
-          type="button"
-          id="ai-tools"
-          data-testid="editor-taskbar-ai-tools"
-          aria-label={t("editor.taskbar.aiTools")}
-          title={t("editor.taskbar.aiTools")}
-          aria-pressed={aiToolsOpen}
-          aria-haspopup="menu"
-          aria-expanded={aiToolsOpen}
-          onClick={toggleAiTools}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            closeAiInput();
-            setAiToolsOpen((open) => !open);
-          }}
-          className={aiToolsOpen ? ACTIVE_BUTTON : AI_BUTTON}
-        >
-          <IconSparkles size={14} strokeWidth={1.5} />
-        </button>
+        <EditorTooltip title={t("editor.taskbar.aiTools")}>
+          <button
+            type="button"
+            id="ai-tools"
+            data-testid="editor-taskbar-ai-tools"
+            aria-label={t("editor.taskbar.aiTools")}
+            title={t("editor.taskbar.aiTools")}
+            aria-pressed={aiToolsOpen}
+            aria-haspopup="menu"
+            aria-expanded={aiToolsOpen}
+            onClick={toggleAiTools}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              closeAiInput();
+              setAiToolsOpen((open) => !open);
+            }}
+            className={aiToolsOpen ? ACTIVE_BUTTON : AI_BUTTON}
+          >
+            <IconSparkles size={14} strokeWidth={1.5} />
+          </button>
+        </EditorTooltip>
         <div
             role="menu"
             data-testid="editor-taskbar-ai-tools-menu"

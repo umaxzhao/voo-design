@@ -7,6 +7,7 @@ import FigmaColorPicker from "../../color_picker/FigmaColorPicker.jsx";
 import { fillTypeOf } from "../../color_picker/texture-fill.js";
 import { PopoverScopeContext, isOwnedPopoverTarget } from "../popover_scope.js";
 import { HEX_COLOUR } from "./paint_hex_field.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 export { HEX_COLOUR, HexField, parseHex } from "./paint_hex_field.jsx";
 export const NONE_PATTERN = "repeating-conic-gradient(#3a3a3a 0% 25%, #232323 0% 50%) 0 0 / 8px 8px";
 
@@ -121,17 +122,19 @@ export function Swatch({
     };
   }, [open, owner]);
   return <div className="relative block shrink-0">
-      <button ref={node => {
-      buttonRef.current = node;
-      if (triggerRef) triggerRef.current = node;
-    }} type="button" aria-label={ariaLabel} title={ariaLabel} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)} onKeyDown={event => {
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        setOpen(true);
-      }
-    }} className="relative flex h-5 w-5 [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8 shrink-0 cursor-pointer overflow-hidden rounded-full outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40" style={{
-      background: isImage && previewImage ? `url(${previewImage}) center / cover no-repeat` : valid ? value : NONE_PATTERN
-    }} />
+      <EditorTooltip title={ariaLabel} className="shrink-0">
+        <button ref={node => {
+        buttonRef.current = node;
+        if (triggerRef) triggerRef.current = node;
+      }} type="button" aria-label={ariaLabel} title={ariaLabel} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)} onKeyDown={event => {
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          setOpen(true);
+        }
+      }} className="relative flex h-5 w-5 [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8 shrink-0 cursor-pointer overflow-hidden rounded-full outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40" style={{
+        background: isImage && previewImage ? `url(${previewImage}) center / cover no-repeat` : valid ? value : NONE_PATTERN
+      }} />
+      </EditorTooltip>
 
       {open ? createPortal(<div ref={popRef} className="fixed z-[100]"
     // Parked off-screen for the first layout pass, then measured.

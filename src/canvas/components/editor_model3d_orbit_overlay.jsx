@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Rotate3d, RotateCcw, Check } from "lucide-react";
 import { docToScreenRect } from "../editor/scene_renderer.js";
 import { useI18n } from "../use_i18n.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const DEFAULT_CAMERA = Object.freeze({
   azimuth: 32,
@@ -219,28 +220,32 @@ export default function EditorModel3dOrbitOverlay({ node, viewport, engine }) {
             <span className="font-mono tabular-nums text-neutral-300">
               {Math.round(cam.azimuth)}° · {Math.round(cam.elevation)}°
             </span>
-            <button
-              type="button"
-              data-testid="model3d-orbit-reset"
-              title={t("hy3d.resetView")}
-              aria-label={t("hy3d.resetView")}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={resetView}
-              className="flex size-5 items-center justify-center rounded-full text-neutral-400 hover:bg-white/10 hover:text-white"
-            >
-              <RotateCcw size={11} strokeWidth={1.75} />
-            </button>
-            <button
-              type="button"
-              data-testid="model3d-orbit-done"
-              title={t("hy3d.doneOrbit")}
-              aria-label={t("hy3d.doneOrbit")}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={exitOrbitMode}
-              className="flex size-5 items-center justify-center rounded-full bg-mint/20 text-mint hover:bg-mint/30"
-            >
-              <Check size={11} strokeWidth={2} />
-            </button>
+            <EditorTooltip title={t("hy3d.resetView")}>
+              <button
+                type="button"
+                data-testid="model3d-orbit-reset"
+                title={t("hy3d.resetView")}
+                aria-label={t("hy3d.resetView")}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={resetView}
+                className="flex size-5 items-center justify-center rounded-full text-neutral-400 hover:bg-white/10 hover:text-white"
+              >
+                <RotateCcw size={11} strokeWidth={1.75} />
+              </button>
+            </EditorTooltip>
+            <EditorTooltip title={t("hy3d.doneOrbit")}>
+              <button
+                type="button"
+                data-testid="model3d-orbit-done"
+                title={t("hy3d.doneOrbit")}
+                aria-label={t("hy3d.doneOrbit")}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={exitOrbitMode}
+                className="flex size-5 items-center justify-center rounded-full bg-mint/20 text-mint hover:bg-mint/30"
+              >
+                <Check size={11} strokeWidth={2} />
+              </button>
+            </EditorTooltip>
           </div>
         </div>
       ) : (

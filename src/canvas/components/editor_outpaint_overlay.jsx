@@ -277,16 +277,18 @@ export default function EditorOutpaintOverlay({
             <IconCheck size={14} />
           </button>
         </EditorTooltip>
-        <button
-          type="button"
-          data-testid="outpaint-cancel"
-          onClick={onCancel}
-          aria-label={t("editor.cancel")}
-          title={t("editor.cancel")}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-neutral-300 transition-all hover:bg-white/[0.12] hover:text-white"
-        >
-          <IconClose size={13} />
-        </button>
+        <EditorTooltip title={t("editor.cancel")} className="shrink-0">
+          <button
+            type="button"
+            data-testid="outpaint-cancel"
+            onClick={onCancel}
+            aria-label={t("editor.cancel")}
+            title={t("editor.cancel")}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-neutral-300 transition-all hover:bg-white/[0.12] hover:text-white"
+          >
+            <IconClose size={13} />
+          </button>
+        </EditorTooltip>
       </div>
     </>
   );

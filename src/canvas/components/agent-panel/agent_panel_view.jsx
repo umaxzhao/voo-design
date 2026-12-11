@@ -365,7 +365,9 @@ export default function AgentPanelView({
               <AgentModelLabel modelId={currentModel} size={12} />
             </button>
           )}
-          {references && <button type="button" onClick={() => fileInputRef.current?.click()} aria-label={t("welcome.prompt.addAttachment")} title={t("welcome.prompt.addAttachment")} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-200"><Plus size={15} /></button>}
+          {references && <EditorTooltip title={t("welcome.prompt.addAttachment")} className="shrink-0">
+  <button type="button" onClick={() => fileInputRef.current?.click()} aria-label={t("welcome.prompt.addAttachment")} title={t("welcome.prompt.addAttachment")} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-200"><Plus size={15} /></button>
+          </EditorTooltip>}
           <span className="min-w-0 flex-1" aria-hidden="true" />
           <ReasoningEffortControl
             efforts={reasoningEfforts}

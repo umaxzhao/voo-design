@@ -12,6 +12,7 @@ import {
   CANVAS_DOT_GRID_IMAGE,
   resolveDotGridStep,
 } from "./editor_hooks/use_editor_shared_camera.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /** Bounded-page DOM keeps independent full-mode canvases and camera-bound chrome. */
 export default function EditorFullPage({ page }) {
@@ -196,23 +197,25 @@ export default function EditorFullPage({ page }) {
 
             {/* The single 3D frame adds canvases from the unobstructed zoom toolbar. */}
             {onAddCanvas && isLast && canvasType !== "3d" ? (
-              <button
-                type="button"
-                ref={addCanvasRef}
-                data-testid="editor-add-canvas-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onAddCanvas(nodeId);
-                }}
-                title={t("editor.addCanvas")}
-                className="group/add-canvas absolute z-40 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-[#2a2a2a]/80 text-white/80 backdrop-blur-md transition-colors hover:bg-white hover:text-black"
-                style={{
-                  left: docRect.x + docRect.width + 24,
-                  top: docRect.y + docRect.height / 2,
-                }}
-              >
-                <IconAdd size={18} />
-              </button>
+              <EditorTooltip title={t("editor.addCanvas")}>
+                <button
+                  type="button"
+                  ref={addCanvasRef}
+                  data-testid="editor-add-canvas-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onAddCanvas(nodeId);
+                  }}
+                  title={t("editor.addCanvas")}
+                  className="group/add-canvas absolute z-40 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-[#2a2a2a]/80 text-white/80 backdrop-blur-md transition-colors hover:bg-white hover:text-black"
+                  style={{
+                    left: docRect.x + docRect.width + 24,
+                    top: docRect.y + docRect.height / 2,
+                  }}
+                >
+                  <IconAdd size={18} />
+                </button>
+              </EditorTooltip>
             ) : null}
           </>
         ) : null}
