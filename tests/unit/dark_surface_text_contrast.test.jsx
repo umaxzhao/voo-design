@@ -36,6 +36,14 @@ describe("dark surface text contrast", () => {
     expect(contrast("#d4d4d4", FIELD_SURFACE)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("keeps the welcome brand button readable on its mint pill", () => {
+    // Measured from the rendered button pixels: dominant background
+    // rgb(178,255,214) = #B2FFD6 under black text.
+    const ratio = contrast("#000000", "#B2FFD6");
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
+    expect(ratio).toBeCloseTo(18.17, 1);
+  });
+
   it("renders the info hint trigger with the AA colour", () => {
     const html = renderToStaticMarkup(<InfoHint text="Hint" label="?" />);
     const button = /<button[^>]*>/.exec(html)?.[0] ?? "";

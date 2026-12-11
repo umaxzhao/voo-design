@@ -622,3 +622,12 @@ Before: **19 failing nodes, 5 colour pairs**. After the batch fixes: **6 nodes, 
 Fixed in batches: colour-picker model prefixes and opacity unit, the properties header type label, the settings info-hint "?" trigger, and the scrub-value field plus its unit. `tests/unit/dark_surface_text_contrast.test.jsx` asserts the ratios (neutral-500 fails on every surface where neutral-400 must pass, neutral-300 for the lighter field) and checks the rendered InfoHint; it ran green twice.
 
 The 6 remaining nodes are all the welcome "VOO Create" brand button (`text-black` over a background the script resolves to black - likely a background image/gradient it cannot read). They are not the neutral-500 pattern and are left for a separate look.
+
+## Welcome brand button pixel check (local branch)
+
+The 6 remaining sweep nodes were a false positive: the "VOO Create" button has a mint pill background (background image/paint the ancestor blend could not resolve), so the sweep saw black on black. Sampling the rendered button pixels (Playwright screenshot decoded through a canvas) gives a dominant background of rgb(178,255,214) = #B2FFD6 under black text:
+
+- black text on #B2FFD6 = **18.17:1** (AA needs 4.5:1, AAA 7:1) - no colour change or overlay was needed.
+- white text on the same pill would be 1.16:1, so black is the correct choice.
+
+`tests/unit/dark_surface_text_contrast.test.jsx` asserts the measured ratio (>= 4.5 and approximately 18.17) and ran green twice.
