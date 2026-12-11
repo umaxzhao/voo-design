@@ -450,7 +450,7 @@ export default function App() {
             </aside>
           )}
         {mobileEditSplit && (
-          <aside className="relative flex w-full shrink-0 flex-col">
+          <aside className="relative flex w-[376px] shrink-0 flex-col">
             <MobileEditSheet />
           </aside>
         )}

@@ -184,3 +184,21 @@ safe edge (before the fix they reached 820 and 828). The titlebar already respec
 the insets, and the mobile chrome handles top/bottom insets. Both axes are asserted
 now: the drawer is clamped to the padded overlay (24..366) and the export dialog to
 64..369 against a 369px bottom safe edge.
+
+## Tablet sizes (768 and 1024)
+
+Added 768x1024 portrait and 1024x768 landscape to both browser audits, still in
+the dark theme.
+
+| Scenario | Layout chosen | Axe violations | Panel overflow | Touch targets |
+| --- | --- | ---: | --- | --- |
+| 768x1024 portrait | mobile (`max-width: 768px` is inclusive) | 0 | 8/8 panels fit | pass, including the edit sheet |
+| 1024x768 landscape | desktop | 0 | mounted panels fit; edit sheet and bot menu not mounted | titlebar and export chips pass |
+
+At exactly 768px the JS breakpoint selects the mobile layout, but the CSS
+mobile-split block starts at 640px, so the workspace stays a row: the agent
+panel is a 376px column and the canvas keeps the rest. The tools sheet aside
+was `w-full`, which squeezed the canvas shell to 4px and pushed the sheet 4px
+past the right edge; it now uses the same 376px column as the agent panel
+(canvas 392, sheet 376, no overflow). Both audits are green twice across all
+seven scenarios.

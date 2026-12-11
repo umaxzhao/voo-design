@@ -16,6 +16,8 @@ const SCENARIOS = [
   { label: "landscape-844x390", width: 844, height: 390 },
   { label: "portrait-390-notch", width: 390, height: 844, insets: { top: 47, bottom: 34 } },
   { label: "landscape-844x390-notch", width: 844, height: 390, insets: { left: 47, right: 47, bottom: 21 } },
+  { label: "tablet-portrait-768x1024", width: 768, height: 1024 },
+  { label: "tablet-landscape-1024x768", width: 1024, height: 768 },
 ];
 
 const auditAt = (scenario) => withEditorBrowser(async ({ page }) => {
@@ -109,13 +111,34 @@ const auditAt = (scenario) => withEditorBrowser(async ({ page }) => {
   }
 
   // 3. Long-press canvas menu: overflow, axe, keyboard and ARIA.
-  const stage = await page.evaluate(() => {
-    const rect = document.querySelector('[data-testid="editor-pages"]').getBoundingClientRect();
-    return { x: rect.x, y: rect.y, w: rect.width, h: rect.height };
+  // Pick a point that is really canvas: at 768px the layers/properties panels
+  // float over the left half and the geometric centre lands on a panel.
+  const point = await page.evaluate(() => {
+    const stage = document.querySelector('[data-testid="editor-pages"]');
+    const rect = stage.getBoundingClientRect();
+    // Touch adjustment retargets a press to a nearby button even when
+    // elementFromPoint says canvas, so keep a margin around every control.
+    const margin = 20;
+    const obstacles = [...document.querySelectorAll('button, input, textarea, select, [contenteditable], [role="menu"], [role="dialog"]')]
+      .map((el) => el.getBoundingClientRect())
+      .filter((box) => box.width > 0 && box.height > 0);
+    const clear = (x, y) => obstacles.every((box) =>
+      x < box.left - margin || x > box.right + margin || y < box.top - margin || y > box.bottom + margin);
+    for (let gy = 0.2; gy <= 0.81; gy += 0.1) {
+      for (let gx = 0.2; gx <= 0.81; gx += 0.1) {
+        const x = rect.x + rect.width * gx;
+        const y = rect.y + rect.height * gy;
+        const el = document.elementFromPoint(x, y);
+        if (el && stage.contains(el) && clear(x, y)) return { x, y };
+      }
+    }
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
   });
-  const point = { x: stage.x + stage.w / 2, y: stage.y + stage.h / 2 };
   await touch("touchStart", [point]);
-  await page.waitForTimeout(650);
+  // The menu chunk is lazy: wait for a real item instead of a fixed delay
+  // (a cold Vite transform made the old 650ms flaky on the first scenario).
+  await page.locator('[data-editor-context-surface="root"] [role="menuitem"]').first().waitFor({ timeout: 15000 });
+  await page.waitForTimeout(100);
   const focusBeforeClose = await page.evaluate(() => ({
     tag: document.activeElement?.tagName,
     role: document.activeElement?.getAttribute?.("role"),

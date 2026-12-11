@@ -368,11 +368,15 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const contextMenuReturnFocusRef = useRef(null);
   const openCanvasContextMenu = useCallback((clientX, clientY) => {
     if (!contextMenuReturnFocusRef.current) {
+      // Return to whatever was focused inside the canvas, or to the canvas
+      // itself - not to an unrelated toolbar button that happened to hold
+      // focus before the long-press.
       const active = document.activeElement;
+      const canvas = document.querySelector('[data-testid="editor-pages"]');
       contextMenuReturnFocusRef.current =
-        active instanceof HTMLElement && active !== document.body
+        active instanceof HTMLElement && active !== document.body && canvas?.contains(active)
           ? active
-          : document.querySelector('[data-testid="editor-pages"]');
+          : canvas;
     }
     const point = engine?.toDocPoint(clientX, clientY);
     if (point) {
@@ -1554,7 +1558,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           <div
             ref={freeStageRef}
             data-testid="editor-pages"
-            className="absolute inset-0 overflow-clip"
+            tabIndex={-1}
+            className="absolute inset-0 overflow-clip outline-none"
             onPointerDownCapture={onFreePointerDown}
             onPointerMove={onFreePointerMove}
             onPointerUp={onFreePointerUp}
@@ -1826,7 +1831,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         ) : (
           <div
             data-testid="editor-pages"
-            className="relative h-full w-full overflow-hidden"
+            tabIndex={-1}
+            className="relative h-full w-full overflow-hidden outline-none"
             onPointerLeave={() => sendCollabCursor(null)}
           >
             <RemoteCursors />
