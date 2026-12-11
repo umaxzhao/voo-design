@@ -94,3 +94,17 @@ describe("queue unavailable notice", () => {
     expect(html).not.toContain('data-testid="agent-queue-unavailable"');
   });
 });
+
+describe("credits notice for a signed-out visitor", () => {
+  it("asks to sign in instead of offering a recharge they cannot use", () => {
+    const html = render({ creditsError: true, error: "Out of VOO credits", signedIn: false });
+    expect(html).toContain('data-testid="agent-credits-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-credits-recharge-btn"');
+  });
+
+  it("keeps the recharge entry for a signed-in user", () => {
+    const html = render({ creditsError: true, error: "Out of VOO credits", signedIn: true });
+    expect(html).toContain('data-testid="agent-credits-recharge-btn"');
+    expect(html).not.toContain('data-testid="agent-credits-signin-btn"');
+  });
+});

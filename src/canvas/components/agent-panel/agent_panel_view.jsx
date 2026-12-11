@@ -73,7 +73,7 @@ export default function AgentPanelView({
   isEmpty, setInput, transcript, directions, directionChoice, busy,
   pipelineProgress, streamingText, candidates, keepCandidate,
   activeContext, setActiveContext, cancelled, lastRequest, send,
-  error, configError, creditsError, staleNotice, onDismissStaleNotice,
+  error, configError, creditsError, staleNotice, onDismissStaleNotice, signedIn = true,
   onSubmit, input, onKeyDown, turnRef, references,
   onRetryStuck, onResume, canResume = false,
   onCancelTurn, onRetryLastReply, onEditLastPrompt,
@@ -456,7 +456,7 @@ export default function AgentPanelView({
           }`}
         >
           <span className="min-w-0 flex-1">{error}</span>
-          {creditsError && (
+          {creditsError && signedIn && (
             <button
               type="button"
               data-testid="agent-credits-recharge-btn"
@@ -468,6 +468,20 @@ export default function AgentPanelView({
               className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
             >
               {t("credits.goToRecharge") || t("credits.rechargeButton")}
+            </button>
+          )}
+          {creditsError && !signedIn && (
+            <button
+              type="button"
+              data-testid="agent-credits-signin-btn"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent("voo:open-settings", { detail: { tab: "account" } }),
+                )
+              }
+              className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
+            >
+              {t("credits.signInToContinue")}
             </button>
           )}
           {configError && (
@@ -640,6 +654,7 @@ AgentPanelView.propTypes = {
   error: PropTypes.string,
   configError: PropTypes.bool,
   creditsError: PropTypes.bool,
+  signedIn: PropTypes.bool,
   staleNotice: PropTypes.object,
   onDismissStaleNotice: PropTypes.func,
   onSubmit: PropTypes.func.isRequired,

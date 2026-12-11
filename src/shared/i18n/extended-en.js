@@ -1751,6 +1751,7 @@ export default {
   "provider.routeOwnKey": "Own API Key",
   "provider.routeSignIn": "Sign in to use VOO Credits",
   "provider.useCredits": "Use VOO Credits",
+  "credits.signInToContinue": "Sign in for more VOO Credits",
   "credits.balance": "VOO Credits",
   "credits.redeemPlaceholder": "Enter redemption code",
   "credits.redeem": "Redeem",
