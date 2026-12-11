@@ -326,6 +326,8 @@ export default function useEditorLayerInteractions(model) {
       currentFocusedKey: currentTreeKey,
       anchorLayerId: anchorIdRef.current || (selectedIds.length > 0 ? selectedIds[0] : null) || (activeIndex >= 0 ? objects[activeIndex]?.id : null),
       activeCanvasId,
+      selectionCount: selectedIds.length,
+      selectedLayerIds: selectedIds,
       callbacks: {
         onSelectCanvas: canvasId => {
           focusTreeItem(`canvas-${canvasId}`, `${canvasId}:background`);
@@ -361,6 +363,10 @@ export default function useEditorLayerInteractions(model) {
         },
         onSelectRange: (anchorId, targetId) => {
           selectRangeBetween(anchorId, targetId);
+        },
+        onSelectExactly: ids => {
+          onSelectExactly?.(ids);
+          anchorIdRef.current = ids[0] ?? null;
         },
         onToggleSelect: index => {
           onToggleSelect?.(index);

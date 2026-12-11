@@ -170,6 +170,8 @@ export function handleTreeNavigationKeyDown({
   currentFocusedKey = null,
   anchorLayerId = null,
   activeCanvasId = null,
+  selectionCount = 0,
+  selectedLayerIds = [],
   callbacks = {},
 }) {
   if (items.length === 0)
@@ -196,6 +198,17 @@ export function handleTreeNavigationKeyDown({
     else if (item.type === "background") callbacks.onSelectBackground?.();
     return { handled: true, nextFocusedKey: item.key };
   };
+
+  if (key === "Escape") {
+    // Escape unwinds a range/multi-selection back to the focused row, the
+    // same one-step undo Figma applies in the layer tree. A single selection
+    // is left alone; the editor's own Escape stage handles canvas gestures.
+    if (selectionCount > 1 && currentItem && callbacks.onSelectExactly) {
+      callbacks.onSelectExactly([currentItem.layerId]);
+      return { handled: true, nextFocusedKey: currentItem.key };
+    }
+    return { handled: false, nextFocusedKey: currentFocusedKey };
+  }
 
   if (key === "Home" || key === "End") {
     if (shiftKey) {
