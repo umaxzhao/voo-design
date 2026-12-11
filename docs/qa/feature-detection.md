@@ -50,3 +50,21 @@ exercising every fallback branch. Behavioural coverage of the File System
 Access fallback comes from the import/export steps in
 [browser-compat.md](browser-compat.md); the other rows are source-audited and
 unit-tested where a fallback exists.
+
+## Forced-absence matrix
+
+`tests/e2e/fallback-matrix.e2e.mjs` goes beyond availability probing: an init
+script removes one API before the app loads (and the test asserts the removal
+really took effect), then the fixture opens a document, draws a rectangle and
+exports a PNG. The WebCodecs scenario also adds an audible audio layer and
+checks that video/audio export rejects with a readable `Error`
+(`EXPORT_FORMAT_UNSUPPORTED`) instead of crashing.
+
+| Scenario | Chromium | WebKit |
+| --- | --- | --- |
+| `OffscreenCanvas` absent | pass (open, draw, export PNG) | pass (open, draw, export PNG) |
+| WebGL2 absent | pass (open, draw, export PNG) | pass (open, draw, export PNG) |
+| WebCodecs absent | pass (open, draw, export PNG; audio error readable) | pass (open, draw, export PNG; audio error readable) |
+
+Two consecutive runs produced the same result, and no crash was found, so
+the only code change needed was the OffscreenCanvas guard fix above.
