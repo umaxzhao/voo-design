@@ -637,7 +637,7 @@ export default function AgentPanelView({
         {modelMenuOpen && (
           <AgentModelMenu currentModel={currentModel} groups={modelGroups}
             onSelect={handleSelectModel} onClose={closeModelMenu}
-            triggerRef={modelTriggerRef} composerRef={composerRef} />
+            triggerRef={modelTriggerRef} composerRef={composerRef} signedIn={signedIn} />
         )}
         <div className="relative">
           <ComposerBotIdentity bot={resolvedBot} t={t} />
