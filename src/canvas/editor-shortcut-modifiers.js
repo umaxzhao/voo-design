@@ -5,7 +5,7 @@ import { alignNodes } from './editor/align_ops.js';
 import { visibilityTogglePatch } from './editor/layer-visibility.js';
 /** Return true when this ordered shortcut stage owns the event. */
 export function handleModifierShortcut(event, context) {
-  const { engine, toolRef, targetNodeIdRef, onSaveAs, onSave, onApply, onOpen, onDuplicateCanvas, onZoomToHundred, onTool, onNew, onZoomStep, onZoomToFit, onToggleAgent, onPlaceMedia } = context;
+  const { engine, toolRef, targetNodeIdRef, onSaveAs, onSave, onApply, onOpen, onDuplicateCanvas, onZoomToHundred, onTool, onNew, onZoomStep, onZoomToFit, onToggleAgent, onPlaceMedia, onCopyAsPng } = context;
   if (event.metaKey || event.ctrlKey) {
     switch (event.code) {
       case "KeyU":
@@ -126,6 +126,13 @@ export function handleModifierShortcut(event, context) {
         if (event.altKey) {
           event.preventDefault();
           engine.copyStyle?.();
+          return true;
+        }
+        // Figma's ⇧⌘C copies the selection as a PNG instead of as layers.
+        // Hosts without a PNG writer keep the plain copy below.
+        if (event.shiftKey && onCopyAsPng) {
+          event.preventDefault();
+          onCopyAsPng();
           return true;
         }
         const hasTextSelection =
