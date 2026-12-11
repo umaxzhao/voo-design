@@ -210,3 +210,21 @@ describe("guest guidance for exhausted credits", () => {
     }
   });
 });
+
+describe("guest hints for media generation", () => {
+  it.each([
+    ["generateImageFailed", "agent.guestHint.retry"],
+    ["generateImageTimeout", "agent.guestHint.busy"],
+    ["generateImageNoResult", "agent.guestHint.retry"],
+    ["mediaGenerationIncomplete", "agent.guestHint.retry"],
+    ["mediaCollectionIncomplete", "agent.guestHint.retry"],
+    ["videoDurationInvalid", "agent.guestHint.video"],
+    ["videoDurationUnsupported", "agent.guestHint.video"],
+    ["noImage", "agent.guestHint.retry"],
+    ["noVideo", "agent.guestHint.retry"],
+    ["jobTimeout", "agent.guestHint.busy"],
+  ])("maps %s", (errorCode, key) => {
+    const html = render({ error: "Something failed", errorCode, signedIn: false });
+    expect(html).toContain(key);
+  });
+});

@@ -99,6 +99,17 @@ const GUEST_HINT = {
   // The request needs a different shape or another surface
   providerModerationBlocked: "agent.guestHint.blocked",
   "agent.connection.desktopOnly": "agent.guestHint.desktop",
+  // Media generation shares the same wording as chat.
+  generateImageFailed: "agent.guestHint.retry",
+  generateImageNoResult: "agent.guestHint.retry",
+  generateImageTimeout: "agent.guestHint.busy",
+  mediaGenerationIncomplete: "agent.guestHint.retry",
+  mediaCollectionIncomplete: "agent.guestHint.retry",
+  noImage: "agent.guestHint.retry",
+  noVideo: "agent.guestHint.retry",
+  jobTimeout: "agent.guestHint.busy",
+  videoDurationInvalid: "agent.guestHint.video",
+  videoDurationUnsupported: "agent.guestHint.video",
   // Retryable provider failures
   providerRequestFailed: "agent.guestHint.retry",
   providerInvalidResponse: "agent.guestHint.retry",
