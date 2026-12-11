@@ -6,7 +6,11 @@ await withEditorBrowser(async ({ page }) => {
   const percent = page.getByTestId("editor-zoom-percent");
   const initial = await percent.innerText();
   assert.match(initial, /^\d+%$/);
-  assert.equal(await percent.getAttribute("aria-live"), "polite");
+  assert.equal(await percent.getAttribute("aria-live"), null, "the live region belongs to the label, not the button");
+  // 1d3d9ce0d deduped the announcements into the label span: the button stays
+  // the click target, the span is the polite, atomic live region.
+  assert.equal(await percent.locator("span").getAttribute("aria-live"), "polite");
+  assert.equal(await percent.locator("span").getAttribute("aria-atomic"), "true");
   const zoom = () => page.evaluate(() => window.__vooEditor.getViewport().zoom);
   const before = await zoom();
   const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });

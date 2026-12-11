@@ -3,8 +3,8 @@ import { memo, useCallback, useMemo, useState } from "react";
 import { ArrowUp, Box, Film, Loader2, Type } from "lucide-react";
 import { IconChevronUp, IconFrame, IconImage, IconLayers, IconSection } from "../icons.jsx";
 import { isSectionNode } from "../editor/frame-selection-unit.js";
-import { useI18n } from "../use_i18n.js";
 import { isComposingEvent } from "../../shared/ime.js";
+import { useI18n } from "../use_i18n.js";
 
 /**
  * Extracts normalized node context for Agent dispatch.
@@ -87,6 +87,23 @@ export function extractNodeContext(node) {
 export { dispatchToAgent } from "./dispatch_to_agent.js";
 import { dispatchToAgent } from "./dispatch_to_agent.js";
 import EditorTooltip from "./editor_tooltip.jsx";
+
+/**
+ * Keyboard contract for the contextual prompt: an IME composition owns the
+ * key first, Escape closes, and Enter submits (Cmd/Ctrl+Enter when expanded).
+ */
+export function handleContextualAiKeyDown(event, { expanded = false, onClose, onSubmit } = {}) {
+  if (isComposingEvent(event)) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    onClose?.();
+    return;
+  }
+  if (event.key === "Enter" && (expanded ? event.metaKey || event.ctrlKey : !event.shiftKey)) {
+    event.preventDefault();
+    onSubmit?.(event);
+  }
+}
 
 function TargetChipIcon({ layerType, selectedCount }) {
   if (selectedCount > 1) return <IconLayers size={13} strokeWidth={1.75} className="shrink-0" />;
@@ -196,18 +213,7 @@ function EditorContextualAiInput({
   );
 
   const handleKeyDown = useCallback(
-    (e) => {
-      if (isComposingEvent(e)) return;
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose?.();
-        return;
-      }
-      if (e.key === "Enter" && (expanded ? e.metaKey || e.ctrlKey : !e.shiftKey)) {
-        e.preventDefault();
-        handleSubmit(e);
-      }
-    },
+    (e) => handleContextualAiKeyDown(e, { expanded, onClose, onSubmit: handleSubmit }),
     [handleSubmit, onClose, expanded]
   );
 

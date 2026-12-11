@@ -29,6 +29,14 @@ describe("module ownership and conservative check planning", () => {
     expect(release).toContain('"scripts/editor-checks.mjs", "--check"');
     expect(release).toContain("summarizeModuleEvidence");
   });
+  it("keeps every browser suite owned by exactly one module", () => {
+    const owners = new Map();
+    for (const module of EDITOR_MODULES) for (const suite of module.suites) {
+      owners.set(suite, [...(owners.get(suite) ?? []), module.id]);
+    }
+    expect([...owners].filter(([, ids]) => ids.length > 1)).toEqual([]);
+    expect(owners.get("editor-grid-panels")).toEqual(["canvas"]);
+  });
   it("rejects missing files, duplicate owners and broken related-module references", () => {
     expect(() => validateModuleCatalog(catalog, () => false)).toThrow("Missing registered");
     expect(() => validateModuleCatalog([catalog[0], module("masks", ["nested-placement"])] )).toThrow("duplicate suite");

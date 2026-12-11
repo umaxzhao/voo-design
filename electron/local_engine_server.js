@@ -636,8 +636,25 @@ export function llamaStartTimeoutMessage({
  * polled by the composer, and re-reading the same GGUF listing on every poll is
  * pure syscall noise: an unchanged directory reuses its cached entries, a
  * changed one is re-scanned once.
+ *
+ * The mtime alone is not a change signal: on a coarse-timestamp filesystem two
+ * changes can share one tick, so a hit also re-checks the listing it cached.
  */
 const llmModelDirCache = new Map();
+
+/** True when `dir` still lists exactly the names the cached scan recorded. */
+function cachedListingIsCurrent(dir, record) {
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return false;
+  }
+  const ggufNames = names.filter((name) => name.toLowerCase().endsWith(".gguf"));
+  if (ggufNames.length !== record.entries.length) return false;
+  const cachedNames = new Set(record.entries.map((entry) => entry.name));
+  return ggufNames.every((name) => cachedNames.has(name));
+}
 
 /** Cached `{ mtimeMs, entries: [{ name, size }] }` for one model directory. */
 export function scanLlmModelDir(dir) {
@@ -653,7 +670,9 @@ export function scanLlmModelDir(dir) {
     return null;
   }
   const cached = llmModelDirCache.get(dir);
-  if (cached && cached.mtimeMs === stat.mtimeMs) return cached;
+  if (cached && cached.mtimeMs === stat.mtimeMs && cachedListingIsCurrent(dir, cached)) {
+    return cached;
+  }
   let names;
   try {
     names = fs.readdirSync(dir);

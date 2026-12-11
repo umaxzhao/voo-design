@@ -1089,6 +1089,7 @@ export default {
   "editor.props.reset": "Reset",
   "editor.props.searchProperties": "Search properties",
   "editor.props.noSearchResults": "No properties match",
+  "editor.props.mixed": "Mixed",
   "editor.props.mixedValuesEditable": "Mixed — type a value to apply it to every selected layer",
   "editor.props.mixedValues": "Selected layers have different values",
   "editor.filters.category.colour": "Colour grading",

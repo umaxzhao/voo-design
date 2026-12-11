@@ -49,3 +49,22 @@ describe("motion keyframe diamond", () => {
     expect(html).toContain('data-testid="trailing-key"');
   });
 });
+
+// The diamond is an icon-only control in a dense inspector row: its hit area
+// must still clear the 24px target contract and show a keyboard focus ring.
+describe("motion keyframe target", () => {
+  const node = { id: "n", x: 10, animations: [] };
+  const html = renderToStaticMarkup(
+    <MotionKeyframeButton motionKey={{ engine: engineFor(node), node }} property="x" />,
+  );
+  const tag = html.match(/<button\b[^>]*>/)?.[0] ?? "";
+
+  it("is at least 24x24", () => {
+    expect(tag).toContain("h-6");
+    expect(tag).toContain("w-6");
+  });
+
+  it("shows a focus-visible ring", () => {
+    expect(tag).toContain("focus-visible:ring-1");
+  });
+});

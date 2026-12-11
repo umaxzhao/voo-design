@@ -25,7 +25,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
-const { createLinter, lintCode, LABEL, RULE_ID } = require("../design/lint.cjs");
+const { createLinter, lintCode, toFinding } = require("../design/lint.cjs");
 const { scanCss } = require("../design/scan_css.cjs");
 
 // `fileURLToPath`, not `new URL(...).pathname`: on Windows the latter keeps a
@@ -169,14 +169,7 @@ async function main() {
       continue;
     }
     const msgs = f.result
-      ? f.result.messages
-          .filter((m) => m.ruleId === RULE_ID)
-          .map((m) => ({
-            line: m.line,
-            column: m.column,
-            label: LABEL[m.messageId] || "design",
-            message: m.message,
-          }))
+      ? f.result.messages.map(toFinding).filter(Boolean)
       : await lintCode(eslint, f.code, f.path);
     for (const m of msgs) {
       findings.push({ file: f.path, line: m.line, col: m.column, label: m.label, text: m.message });

@@ -1074,6 +1074,7 @@ export default {
   "editor.props.reset": "重置",
   "editor.props.searchProperties": "搜索属性",
   "editor.props.noSearchResults": "没有匹配的属性",
+  "editor.props.mixed": "混合",
   "editor.props.mixedValuesEditable": "多选值不同 — 输入一个值可统一应用到所有选中图层",
   "editor.props.mixedValues": "选中所选图层的属性值不一致",
   "editor.filters.category.colour": "调色",

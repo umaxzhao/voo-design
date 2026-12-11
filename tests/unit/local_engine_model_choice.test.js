@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -171,6 +171,45 @@ describe("model directory scan cache", () => {
       expect(second).not.toBe(first);
       expect(second.entries.map((entry) => entry.name).sort()).toEqual(["a.gguf", "b.gguf"]);
     } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // A directory mtime is not a reliable change signal. On a coarse-timestamp
+  // filesystem (ext4 over a sandboxed/overlay mount was measured at a whole
+  // second here) a file created in the same tick as the cached scan leaves the
+  // mtime unchanged, so an mtime-only cache keeps serving the old listing and a
+  // newly downloaded shard is invisible until something else touches the dir.
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("rescans when a file is added without a directory mtime change", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "voo-scan-coarse-"));
+    try {
+      const dir = path.join(root, "llama-server", "qwen4-35b-a3b-iq4xs");
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "a.gguf"), Buffer.alloc(10));
+      clearLlmModelDirCache();
+
+      const first = scanLlmModelDir(dir);
+      expect(first.entries).toEqual([{ name: "a.gguf", size: 10 }]);
+
+      // Reproduce the coarse-timestamp filesystem: a file appears while the
+      // directory keeps the exact mtime the cache recorded.
+      const pinned = fs.statSync(dir);
+      const realStatSync = fs.statSync;
+      vi.spyOn(fs, "statSync").mockImplementation((target, ...rest) => {
+        const stat = realStatSync(target, ...rest);
+        if (path.resolve(String(target)) === path.resolve(dir)) stat.mtimeMs = pinned.mtimeMs;
+        return stat;
+      });
+
+      fs.writeFileSync(path.join(dir, "b.gguf"), Buffer.alloc(5));
+      const second = scanLlmModelDir(dir);
+      expect(second.entries.map((entry) => entry.name).sort()).toEqual(["a.gguf", "b.gguf"]);
+    } finally {
+      vi.restoreAllMocks();
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { collectAudibleLayers, deterministicExportEligible, mediaEnvelopeAt, qualityBitrateMultiplier, resolveAudioTrackIndex, sceneVideoBitrate, sceneVideoFormatSupported } from "../../src/canvas/editor/scene-video-export.js";
+import { audioLayerSpan, collectAudibleLayers, deterministicExportEligible, mediaEnvelopeAt, qualityBitrateMultiplier, resolveAudioTrackIndex, sceneVideoBitrate, sceneVideoFormatSupported } from "../../src/canvas/editor/scene-video-export.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -47,6 +47,14 @@ describe("video export audio", () => {
     expect(resolveAudioTrackIndex({ deterministic: true, requested: 1 })).toBe(1);
     expect(resolveAudioTrackIndex({ deterministic: false, requested: 1 })).toBe(0);
     expect(resolveAudioTrackIndex({ deterministic: true, requested: -2 })).toBe(0);
+  });
+
+  it("spans an open-ended audio layer to the document duration", () => {
+    expect(audioLayerSpan({ timing: { start: 2 } }, 10)).toBe(8);
+    expect(audioLayerSpan({ timing: { start: 2, end: 6 } }, 10)).toBe(4);
+    expect(audioLayerSpan({}, 10)).toBe(10);
+    // A zero-length or inverted range still leaves a usable envelope span.
+    expect(audioLayerSpan({ timing: { start: 5, end: 5 } }, 10)).toBe(0.001);
   });
 
   it("fades audio in and out over the clip span", () => {

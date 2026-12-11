@@ -45,7 +45,10 @@ for (const hasTouch of [false, true]) {
           `${width}px touch=${hasTouch}: ${JSON.stringify(geometry)} (minimum ${minimum}px)`);
         checked++;
       }
-      assert.ok(checked >= 20, `target coverage unexpectedly empty: ${checked}`);
+      // The 768px window keeps the desktop layout, where the mobile panel
+      // toggles and tabs are not mounted: fewer ordinary targets exist.
+      const coverageFloor = width < 768 ? 20 : 15;
+      assert.ok(checked >= coverageFloor, `target coverage unexpectedly empty: ${checked} < ${coverageFloor}`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     }
     await page.screenshot({ path: editorArtifactPath(`voo-mobile-targets-${hasTouch}.png`) });
