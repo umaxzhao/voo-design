@@ -346,3 +346,27 @@ patchMap.set(item.id, { ...(patchMap.get(item.id) ?? {}), ...patch });
 | 11 | 新增 Subtitle 文本 Sub，填充 #888888 | changed | matches |
 
 最终文档断言：Card {fill #101010, x 120, y 80, 420×320, r24}、Title {Welcome, 32px, #00AA00}、Chip {#FF0000, r8}、Subtitle {Sub, #888888}。连续两次运行通过（`Passed: 10/10 rounds landed and the final document matches every instruction`）。
+
+## 第十二轮：真实模型的 10 轮长会话（一次，本地构建）
+
+- 环境：本地 Vite 构建 + 本地 CLI bridge + 本机 Claude Code（Opus 5.5）。为绕过 `--setting-sources ""` 的认证问题，本地临时移除了该参数（未提交，运行后已还原）。
+- 先建 Card（Title/Chip），再在同一会话、同一文档上连续执行与第十一轮相同的 10 条指令。
+- 每轮耗时：38 / 93 / 43 / 38 / 36 / 45 / 47 / 41 / 43 / 46 s（建卡 51 s）；10 轮全部结束，且每轮文档指纹都发生变化，**没有空写入**，本次也没有出现 `Queue unavailable`。
+- 与指令对比：
+
+| 轮 | 指令 | 期望 | 真实模型结果 |
+|----|------|------|--------------|
+| 2 | Card 填充 #101010 | #101010 | PASS |
+| 3 | Card 移到 x=120, y=80 | 120,80 | PASS |
+| 4 | Card 改为 420×320 | 420x320 | PASS |
+| 5 | Title 文案 Welcome | Welcome | PASS |
+| 6 | Title 字号 32 | 32 | PASS |
+| 7 | Chip 填充 #FF0000 | #FF0000 | PASS |
+| 8 | Chip 圆角 8 | 8 | PASS |
+| 9 | Card 圆角 24 | 24 | PASS |
+| 10 | Title 填充 #00AA00 | #00AA00 | PASS |
+| 11 | 新增 Subtitle「Sub」#888888 | Sub/#888888 | 名字检查 MISS，实际 PASS |
+
+- 第 11 轮：按图层名（Subtitle）检查时报 MISS；复查文档发现图层名为 **"Sub"**，但 `text=Sub`、`fill=#888888`、位置 x=152,y=164 均正确，因此真实结果是 10/10。
+- 与 mocked 运行的差异：mocked 运行用脚本固定了图层名，所以 10/10 精确匹配；真实模型会自行命名图层（Subtitle → Sub），基于名字的断言对真实模型过严，建议后续按值/文本断言。
+- 最终文档：Card {#101010, 120, 80, 420×320, r24}、Title {Welcome, 32px, #00AA00}、Chip {#FF0000, r8}、Sub {#888888, 152, 164}。
