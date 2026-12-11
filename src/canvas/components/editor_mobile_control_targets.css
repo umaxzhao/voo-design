@@ -25,6 +25,21 @@
     scrollbar-width: none;
   }
 
+  /* Chat chrome and title-bar actions are touch targets too. The split
+     handle keeps its thin look but grows an invisible 44px grab band. */
+  [data-testid="editor-top-bar-actions"] button,
+  [data-testid="mobile-tools-toggle"],
+  [data-testid="design-bot-trigger"],
+  [data-testid="agent-panel"] button {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+
+  [data-testid="mobile-split-handle"] {
+    min-height: 44px !important;
+    margin-block: -13px;
+  }
+
   [data-testid="editor-panel-tabs"] > [aria-hidden="true"],
   [data-testid="editor-layers-tabs"] > [aria-hidden="true"] {
     display: none;

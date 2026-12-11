@@ -10,7 +10,7 @@
   display: none;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) { /* keep in sync with MOBILE_LAYOUT_MAX_WIDTH */
   /* Keep top bar outside the mint frame (matching desktop); mint frame fills edge-to-edge below top bar. */
   body:has(.app-root-frame:not([data-embed="true"])) {
     background: #000;
@@ -425,7 +425,7 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) { /* keep in sync with MOBILE_LAYOUT_MAX_WIDTH */
   [data-testid="design-editor"].editor-narrow[data-properties-open="true"]
     [data-testid="editor-layers-panel"],
   [data-testid="design-editor"].editor-narrow[data-properties-open="true"]
