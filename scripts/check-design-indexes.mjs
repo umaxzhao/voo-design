@@ -72,6 +72,7 @@ export function checkGetdesign(entries = Object.values(GETDESIGN_MD_SYSTEMS)) {
   for (const slug of duplicates(entries.map(slugOf))) problems.push(`duplicate slug ${slug}`);
   for (const entry of entries) {
     if (!entry.name) problems.push(`${entry.id}: no name`);
+    if (!entry.font) problems.push(`${entry.id}: no font`);
     if (!["light", "dark"].includes(entry.mode)) problems.push(`${entry.id}: bad mode`);
     for (const role of PALETTE_ROLES) if (!HEX.test(entry.colors?.[role] ?? "")) problems.push(`${entry.id}: bad ${role}`);
     if (!(entry.appTypes ?? []).length) problems.push(`${entry.id}: no appTypes`);

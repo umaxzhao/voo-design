@@ -94,6 +94,16 @@ describe("design index check", () => {
     }
   });
 
+  it("requires a font on getdesign entries like the Stringers and cn checks", () => {
+    // checkStringers and checkCn already reject a missing font, but
+    // checkGetdesign did not: an entry without one reached the design system
+    // with undefined typography while the other indexes stayed gated.
+    const base = Object.values(GETDESIGN_MD_SYSTEMS)[0];
+    const { font, ...withoutFont } = base;
+    const report = checkGetdesign([{ ...withoutFont, id: "gd-no-font" }]);
+    expect(report.problems).toContain("gd-no-font: no font");
+  });
+
   it("fails a cn entry with broken tokens or a wrong-sized reference", () => {
     const base = CN_STYLES[0];
     const report = checkCn([{
