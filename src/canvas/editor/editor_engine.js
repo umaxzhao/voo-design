@@ -100,6 +100,7 @@ export function createEditor({
   canvas,
   stage,
   onChange,
+  onDirty = null,
   cameraMode = "page",
   sourceWorkflowNodeId = null,
   host = null,
@@ -301,6 +302,10 @@ export function createEditor({
             null,
         ),
       );
+      // Committed edits mark the host document dirty synchronously. The
+      // regular onChange notification is frame-batched, and a tab close that
+      // arrives before that frame must still see unsaved work.
+      onDirty?.();
     }
     historyState.refreshBitmapCachePins();
     requestRender();

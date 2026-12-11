@@ -3,6 +3,7 @@ import { useI18n } from "../../use_i18n.js";
 import { InspectorGroup, InspectorRow } from "../inspector_primitives.jsx";
 import { componentVariants, variantProperties, parseVariantName, matchVariantProperty, createVariantDocument, extendVariantProperties, switchVariantDocument } from "../../editor/component_variants.js";
 import CustomSelect from "../custom_select.jsx";
+import { useDesignStore } from "../../../store/design_store.js";
 
 // Selected variant values sit on a purple wash, as selected rows do in the agent panel.
 const FIELD_CLASS = "h-8 w-full min-w-0 rounded-xl bg-[#E5B2FF]/15 px-2 text-[11px] text-[#eed0ff] outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]";
@@ -22,6 +23,17 @@ export default function VariantsSection({ engine, node = null, sourceDoc = null,
   const variants = componentVariants(host, source);
   const current = variants.find(doc => doc.canvasId === (node?.sourceCanvasId ?? host.canvasId)) ?? source;
   const properties = variantProperties(variants);
+  // Variant edits happen on the master page's engine, while instances resolve
+  // variants from the store's editorDoc snapshot. Publish the master document
+  // after each edit so the instance's variant controls see the new set.
+  const syncMasterToStore = document => {
+    if (!document?.canvasId) return;
+    const state = useDesignStore.getState();
+    const pageNode = state.nodes.find(node => node.data?.editorDoc?.canvasId === document.canvasId);
+    if (pageNode && pageNode.data?.editorDoc !== document) {
+      state.updateNodeData(pageNode.id, { editorDoc: document });
+    }
+  };
   const switchTo = target => {
     if (target) engine.setDoc(switchVariantDocument({ ...engine.getDocument(), components: { ...engine.getDocument().components, ...Object.fromEntries(variants.map(doc => [doc.canvasId, doc])) } }, node.id, target), { name: t("editor.variants.change") });
   };
@@ -78,6 +90,7 @@ export default function VariantsSection({ engine, node = null, sourceDoc = null,
                 const existing = Object.fromEntries((properties ?? []).map(property => [property.key, property.values]));
                 const next = extendVariantProperties(engine.getDocument(), current, { ...existing, [axisName.trim()]: values });
                 engine.setDoc(next.document, { name: t("editor.variants.addProperty") });
+                syncMasterToStore(next.document);
                 setAxisName("");
                 setAxisValues("");
                 setAxisError(null);
@@ -122,7 +135,9 @@ export default function VariantsSection({ engine, node = null, sourceDoc = null,
           let index = 2;
           let name;
           do { name = properties ? Object.entries(parseVariantName(current.variantName)).map(([key, value], i) => `${key}=${i === 0 ? `${value} ${index}` : value}`).join(", ") : `${t("editor.variants.variant")} ${index}`; index++; } while (variants.some(doc => doc.variantName === name));
-          engine.setDoc(createVariantDocument(engine.getDocument(), engine.getDocument(), name), { name: t("editor.variants.add") });
+          const variantDocument = createVariantDocument(engine.getDocument(), engine.getDocument(), name);
+          engine.setDoc(variantDocument, { name: t("editor.variants.add") });
+          syncMasterToStore(variantDocument);
         }}>{t("editor.variants.add")}</button>
       </div>
     </>}

@@ -40,6 +40,7 @@ export function useEditorEngine({
   getSource,
   active,
   onChange,
+  onDirty,
   onBeforeDispose,
   onGeneratedOutput,
   sourceWorkflowNodeId,
@@ -62,12 +63,14 @@ export function useEditorEngine({
   // Held in refs so a changed callback never tears the engine down and throws
   // away the document with it.
   const onChangeRef = useRef(onChange);
+  const onDirtyRef = useRef(onDirty);
   const onBeforeDisposeRef = useRef(onBeforeDispose);
   const onGeneratedOutputRef = useRef(onGeneratedOutput);
   const getFitInsetsRef = useRef(getFitInsets);
   const sourceRef = useRef(source);
   const getSourceRef = useRef(getSource);
   onChangeRef.current = onChange;
+  onDirtyRef.current = onDirty;
   onBeforeDisposeRef.current = onBeforeDispose;
   onGeneratedOutputRef.current = onGeneratedOutput;
   getFitInsetsRef.current = getFitInsets;
@@ -113,6 +116,7 @@ export function useEditorEngine({
         }
         return sink(result);
       },
+      onDirty: () => onDirtyRef.current?.(),
       onChange: () => {
         bump();
         onChangeRef.current?.();

@@ -6,6 +6,18 @@ import { textLineHeight } from "../editor/text_metrics.js";
 import { createUnmountGuard } from "./agent-panel/unmount_guard.js";
 
 /**
+ * Where the caret starts when the overlay opens. A new, empty text layer has
+ * nothing to protect, so selecting all is harmless. An existing layer must not
+ * lose its content to the first keystroke, so the caret goes to the end instead
+ * of selecting everything.
+ *
+ * @returns {number|null} caret offset, or null to keep the select-all gesture.
+ */
+export function initialTextCaret(value) {
+  return typeof value === "string" && value.length > 0 ? value.length : null;
+}
+
+/**
  * The text caret, as a real `<textarea>` laid over the canvas.
  *
  * Drawing a caret and a selection onto the canvas would mean reimplementing
@@ -58,7 +70,9 @@ export default function EditorTextOverlay({
     const element = ref.current;
     if (!element) return;
     element.focus({ preventScroll: true });
-    element.select();
+    const caret = initialTextCaret(valueRef.current);
+    if (caret === null) element.select();
+    else element.setSelectionRange(caret, caret);
     element.scrollTop = 0;
     element.scrollLeft = 0;
   }, []);
