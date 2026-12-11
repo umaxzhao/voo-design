@@ -718,6 +718,35 @@ click→interactive 1.74 s。
   初始化（预实例化 wasm）或字体加载，但这会把成本提前，并影响从不打开编辑器的
   会话，需要单独评估。
 
+### 5.25 后续：编辑器启动阶段分解
+
+在生产构建里临时插入 `performance.mark`（测完已移除），全新 Playwright context，
+1440×1000，DPR 1：
+
+| 阶段 | 绝对 ms（从导航起） | 相对点击 New |
+| --- | ---: | ---: |
+| `voo:boot` 模块求值 | 31 | −59 |
+| `voo:welcome` welcome 渲染 | 55 | −35 |
+| `voo:fonts` 字体就绪 | 66 | −24 |
+| 点击 New | 90 | 0 |
+| `voo:doc` 文档进入 store | 97 | +7 |
+| `voo:editor-module` editor chunk 执行完 | 133 | +43 |
+| `voo:editor-paint` editor 首帧 | 169 | +79 |
+| `voo:engine-ready` engine 就绪 | 174 | +84 |
+| `voo:canvaskit` CanvasKit host 就绪 | 228 | +138 |
+| open guard 解除（“可交互”） | 974 | +884 |
+
+welcome 标题在 88 ms 可见，first paint 24 ms。
+
+- 主要阶段是 `OPEN_GUARD_MS = 800` 的指针保护计时器，不是启动计算：editor 在
+  +79 ms 已绘制首帧、+84 ms engine 就绪、+138 ms CanvasKit 就绪，而 guard 要到
+  +884 ms 才解除。该 guard 是刻意的首次点击保护，缩短它会改变交互行为。
+- 没有找到“明显占优且能在不改变行为的前提下去懒加载/并行”的阶段：模块加载
+  43 ms、CanvasKit 138 ms 已经是异步且很小；上一节已试过 welcome 空闲预加载
+  editor chunk，无可测收益。
+- 建议后续不要把 guard 解除当作启动指标，改用 editor 首帧（点击后 79 ms）或
+  engine ready（84 ms）。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
