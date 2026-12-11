@@ -204,7 +204,7 @@ async function compareInChromium(node) {
     { measureCtx: ctx, transparent: true },
   );
 
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, args: ["--in-process-gpu"] });
   try {
     const page = await browser.newPage();
     await page.setContent(

@@ -271,7 +271,10 @@ afterEach(() => {
   vi.resetModules();
 });
 
-describe("concurrent editing of one document", () => {
+// Every case opens several app instances and writes real files, so the suite is
+// I/O bound: the slowest case takes ~1 s alone and exceeds the 5 s default when
+// the full suite runs in parallel.
+describe("concurrent editing of one document", { timeout: 30_000 }, () => {
   it("overwrite: keeps B's whole document, discarding A's saved edit", async () => {
     const { appB, openedB, docB } = await twoWindowsWithStaleB();
     const resolver = vi.fn(async () => "overwrite");
