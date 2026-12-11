@@ -50,7 +50,7 @@ export const DESIGN_SHORTCUT_GROUPS = Object.freeze([
       Object.freeze({ key: "I", labelKey: "editor.tool.dropper" }),
       Object.freeze({ key: "H", labelKey: "editor.tool.hand" }),
       Object.freeze({ key: "G", labelKey: "editor.tool.fill" }),
-      Object.freeze({ key: "G", labelKey: "editor.tool.gradient" }),
+      Object.freeze({ key: "G", labelKey: "editor.tool.gradient", noteKey: "editor.shortcut.fillFamily" }),
     ]),
   }),
   Object.freeze({
