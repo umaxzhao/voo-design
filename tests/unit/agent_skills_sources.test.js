@@ -1036,6 +1036,17 @@ describe("highlightMatches", () => {
     expect(segments.every((segment) => segment.text.length > 0)).toBe(true);
   });
 
+  it("folds a final sigma to the same letter as the list filter", () => {
+    // Lowercasing is context-sensitive: "ΟΔΟΣ" ends in a final sigma ("ς"),
+    // which case-insensitive matching treats as "σ". A skill listed for a
+    // "Σ" query must not lose its highlight.
+    expect(skillMatchesQuery("Σ", "ΟΔΟΣ")).toBe(true);
+    expect(skillMatchesQuery("ΟΔΟΣ", "οδοσ")).toBe(true);
+    const segments = highlightMatches("ΟΔΟΣ", "Σ");
+    expect(segments.map((segment) => segment.text).join("")).toBe("ΟΔΟΣ");
+    expect(segments.filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["Σ"]);
+  });
+
   it("folds context-sensitive lowercase the same way as the list filter", () => {
     // "ΟΔΟΣ".toLowerCase() ends in a final sigma ("οδος"), while folding each
     // character gives "οδοσ". skillMatchesQuery matches the whole-string fold,
@@ -1669,6 +1680,12 @@ describe("search history", () => {
     // and "swiss grid" are the same search and must not fill two chips.
     expect(pushSearchHistory(["swiss grid"], "swiss   grid")).toEqual(["swiss grid"]);
     expect(resolveSearchHistory([" swiss  grid ", "swiss grid"])).toEqual(["swiss grid"]);
+  });
+
+  it("treats a final sigma as the same search as its folded form", () => {
+    // Matching treats "ΟΔΟΣ" and "οδοσ" as one search, so history must too.
+    expect(pushSearchHistory(["οδοσ"], "ΟΔΟΣ")).toEqual(["ΟΔΟΣ"]);
+    expect(resolveSearchHistory(["ΟΔΟΣ", "οδοσ"])).toEqual(["ΟΔΟΣ"]);
   });
 
   it("treats one search with the same words in another order as one", () => {
