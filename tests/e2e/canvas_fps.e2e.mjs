@@ -262,7 +262,9 @@ try {
           const isHeavy = bigPng && i / 32 < imageCount;
           nodes.push(createImageNode({ ...geometry, imageId: `fps-image-${i}`, src: isHeavy ? bigPng : png }));
         } else if (complexScene && textEvery > 0 && i % textEvery === 0) {
-          nodes.push(createTextNode({ ...geometry, text: `Design layer ${i}`, fontSize: 12, fill: "#d0d0d0" }));
+          // Mixed scripts exercise different shaping paths in text layout.
+          const scripts = ["Design layer ", "设计图层 ", "طبقة التصميم ", "डिज़ाइन परत ", "デザインレイヤー "];
+          nodes.push(createTextNode({ ...geometry, text: `${scripts[i % scripts.length]}${i}`, fontSize: 12, fill: "#d0d0d0" }));
         } else {
           const node = createRectNode(geometry);
           if (complexScene && i % 5 === 0) {

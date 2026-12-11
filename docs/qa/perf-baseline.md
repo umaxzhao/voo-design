@@ -972,6 +972,23 @@ dev server，5000 个矩形图层，每次操作后等两帧：
 - 两个改动都因无提升而回退。应用相对纯 DOM 的约 8 FPS 差距需要更深的列表虚拟化
   改造（行复用、CSS containment），估计收益 <20%，暂不做。
 
+### 5.36 后续：500 个混合文种文本图层
+
+FPS harness 的文本层改为 5 种文种（拉丁、中文、阿拉伯、天城文、日文），
+500 个文本层 + 原有图片/嵌套 Frame 结构：
+
+| 指标 | 结果 |
+| --- | ---: |
+| 平移 FPS | 60（p95 16.7 ms） |
+| 缩放 FPS | 60（p95 16.7 ms） |
+| `renderArtwork` 全量渲染（1440×743，5 次中位数） | < 1 ms |
+
+- CPU profile（5 次全量渲染）：95% 是 native program；最大的 JS 项为
+  `paintTextBody` 2.3 ms、`textFont` 1.3 ms、`measureText` 1.3 ms、
+  `getTextLayout` 1.2 ms、`resolvePaintStyle` 1.2 ms（都是 5 次合计）。
+- 文本布局和字体度量已经有缓存，500 层在硬件路径上被 vsync 封顶，
+  没有可归因的热点；因此没有做产品代码改动，只保留了混合文种的 harness 夹具。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
