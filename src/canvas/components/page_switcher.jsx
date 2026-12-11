@@ -187,7 +187,7 @@ export default function PageSwitcher() {
         <button
           type="button"
           data-page-switcher-trigger="true"
-          aria-label={t("pageSwitcher.label")}
+          aria-label={`${t("pageSwitcher.label")}: ${current?.data?.label ?? t("pageSwitcher.untitled")} ${current ? nodes.indexOf(current) + 1 : 0}/${nodes.length}`}
           aria-expanded={open || nodes.length === 0}
           onClick={() => {
             if (open) cancelDrag();
@@ -197,7 +197,7 @@ export default function PageSwitcher() {
         >
           <span className="min-w-0 max-w-[160px] truncate">
             {current?.data?.label ?? t("pageSwitcher.untitled")}
-          </span>
+          </span>{" "}
           <span className="text-neutral-400">
             {current ? nodes.indexOf(current) + 1 : 0}/{nodes.length}
           </span>

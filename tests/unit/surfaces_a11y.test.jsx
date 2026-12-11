@@ -19,6 +19,7 @@ import WelcomePromptTypes from "../../src/canvas/components/welcome_dashboard/we
 import AgentPanelView from "../../src/canvas/components/agent-panel/agent_panel_view.jsx";
 import EditorCommentsPanel from "../../src/canvas/components/editor_comments_panel.jsx";
 import DesignBotMenu from "../../src/canvas/components/agent-panel/design_bot_menu.jsx";
+import PageSwitcher from "../../src/canvas/components/page_switcher.jsx";
 
 const t = (key) => key;
 const noop = () => {};
@@ -124,6 +125,17 @@ describe("main surfaces accessibility", () => {
     const button = html.match(/<button[^>]*data-comment-id[\s\S]*?<\/button>/)?.[0] ?? "";
     expect(button).not.toBe("");
     expect(button).not.toMatch(/aria-label=/);
+  });
+
+  it("includes the page name and counter in the Pages trigger's name", () => {
+    const html = renderToStaticMarkup(<PageSwitcher />);
+    const trigger = /<button[^>]*data-page-switcher-trigger[^>]*>([\s\S]*?)<\/button>/.exec(html) ?? [];
+    const attrs = trigger[0]?.match(/<button[^>]*>/)?.[0] ?? "";
+    const aria = /aria-label="([^"]*)"/.exec(attrs)?.[1] ?? "";
+    const visible = String(trigger[1] ?? "").replace(/<[^>]+>/g, "").trim();
+    const norm = (value) => value.replace(/\s+/g, "").toLowerCase();
+    expect(visible).not.toBe("");
+    expect(norm(aria)).toContain(norm(visible));
   });
 
   it("keeps the busy GPU queue label above the contrast floor", () => {
