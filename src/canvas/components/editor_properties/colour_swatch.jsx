@@ -1,5 +1,6 @@
 /** Swatch and HexField controls for picking and editing colours. */
 
+import { MOBILE_LAYOUT_MAX_WIDTH } from "../../../shared/viewport_breakpoints.js";
 import PropTypes from "prop-types";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -57,7 +58,7 @@ export function Swatch({
       const panel = button.closest("aside")?.getBoundingClientRect();
       const gap = 12;
       let left;
-      const isMobile = window.innerWidth <= 640;
+      const isMobile = window.innerWidth <= MOBILE_LAYOUT_MAX_WIDTH;
       if (isMobile) {
         left = Math.max(8, Math.floor((window.innerWidth - box.width) / 2));
       } else if (panel && panel.left >= box.width + gap + 8) {

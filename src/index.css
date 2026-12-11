@@ -1474,7 +1474,7 @@ select {
   }
 }
 
-@media (max-width: 640px) and (hover: none) and (pointer: coarse) {
+@media (max-width: 768px) and (hover: none) and (pointer: coarse) {
   /* Prevent iOS automatic viewport auto-zoom when focusing inputs */
   input:focus,
   textarea:not([data-canvas-text-overlay]):focus,
@@ -1502,7 +1502,7 @@ select {
 /* Phones (narrow or touch-first, incl. landscape): keep the frame clear of the
    notch and home indicator. Mouse-driven desktop windows stay at padding 0
    above, so the green frame is unchanged there. */
-@media (max-width: 640px), (pointer: coarse) {
+@media (max-width: 768px), (pointer: coarse) {
   .app-root-frame:not([data-embed="true"]) {
     padding:
       env(safe-area-inset-top, 0px)
@@ -1531,7 +1531,7 @@ select {
     max(16px, env(safe-area-inset-left, 0px));
 }
 
-@media (min-width: 640px) {
+@media (min-width: 768px) {
   .editor-settings-overlay {
     padding:
       max(24px, env(safe-area-inset-top, 0px))

@@ -9,7 +9,7 @@
   right: var(--editor-mobile-panel-gap);
   width: auto;
 }
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   [data-testid="comment-launcher-host"] button,
   [data-testid="editor-comments-panel"] button,
   [data-testid="editor-comments-loading"] button,
@@ -20,7 +20,7 @@
 }
 
 /* Touch: the pin stays 20px visually, but its hit area is a 44px target. */
-@media (pointer: coarse), (max-width: 640px) {
+@media (pointer: coarse), (max-width: 768px) {
   [data-testid="editor-comment-pin"]::before {
     content: "";
     position: absolute;

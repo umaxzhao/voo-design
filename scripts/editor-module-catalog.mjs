@@ -388,7 +388,7 @@ export const EDITOR_MODULES = [
       "src/canvas/components/editor_mobile_navigation.css", "src/canvas/components/comment_view_types.js",
       "src/canvas/components/comment_launcher_host.jsx", "src/canvas/components/comment_view_helpers.jsx", "src/canvas/components/editor_comment*", "src/canvas/components/editor_hooks/use_dialog_a11y.js", "tests/e2e/comments-mobile.e2e.mjs", "tests/e2e/comment-pan-renders.e2e.mjs", "tests/e2e/comments-mobile-harness.jsx", "tests/e2e/number-input-checkpoint-checks.mjs",
       "src/canvas/components/bounded_number_input.jsx", "src/canvas/components/mobile_edit_sheet.jsx",
-      "tests/e2e/canvas_long_press_menu.e2e.mjs", "tests/e2e/editor_keyboard_focus.e2e.mjs", "tests/e2e/mobile_a11y.e2e.mjs", "tests/e2e/mobile_touch_targets.e2e.mjs",
+      "tests/e2e/canvas_long_press_menu.e2e.mjs", "tests/e2e/editor_keyboard_focus.e2e.mjs", "tests/e2e/mobile_a11y.e2e.mjs", "tests/e2e/mobile_touch_targets.e2e.mjs", "tests/e2e/mobile_breakpoint_surfaces.e2e.mjs",
       "tests/e2e/parameter-sliders.e2e.mjs", "tests/unit/no_size_presets.test.jsx", "tests/unit/bounded_number_input_focus.test.jsx", "src/canvas/components/ui/color_field.jsx", "src/canvas/components/inspector_primitives.jsx",
       "src/canvas/components/design_system_cards.jsx", "tests/unit/opacity_icon_blend_bg.test.jsx",
       "src/canvas/components/anchored_global_popover.jsx", "src/canvas/components/global_overlay_portal.jsx",
@@ -416,7 +416,7 @@ export const EDITOR_MODULES = [
     suites: [
       "inspector-controls", "ui-inspector-interaction", "ui-responsive-editor", "ui-global-interaction", "settings-i18n", "locale-lifecycle",
       "taskbar-mobile-reachability", "mobile-bottom-spacing", "toolbar-hover-menu", "impeccable-polish", "mobile-control-targets", "command_palette",
-      "canvas_long_press_menu", "editor_keyboard_focus", "mobile_a11y", "mobile_touch_targets",
+      "canvas_long_press_menu", "editor_keyboard_focus", "mobile_a11y", "mobile_touch_targets", "mobile_breakpoint_surfaces",
       "design_tokens", "parameter-sliders", "export-preview-bounds", "inspector-export-formats", "comments-mobile", "comment-pan-renders",
     ],
     remaining: [

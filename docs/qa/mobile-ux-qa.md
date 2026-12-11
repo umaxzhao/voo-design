@@ -223,3 +223,28 @@ Before the alignment, 641-768 was a hybrid: JS used the mobile split while the
 CSS mobile-split block stopped at 640, leaving a row layout where the tools
 sheet could squeeze the canvas. Both boundary audits are green twice, and the
 layer row grows from 191px at 640 to 255px at 768.
+
+## Remaining 640px CSS moved to the shared cutoff
+
+Everything that still hardcoded the old 640px phone width now uses the 768px
+cutoff: the welcome dashboard (CSS plus `use_welcome_sidebar_state` and the
+prompt composer), the comments panel and launcher, the contextual quickbar
+portal, the mobile titlebar/navigation/inspector, touch and control targets,
+the browser drawer, layers resize and the editor frame/input rules. The
+complementary `min-width: 641px` pair moved to 769px, and the JS checks read
+`MOBILE_LAYOUT_MAX_WIDTH` / `MOBILE_LAYOUT_QUERY` from
+`src/shared/viewport_breakpoints.js`. A unit assertion now fails if any
+`src/**/*.css` file contains `640px` again. (`sm: 640` in the generated-HTML
+pipeline is Tailwind's own breakpoint for exported documents, not editor
+chrome, and stays.)
+
+Surface check at the boundary (`tests/e2e/mobile_breakpoint_surfaces.e2e.mjs`):
+
+| Width | Quickbar in zoom overlay | Comments panel | Welcome mobile layout | Document overflow |
+| --- | --- | --- | --- | --- |
+| 640 | yes | modal dialog | yes (radius 0, sidebar toggle) | none |
+| 641 | yes | modal dialog | yes | none |
+| 767 | yes | modal dialog | yes | none |
+| 768 | yes | modal dialog | yes | none |
+
+Both browser audits are green twice across all ten scenarios after the move.

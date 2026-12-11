@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
-const MOBILE_QUERY = "(max-width: 640px)";
+import { MOBILE_LAYOUT_QUERY } from "../../../shared/viewport_breakpoints.js";
+
+const MOBILE_QUERY = MOBILE_LAYOUT_QUERY;
 const usePortalMeasureEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 const mobileSnapshot = () => window.matchMedia(MOBILE_QUERY).matches;
 const serverSnapshot = () => false;

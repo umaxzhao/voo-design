@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { subscribeToNarrowViewport } from "../../src/canvas/use_is_narrow.js";
 import { MOBILE_LAYOUT_MAX_WIDTH, MOBILE_LAYOUT_QUERY } from "../../src/shared/viewport_breakpoints.js";
 
@@ -20,6 +21,34 @@ describe("mobile editor layout", () => {
     expect(values).toEqual([false, true]);
     unsubscribe();
     expect(listeners.size).toBe(0);
+  });
+
+  it("does not leave a 640px mobile cutoff anywhere in the CSS", () => {
+    const files = [];
+    const walk = (dir) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else if (entry.name.endsWith(".css")) files.push(path);
+      }
+    };
+    walk("src");
+    expect(files.length).toBeGreaterThan(20);
+    const offenders = files.filter((file) => readFileSync(file, "utf8").includes("640px"));
+    expect(offenders).toEqual([]);
+  });
+
+  it("routes the phone-width JS checks through the shared breakpoint", () => {
+    for (const path of [
+      "src/canvas/components/editor_hooks/use_mobile_quickbar_portal.js",
+      "src/canvas/components/welcome_dashboard/use_welcome_sidebar_state.js",
+      "src/canvas/components/editor_properties/colour_swatch.jsx",
+      "src/canvas/components/editor_layers_resize.jsx",
+    ]) {
+      const source = readFileSync(path, "utf8");
+      expect(source).toContain("MOBILE_LAYOUT");
+      expect(source).not.toMatch(/innerWidth\s*[<>=]+\s*640|max-width:\s*640/);
+    }
   });
 
   it("uses one 768px mobile cutoff in the layout CSS and the JS hooks", () => {
