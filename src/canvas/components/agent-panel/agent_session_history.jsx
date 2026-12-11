@@ -1,5 +1,6 @@
 import PropTypes from "prop-types";
 import { Check, Pencil, X } from "lucide-react";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Saved-session presentation stays separate from the live composer. */
 export default function AgentSessionHistory({
@@ -53,28 +54,32 @@ export default function AgentSessionHistory({
               </button>
             )}
             {renamingSessionId !== session.id && (
+              <EditorTooltip title={t("agent.history.rename")} className="shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRenamingSessionId(session.id);
+                    setRenameDraft(session.title || "");
+                  }}
+                  aria-label={t("agent.history.rename")}
+                  title={t("agent.history.rename")}
+                  className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:text-white group-hover:text-neutral-400"
+                >
+                  <Pencil size={13} aria-hidden="true" />
+                </button>
+              </EditorTooltip>
+            )}
+            <EditorTooltip title={t("agent.history.delete")} className="shrink-0">
               <button
                 type="button"
-                onClick={() => {
-                  setRenamingSessionId(session.id);
-                  setRenameDraft(session.title || "");
-                }}
-                aria-label={t("agent.history.rename")}
-                title={t("agent.history.rename")}
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:text-white group-hover:text-neutral-400"
+                onClick={() => removeSession(session.id)}
+                aria-label={t("agent.history.delete")}
+                title={t("agent.history.delete")}
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white"
               >
-                <Pencil size={13} aria-hidden="true" />
+                <X size={14} strokeWidth={1.5} aria-hidden="true" />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => removeSession(session.id)}
-              aria-label={t("agent.history.delete")}
-              title={t("agent.history.delete")}
-              className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white"
-            >
-              <X size={14} strokeWidth={1.5} aria-hidden="true" />
-            </button>
+            </EditorTooltip>
           </li>
         );
       })}

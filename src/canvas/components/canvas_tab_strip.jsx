@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { documentLabel } from "./canvas_tab_label.js";
 import { useTabBarOverflow } from "./use_tab_bar_overflow.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /**
  * Desktop project tabs.
@@ -88,21 +89,23 @@ export default function CanvasTabStrip({
                   title={t("canvasTabs.unsaved")}
                 />
               ) : null}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onClose(document.id);
-                }}
-                className="group/close -m-1.5 flex size-7 shrink-0 items-center justify-center text-white/50 hover:text-white transition-colors cursor-pointer"
-                style={{ WebkitAppRegion: "no-drag" }}
-                title={t("canvasTabs.close")}
-                aria-label={t("canvasTabs.close")}
-              >
-                <span className="flex size-4 items-center justify-center rounded-full transition-colors group-hover/close:bg-white/20">
-                  <X size={12} strokeWidth={2.2} />
-                </span>
-              </button>
+              <EditorTooltip title={t("canvasTabs.close")} className="shrink-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onClose(document.id);
+                  }}
+                  className="group/close -m-1.5 flex size-7 shrink-0 items-center justify-center text-white/50 hover:text-white transition-colors cursor-pointer"
+                  style={{ WebkitAppRegion: "no-drag" }}
+                  title={t("canvasTabs.close")}
+                  aria-label={t("canvasTabs.close")}
+                >
+                  <span className="flex size-4 items-center justify-center rounded-full transition-colors group-hover/close:bg-white/20">
+                    <X size={12} strokeWidth={2.2} />
+                  </span>
+                </button>
+              </EditorTooltip>
             </div>
           );
         })}
@@ -110,15 +113,17 @@ export default function CanvasTabStrip({
       {canScrollRight ? scrollButton(1) : null}
       {/* Creation lives with the open projects: the home screen offers its own. */}
       {documents.length > 0 ? (
-        <button
-          type="button"
-          onClick={onNew}
-          className="flex size-6 shrink-0 items-center justify-center rounded-full bg-neutral-800/50 text-white outline-none hover:bg-neutral-800/75 transition-colors cursor-pointer"
-          title={t("canvasTabs.new")}
-          aria-label={t("canvasTabs.new")}
-        >
-          <Plus size={14} strokeWidth={2.2} />
-        </button>
+        <EditorTooltip title={t("canvasTabs.new")} className="shrink-0">
+          <button
+            type="button"
+            onClick={onNew}
+            className="flex size-6 shrink-0 items-center justify-center rounded-full bg-neutral-800/50 text-white outline-none hover:bg-neutral-800/75 transition-colors cursor-pointer"
+            title={t("canvasTabs.new")}
+            aria-label={t("canvasTabs.new")}
+          >
+            <Plus size={14} strokeWidth={2.2} />
+          </button>
+        </EditorTooltip>
       ) : null}
     </div>
   );

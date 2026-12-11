@@ -4,6 +4,7 @@ import { Check, Pin } from "lucide-react";
 import { getDesignBotRole, getDesignBots } from "../../../shared/agent_persona.js";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
 import { useDockDesignBots } from "./use_active_design_bot.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Compact popover for switching the active Design Bot from the panel header. */
 export default function DesignBotMenu({
@@ -122,23 +123,25 @@ export default function DesignBotMenu({
                   />
                 )}
               </button>
-              <button
-                type="button"
-                data-testid={`design-bot-pin-${bot.id}`}
-                aria-pressed={isPinned}
-                title={t("agent.bot.dock.manage")}
-                aria-label={t("agent.bot.dock.manage")}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  toggleDockBot(bot.id);
-                }}
-                className={`flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/10 ${
-                  isPinned ? "text-white" : "text-neutral-400 hover:text-neutral-200"
-                }`}
-                style={isPinned ? { color: bot.bot.color } : undefined}
-              >
-                <Pin size={12} strokeWidth={1.75} />
-              </button>
+              <EditorTooltip title={t("agent.bot.dock.manage")} className="shrink-0">
+                <button
+                  type="button"
+                  data-testid={`design-bot-pin-${bot.id}`}
+                  aria-pressed={isPinned}
+                  title={t("agent.bot.dock.manage")}
+                  aria-label={t("agent.bot.dock.manage")}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    toggleDockBot(bot.id);
+                  }}
+                  className={`flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/10 ${
+                    isPinned ? "text-white" : "text-neutral-400 hover:text-neutral-200"
+                  }`}
+                  style={isPinned ? { color: bot.bot.color } : undefined}
+                >
+                  <Pin size={12} strokeWidth={1.75} />
+                </button>
+              </EditorTooltip>
             </div>
           );
         })}

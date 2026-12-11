@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import { RefreshCw } from "lucide-react";
 import { BRAND_REFERENCE_SETS } from "../brand_reference_sets.js";
 import { useI18n } from "../use_i18n.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const MAX_AUTO_RETRIES = 2;
 
@@ -117,15 +118,17 @@ export function RetryableImage({
           data-testid="community-cover-fallback"
           className="absolute inset-0 z-10 flex items-center justify-center bg-neutral-900/85"
         >
-          <button
-            type="button"
-            onClick={() => setAttempt((value) => value + 1)}
-            aria-label={t("error.retry")}
-            title={t("error.retry")}
-            className="rounded-lg bg-white/10 p-2 text-neutral-200 outline-none transition-colors hover:bg-white/20 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-          >
-            <RefreshCw size={14} aria-hidden="true" />
-          </button>
+          <EditorTooltip title={t("error.retry")}>
+            <button
+              type="button"
+              onClick={() => setAttempt((value) => value + 1)}
+              aria-label={t("error.retry")}
+              title={t("error.retry")}
+              className="rounded-lg bg-white/10 p-2 text-neutral-200 outline-none transition-colors hover:bg-white/20 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+            </button>
+          </EditorTooltip>
         </span>
       ) : null}
     </>

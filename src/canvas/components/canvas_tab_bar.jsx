@@ -23,6 +23,7 @@ import {
   WELCOME_FOLDERS_EVENT,
   WELCOME_MENU_ACTION_EVENT,
 } from "./welcome_dashboard/welcome_events.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /** Shows open projects as tabs on desktop and a single project menu on mobile. */
 export default function CanvasTabBar() {
@@ -293,23 +294,25 @@ export default function CanvasTabBar() {
                       </span>
                     ) : null}
                   </button>
-                  <button
-                    type="button"
-                    aria-label={`${t("canvasTabs.close")}: ${label}`}
-                    title={t("canvasTabs.close")}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      closeDocument(document.id, () =>
-                        autoSave
-                          ? true
-                          : window.confirm(t("editor.exit.confirmBody")),
-                      );
-                      setMobileMenuOpen(false);
-                    }}
-                    className="mr-1 flex size-8 [@media(pointer:coarse)]:size-10 [@media(pointer:coarse)]:min-w-[40px] [@media(pointer:coarse)]:min-h-[40px] shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-[#a7ffd4]"
-                  >
-                    <X size={13} aria-hidden="true" />
-                  </button>
+                  <EditorTooltip title={t("canvasTabs.close")} className="shrink-0">
+                    <button
+                      type="button"
+                      aria-label={`${t("canvasTabs.close")}: ${label}`}
+                      title={t("canvasTabs.close")}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        closeDocument(document.id, () =>
+                          autoSave
+                            ? true
+                            : window.confirm(t("editor.exit.confirmBody")),
+                        );
+                        setMobileMenuOpen(false);
+                      }}
+                      className="mr-1 flex size-8 [@media(pointer:coarse)]:size-10 [@media(pointer:coarse)]:min-w-[40px] [@media(pointer:coarse)]:min-h-[40px] shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-[#a7ffd4]"
+                    >
+                      <X size={13} aria-hidden="true" />
+                    </button>
+                  </EditorTooltip>
                 </div>
               );
             })}

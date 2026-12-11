@@ -21,6 +21,7 @@ import DesignBotCanvasDrop, {
   hitTestBotDropTarget,
 } from "./design_bot_canvas_drop.jsx";
 import { useDockDesignBots } from "./use_active_design_bot.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 const DRAG_THRESHOLD_PX = 6;
 
@@ -407,20 +408,22 @@ export default function DesignBotDock({
                 className="relative flex size-12 items-center justify-center"
               >
                 {agentGenerating && bot.id === activeBot?.id ? (
-                  <button
-                    type="button"
-                    data-testid="design-bot-deployed-slot"
-                    data-bot-id={bot.id}
-                    onClick={() => onOpenPanel?.()}
-                    aria-label={`${bot.bot.codename} · ${t("agent.panel.open")}`}
-                    title={`${bot.bot.codename} · ${t("agent.panel.open")}`}
-                    className="flex size-9 items-center justify-center rounded-full bg-neutral-900/70 shadow-pop backdrop-blur-md transition-transform hover:scale-105"
-                  >
-                    <span
-                      className="size-2.5 rounded-full animate-pulse"
-                      style={{ backgroundColor: bot.bot.color }}
-                    />
-                  </button>
+                  <EditorTooltip title={`${bot.bot.codename} · ${t("agent.panel.open")}`}>
+                    <button
+                      type="button"
+                      data-testid="design-bot-deployed-slot"
+                      data-bot-id={bot.id}
+                      onClick={() => onOpenPanel?.()}
+                      aria-label={`${bot.bot.codename} · ${t("agent.panel.open")}`}
+                      title={`${bot.bot.codename} · ${t("agent.panel.open")}`}
+                      className="flex size-9 items-center justify-center rounded-full bg-neutral-900/70 shadow-pop backdrop-blur-md transition-transform hover:scale-105"
+                    >
+                      <span
+                        className="size-2.5 rounded-full animate-pulse"
+                        style={{ backgroundColor: bot.bot.color }}
+                      />
+                    </button>
+                  </EditorTooltip>
                 ) : null}
 
                 <button
@@ -460,23 +463,26 @@ export default function DesignBotDock({
             );
           })}
 
-          <button
-            type="button"
-            data-testid="design-bot-dock-add"
-            aria-label={t("agent.bot.dock.manage")}
-            title={t("agent.bot.dock.manage")}
-            aria-expanded={pickerOpen}
-            onClick={() => {
-              setPickerOpen((prev) => !prev);
-            }}
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-900/95 shadow-menu backdrop-blur-2xl outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
-              pickerOpen
-                ? "text-white"
-                : "text-neutral-300 hover:text-white"
-            }`}
-          >
-            <Plus size={14} strokeWidth={1.75} />
-          </button>
+          <EditorTooltip title={t("agent.bot.dock.manage")} className="shrink-0">
+
+            <button
+              type="button"
+              data-testid="design-bot-dock-add"
+              aria-label={t("agent.bot.dock.manage")}
+              title={t("agent.bot.dock.manage")}
+              aria-expanded={pickerOpen}
+              onClick={() => {
+                setPickerOpen((prev) => !prev);
+              }}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-900/95 shadow-menu backdrop-blur-2xl outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                pickerOpen
+                  ? "text-white"
+                  : "text-neutral-300 hover:text-white"
+              }`}
+            >
+              <Plus size={14} strokeWidth={1.75} />
+            </button>
+          </EditorTooltip>
         </div>
       </div>
 

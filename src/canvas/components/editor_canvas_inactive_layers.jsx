@@ -12,6 +12,7 @@ import {
 import { useI18n } from "../use_i18n.js";
 import { buildInactiveCanvasRows } from "./editor_canvas_tree_model.js";
 import { layerIndentPx } from "./editor_layer_indent.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /**
  * Renders nested layer rows for an inactive canvas in the unified hierarchy.
@@ -93,44 +94,50 @@ export default function EditorCanvasInactiveLayers({
           >
             <div className="flex min-w-0 flex-1 items-center gap-1">
               {canExpand ? (
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  aria-label={
+                <EditorTooltip title={
                     isCollapsed
                       ? t("editor.layer.expandGroup")
                       : t("editor.layer.collapseGroup")
-                  }
-                  title={
-                    isCollapsed
-                      ? t("editor.layer.expandGroup")
-                      : t("editor.layer.collapseGroup")
-                  }
-                  aria-expanded={!isCollapsed}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    toggleCollapse(node.id);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.stopPropagation();
+                  } className="shrink-0">
+  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={
+                      isCollapsed
+                        ? t("editor.layer.expandGroup")
+                        : t("editor.layer.collapseGroup")
                     }
-                  }}
-                  className="flex h-4 w-4 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:text-neutral-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]"
-                >
-                  {isCollapsed ? (
-                    <IconChevronRight
-                      size={11}
-                      strokeWidth={ICON_STROKE_WIDTH}
-                    />
-                  ) : (
-                    <IconChevronDown
-                      size={11}
-                      strokeWidth={ICON_STROKE_WIDTH}
-                    />
-                  )}
-                </button>
+                    title={
+                      isCollapsed
+                        ? t("editor.layer.expandGroup")
+                        : t("editor.layer.collapseGroup")
+                    }
+                    aria-expanded={!isCollapsed}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleCollapse(node.id);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.stopPropagation();
+                      }
+                    }}
+                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:text-neutral-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]"
+                  >
+                    {isCollapsed ? (
+                      <IconChevronRight
+                        size={11}
+                        strokeWidth={ICON_STROKE_WIDTH}
+                      />
+                    ) : (
+                      <IconChevronDown
+                        size={11}
+                        strokeWidth={ICON_STROKE_WIDTH}
+                      />
+                    )}
+                  </button>
+                </EditorTooltip>
               ) : (
                 <span className="w-4 shrink-0" aria-hidden="true" />
               )}
