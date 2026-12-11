@@ -302,8 +302,14 @@ export const ZOOM_MIN = 0.01;
 export const ZOOM_MAX = 8;
 export const ZOOM_STEP = 1.25;
 
-/** Stage padding (px) left around the page when zooming to fit. */
-export const FIT_PADDING = 96;
+/**
+ * Wheel/pinch zoom per event, matching Figma's canvas: 16 notches take
+ * 100% to ~20% (0.905^16 = 0.20), and zooming in is the exact inverse.
+ */
+export const WHEEL_ZOOM_STEP = 0.905;
+
+/** Stage padding (px) kept on each side of the content when zooming to fit. */
+export const FIT_PADDING = 48;
 
 /**
  * How far (screen px) the pointer travels before a press turns into a drag.
@@ -332,24 +338,35 @@ export function canvasPixelAt(point, viewport, dpr) {
   };
 }
 
-/** Scale that fits the document inside the stage, never past 100%. */
-export function fitScale(stageWidth, stageHeight, docWidth, docHeight) {
+/**
+ * Scale that fits a box inside the stage with FIT_PADDING on every side.
+ *
+ * `maxScale` defaults to 1 (a page never zooms past 100%); fitting artwork on
+ * an unbounded canvas can pass ZOOM_MAX so small content still fills the view.
+ */
+export function fitScale(stageWidth, stageHeight, docWidth, docHeight, { maxScale = 1 } = {}) {
   if (!stageWidth || !stageHeight || !docWidth || !docHeight) return 1;
   const padding = Math.min(
     FIT_PADDING,
-    Math.min(stageWidth, stageHeight) * 0.2,
+    Math.min(stageWidth, stageHeight) * 0.1,
   );
   const scale = Math.min(
-    (stageWidth - padding) / docWidth,
-    (stageHeight - padding) / docHeight,
-    1,
+    (stageWidth - padding * 2) / docWidth,
+    (stageHeight - padding * 2) / docHeight,
+    maxScale,
   );
   return clampZoom(scale);
 }
 
-/** Figma-style wheel/pinch zoom: exponential, so trackpads and mice both feel right. */
+/**
+ * Figma-style wheel/pinch zoom: one exponential step per event, symmetric in
+ * and out. Raw wheel deltas vary by device (a mouse notch is ~100-120px, a
+ * trackpad tick ~20px); Figma zooms the same amount per event, so 16 events
+ * always go 100% -> ~20%. `zoomAt`/`zoomCameraAt` apply the min/max clamp.
+ */
 export function wheelZoomFactor(deltaY) {
-  return 0.999 ** deltaY;
+  if (!Number.isFinite(deltaY) || deltaY === 0) return 1;
+  return deltaY < 0 ? 1 / WHEEL_ZOOM_STEP : WHEEL_ZOOM_STEP;
 }
 
 /** Plain wheel pans; Shift turns a vertical scroll horizontal. */
