@@ -19,7 +19,7 @@ export const EDITOR_MODULES = [
       "tests/e2e/welcome-type-row.e2e.mjs", "tests/e2e/welcome-type-row-harness.jsx",
       "tests/unit/open-project.test.js", "tests/unit/editor_readiness.test.js", "src/canvas/store/pick-project-source.js", "src/canvas/store/open-project.js", "src/canvas/store/save_error.js", "tests/unit/save_error.test.js",
       "src/canvas/components/welcome_dashboard/open_bitmap.js", "tests/unit/open_bitmap_project.test.js",
-      "tests/e2e/empty-canvas-checks.mjs", "tests/e2e/editor-startup.e2e.mjs", "tests/e2e/shortcut-catalog.e2e.mjs", "tests/e2e/section-shortcut.e2e.mjs", "tests/e2e/canvas-fit-shortcuts.e2e.mjs", "tests/e2e/shortcut-audit-more.e2e.mjs", "tests/e2e/shortcut-audit-reorder.e2e.mjs", "tests/e2e/shortcut-audit-colour-settings.e2e.mjs", "tests/e2e/authored-frame-fixture.mjs", "tests/e2e/toolbar-menu-a11y.e2e.mjs", "tests/e2e/hide-panels.e2e.mjs", "tests/e2e/bottom-bar.e2e.mjs", "tests/e2e/left-toolbar.e2e.mjs", "tests/e2e/toolbar-align.e2e.mjs", "tests/unit/workspace-background.test.js",
+      "tests/e2e/empty-canvas-checks.mjs", "tests/e2e/editor-startup.e2e.mjs", "tests/e2e/shortcut-catalog.e2e.mjs", "tests/e2e/section-shortcut.e2e.mjs", "tests/e2e/canvas-fit-shortcuts.e2e.mjs", "tests/e2e/shortcut-audit-more.e2e.mjs", "tests/e2e/shortcut-audit-reorder.e2e.mjs", "tests/e2e/shortcut-audit-colour-settings.e2e.mjs", "tests/e2e/zoom-to-selection.e2e.mjs", "tests/e2e/authored-frame-fixture.mjs", "tests/e2e/toolbar-menu-a11y.e2e.mjs", "tests/e2e/hide-panels.e2e.mjs", "tests/e2e/bottom-bar.e2e.mjs", "tests/e2e/left-toolbar.e2e.mjs", "tests/e2e/toolbar-align.e2e.mjs", "tests/unit/workspace-background.test.js",
     ],
     related: [
       "documents", "inspector", "platform",
@@ -31,7 +31,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "project-picker", "titlebar-file-actions", "welcome-model-menu", "welcome-prompt-actions", "welcome-draft-trash", "ui-home-settings", "welcome-covers", "welcome-cover-retry",
-      "editor-resources", "editor-resources-built", "editor-startup", "shortcut-catalog", "section-shortcut", "canvas-fit-shortcuts", "shortcut-audit-more", "shortcut-audit-reorder", "shortcut-audit-colour-settings", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-recent-prune", "workspace-name-conflict", "image-delete-resource", "image-replace-undo", "video-delete-resource", "video-fixture-delete-resource", "export-document-change", "media-export-write-recovery", "close-unsaved-prompt", "welcome-import-references", "tab-close-shortcut", "toolbar-menu-a11y", "hide-panels", "bottom-bar", "left-toolbar", "toolbar-align", "qa_flows", "welcome-type-row",
+      "editor-resources", "editor-resources-built", "editor-startup", "shortcut-catalog", "section-shortcut", "canvas-fit-shortcuts", "shortcut-audit-more", "shortcut-audit-reorder", "shortcut-audit-colour-settings", "zoom-to-selection", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-recent-prune", "workspace-name-conflict", "image-delete-resource", "image-replace-undo", "video-delete-resource", "video-fixture-delete-resource", "export-document-change", "media-export-write-recovery", "close-unsaved-prompt", "welcome-import-references", "tab-close-shortcut", "toolbar-menu-a11y", "hide-panels", "bottom-bar", "left-toolbar", "toolbar-align", "qa_flows", "welcome-type-row",
       "community-style-kinds",
       "community-style-images",
       "community-style-dialog",
