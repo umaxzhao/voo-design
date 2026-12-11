@@ -565,3 +565,40 @@ Fixes in this round (each committed after its failing run):
 Still not verified: Linux packaging, native dialogs, Linux GUI
 rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
 host.
+
+## Acceptance VIII - code-level only (2026-12-12, no WSL, branch `work/linux-viii-0235`)
+
+Same environment limit as V-VII: macOS arm64 (Darwin 25.5.0), no `wsl.exe`,
+no `/mnt`, no Linux GUI toolchain and no Linux container/VM runtime. **No
+Linux build, window, dialog, IME or GPU step was run or is claimed as passed
+here.** The real-WSL records above still stand at their revisions.
+
+Branch state: `origin/release/consolidate-3` merged in (two commits: the
+contextual AI input IME fix and header title-bar action test updates, no
+conflicts).
+
+Gap picked: the production frontend build (`npm run build`) failed, so no dist
+existed and every fixture that needs dist could not run.
+
+| Check | Result | Command |
+| --- | --- | --- |
+| Frontend build before the fix | **FAIL** | `node scripts/ensure-dist.mjs` |
+| Frontend build after the fix | PASS | `node scripts/ensure-dist.mjs` (vite build, 2129 modules) |
+| IME composition e2e after the build | PASS on macOS headless Chromium | `node tests/e2e/text-ime-composition.e2e.mjs` |
+| Full unit suite, twice in a row | PASS, 1004 files / 7825 tests each run | `VOO_LEAK_CHECK_PATH=/Users/umax npx vitest run --reporter=dot` |
+
+Root cause: two successive IME fixes (`73c039c20`, `9e0ae9aee`) each added
+`import { isComposingEvent } from "../../shared/ime.js"` to
+`src/canvas/components/editor_contextual_ai_input.jsx`. The merge kept both,
+and esbuild rejects the second declaration ("The symbol has already been
+declared"). The unit suite did not catch it because no test imports that file
+through the bundler.
+
+Fix: `2a7903989 fix(editor)` keeps the single import and adds
+`tests/unit/contextual_ai_input_imports.test.js`, a source-level check that
+rejects any duplicate import binding in the file (it failed with two
+`isComposingEvent` bindings before the fix and passes now).
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host.
