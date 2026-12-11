@@ -294,6 +294,18 @@ describe("first use as a guest", () => {
     const html = render({ isEmpty: true, signedIn: true, transcript: [] });
     expect(html).not.toContain("agent.firstUse.guest");
   });
+
+  it("keeps the trial greeting on the free trial model", () => {
+    const html = render({ isEmpty: true, signedIn: false, transcript: [], shownModelId: "credits::voo-trial" });
+    expect(html).toContain("agent.firstUse.guest");
+  });
+
+  it("does not promise a free trial on a VOO Cloud model that needs an account", () => {
+    // A guest cannot run this model: selecting it fails with notSignedIn, so
+    // "you can try VOO Cloud without an account" would be a false promise.
+    const html = render({ isEmpty: true, signedIn: false, transcript: [], shownModelId: "credits::gpt-6-luna" });
+    expect(html).not.toContain("agent.firstUse.guest");
+  });
 });
 
 describe("one trial line at a time", () => {

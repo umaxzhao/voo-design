@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { VOO_CLOUD_DEFAULT_AGENT_MODEL, VOO_TRIAL_MODEL_ID } from "../onboarding/account_defaults.js";
+import { PROVIDER_ID } from "../../../shared/providers.js";
 import PropTypes from "prop-types";
 import { ArrowUp, ChevronDown, History, PanelLeft, Pencil, Plus } from "lucide-react";
 import { getDesignBotById, getDesignBotRole } from "../../../shared/agent_persona.js";
@@ -127,6 +128,14 @@ export default function AgentPanelView({
   const [editingIndex, setEditingIndex] = useState(-1);
   const [editDraft, setEditDraft] = useState("");
   const suggestionKeys = resolvedBot.bot?.suggestionKeys ?? SUGGESTION_KEYS;
+  const isTrialModel =
+    shownModelId === VOO_CLOUD_DEFAULT_AGENT_MODEL ||
+    String(shownModelId).endsWith(`::${VOO_TRIAL_MODEL_ID}`) ||
+    shownModelId === VOO_TRIAL_MODEL_ID;
+  // A VOO Cloud model other than the trial one refuses a signed-out run, so the
+  // first-use greeting must not promise a free trial next to it.
+  const needsAccountModel =
+    String(shownModelId ?? "").startsWith(`${PROVIDER_ID.CREDITS}::`) && !isTrialModel;
   const handleComposerChange = (event) => {
     historyIndexRef.current = -1;
     historyDraftRef.current = "";
@@ -279,6 +288,7 @@ export default function AgentPanelView({
               {!signedIn &&
               creditsBalance == null &&
               !creditsError &&
+              !needsAccountModel &&
               guestHintKey(errorCode) !== "agent.guestHint.credits" ? (
                 <p
                   data-testid="agent-first-use-hint"
@@ -462,10 +472,7 @@ export default function AgentPanelView({
         </div>
       )}
       <StaleDocumentNotice notice={staleNotice} onDismiss={onDismissStaleNotice} t={t} />
-      {(shownModelId === VOO_CLOUD_DEFAULT_AGENT_MODEL ||
-        String(shownModelId).endsWith(`::${VOO_TRIAL_MODEL_ID}`) ||
-        shownModelId === VOO_TRIAL_MODEL_ID) &&
-      typeof creditsBalance === "number" ? (
+      {isTrialModel && typeof creditsBalance === "number" ? (
         <div
           data-testid="agent-credits-balance"
           className="mx-4 mb-2 text-[11px] text-neutral-400"
