@@ -734,6 +734,15 @@ await withEditorBrowser(
     await recentChip.click();
     assert.equal(await page.getByTestId("agent-skills-search").inputValue(), "poster", "a recent chip restores the query");
     await page.getByTestId("agent-skills-search-clear").click();
+    // A search that matched nothing is not worth remembering.
+    await page.getByTestId("agent-skills-search").fill("zzz-no-such-skill");
+    await page.waitForTimeout(800);
+    await page.getByTestId("agent-skills-search-clear").click();
+    assert.equal(
+      await page.getByTestId("agent-skills-recent").getByText("zzz-no-such-skill").count(),
+      0,
+      "an empty search is not remembered",
+    );
     await page.getByTestId("agent-skills-clear-history").click();
     assert.equal(await page.getByTestId("agent-skills-recent").count(), 0, "clearing history hides the chips");
 

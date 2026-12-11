@@ -524,19 +524,6 @@ export default function AgentSkillsSettings() {
   }, [query, collapsedGroups]);
 
   const commandRefs = useRef(new Map());
-  // Record a settled search so it can be re-run from the recent list.
-  useEffect(() => {
-    if (!query.trim()) return undefined;
-    const timer = setTimeout(() => {
-      const next = pushSearchHistory(searchHistoryRef.current, query);
-      if (next.join("\u0000") === searchHistoryRef.current.join("\u0000")) return;
-      const previous = searchHistoryRef.current;
-      searchHistoryRef.current = next;
-      setSearchHistory(next);
-      persist("agent.skillSearchHistory", next, previous, setSearchHistory);
-    }, 600);
-    return () => clearTimeout(timer);
-  }, [query]);
   const clearSearchHistory = () => {
     const previous = searchHistoryRef.current;
     searchHistoryRef.current = [];
@@ -962,6 +949,20 @@ export default function AgentSkillsSettings() {
     empty: skillsListEmpty,
   } = useMemo(() => filterSkillsList({ query, customSkills, translate: t }), [query, customSkills]);
   const groupCounts = skillGroupCounts({ visiblePresets, visibleCustomSkills, visiblePacks });
+  // Record a settled search so it can be re-run from the recent list.
+  useEffect(() => {
+    // Only remember searches that actually matched something.
+    if (!query.trim() || skillsListEmpty) return undefined;
+    const timer = setTimeout(() => {
+      const next = pushSearchHistory(searchHistoryRef.current, query);
+      if (next.join("\u0000") === searchHistoryRef.current.join("\u0000")) return;
+      const previous = searchHistoryRef.current;
+      searchHistoryRef.current = next;
+      setSearchHistory(next);
+      persist("agent.skillSearchHistory", next, previous, setSearchHistory);
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [query]);
   // A search that hides everything is announced once, not on every keystroke.
   const wasEmptyRef = useRef(false);
   useEffect(() => {
