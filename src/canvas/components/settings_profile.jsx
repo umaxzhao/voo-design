@@ -459,7 +459,7 @@ export default function ProfileSection() {
             onClick={() => setAvatarEditorOpen((open) => !open)}
             className="relative flex h-10 w-10 shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-neutral-800 text-xs font-medium text-neutral-100 outline-none ring-1 ring-white/10 transition-all hover:ring-[#a7ffd4]/60 focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/60"
           >
-            {initialsFor(displayName)}
+            <span aria-hidden="true">{initialsFor(displayName)}</span>
             {currentAvatar && !broken ? (
               <img
                 src={currentAvatar}

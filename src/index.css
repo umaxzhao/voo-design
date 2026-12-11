@@ -1478,7 +1478,7 @@ select {
   }
 }
 
-@media (max-width: 640px) and (hover: none) and (pointer: coarse) {
+@media (max-width: 768px) and (hover: none) and (pointer: coarse) {
   /* Prevent iOS automatic viewport auto-zoom when focusing inputs */
   input:focus,
   textarea:not([data-canvas-text-overlay]):focus,
@@ -1506,13 +1506,46 @@ select {
 /* Phones (narrow or touch-first, incl. landscape): keep the frame clear of the
    notch and home indicator. Mouse-driven desktop windows stay at padding 0
    above, so the green frame is unchanged there. */
-@media (max-width: 640px), (pointer: coarse) {
+@media (max-width: 768px), (pointer: coarse) {
   .app-root-frame:not([data-embed="true"]) {
     padding:
       env(safe-area-inset-top, 0px)
       max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))
       env(safe-area-inset-bottom, 0px)
       max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  }
+}
+
+/* Portalled overlays (settings, export) live outside .app-root-frame, so they
+   repeat the phone safe-area padding instead of inheriting it. The max()
+   keeps the existing spacing when there is no notch. */
+.editor-settings-overlay {
+  padding:
+    max(12px, env(safe-area-inset-top, 0px))
+    max(12px, env(safe-area-inset-right, 0px))
+    max(12px, env(safe-area-inset-bottom, 0px))
+    max(12px, env(safe-area-inset-left, 0px));
+}
+
+.editor-export-overlay {
+  padding:
+    max(16px, env(safe-area-inset-top, 0px))
+    max(16px, env(safe-area-inset-right, 0px))
+    max(16px, env(safe-area-inset-bottom, 0px))
+    max(16px, env(safe-area-inset-left, 0px));
+}
+
+@media (min-width: 768px) {
+  .editor-settings-overlay {
+    padding:
+      max(24px, env(safe-area-inset-top, 0px))
+      max(24px, env(safe-area-inset-right, 0px))
+      max(24px, env(safe-area-inset-bottom, 0px))
+      max(24px, env(safe-area-inset-left, 0px));
+  }
+
+  .editor-export-overlay {
+    padding-top: max(64px, env(safe-area-inset-top, 0px));
   }
 }
 

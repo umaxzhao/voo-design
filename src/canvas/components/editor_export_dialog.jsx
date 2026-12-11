@@ -205,7 +205,7 @@ export default function EditorExportDialog({
   return createPortal(
     <div
       data-testid="design-export-overlay"
-      className="fixed inset-0 z-[110] flex items-center justify-center sm:items-start sm:justify-end p-4 sm:pt-16"
+      className="editor-export-overlay fixed inset-0 z-[110] flex items-center justify-center sm:items-start sm:justify-end"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -216,7 +216,7 @@ export default function EditorExportDialog({
         aria-modal="true"
         aria-labelledby="design-export-title"
         data-testid="design-export-dialog"
-        className="ui-scroll flex max-h-[calc(100dvh-80px)] w-64 max-w-full flex-col gap-3 overflow-y-auto rounded-3xl bg-neutral-900 p-4 font-mono shadow-menu"
+        className="ui-scroll flex max-h-full w-64 max-w-full flex-col gap-3 overflow-y-auto rounded-3xl bg-neutral-900 p-4 font-mono shadow-menu"
       >
         <h2 id="design-export-title" className="text-xs text-neutral-200">
           {t("editor.exportTitle")}

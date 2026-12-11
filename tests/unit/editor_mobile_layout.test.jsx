@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { subscribeToNarrowViewport } from "../../src/canvas/use_is_narrow.js";
+import { MOBILE_LAYOUT_MAX_WIDTH, MOBILE_LAYOUT_QUERY } from "../../src/shared/viewport_breakpoints.js";
 
 describe("mobile editor layout", () => {
   it("updates the narrow hook when matchMedia changes", () => {
@@ -21,9 +23,50 @@ describe("mobile editor layout", () => {
     expect(listeners.size).toBe(0);
   });
 
+  it("does not leave a 640px mobile cutoff anywhere in the CSS", () => {
+    const files = [];
+    const walk = (dir) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else if (entry.name.endsWith(".css")) files.push(path);
+      }
+    };
+    walk("src");
+    expect(files.length).toBeGreaterThan(20);
+    const offenders = files.filter((file) => readFileSync(file, "utf8").includes("640px"));
+    expect(offenders).toEqual([]);
+  });
+
+  it("routes the phone-width JS checks through the shared breakpoint", () => {
+    for (const path of [
+      "src/canvas/components/editor_hooks/use_mobile_quickbar_portal.js",
+      "src/canvas/components/welcome_dashboard/use_welcome_sidebar_state.js",
+      "src/canvas/components/editor_properties/colour_swatch.jsx",
+      "src/canvas/components/editor_layers_resize.jsx",
+    ]) {
+      const source = readFileSync(path, "utf8");
+      expect(source).toContain("MOBILE_LAYOUT");
+      expect(source).not.toMatch(/innerWidth\s*[<>=]+\s*640|max-width:\s*640/);
+    }
+  });
+
+  it("uses one 768px mobile cutoff in the layout CSS and the JS hooks", () => {
+    const css = readFileSync("src/canvas/components/editor_mobile_layout.css", "utf8");
+    const breakpoints = [...css.matchAll(/@media \(max-width: (\d+)px\)/g)].map((match) => Number(match[1]));
+    expect(breakpoints.length).toBeGreaterThan(0);
+    expect(new Set(breakpoints)).toEqual(new Set([MOBILE_LAYOUT_MAX_WIDTH]));
+    expect(MOBILE_LAYOUT_QUERY).toBe("(max-width: 768px)");
+    const narrow = readFileSync("src/canvas/use_is_narrow.js", "utf8");
+    expect(narrow).toContain("MOBILE_LAYOUT_QUERY");
+    const app = readFileSync("src/App.jsx", "utf8");
+    expect(app).toContain("MOBILE_LAYOUT_QUERY");
+    expect(app).not.toContain('"(max-width: 768px)"');
+  });
+
   it("uses the desktop visibility signal to expand layers when properties are absent", async () => {
     const css = (readFileSync("src/canvas/components/editor_mobile_layout.css", "utf8") + readFileSync("src/canvas/components/editor_compact_layout.css", "utf8")).replace(/\s+/g, " ");
-    expect(css).toContain("max-width: 640px");
+    expect(css).toContain(`max-width: ${MOBILE_LAYOUT_MAX_WIDTH}px`);
     expect(css).toContain("height: 55%");
     expect(css).toContain("height: calc(81.818% - var(--editor-mobile-panel-gap))");
     expect(css).toContain('data-properties-open="true"');
@@ -66,7 +109,7 @@ describe("mobile editor layout", () => {
 
   it("keeps the desktop panel rules outside narrow media styling", () => {
     const css = (readFileSync("src/canvas/components/editor_mobile_layout.css", "utf8") + readFileSync("src/canvas/components/editor_compact_layout.css", "utf8")).replace(/\s+/g, " ");
-    const desktopRules = css.slice(0, css.indexOf("@media (max-width: 640px)"));
+    const desktopRules = css.slice(0, css.indexOf(`@media (max-width: ${MOBILE_LAYOUT_MAX_WIDTH}px)`));
     expect(desktopRules).not.toContain('[data-testid="editor-layers-panel"]');
     expect(desktopRules).not.toContain('[data-testid="editor-properties-panel"]');
     expect(css).not.toContain("@media (min-width");

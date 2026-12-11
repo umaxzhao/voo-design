@@ -341,7 +341,7 @@ export default function AgentPanelView({
       )}
       <form ref={composerRef} onSubmit={onSubmit} onPaste={references?.onPaste} className="prompt-composer agent-composer relative mx-3 shrink-0 mb-3 rounded-2xl p-3">
         {references && <PromptImageAttachments references={references} t={t} />}
-        {references && <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple aria-label={t("welcome.prompt.addAttachment")} className="sr-only" onChange={(event) => { void references.addFiles(event.target.files); event.target.value = ""; }} />}
+        {references && <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple tabIndex={-1} aria-label={t("welcome.prompt.addAttachment")} className="sr-only" onChange={(event) => { void references.addFiles(event.target.files); event.target.value = ""; }} />}
         <AgentContextChip context={activeContext} onDetach={() => setActiveContext(null)} t={t} />
         {modelMenuOpen && (
           <AgentModelMenu currentModel={currentModel} groups={modelGroups}

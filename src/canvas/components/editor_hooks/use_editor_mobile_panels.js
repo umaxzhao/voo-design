@@ -1,6 +1,7 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMobileCanvasGestures } from "../use_mobile_canvas_gestures.js";
 import { zoomCameraAt } from "../image_editor_helpers.js";
+import { useDesignStore } from "../../../store/design_store.js";
 
 /** Keep touch panel gestures and canvas pinch routing in one lifecycle. */
 export function useEditorMobilePanels({
@@ -43,6 +44,10 @@ export function useEditorMobilePanels({
     };
     motion.frame = requestAnimationFrame(step);
   }, [setEditorCamera]);
+  // Touch delivers two pointermove events per frame (one per finger). Compose
+  // the camera locally and publish it once per animation frame: the composed
+  // camera is identical, but React renders half as often.
+  const pinchFrameRef = useRef(null);
   const applyMobilePinch = useCallback(
     ({ isStart, isEnd, cancelled, factor, centerX, centerY, deltaX, deltaY }) => {
       if (isEnd) {
@@ -51,6 +56,13 @@ export function useEditorMobilePanels({
       }
       if (isStart) {
         stopPinchInertia();
+        const queued = pinchFrameRef.current;
+        if (queued?.frame) {
+          cancelAnimationFrame(queued.frame);
+          queued.frame = 0;
+          if (queued.camera) setEditorCamera(queued.camera);
+          queued.camera = null;
+        }
         panGestureRef.current = null;
         if (freeStageRef.current) {
           freeStageRef.current.style.cursor = "default";
@@ -72,14 +84,26 @@ export function useEditorMobilePanels({
       }
       motion.last = now;
       if (multi) {
-        setEditorCamera((previous) => {
-          const zoomed = zoomCameraAt(previous, factor, point);
-          return {
-            ...zoomed,
-            panX: zoomed.panX + deltaX,
-            panY: zoomed.panY + deltaY,
-          };
-        });
+        const queued = pinchFrameRef.current ?? { camera: null, frame: 0 };
+        const zoomed = zoomCameraAt(
+          queued.camera ?? useDesignStore.getState().editorCamera,
+          factor,
+          point,
+        );
+        queued.camera = {
+          ...zoomed,
+          panX: zoomed.panX + deltaX,
+          panY: zoomed.panY + deltaY,
+        };
+        if (!queued.frame) {
+          queued.frame = requestAnimationFrame(() => {
+            queued.frame = 0;
+            const camera = queued.camera;
+            queued.camera = null;
+            if (camera) setEditorCamera(camera);
+          });
+        }
+        pinchFrameRef.current = queued;
         return;
       }
       engine?.zoomAt?.(factor, point);
@@ -87,6 +111,10 @@ export function useEditorMobilePanels({
     },
     [engine, multi, setEditorCamera, freeStageRef, editorRootRef, panGestureRef, spaceRef, startPinchInertia, stopPinchInertia],
   );
+  useEffect(() => () => {
+    const queued = pinchFrameRef.current;
+    if (queued?.frame) cancelAnimationFrame(queued.frame);
+  }, []);
   const mobileCanvasGestures = useMobileCanvasGestures(undo, applyMobilePinch, redo);
   const mobilePanelDragRef = useRef(null);
   const suppressPanelClickRef = useRef(false);

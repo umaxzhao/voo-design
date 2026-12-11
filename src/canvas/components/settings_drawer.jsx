@@ -86,7 +86,7 @@ export default function SettingsDrawer({
   return createPortal(
     <div
       role="presentation"
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-6"
+      className="editor-settings-overlay fixed inset-0 z-[120] flex items-center justify-center bg-black/70 backdrop-blur-sm"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) {
           onClose?.();
@@ -100,7 +100,7 @@ export default function SettingsDrawer({
         aria-modal="true"
         aria-label={title}
         data-testid="settings-drawer"
-        className="relative flex h-[min(760px,90dvh)] w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#161616] text-neutral-200 shadow-panel"
+        className="relative flex h-[min(760px,90dvh)] max-h-full w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#161616] text-neutral-200 shadow-panel"
       >
         <button
           type="button"

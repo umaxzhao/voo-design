@@ -71,6 +71,7 @@
     "@voo/canvas-core": "file:vendor/voo-canvas-core",
     "ag-psd": "^31.0.2",
     "autoprefixer": "^10.4.20",
+    "axe-core": "^4.14.1",
     "canvaskit-wasm": "^0.41.1",
     "concurrently": "^9.0.1",
     "electron": "^43.4.0",

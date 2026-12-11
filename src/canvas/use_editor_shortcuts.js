@@ -20,20 +20,17 @@ const EDITOR_NATIVE_CONTROL_SELECTOR =
 const useShortcutLifecycle = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /**
- * Tab is reserved for showing/hiding the side panels on the editor page; it
- * must not walk focus into layers or other canvas objects. Text entry,
- * non-text controls, dialogs and menus keep their native keys.
+ * Chrome shortcuts stay outside the tool pipeline: Cmd/Ctrl+\ hides or shows
+ * the side panels (Tab is reserved for focus navigation), while text fields,
+ * native controls and open modals keep the key for themselves.
  */
-function handlePanelTab(event, context) {
-  if (!context.onTogglePanels || context.modalOpen) return false;
-  if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return false;
-  if (event.key !== "Tab" || event.isComposing) return false;
-  if (
-    event.target.closest?.(
-      "[data-presentation-overlay], [data-modal-overlay], [data-floating-surface], [role='dialog'], [role='menu'], [data-settings-drawer], [data-testid='editor-layers-panel'], [data-testid='editor-properties-panel']",
-    )
-  )
-    return false;
+function handleChromeShortcut(event, context) {
+  const isPanelToggle =
+    (event.metaKey || event.ctrlKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    (event.code === "Backslash" || event.key === "\\");
+  if (!isPanelToggle || !context.onTogglePanels || context.modalOpen) return false;
   if (isTextEditingTarget(event.target) || isNonTextControlTarget(event.target)) return false;
   event.preventDefault();
   event.stopImmediatePropagation();
@@ -57,7 +54,7 @@ function routeKeyDown(event, context) {
 /** Register capture listeners once per engine, while callbacks stay current. */
 export function useEditorShortcuts(options) {
   const { engine, enabled = true, tool, canvasType: propCanvasType = null,
-    targetNodeId = null, modalOpen = false, onTogglePanels } = options;
+    targetNodeId = null, modalOpen = false } = options;
   const currentCanvasType = propCanvasType ?? engine?.doc?.canvasType ??
     (typeof engine?.getCanvasType === "function" ? engine.getCanvasType() : null) ??
     (typeof engine?.getDocument === "function" ? engine.getDocument()?.canvasType : null);
@@ -103,10 +100,11 @@ export function useEditorShortcuts(options) {
 
   useShortcutLifecycle(() => {
     if (!enabled) return undefined;
-    // One capture keydown listener owns every editor shortcut, including Tab.
-    // It reads the live engine so switching documents never re-registers it.
+    // One capture keydown listener owns every editor shortcut. Tab is never
+    // claimed here so an external keyboard can move focus through the chrome;
+    // it reads the live engine so switching documents never re-registers it.
     const onKeyDown = (event) => {
-      if (handlePanelTab(event, latestRef.current)) return;
+      if (handleChromeShortcut(event, latestRef.current)) return;
       routeKeyDown(event, latestRef.current);
     };
     const onKeyUp = (event) => {

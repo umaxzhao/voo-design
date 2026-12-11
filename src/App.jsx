@@ -1,5 +1,6 @@
 import { confirmAction } from "./canvas/components/confirm_action_service.js";
 import ConfirmActionHost from "./canvas/components/confirm_action_host.jsx";
+import { MOBILE_LAYOUT_QUERY } from "./shared/viewport_breakpoints.js";
 import React, { useEffect, useRef, useState, Suspense, lazy } from "react";
 import { Pencil } from "lucide-react";
 import ReleaseUI from "./release_ui.jsx";
@@ -66,7 +67,7 @@ export default function App() {
   const setMobileToolsOpen = useDesignStore((s) => s.setMobileToolsOpen);
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia("(max-width: 768px)").matches
+      ? window.matchMedia(MOBILE_LAYOUT_QUERY).matches
       : false,
   );
   const [mobileCanvasPct, setMobileCanvasPct] = useState(64);
@@ -74,7 +75,7 @@ export default function App() {
   const splitDragRef = useRef(null);
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
-    const mq = window.matchMedia("(max-width: 768px)");
+    const mq = window.matchMedia(MOBILE_LAYOUT_QUERY);
     const sync = () => setIsMobileViewport(mq.matches);
     sync();
     mq.addEventListener?.("change", sync);
@@ -408,6 +409,25 @@ export default function App() {
             </div>
           </div>
         </div>
+        {/* Zero-height anchor at the canvas edge: the perch sits above the
+            split handle, so its DOM order matches its visual order. */}
+        {mobileBotSplit && (
+          <div className="relative h-0 shrink-0">
+            <button
+              type="button"
+              data-testid="mobile-bot-perch"
+              aria-label={t("agent.bot.switch")}
+              title={activeBot?.bot?.codename || "Voo"}
+              onClick={() => {
+                const trigger = workspaceRef.current?.querySelector('[data-testid="design-bot-trigger"]');
+                trigger?.click();
+              }}
+              className="mobile-bot-perch hidden"
+            >
+              <DesignBotAvatar bot={activeBot} size={52} animated />
+            </button>
+          </div>
+        )}
         {mobileSplit && (
           <button
             type="button"
@@ -438,21 +458,6 @@ export default function App() {
                   : "hidden"
               }
             >
-              {mobileBotSplit && (
-                <button
-                  type="button"
-                  data-testid="mobile-bot-perch"
-                  aria-label={t("agent.bot.switch")}
-                  title={activeBot?.bot?.codename || "Voo"}
-                  onClick={() => {
-                    const trigger = workspaceRef.current?.querySelector('[data-testid="design-bot-trigger"]');
-                    trigger?.click();
-                  }}
-                  className="mobile-bot-perch hidden"
-                >
-                  <DesignBotAvatar bot={activeBot} size={52} animated />
-                </button>
-              )}
               <Suspense fallback={null}>
                 <CanvasAgentPanel
                   onClose={() => {

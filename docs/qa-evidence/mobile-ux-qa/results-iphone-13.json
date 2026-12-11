@@ -1,0 +1,1067 @@
+{
+  "device": "iPhone 13",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "results": [
+    {
+      "id": "W1",
+      "area": "first-screen",
+      "name": "Welcome screen has no horizontal overflow",
+      "status": "PASS",
+      "note": "{\"innerWidth\":390,\"scrollWidth\":390,\"bodyScrollWidth\":390,\"scrollX\":0}",
+      "evidence": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "scrollX": 0
+      },
+      "ms": 126
+    },
+    {
+      "id": "W2",
+      "area": "first-screen",
+      "name": "Welcome primary actions are present",
+      "status": "PASS",
+      "note": "{\"prompt\":1,\"create\":1,\"switcher\":1,\"settings\":1,\"categories\":8}",
+      "evidence": {
+        "prompt": 1,
+        "create": 1,
+        "switcher": 1,
+        "settings": 1,
+        "categories": 8
+      },
+      "ms": 15
+    },
+    {
+      "id": "W3",
+      "area": "first-screen",
+      "name": "Welcome controls meet 44px target size",
+      "status": "FAIL",
+      "note": "3/18 below 44px",
+      "evidence": [
+        {
+          "label": "Back to canvas",
+          "testid": null,
+          "role": "button",
+          "w": 100,
+          "h": 28,
+          "below44": true
+        },
+        {
+          "label": "Open projects",
+          "testid": "mobile-project-switcher",
+          "role": "button",
+          "w": 127,
+          "h": 28,
+          "below44": true
+        },
+        {
+          "label": "More actions",
+          "testid": null,
+          "role": "button",
+          "w": 36,
+          "h": 36,
+          "below44": true
+        }
+      ],
+      "ms": 2
+    },
+    {
+      "id": "W4",
+      "area": "first-screen",
+      "name": "Prompt accepts text and category chips select",
+      "status": "PASS",
+      "note": "value=mobile qa probe posterChecked=true",
+      "evidence": null,
+      "ms": 121
+    },
+    {
+      "id": "E1",
+      "area": "first-screen",
+      "name": "Editor has no horizontal overflow",
+      "status": "PASS",
+      "note": "{\"innerWidth\":390,\"scrollWidth\":390,\"bodyScrollWidth\":390,\"scrollX\":0}",
+      "evidence": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "scrollX": 0
+      },
+      "ms": 105
+    },
+    {
+      "id": "E2",
+      "area": "first-screen",
+      "name": "Canvas is visible and usable with the agent sheet open",
+      "status": "PASS",
+      "note": "canvas 386x433 at y=44; agent sheet {\"y\":573,\"h\":265}",
+      "evidence": {
+        "stage": {
+          "x": 2,
+          "y": 44,
+          "w": 386,
+          "h": 432.71875
+        },
+        "sheet": {
+          "y": 573,
+          "h": 265
+        }
+      },
+      "ms": 2
+    },
+    {
+      "id": "E3",
+      "area": "first-screen",
+      "name": "Editor chrome exposes project switcher, tools, comments, more, settings",
+      "status": "PASS",
+      "note": "{\"mobile-project-switcher\":1,\"mobile-tools-toggle\":1,\"editor-comments-toggle\":1,\"more\":1,\"settings\":1}",
+      "evidence": {
+        "mobile-project-switcher": 1,
+        "mobile-tools-toggle": 1,
+        "editor-comments-toggle": 1,
+        "more": 1,
+        "settings": 1
+      },
+      "ms": 4
+    },
+    {
+      "id": "E4",
+      "area": "first-screen",
+      "name": "Editor titlebar controls meet 44px target size",
+      "status": "FAIL",
+      "note": "4/5 titlebar controls below 44px",
+      "evidence": [
+        {
+          "label": "Home / Welcome",
+          "testid": null,
+          "role": "button",
+          "w": 100,
+          "h": 28,
+          "below44": true
+        },
+        {
+          "label": "Open projects",
+          "testid": "mobile-project-switcher",
+          "role": "button",
+          "w": 93,
+          "h": 28,
+          "below44": true
+        },
+        {
+          "label": "More actions",
+          "testid": null,
+          "role": "button",
+          "w": 36,
+          "h": 36,
+          "below44": true
+        },
+        {
+          "label": "Settings",
+          "testid": null,
+          "role": "button",
+          "w": 36,
+          "h": 36,
+          "below44": true
+        }
+      ],
+      "ms": 1
+    },
+    {
+      "id": "P1",
+      "area": "panels",
+      "name": "Tools sheet opens with tool row, undo/redo, layers and properties",
+      "status": "PASS",
+      "note": "tools=12 layers=1 props=1",
+      "evidence": null,
+      "ms": 107
+    },
+    {
+      "id": "P2",
+      "area": "panels",
+      "name": "Tool row is horizontally scrollable so every tool is reachable",
+      "status": "PASS",
+      "note": "{\"scrollWidth\":406,\"clientWidth\":283,\"overflowX\":\"auto\",\"dropperX\":390,\"afterScroll\":267}",
+      "evidence": {
+        "scrollWidth": 406,
+        "clientWidth": 283,
+        "overflowX": "auto",
+        "dropperX": 390,
+        "afterScroll": 267
+      },
+      "ms": 305
+    },
+    {
+      "id": "P3",
+      "area": "panels",
+      "name": "Mobile edit-sheet controls meet 44px target size",
+      "status": "FAIL",
+      "note": "32/32 edit-sheet controls below 44px",
+      "evidence": [
+        {
+          "label": "Select",
+          "testid": "mobile-tool-select",
+          "role": "button",
+          "w": 32,
+          "h": 32,
+          "below44": true
+        },
+        {
+          "label": "Hand",
+          "testid": "mobile-tool-hand",
+          "role": "button",
+          "w": 32,
+          "h": 32,
+          "below44": true
+        },
+        {
+          "label": "Frame",
+          "testid": "mobile-tool-frame",
+          "role": "button",
+          "w": 32,
+          "h": 32,
+          "below44": true
+        },
+        {
+          "label": "Rectangle",
+          "testid": "mobile-tool-rect",
+          "role": "button",
+          "w": 32,
+          "h": 32,
+          "below44": true
+        },
+        {
+          "label": "Ellipse",
+          "testid": "mobile-tool-ellipse",
+          "role": "button",
+          "w": 32,
+          "h": 32,
+          "below44": true
+        },
+        {
+          "label": "Text",
+          "testid": "mobile-tool-text",
+          "role": "button",
+          "w": 32,
+          "h": 32,
+          "below44": true
+        },
+        {
+          "label": "Pen",
+          "testid": "mobile-tool-pen",
+          "role": "button",
+          "w": 32,
+          "h": 32,
+          "below44": true
+        },
+        {
+          "label": "Brush",
+          "testid": "mobile-tool-brush",
+          "role": "button",
+          "w": 32,
+          "h": 32,
+          "below44": true
+        },
+        {
+          "label": "Eraser",
+          "testid": "mobile-tool-eraser",
+          "role": "button",
+          "w": 32,
+          "h": 32,
+          "below44": true
+        },
+        {
+          "label": "Marquee",
+          "testid": "mobile-tool-marquee",
+          "role": "button",
+          "w": 32,
+          "h": 32,
+          "below44": true
+        },
+        {
+          "label": "Crop",
+          "testid": "mobile-tool-crop",
+          "role": "button",
+          "w": 32,
+          "h": 32,
+          "below44": true
+        },
+        {
+          "label": "Eyedropper",
+          "testid": "mobile-tool-dropper",
+          "role": "button",
+          "w": 32,
+          "h": 32,
+          "below44": true
+        },
+        {
+          "label": "Undo",
+          "testid": null,
+          "role": "button",
+          "w": 32,
+          "h": 32,
+          "below44": true
+        },
+        {
+          "label": "Redo",
+          "testid": null,
+          "role": "button",
+          "w": 32,
+          "h": 32,
+          "below44": true
+        },
+        {
+          "label": "Text 1",
+          "testid": null,
+          "role": "button",
+          "w": 143,
+          "h": 28,
+          "below44": true
+        },
+        {
+          "label": "Hide layer",
+          "testid": null,
+          "role": "button",
+          "w": 20,
+          "h": 20,
+          "below44": true
+        },
+        {
+          "label": "Lock layer",
+          "testid": null,
+          "role": "button",
+          "w": 20,
+          "h": 20,
+          "below44": true
+        },
+        {
+          "label": "Ellipse 1",
+          "testid": null,
+          "role": "button",
+          "w": 143,
+          "h": 28,
+          "below44": true
+        },
+        {
+          "label": "Hide layer",
+          "testid": null,
+          "role": "button",
+          "w": 20,
+          "h": 20,
+          "below44": true
+        },
+        {
+          "label": "Lock layer",
+          "testid": null,
+          "role": "button",
+          "w": 20,
+          "h": 20,
+          "below44": true
+        },
+        {
+          "label": "Rect 1",
+          "testid": null,
+          "role": "button",
+          "w": 143,
+          "h": 28,
+          "below44": true
+        },
+        {
+          "label": "Hide layer",
+          "testid": null,
+          "role": "button",
+          "w": 20,
+          "h": 20,
+          "below44": true
+        },
+        {
+          "label": "Lock layer",
+          "testid": null,
+          "role": "button",
+          "w": 20,
+          "h": 20,
+          "below44": true
+        },
+        {
+          "label": "Frame 1",
+          "testid": null,
+          "role": "button",
+          "w": 143,
+          "h": 28,
+          "below44": true
+        },
+        {
+          "label": "Hide layer",
+          "testid": null,
+          "role": "button",
+          "w": 20,
+          "h": 20,
+          "below44": true
+        },
+        {
+          "label": "Lock layer",
+          "testid": null,
+          "role": "button",
+          "w": 20,
+          "h": 20,
+          "below44": true
+        },
+        {
+          "label": "#FFFFFF",
+          "testid": null,
+          "role": "button",
+          "w": 20,
+          "h": 20,
+          "below44": true
+        },
+        {
+          "label": "#D4D4D4",
+          "testid": null,
+          "role": "button",
+          "w": 20,
+          "h": 20,
+          "below44": true
+        },
+        {
+          "label": "#525252",
+          "testid": null,
+          "role": "button",
+          "w": 20,
+          "h": 20,
+          "below44": true
+        },
+        {
+          "label": "#171717",
+          "testid": null,
+          "role": "button",
+          "w": 20,
+          "h": 20,
+          "below44": true
+        }
+      ],
+      "ms": 833
+    },
+    {
+      "id": "P4",
+      "area": "panels",
+      "name": "Layers list shows document nodes and a row tap selects",
+      "status": "PASS",
+      "note": "selected=[\"ellipse-1\"] layers=\"Layers | Text 1 | Ellipse 1 | Rect 1 | Frame 1\"",
+      "evidence": null,
+      "ms": 452
+    },
+    {
+      "id": "P5",
+      "area": "panels",
+      "name": "Properties X field edits the selected node",
+      "status": "PASS",
+      "note": "node={\"x\":150,\"y\":80,\"w\":120,\"h\":80}",
+      "evidence": null,
+      "ms": 1061
+    },
+    {
+      "id": "P6",
+      "area": "panels",
+      "name": "Layer visibility toggle hides the node",
+      "status": "PASS",
+      "note": "visible=false",
+      "evidence": null,
+      "ms": 757
+    },
+    {
+      "id": "P7",
+      "area": "panels",
+      "name": "Split handle touch-drag resizes the canvas/agent split",
+      "status": "PASS",
+      "note": "handle={\"x\":195,\"y\":563.71875,\"h\":18,\"w\":386} before={\"y\":573,\"h\":265} after={\"y\":461,\"h\":377}",
+      "evidence": {
+        "handle": {
+          "x": 195,
+          "y": 563.71875,
+          "h": 18,
+          "w": 386
+        },
+        "before": {
+          "y": 573,
+          "h": 265
+        },
+        "after": {
+          "y": 461,
+          "h": 377
+        }
+      },
+      "ms": 1599
+    },
+    {
+      "id": "P8",
+      "area": "panels",
+      "name": "Collapse panel button hides the agent sheet and exposes the FAB",
+      "status": "PASS",
+      "note": "agent panel 1 -> 0, fab=1",
+      "evidence": null,
+      "ms": 1204
+    },
+    {
+      "id": "P9",
+      "area": "panels",
+      "name": "Bot FAB reopens the agent panel",
+      "status": "FAIL",
+      "note": "FAB not available",
+      "evidence": null,
+      "ms": 516
+    },
+    {
+      "id": "T1",
+      "area": "touch",
+      "name": "One-finger drag moves a shape",
+      "status": "PASS",
+      "note": "zoom=1.000 before={\"x\":32,\"y\":-30,\"w\":120,\"h\":70} after={\"x\":82,\"y\":10,\"w\":120,\"h\":70} screenDelta=(50,40)",
+      "evidence": {
+        "before": {
+          "x": 32,
+          "y": -30,
+          "w": 120,
+          "h": 70
+        },
+        "after": {
+          "x": 82,
+          "y": 10,
+          "w": 120,
+          "h": 70
+        }
+      },
+      "ms": 2152
+    },
+    {
+      "id": "T2",
+      "area": "touch",
+      "name": "Two-finger pinch zooms the canvas",
+      "status": "PASS",
+      "note": "zoom 0.5510 -> 1.6530 (x3.00)",
+      "evidence": {
+        "before": 0.5509999999999998,
+        "after": 1.6529999999999996
+      },
+      "ms": 2162
+    },
+    {
+      "id": "T3",
+      "area": "touch",
+      "name": "Two-finger pan moves the viewport",
+      "status": "FAIL",
+      "note": "before={\"zoom\":1.6529999999999996,\"panX\":0,\"panY\":0} after={\"zoom\":1.6529999999999996,\"panX\":0,\"panY\":0}",
+      "evidence": {
+        "before": {
+          "zoom": 1.6529999999999996,
+          "panX": 0,
+          "panY": 0
+        },
+        "after": {
+          "zoom": 1.6529999999999996,
+          "panX": 0,
+          "panY": 0
+        }
+      },
+      "ms": 1769
+    },
+    {
+      "id": "T4",
+      "area": "touch",
+      "name": "One-finger drag on empty canvas starts a marquee with Select tool",
+      "status": "PASS",
+      "note": "selected=[\"rect-1\"]",
+      "evidence": {
+        "selected": [
+          "rect-1"
+        ]
+      },
+      "ms": 2343
+    },
+    {
+      "id": "T5",
+      "area": "touch",
+      "name": "Hand tool one-finger drag pans the canvas",
+      "status": "FAIL",
+      "note": "before={\"zoom\":1.6529999999999996,\"panX\":0,\"panY\":0} after={\"zoom\":1.6529999999999996,\"panX\":0,\"panY\":0}",
+      "evidence": {
+        "before": {
+          "zoom": 1.6529999999999996,
+          "panX": 0,
+          "panY": 0
+        },
+        "after": {
+          "zoom": 1.6529999999999996,
+          "panX": 0,
+          "panY": 0
+        }
+      },
+      "ms": 3347
+    },
+    {
+      "id": "T6",
+      "area": "touch",
+      "name": "Double-tap on a text layer enters text editing",
+      "status": "PASS",
+      "note": "editingTextId=null textarea=1",
+      "evidence": {
+        "editing": null,
+        "textareas": 1
+      },
+      "ms": 2285
+    },
+    {
+      "id": "T7",
+      "area": "touch",
+      "name": "Long-press on a shape opens a canvas context menu",
+      "status": "FAIL",
+      "note": "menus before=0 after=0; no canvas long-press handler in source (only onContextMenu on layer rows)",
+      "evidence": {
+        "before": 0,
+        "after": 0
+      },
+      "ms": 2844
+    },
+    {
+      "id": "T8",
+      "area": "touch",
+      "name": "Long-press on a layer row opens the layer menu",
+      "status": "PARTIAL",
+      "note": "visible menus after long-press on layer row=0; touch long-press does not synthesize contextmenu in headless CDP, and the row only implements onContextMenu (right-click), so this cannot be confirmed either way (row is 28px tall)",
+      "evidence": {
+        "menus": 0
+      },
+      "ms": 3766
+    },
+    {
+      "id": "T9",
+      "area": "touch",
+      "name": "Two-finger tap performs undo",
+      "status": "PASS",
+      "note": "before={\"x\":525,\"y\":85,\"w\":73,\"h\":42} moved={\"x\":564,\"y\":104,\"w\":73,\"h\":42} undone={\"x\":525,\"y\":85,\"w\":73,\"h\":42}",
+      "evidence": {
+        "before": {
+          "x": 525,
+          "y": 85,
+          "w": 73,
+          "h": 42
+        },
+        "moved": {
+          "x": 564,
+          "y": 104,
+          "w": 73,
+          "h": 42
+        },
+        "undone": {
+          "x": 525,
+          "y": 85,
+          "w": 73,
+          "h": 42
+        }
+      },
+      "ms": 3608
+    },
+    {
+      "id": "T10",
+      "area": "touch",
+      "name": "Canvas gestures do not scroll or zoom the page itself",
+      "status": "PASS",
+      "note": "{\"scrollX\":0,\"scrollY\":0,\"scale\":1}",
+      "evidence": null,
+      "ms": 1464
+    },
+    {
+      "id": "F1",
+      "area": "file-io",
+      "name": "PNG export downloads a file",
+      "status": "PASS",
+      "note": "downloaded Design 1.png",
+      "evidence": null,
+      "ms": 2133
+    },
+    {
+      "id": "F2",
+      "area": "file-io",
+      "name": "Export dialog fits the viewport and exposes all formats",
+      "status": "PASS",
+      "note": "{\"rect\":{\"x\":67,\"y\":86,\"w\":256,\"h\":673,\"right\":323},\"missing\":[],\"below44\":\"8/17\"}",
+      "evidence": {
+        "rect": {
+          "x": 67,
+          "y": 86,
+          "w": 256,
+          "h": 673,
+          "right": 323,
+          "bottom": 759,
+          "labels": [
+            "Page / Entire frame",
+            "Selected layers",
+            "PNG (lossless)",
+            "JPEG",
+            "WebP",
+            "SVG",
+            "PSD (layered)",
+            "PDF (raster)",
+            "Figma (.fig)",
+            "MP4",
+            "WebM",
+            "HTML project (ZIP)",
+            "1×",
+            "2×",
+            "3×",
+            "Cancel",
+            "Export"
+          ]
+        },
+        "missing": [],
+        "below44": [
+          {
+            "label": "JPEG",
+            "testid": null,
+            "role": "button",
+            "w": 43,
+            "h": 44,
+            "below44": true
+          },
+          {
+            "label": "WebP",
+            "testid": null,
+            "role": "button",
+            "w": 43,
+            "h": 44,
+            "below44": true
+          },
+          {
+            "label": "SVG",
+            "testid": null,
+            "role": "button",
+            "w": 36,
+            "h": 44,
+            "below44": true
+          },
+          {
+            "label": "MP4",
+            "testid": null,
+            "role": "button",
+            "w": 36,
+            "h": 44,
+            "below44": true
+          },
+          {
+            "label": "WebM",
+            "testid": null,
+            "role": "button",
+            "w": 43,
+            "h": 44,
+            "below44": true
+          },
+          {
+            "label": "1×",
+            "testid": null,
+            "role": "button",
+            "w": 38,
+            "h": 44,
+            "below44": true
+          },
+          {
+            "label": "2×",
+            "testid": null,
+            "role": "button",
+            "w": 38,
+            "h": 44,
+            "below44": true
+          },
+          {
+            "label": "3×",
+            "testid": null,
+            "role": "button",
+            "w": 38,
+            "h": 44,
+            "below44": true
+          }
+        ]
+      },
+      "ms": 1720
+    },
+    {
+      "id": "F3",
+      "area": "file-io",
+      "name": "Import a PNG through the More menu (input fallback) and place it",
+      "status": "PASS",
+      "note": "nodes 2 -> 3 (rect,text,image); save=Unsaved",
+      "evidence": [
+        {
+          "id": "rect-1",
+          "kind": "rect"
+        },
+        {
+          "id": "text-1",
+          "kind": "text"
+        },
+        {
+          "id": "4eac158c-5b58-4451-b206-9ced52d34274",
+          "kind": "image"
+        }
+      ],
+      "ms": 3141
+    },
+    {
+      "id": "F4",
+      "area": "file-io",
+      "name": "Edits persist across reload (crash draft / project reopen)",
+      "status": "PASS",
+      "note": "saveStatus=\"Unsaved\" nodes [\"rect\",\"text\",\"image\"] -> [\"rect\",\"text\",\"image\"]; status never reaches Saved in the browser build",
+      "evidence": {
+        "save": "Unsaved",
+        "nodesBefore": [
+          "rect",
+          "text",
+          "image"
+        ],
+        "nodesAfter": [
+          "rect",
+          "text",
+          "image"
+        ],
+        "ready": true
+      },
+      "ms": 26309
+    },
+    {
+      "id": "F5",
+      "area": "ai",
+      "name": "AI composer accepts input and send state toggles",
+      "status": "PASS",
+      "note": "text=\"mobile qa probe\" sendDisabled=false",
+      "evidence": null,
+      "ms": 492
+    },
+    {
+      "id": "F6",
+      "area": "ai",
+      "name": "Bot menu opens and Escape closes it",
+      "status": "PASS",
+      "note": "open=1 closed=0 menuTargetsBelow44=7/14",
+      "evidence": [
+        {
+          "label": "Customize canvas bots",
+          "testid": "design-bot-pin-general",
+          "role": "button",
+          "w": 28,
+          "h": 28,
+          "below44": true
+        },
+        {
+          "label": "Customize canvas bots",
+          "testid": "design-bot-pin-designer",
+          "role": "button",
+          "w": 28,
+          "h": 28,
+          "below44": true
+        },
+        {
+          "label": "Customize canvas bots",
+          "testid": "design-bot-pin-art_director",
+          "role": "button",
+          "w": 28,
+          "h": 28,
+          "below44": true
+        },
+        {
+          "label": "Customize canvas bots",
+          "testid": "design-bot-pin-photographer",
+          "role": "button",
+          "w": 28,
+          "h": 28,
+          "below44": true
+        },
+        {
+          "label": "Customize canvas bots",
+          "testid": "design-bot-pin-motion_designer",
+          "role": "button",
+          "w": 28,
+          "h": 28,
+          "below44": true
+        },
+        {
+          "label": "Customize canvas bots",
+          "testid": "design-bot-pin-video_director",
+          "role": "button",
+          "w": 28,
+          "h": 28,
+          "below44": true
+        },
+        {
+          "label": "Customize canvas bots",
+          "testid": "design-bot-pin-copywriter",
+          "role": "button",
+          "w": 28,
+          "h": 28,
+          "below44": true
+        }
+      ],
+      "ms": 1074
+    },
+    {
+      "id": "F7",
+      "area": "ai",
+      "name": "Model pill opens the model menu",
+      "status": "PASS",
+      "note": "visible menus/dialogs=1",
+      "evidence": null,
+      "ms": 559
+    },
+    {
+      "id": "F8",
+      "area": "settings",
+      "name": "Settings drawer opens, fits and closes",
+      "status": "PASS",
+      "note": "rect={\"x\":12,\"y\":42,\"w\":366,\"h\":760,\"scrollH\":758,\"clientH\":758} closed=0 settingsTargetsBelow44=0/22",
+      "evidence": [],
+      "ms": 1757
+    },
+    {
+      "id": "F9",
+      "area": "settings",
+      "name": "Settings tabs switch content and Escape closes",
+      "status": "PASS",
+      "note": "contentChanged=true escapeClosed=true",
+      "evidence": null,
+      "ms": 1660
+    },
+    {
+      "id": "K1",
+      "area": "keyboard",
+      "name": "Tab moves focus through the editor UI",
+      "status": "FAIL",
+      "note": "0/12 Tab presses moved focus; Tab keydown defaultPrevented=true",
+      "evidence": {
+        "sequence": [
+          {
+            "tag": "BODY",
+            "label": null
+          },
+          {
+            "tag": "BODY",
+            "label": null
+          },
+          {
+            "tag": "BODY",
+            "label": null
+          },
+          {
+            "tag": "BODY",
+            "label": null
+          },
+          {
+            "tag": "BODY",
+            "label": null
+          },
+          {
+            "tag": "BODY",
+            "label": null
+          },
+          {
+            "tag": "BODY",
+            "label": null
+          },
+          {
+            "tag": "BODY",
+            "label": null
+          },
+          {
+            "tag": "BODY",
+            "label": null
+          },
+          {
+            "tag": "BODY",
+            "label": null
+          },
+          {
+            "tag": "BODY",
+            "label": null
+          },
+          {
+            "tag": "BODY",
+            "label": null
+          }
+        ],
+        "prevented": true
+      },
+      "ms": 1110
+    },
+    {
+      "id": "K2",
+      "area": "keyboard",
+      "name": "Focused controls show a visible focus indicator",
+      "status": "FAIL",
+      "note": "only 0/10 controls could be focused (Tab is swallowed)",
+      "evidence": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ms": 857
+    },
+    {
+      "id": "K3",
+      "area": "keyboard",
+      "name": "Escape closes the settings drawer",
+      "status": "PASS",
+      "note": "before=1 after=0",
+      "evidence": null,
+      "ms": 1059
+    },
+    {
+      "id": "K4",
+      "area": "keyboard",
+      "name": "Escape closes the tools sheet",
+      "status": "PASS",
+      "note": "before=1 after=0",
+      "evidence": null,
+      "ms": 1018
+    },
+    {
+      "id": "K5",
+      "area": "keyboard",
+      "name": "Tab works inside the settings drawer",
+      "status": "FAIL",
+      "note": "0/6 Tab presses moved focus inside settings",
+      "evidence": [
+        {
+          "tag": "BODY",
+          "label": "VOO CreateDesign 1Design 1Impo"
+        },
+        {
+          "tag": "BODY",
+          "label": "VOO CreateDesign 1Design 1Impo"
+        },
+        {
+          "tag": "BODY",
+          "label": "VOO CreateDesign 1Design 1Impo"
+        },
+        {
+          "tag": "BODY",
+          "label": "VOO CreateDesign 1Design 1Impo"
+        },
+        {
+          "tag": "BODY",
+          "label": "VOO CreateDesign 1Design 1Impo"
+        },
+        {
+          "tag": "BODY",
+          "label": "VOO CreateDesign 1Design 1Impo"
+        }
+      ],
+      "ms": 1160
+    }
+  ],
+  "pageErrors": []
+}

@@ -67,6 +67,8 @@ import { normalizeComments } from "../comments/comment_model.js";
 import EditorPieMenu from "./editor_pie_menu.jsx";
 import DeferredEditorSurface from "./deferred_editor_surface.jsx";
 const EditorContextMenu = lazy(() => import("./editor_context_menu.jsx"));
+// Warm the menu chunk at editor boot: the first long-press must not wait on it.
+void import("./editor_context_menu.jsx");
 const EditorCommandPalette = lazy(() => import("./editor_command_palette.jsx"));
 const EditorFindReplace = lazy(() => import("./editor_find_replace.jsx"));
 const ShortcutReferenceModal = lazy(() => import("./shortcut_reference_modal.jsx"));
@@ -345,13 +347,15 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   );
   const { editorWidth, editorRootRef } = useEditorWidth();
   // Docked assistants reduce the canvas independently of the window viewport.
-  // Two layout modes only: PC/tablet (> 640px) and mobile (<= 640px).
+  // Two layout modes only: PC/tablet (> 768px) and mobile (<= 768px).
   const isNarrow = narrowViewport;
   const [exitPrompt, setExitPrompt] = useState(false);
   /** Right-click menu position, or null when closed. */
   const [contextMenu, setContextMenu] = useState(null);
   /** Last focused control before a pointer gesture; menus hand focus back to it. */
   const contextMenuInvokerRef = useRef(null);
+  /** Pending touch long-press that opens the same canvas menu. */
+  const canvasLongPressRef = useRef(null);
   /** Press-and-hold "compare with original" preview state. */
   const [comparing, setComparing] = useState(false);
   /** Export popover state: open flag, chosen format and quality. */
@@ -409,6 +413,74 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const [pieMenu, setPieMenu] = useState(null);
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const engine = enginesRef.current.get(focusedId)?.engine ?? null;
+
+  const cancelCanvasLongPress = useCallback(() => {
+    if (canvasLongPressRef.current?.timer) window.clearTimeout(canvasLongPressRef.current.timer);
+    canvasLongPressRef.current = null;
+  }, []);
+  useEffect(() => () => cancelCanvasLongPress(), [cancelCanvasLongPress]);
+
+  const contextMenuReturnFocusRef = useRef(null);
+  const openCanvasContextMenu = useCallback((clientX, clientY) => {
+    if (!contextMenuReturnFocusRef.current) {
+      // Return to whatever was focused inside the canvas, or to the canvas
+      // itself - not to an unrelated toolbar button that happened to hold
+      // focus before the long-press.
+      const active = document.activeElement;
+      const canvas = document.querySelector('[data-testid="editor-pages"]');
+      contextMenuReturnFocusRef.current =
+        active instanceof HTMLElement && active !== document.body && canvas?.contains(active)
+          ? active
+          : canvas;
+    }
+    const point = engine?.toDocPoint(clientX, clientY);
+    if (point) {
+      const hit = engine.nodeAtPoint(point);
+      if (hit && !engine.getSelectedIds().includes(hit.id)) {
+        engine.select(hit.id);
+      }
+    }
+    setContextMenu({ x: clientX, y: clientY, invoker: contextMenuInvokerRef.current });
+  }, [engine]);
+  const closeCanvasContextMenu = useCallback((fromKeyboard = false) => {
+    setContextMenu(null);
+    const target = contextMenuReturnFocusRef.current;
+    contextMenuReturnFocusRef.current = null;
+    if (!fromKeyboard || !target) return;
+    // Restore after the menu unmounts so removing the focused subtree cannot
+    // pull focus back to the body.
+    requestAnimationFrame(() => {
+      if (target.isConnected) target.focus({ preventScroll: true });
+    });
+  }, []);
+
+  // Touch has no right-click: hold one finger on the canvas to open the same
+  // menu. Movement, a second finger or lifting early cancels it.
+  const beginCanvasLongPress = useCallback((event) => {
+    cancelCanvasLongPress();
+    if (event.pointerType === "mouse" || event.button !== 0 || event.isPrimary === false) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (!target.closest('[data-testid="editor-pages"]')) return;
+    if (target.closest('button, input, textarea, select, [contenteditable], [role="menu"], [role="dialog"]')) return;
+    const { pointerId, clientX, clientY } = event;
+    const timer = window.setTimeout(() => {
+      canvasLongPressRef.current = null;
+      openCanvasContextMenu(clientX, clientY);
+      navigator.vibrate?.(10);
+    }, 500);
+    canvasLongPressRef.current = { pointerId, startX: clientX, startY: clientY, timer };
+  }, [cancelCanvasLongPress, openCanvasContextMenu]);
+
+  const trackCanvasLongPress = useCallback((event) => {
+    const press = canvasLongPressRef.current;
+    if (!press) return;
+    if (event.pointerId !== press.pointerId ||
+      Math.hypot(event.clientX - press.startX, event.clientY - press.startY) > 10) {
+      cancelCanvasLongPress();
+    }
+  }, [cancelCanvasLongPress]);
+
 
   /** The focused page's engine — the only document guides live in. */
   const focusedPageEngine = useCallback(
@@ -1559,6 +1631,10 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         mobileCanvasGestures.onPointerCancelCapture(event);
         onMobilePanelPointerCancelCapture(event);
       }}
+      onPointerDown={beginCanvasLongPress}
+      onPointerMove={trackCanvasLongPress}
+      onPointerUp={cancelCanvasLongPress}
+      onPointerCancel={cancelCanvasLongPress}
       onClickCapture={onMobilePanelClickCapture}
       onDropCapture={handleMediaDrop}
       onContextMenu={(event) => {
@@ -1568,14 +1644,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         // the inspector (it covered the next field at 390px).
         if (!isCanvasContextMenuTarget(event.target)) return;
         event.preventDefault();
-        const point = engine?.toDocPoint(event.clientX, event.clientY);
-        if (point) {
-          const hit = engine.nodeAtPoint(point);
-          if (hit && !engine.getSelectedIds().includes(hit.id)) {
-            engine.select(hit.id);
-          }
-        }
-        setContextMenu({ x: event.clientX, y: event.clientY, invoker: contextMenuInvokerRef.current });
+        openCanvasContextMenu(event.clientX, event.clientY);
       }}
     >
       {panelsHidden || hoverRevealedPanels ? (
@@ -1642,8 +1711,10 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           <div
             ref={freeStageRef}
             data-testid="editor-pages"
-            tabIndex={-1}
-            className="absolute inset-0 overflow-clip"
+            role="application"
+            aria-label={t("editor.canvasSurface")}
+            tabIndex={0}
+            className="absolute inset-0 overflow-clip outline-none"
             onPointerDownCapture={onFreePointerDown}
             onPointerMove={onFreePointerMove}
             onPointerUp={onFreePointerUp}
@@ -1916,7 +1987,10 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         ) : (
           <div
             data-testid="editor-pages"
-            className="relative h-full w-full overflow-hidden"
+            role="application"
+            aria-label={t("editor.canvasSurface")}
+            tabIndex={0}
+            className="relative h-full w-full overflow-hidden outline-none"
             onPointerLeave={() => sendCollabCursor(null)}
           >
             <RemoteCursors />
@@ -3603,6 +3677,9 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           data-testid="editor-media-file-input"
           className="pointer-events-none absolute bottom-0 left-0 h-px w-px overflow-hidden opacity-0"
           aria-label={t("editor.menu.importMedia")}
+          // The menu drives the picker programmatically; an invisible input
+          // must not become a keyboard Tab stop.
+          tabIndex={-1}
           onChange={(event) => {
             const files = Array.from(event.target.files ?? []);
             event.target.value = "";
@@ -3611,14 +3688,14 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         />
 
         {contextMenu ? (
-          <DeferredEditorSurface open onClose={() => setContextMenu(null)} position={contextMenu}>
+          <DeferredEditorSurface open onClose={closeCanvasContextMenu} position={contextMenu}>
           <EditorContextMenu
             x={contextMenu.x}
             y={contextMenu.y}
             returnFocusTo={contextMenu.invoker}
             engine={engine}
             selectedCount={engine ? engine.getSelectedIds().length : 0}
-            onClose={() => setContextMenu(null)}
+            onClose={closeCanvasContextMenu}
             onDeleteCanvas={multi ? () => handleDeleteCanvas(focusedId) : null}
             onDuplicateCanvas={
               multi ? () => handleDuplicateCanvas(focusedId) : null

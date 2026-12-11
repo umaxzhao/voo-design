@@ -34,7 +34,7 @@
   to { transform: translateX(240%); }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   [data-testid="editor-workspace-layout"][data-browser-open="true"] {
     flex-direction: column;
   }
