@@ -1179,3 +1179,19 @@ it("writes a connected graph with no orphan nodes or unused blobs", async () => 
   expect([...referenced].filter((i) => i >= container.message.blobs.length)).toEqual([]);
   expect(container.message.blobs.map((_, i) => i).filter((i) => !referenced.has(i))).toEqual([]);
 });
+
+it("keeps a frame background's paint opacity through the save path", async () => {
+  const doc = { nodes: [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 200, height: 120 },
+    { id: "bg", parentId: "f", name: "Frame Background", kind: "rect", isFrameBackground: true, x: 0, y: 0, width: 200, height: 120,
+      fill: "#3366cc", fillOpacity: 0.4, stroke: "#112233", strokeWidth: 2, strokeOpacity: 0.25 },
+  ] };
+  const container = buildFigContainer(doc, await createFigmaExportTemplate());
+  const frame = container.message.nodeChanges.find((n) => n.name === "Frame");
+  expect(frame.fillPaints?.[0]).toMatchObject({ opacity: 0.4 });
+  expect(frame.strokePaints?.[0]).toMatchObject({ opacity: 0.25 });
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  const background = back.document.nodes.find((n) => n.isFrameBackground);
+  expect(background.fillOpacity).toBeCloseTo(0.4, 5);
+  expect(background.strokeOpacity).toBeCloseTo(0.25, 5);
+});

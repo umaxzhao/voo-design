@@ -692,6 +692,11 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
     ? childrenOf.get(node.id)?.find((child) => child.isFrameBackground) : undefined;
   const withFramePaint = (node, background) => background ? { ...node,
     ...(background.fill !== undefined ? { fill: background.fill } : {}),
+    // The paint's own sub-opacity and blend live beside the colour, so they must
+    // move with it: fillsOf/strokePaintsOf read them off the frame they paint.
+    ...(background.fillOpacity !== undefined ? { fillOpacity: background.fillOpacity } : {}),
+    ...(background.fillBlendMode !== undefined ? { fillBlendMode: background.fillBlendMode } : {}),
+    ...(background.fillHidden === true ? { fillHidden: true } : {}),
     ...(background.fills !== undefined ? { fills: background.fills } : {}),
     // An image background keeps its asset and sampling style, not just the data URL.
     ...(background.imageId ? { imageId: background.imageId,
@@ -700,6 +705,8 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
       ...(background.imageTileScale ? { imageTileScale: background.imageTileScale } : {}),
       ...(background.imageRotation ? { imageRotation: background.imageRotation } : {}) } : {}),
     ...(background.stroke !== undefined ? { stroke: background.stroke } : {}),
+    ...(background.strokeOpacity !== undefined ? { strokeOpacity: background.strokeOpacity } : {}),
+    ...(background.strokeHidden === true ? { strokeHidden: true } : {}),
     ...(background.strokes !== undefined ? { strokes: background.strokes } : {}),
     ...(background.strokeWidth > 0 ? { strokeWidth: background.strokeWidth } : {}) } : node;
   const emitLayer = (node, parentGuid, position, frame) => {
