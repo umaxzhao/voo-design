@@ -993,6 +993,105 @@ async function runConversationManagement(browser) {
   }
 }
 
+/** Conversations list at 390px with 100 sessions and very long titles. */
+async function runConversationStress(browser) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    await context.addInitScript(() => {
+      const longTitle = "超长会话标题用于验证在窄屏下的截断表现".repeat(3);
+      const sessions = Array.from({ length: 100 }, (_, index) => ({
+        id: `qa-bulk-${index}`,
+        title: `${String(index).padStart(3, "0")} ${longTitle}`,
+        createdAt: index,
+        updatedAt: 100 - index,
+        messages: [],
+        history: [],
+      }));
+      localStorage.setItem("voo_design_agent_sessions_v1", JSON.stringify(sessions));
+    });
+    const page = await context.newPage();
+    page.on("pageerror", (error) => pageErrors.push(error.stack ?? String(error)));
+    await page.goto(`${origin}/?voo-test=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await page.waitForTimeout(2500);
+    await openEditorAndPanel(page);
+
+    const startedAt = Date.now();
+    await page.getByRole("button", { name: "Conversations" }).click();
+    const list = page.locator('[data-testid="agent-session-history"]');
+    await list.waitFor({ timeout: 10000 });
+    const opens = page.locator('[data-testid="agent-session-open"]');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="agent-session-open"]').length === 100, null, { timeout: 15000 });
+    const openMs = Date.now() - startedAt;
+    assert.ok(openMs < 5000, `the 100-row list should open quickly, took ${openMs}ms`);
+
+    const layout = await page.evaluate(() => {
+      const listElement = document.querySelector('[data-testid="agent-session-history"]');
+      const title = document.querySelector('[data-testid="agent-session-open"]');
+      const listBox = listElement.getBoundingClientRect();
+      const controls = [...listElement.querySelectorAll("button, input")]
+        .filter((element) => element.getBoundingClientRect().width > 0)
+        .map((element) => {
+          const box = element.getBoundingClientRect();
+          return { testid: element.getAttribute("data-testid"), tag: element.tagName, width: box.width, height: box.height };
+        });
+      const scrollStart = performance.now();
+      listElement.scrollTop = listElement.scrollHeight;
+      const scrollMs = performance.now() - scrollStart;
+      const last = [...document.querySelectorAll('[data-testid="agent-session-open"]')].pop();
+      const lastBox = last.getBoundingClientRect();
+      return {
+        viewport: window.innerWidth,
+        pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        listBox: { left: listBox.left, right: listBox.right },
+        titleTruncated: title.scrollWidth > title.clientWidth,
+        titleEllipsis: getComputedStyle(title).textOverflow,
+        scrollMs,
+        scrollable: listElement.scrollHeight > listElement.clientHeight,
+        lastVisible: lastBox.top < listBox.bottom && lastBox.bottom > listBox.top,
+        tooSmall: controls.filter((control) => Math.min(control.width, control.height) < 43.5).slice(0, 8),
+        controlCount: controls.length,
+      };
+    });
+    assert.ok(layout.pageOverflow <= 1, `no horizontal page overflow, got ${layout.pageOverflow}`);
+    assert.ok(layout.listBox.left >= 0 && layout.listBox.right <= layout.viewport + 0.5);
+    assert.equal(layout.titleEllipsis, "ellipsis");
+    assert.equal(layout.titleTruncated, true, "long titles should truncate");
+    assert.equal(layout.scrollable, true);
+    assert.ok(layout.scrollMs < 100, `scrolling should stay cheap, took ${layout.scrollMs}ms`);
+    assert.equal(layout.lastVisible, true, "the last conversation should be reachable by scrolling");
+    assert.deepEqual(layout.tooSmall, [], `controls below 44px: ${JSON.stringify(layout.tooSmall)}`);
+
+    // Search over 100 rows, then clear it.
+    const search = page.locator('[data-testid="agent-session-search"]');
+    await search.fill("050");
+    assert.equal(await opens.count(), 1);
+    assert.match(await opens.first().innerText(), /^050 /);
+    await search.fill("zzz");
+    await page.locator('[data-testid="agent-session-no-matches"]').waitFor();
+    await page.getByRole("button", { name: "Clear search" }).click();
+    assert.equal(await opens.count(), 100);
+
+    // Rename and delete stay reachable at the top of the long list.
+    await page.locator('[data-testid="agent-session-rename"]').first().click();
+    const renameInput = page.locator('[data-testid="agent-session-rename-input"]');
+    await renameInput.fill("Renamed at 390px");
+    await renameInput.press("Enter");
+    assert.match(await opens.first().innerText(), /Renamed at 390px/);
+    await page.locator('[data-testid="agent-session-delete"]').first().click();
+    const confirm = page.locator('[data-testid="agent-session-delete-confirm"]');
+    await confirm.waitFor();
+    const confirmSmall = await page.evaluate(() => [...document.querySelectorAll('[data-testid="agent-session-delete-confirm"] button')]
+      .map((button) => ({ testid: button.getAttribute("data-testid"), height: button.getBoundingClientRect().height, width: button.getBoundingClientRect().width }))
+      .filter((box) => Math.min(box.width, box.height) < 43.5));
+    assert.deepEqual(confirmSmall, []);
+    await page.locator('[data-testid="agent-session-delete-confirm-button"]').click();
+    assert.equal(await opens.count(), 99);
+    console.log(`PASS conversations at 390px x100: opens in ${openMs}ms, scroll ${layout.scrollMs.toFixed(1)}ms, truncation/search/rename/delete ok, ${layout.controlCount} controls >= 44px`);
+  } finally {
+    await context.close();
+  }
+}
+
 try {
   browser = await launchBrowser();
   const windowA = await openWindow("general");
@@ -1069,6 +1168,9 @@ try {
 
   // 14. Conversation management.
   await runConversationManagement(browser);
+
+  // 15. Conversations list under stress at 390px.
+  await runConversationStress(browser);
 
   assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join("\n")}`);
   console.log("agent_multi_bot_models: PASS");

@@ -190,7 +190,7 @@
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     > aside
     > section
-    ul {
+    ul:not([data-testid="agent-session-history"]) {
     flex-direction: row;
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -201,7 +201,7 @@
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     > aside
     > section
-    ul
+    ul:not([data-testid="agent-session-history"])
     > li {
     flex-shrink: 0;
   }
@@ -209,7 +209,7 @@
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     > aside
     > section
-    ul
+    ul:not([data-testid="agent-session-history"])
     button {
     width: auto;
     padding: 6px 10px;

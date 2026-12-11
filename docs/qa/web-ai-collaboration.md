@@ -390,3 +390,14 @@ e2e 新增场景：同一窗口里 Voo 输入 `draft for Voo`，切到 Hex 时�
 - `tests/unit/agent_session_history_management.test.jsx`：过滤（空查询/大小写/无匹配）和初始 markup（搜索框、每条的重命名/删除按钮、无待确认框、`aria-current`）。
 - e2e 新场景：3 条预置会话 → 搜索 beta 只剩 1 条、搜索 zzz 显示无匹配、清除；重命名 Beta 并 Enter 生效、Escape 取消；删除 Gamma 时 Escape、取消都不删除，确认后才删除且 localStorage 同步。
 - 相关单测连续两次 45 文件 / 402 用例通过；e2e 连续两次 PASS。
+
+### 9.21 Conversations 列表压力测试（390px / 100 条 / 超长标题）
+
+**发现并修复**
+
+1. **横向溢出（根因）**：`editor_mobile_layout.css` 在移动 Bot 分栏下把所有 Agent 面板里的 `ul` 强制成 `flex-direction: row; flex-wrap: nowrap; overflow-x: auto`，Conversations 列表也被命中：100 行排成一行，列表 `scrollWidth` 达到 76621px、标题无法截断、也不能纵向滚动。已用 `:not([data-testid="agent-session-history"])` 限定该规则（含它的 `li` 和 `button` 子规则），保留原有意图。
+2. **标题不收缩**：会话标题按钮缺少 `min-w-0`，作为 flex item 仍按内容宽度撑开。已补 `min-w-0`，行宽 340px（列表 356px），标题 244px vs 内容 744px，正常 ellipsis。
+3. **移动端子 44px 控件**：搜索框/清除按钮、会话标题行、重命名/删除按钮、重命名输入与保存/取消、删除确认按钮全部加 `max-sm:h-11` / `max-sm:size-11` / `max-sm:min-h-11`；实测 301 个可见控件全部 ≥44px。
+4. **删除当前会话会关闭列表**：`removeSession` 自动打开下一条时 `openSession` 会关闭历史面板；现在若删除前列表是打开的，会在切换后重新打开，便于连续管理。
+
+**实测**：100 条会话列表打开 78–102ms，滚动耗时约 0ms，列表可纵向滚动且最后一行可达，页面无水平溢出；搜索 `050` 只剩 1 条、`zzz` 显示无匹配、清除后恢复 100 条；重命名 Enter 生效；删除需确认，确认后剩 99 条。e2e 连续两次 PASS（`PASS conversations at 390px x100: opens in ...ms, scroll 0.0ms, truncation/search/rename/delete ok, 301 controls >= 44px`），相关单测连续两次 45 文件 / 402 用例通过。

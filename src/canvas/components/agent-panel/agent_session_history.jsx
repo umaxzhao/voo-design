@@ -48,14 +48,14 @@ export default function AgentSessionHistory({
             aria-label={t("agent.history.search")}
             placeholder={t("agent.history.search")}
             data-testid="agent-session-search"
-            className="h-8 min-w-0 flex-1 bg-transparent text-[12px] text-neutral-100 outline-none placeholder:text-neutral-500"
+            className="h-8 min-w-0 flex-1 bg-transparent text-[12px] text-neutral-100 outline-none placeholder:text-neutral-500 max-sm:h-11"
           />
           {query ? (
             <button
               type="button"
               aria-label={t("agent.history.clearSearch")}
               onClick={() => setQuery("")}
-              className="flex size-6 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-white/[0.08] hover:text-white"
+              className="flex size-6 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-white/[0.08] hover:text-white max-sm:size-11"
             >
               <X size={12} aria-hidden="true" />
             </button>
@@ -74,7 +74,7 @@ export default function AgentSessionHistory({
         const isActive = session.id === activeId;
         return (
           <Fragment key={session.id}>
-            <li className="group flex items-center gap-1">
+            <li className="group flex min-w-0 items-center gap-1">
               {renamingSessionId === session.id ? (
                 <form
                   className="flex min-w-0 flex-1 items-center gap-1"
@@ -95,9 +95,9 @@ export default function AgentSessionHistory({
                     }}
                     aria-label={t("agent.history.rename")}
                     data-testid="agent-session-rename-input"
-                    className="h-8 min-w-0 flex-1 rounded-lg bg-white/[0.06] px-2 text-[12px] text-neutral-100 outline-none focus-visible:ring-1 focus-visible:ring-[#E5B2FF]/50"
+                    className="h-8 min-w-0 flex-1 rounded-lg bg-white/[0.06] px-2 text-[12px] text-neutral-100 outline-none focus-visible:ring-1 focus-visible:ring-[#E5B2FF]/50 max-sm:h-11"
                   />
-                  <button type="submit" aria-label={t("agent.history.saveName")} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/[0.08] hover:text-white">
+                  <button type="submit" aria-label={t("agent.history.saveName")} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/[0.08] hover:text-white max-sm:size-11">
                     <Check size={14} aria-hidden="true" />
                   </button>
                   <button type="button" aria-label={t("agent.history.cancelRename")} onClick={() => setRenamingSessionId(null)} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/[0.08] hover:text-white">
@@ -110,7 +110,7 @@ export default function AgentSessionHistory({
                   onClick={() => openSession(session)}
                   aria-current={isActive}
                   data-testid="agent-session-open"
-                  className={`flex-1 truncate rounded-xl px-2.5 py-2 text-left text-[12px] transition-colors hover:bg-white/[0.06] ${
+                  className={`min-w-0 flex-1 truncate rounded-xl px-2.5 py-2 text-left text-[12px] transition-colors hover:bg-white/[0.06] max-sm:min-h-11 ${
                     isActive ? "bg-[#E5B2FF]/10 text-[#eed0ff]" : "text-neutral-300"
                   }`}
                 >
@@ -127,7 +127,7 @@ export default function AgentSessionHistory({
                   aria-label={t("agent.history.rename")}
                   title={t("agent.history.rename")}
                   data-testid="agent-session-rename"
-                  className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:text-white group-hover:text-neutral-400"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:text-white group-hover:text-neutral-400 max-sm:size-11"
                 >
                   <Pencil size={13} aria-hidden="true" />
                 </button>
@@ -138,7 +138,7 @@ export default function AgentSessionHistory({
                 aria-label={t("agent.history.delete")}
                 title={t("agent.history.delete")}
                 data-testid="agent-session-delete"
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-white/[0.08] hover:text-white"
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-white/[0.08] hover:text-white max-sm:size-11"
               >
                 <Trash2 size={13} strokeWidth={1.5} aria-hidden="true" />
               </button>
@@ -163,7 +163,7 @@ export default function AgentSessionHistory({
                     setConfirmingId(null);
                     removeSession(session.id);
                   }}
-                  className="rounded-md bg-rose-500/20 px-2 py-1 text-rose-100 hover:bg-rose-500/30 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-300"
+                  className="rounded-md bg-rose-500/20 px-2 py-1 text-rose-100 hover:bg-rose-500/30 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-300 max-sm:min-h-11 max-sm:px-3"
                 >
                   {t("agent.history.delete")}
                 </button>
@@ -171,7 +171,7 @@ export default function AgentSessionHistory({
                   type="button"
                   data-testid="agent-session-delete-cancel"
                   onClick={() => setConfirmingId(null)}
-                  className="rounded-md px-2 py-1 text-rose-200/80 hover:bg-white/10 hover:text-rose-100"
+                  className="rounded-md px-2 py-1 text-rose-200/80 hover:bg-white/10 hover:text-rose-100 max-sm:min-h-11 max-sm:px-3"
                 >
                   {t("common.cancel")}
                 </button>

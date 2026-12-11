@@ -264,8 +264,11 @@ export default function CanvasAgentPanel({ onClose }) {
     setSessions(next);
     saveStoredSessions(next);
     if (sessionId === activeId) {
+      const wasHistoryOpen = historyOpen;
       if (next[0]) openSession(next[0]);
       else startNewSession();
+      // Keep managing conversations after deleting the open one.
+      if (wasHistoryOpen) setHistoryOpen(true);
     }
   };
   useEffect(() => {
