@@ -962,6 +962,15 @@ describe("installSkill / uninstallSkill", () => {
     ]);
   });
 
+  it("updates a same-name entry written with another whitespace run", () => {
+    // A name pasted from a page can carry a no-break space; it reads as the
+    // space it looks like, so it must not become a second skill.
+    const stored = [{ id: "c1", name: "Poster\u00a0Dark", description: "old", content: "old", enabled: false }];
+    expect(installSkill(stored, { id: "c2", name: "Poster Dark", description: "d", content: "new" })).toEqual([
+      { id: "c1", name: "Poster Dark", description: "d", content: "new", enabled: false },
+    ]);
+  });
+
   it("uninstalls once and is idempotent", () => {
     const skills = [{ id: "a" }, { id: "b" }];
     expect(uninstallSkill(skills, "a")).toEqual([{ id: "b" }]);
@@ -1138,6 +1147,13 @@ describe("validateSkillFields", () => {
   it("rejects a duplicate name that differs only in normalisation", () => {
     const list = [{ id: "a", name: "Cafe\u0301" }];
     expect(validateSkillFields({ name: "Caf\u00e9", content: "x" }, { skills: list, editingId: "b" })).toBe(
+      "agent.skills.duplicateName",
+    );
+  });
+
+  it("rejects a duplicate name that differs only in its whitespace run", () => {
+    const list = [{ id: "a", name: "Poster  Dark" }];
+    expect(validateSkillFields({ name: "Poster Dark", content: "x" }, { skills: list, editingId: "b" })).toBe(
       "agent.skills.duplicateName",
     );
   });

@@ -448,9 +448,14 @@ export function skillErrorMessage(error) {
   return message.startsWith("agent.skills.") ? message : "agent.skills.invalid";
 }
 
-/** One identity for a skill name: the same fold the search matches with, trimmed. */
+/**
+ * One identity for a skill name: the same fold the search matches with, with
+ * one space per whitespace run. The search tokenises on whitespace and the
+ * history collapses it, so a name pasted with a no-break space or a double
+ * space is the same skill, not a second one.
+ */
 function skillNameKey(name) {
-  return foldSearchText(String(name ?? "").trim());
+  return foldSearchText(String(name ?? "").trim()).replace(/\s+/g, " ");
 }
 
 /** Adds a skill once: by id it is a no-op, a same-name entry is updated in place. */
