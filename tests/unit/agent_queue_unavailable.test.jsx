@@ -559,3 +559,43 @@ describe("a guest whose trial balance is used up", () => {
     expect(count(html, 'data-testid="agent-credits-signin-btn"')).toBe(1);
   });
 });
+
+describe("a guest whose model setup is the missing piece", () => {
+  const count = (html, needle) => html.split(needle).length - 1;
+
+  it("offers the Settings action the setup hint names", () => {
+    // "Connect a model in Settings first." named a next step the banner did
+    // not offer: the configure button was gated on configError, which a
+    // provider-setup failure (here, a key the selected route needs) never sets.
+    const html = render({
+      error: "Enter an API Key", errorCode: "providerKeyRequired", signedIn: false,
+    });
+    expect(html).toContain("agent.guestHint.setup");
+    expect(html).toContain('data-testid="agent-configure-btn"');
+  });
+
+  it("keeps that action off a hint that is not about setup", () => {
+    const html = render({
+      error: "Offline", errorCode: "networkInterrupted", signedIn: false,
+    });
+    expect(html).not.toContain('data-testid="agent-configure-btn"');
+  });
+
+  it("keeps the sign-in action of a sign-in failure", () => {
+    // A missing account is not a missing key: the sign-in is the fix, and
+    // the onboarding wizard cannot sign anyone in.
+    const html = render({
+      error: "Please sign in first.", errorCode: "notSignedIn", signedIn: false, configError: true,
+    });
+    expect(html).toContain('data-testid="agent-config-signin-btn"');
+    expect(html).not.toContain('data-testid="agent-configure-btn"');
+  });
+
+  it("shows one configure action when the failure is already a config error", () => {
+    const html = render({
+      error: "No model configured.", errorCode: "agentNotConfigured",
+      signedIn: false, configError: true,
+    });
+    expect(count(html, 'data-testid="agent-configure-btn"')).toBe(1);
+  });
+});

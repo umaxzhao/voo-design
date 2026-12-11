@@ -156,6 +156,10 @@ export default function AgentPanelView({
   // Both account hints end in the same next step, so both carry the sign-in
   // button; a hint that only says "sign in" with no button would be a dead end.
   const guestAccountHint = guestHint != null && ACCOUNT_REQUIRED_HINTS.has(guestHint);
+  // The setup hint's next step is Settings, so it needs that action as much as
+  // the sign-in hints need theirs. `configError` only covers a few of its
+  // codes (a missing key is not one of them), so the hint decides here.
+  const guestSetupHint = guestHint === "agent.guestHint.setup";
   // The balance belongs to the free trial, not to the current model: a guest
   // keeps it in view whichever model they picked, because switching away must
   // not take away the only line that says how much trial is left. A signed-in
@@ -580,7 +584,7 @@ export default function AgentPanelView({
               {t("user.signIn")}
             </button>
           )}
-          {configError && !needsSignIn && (
+          {(configError || guestSetupHint) && !needsSignIn && (
             <button
               type="button"
               data-testid="agent-configure-btn"
