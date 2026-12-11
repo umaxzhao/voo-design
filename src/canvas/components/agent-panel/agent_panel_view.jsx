@@ -82,11 +82,49 @@ const GUEST_HINT = {
   // The request itself needs a different shape.
   agentContextOverflow: "agent.guestHint.context",
   agentStepLimit: "agent.guestHint.steps",
-  // Model choice
+  // Credits: the sign-in button sits next to this line.
+  insufficientCredits: "agent.guestHint.credits",
+  // Codes the backend itself emits (provider_credentials.providerErrorCode).
+  modelNotPriced: "agent.guestHint.model",
+  upstreamNotConfigured: "agent.guestHint.unavailable",
+  // Model choice / setup
   providerModelNotFound: "agent.guestHint.model",
   providerNotConfigured: "agent.guestHint.model",
+  providerKeyRequired: "agent.guestHint.setup",
+  providerKeyRequiredForBaseUrlChange: "agent.guestHint.setup",
+  agentNotConfigured: "agent.guestHint.setup",
   providerUnauthorized: "agent.guestHint.signIn",
   notSignedIn: "agent.guestHint.signIn",
+  loginRequired: "agent.guestHint.signIn",
+  // The request needs a different shape or another surface
+  providerModerationBlocked: "agent.guestHint.blocked",
+  "agent.connection.desktopOnly": "agent.guestHint.desktop",
+  // Media generation shares the same wording as chat.
+  generateImageFailed: "agent.guestHint.retry",
+  generateImageNoResult: "agent.guestHint.retry",
+  generateImageTimeout: "agent.guestHint.busy",
+  mediaGenerationIncomplete: "agent.guestHint.retry",
+  mediaCollectionIncomplete: "agent.guestHint.retry",
+  noImage: "agent.guestHint.retry",
+  noVideo: "agent.guestHint.retry",
+  jobTimeout: "agent.guestHint.busy",
+  videoDurationInvalid: "agent.guestHint.video",
+  videoDurationUnsupported: "agent.guestHint.video",
+  // Retryable provider failures
+  providerRequestFailed: "agent.guestHint.retry",
+  providerInvalidResponse: "agent.guestHint.retry",
+  providerJobFailed: "agent.guestHint.retry",
+  providerNoResult: "agent.guestHint.retry",
+  mediaUploadNetworkError: "agent.guestHint.network",
+  providerTimeout: "agent.guestHint.busy",
+  quotaExceeded: "agent.guestHint.busy",
+  noRepaintRouteAvailable: "agent.guestHint.unavailable",
+  localModelUnavailable: "agent.guestHint.unavailable",
+  "localBackend.blockedByHttps": "agent.guestHint.unavailable",
+  "cli.notInstalled": "agent.guestHint.unavailable",
+  "cli.bridgeDisconnected": "agent.guestHint.unavailable",
+  "cli.connectionClosed": "agent.guestHint.unavailable",
+  "cli.failed": "agent.guestHint.unavailable",
 };
 
 export function guestHintKey(errorCode) {
@@ -502,9 +540,9 @@ export default function AgentPanelView({
         >
           <span className="min-w-0 flex-1">
             {error}
-            {!signedIn && guestHintKey(errorCode) ? (
+            {!signedIn && guestHintKey(creditsError ? "insufficientCredits" : errorCode) ? (
               <span data-testid="agent-guest-hint" className="mt-0.5 block text-[11px] opacity-80">
-                {t(guestHintKey(errorCode))}
+                {t(guestHintKey(creditsError ? "insufficientCredits" : errorCode))}
               </span>
             ) : null}
           </span>
