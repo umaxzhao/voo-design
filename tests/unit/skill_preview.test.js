@@ -33,6 +33,21 @@ describe("parseSkillPreview", () => {
     ]);
   });
 
+  it("does not turn an escaped bracket into a link", () => {
+    const [block] = parseSkillPreview("Literal \\[not a link\\](https://example.com) here");
+    expect(block.segments).toEqual([
+      { type: "text", text: "Literal \\[not a link\\](https://example.com) here" },
+    ]);
+  });
+
+  it("still links after an escaped bracket", () => {
+    const [block] = parseSkillPreview("\\[x\\] then [y](https://example.com/y)");
+    expect(block.segments).toEqual([
+      { type: "text", text: "\\[x\\] then " },
+      { type: "link", label: "y", href: "https://example.com/y" },
+    ]);
+  });
+
   it("never turns javascript: or data: links into link segments", () => {
     const [block] = parseSkillPreview("[bad](javascript:alert(1)) and [data](data:text/html,x)");
     expect(block.segments.every((segment) => segment.type === "text")).toBe(true);

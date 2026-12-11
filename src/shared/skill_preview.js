@@ -20,11 +20,20 @@ export function isSafePreviewUrl(url) {
 // like .../Foo_(bar)), so stop at the closing paren only when it is unmatched.
 const LINK_PATTERN = /\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/g;
 
+/** True when the character at `index` is escaped by an odd run of backslashes. */
+function isEscaped(text, index) {
+  let backslashes = 0;
+  for (let i = index - 1; i >= 0 && text[i] === "\\"; i -= 1) backslashes += 1;
+  return backslashes % 2 === 1;
+}
+
 function withSegments(block) {
   if (block.type !== "text") return block;
   const segments = [];
   let last = 0;
   for (const match of block.text.matchAll(LINK_PATTERN)) {
+    // \[ is a literal bracket, not the start of a link.
+    if (isEscaped(block.text, match.index)) continue;
     if (match.index > last) segments.push({ type: "text", text: block.text.slice(last, match.index) });
     if (isSafePreviewUrl(match[2])) segments.push({ type: "link", label: match[1], href: match[2] });
     else segments.push({ type: "text", text: match[0] });
