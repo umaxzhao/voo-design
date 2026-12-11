@@ -186,7 +186,7 @@ function ShotVideoPreview({ shot, index, t }) {
             aria-label={t(playing ? "storyboard.pauseClip" : "storyboard.playClip")}
             title={t(playing ? "storyboard.pauseClip" : "storyboard.playClip")}
             onClick={toggle}
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-white/[0.08] text-neutral-200 hover:bg-white/[0.16] hover:text-white"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/[0.08] text-neutral-200 hover:bg-white/[0.16] hover:text-white"
           >
             {playing ? <Pause size={9} /> : <Play size={9} />}
           </button>
@@ -483,7 +483,7 @@ export default function StoryboardReview({
                   title={t("storyboard.moveUp")}
                   disabled={index === 0}
                   onClick={() => onMove?.(index, index - 1)}
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white disabled:opacity-25"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white disabled:opacity-25"
                 >
                   <ChevronUp size={10} />
                 </button>
@@ -496,7 +496,7 @@ export default function StoryboardReview({
                   title={t("storyboard.moveDown")}
                   disabled={index === shots.length - 1}
                   onClick={() => onMove?.(index, index + 1)}
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white disabled:opacity-25"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white disabled:opacity-25"
                 >
                   <ChevronDown size={10} />
                 </button>
