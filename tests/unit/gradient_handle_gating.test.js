@@ -18,6 +18,7 @@ function mockCtx() {
     scale() {},
     rotate() {},
     beginPath() {},
+    closePath() {},
     rect() {},
     clip() {},
     fill() {},
