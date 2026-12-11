@@ -140,6 +140,19 @@ function normalizeSearchHistoryEntry(value) {
   return String(value ?? "").normalize("NFC").trim().replace(/\s+/g, " ");
 }
 
+/**
+ * The words of a search: folded, composed, each one once, in a stable order.
+ * Matching ignores order and repeats, so ranking and history must too.
+ */
+function searchTokens(value) {
+  return [...new Set(foldSearchText(value).trim().split(/\s+/).filter(Boolean))].sort();
+}
+
+/** The identity matching gives a search: every word counts once, in any order. */
+function searchHistoryKey(value) {
+  return searchTokens(value).join(" ");
+}
+
 /** Cleans a stored search history: strings only, trimmed, unique, capped. */
 export function resolveSearchHistory(stored) {
   const list = Array.isArray(stored) ? stored : [];
@@ -148,10 +161,11 @@ export function resolveSearchHistory(stored) {
   for (const entry of list) {
     if (typeof entry !== "string") continue;
     const value = normalizeSearchHistoryEntry(entry);
-    // Key on the same fold the filter matches with: lowercasing alone keeps a
-    // final sigma distinct, so one search would fill two chips.
-    const key = foldSearchText(value);
-    if (!value || seen.has(key)) continue;
+    // Key on the same word identity the filter matches with: order and repeats
+    // do not change the results, and lowercasing alone keeps a final sigma
+    // distinct, so one search would otherwise fill several chips.
+    const key = searchHistoryKey(value);
+    if (!key || seen.has(key)) continue;
     seen.add(key);
     out.push(value);
     if (out.length >= MAX_SEARCH_HISTORY) break;

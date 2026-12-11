@@ -1823,6 +1823,14 @@ describe("search history", () => {
     expect(resolveSearchHistory(["\u039f\u0394\u039f\u03a3", "\u03bf\u03b4\u03bf\u03c2"])).toEqual(["\u039f\u0394\u039f\u03a3"]);
   });
 
+  it("treats one search with the same words in another order as one", () => {
+    // Matching needs every word to appear somewhere, so word order and a
+    // repeated word do not change the results: one chip, not two.
+    expect(pushSearchHistory(["swiss grid"], "grid  Swiss")).toEqual(["grid Swiss"]);
+    expect(pushSearchHistory(["a b"], "b a a")).toEqual(["b a a"]);
+    expect(resolveSearchHistory(["Grid Swiss", "swiss grid"])).toEqual(["Grid Swiss"]);
+  });
+
   it("sanitises stored history", () => {
     expect(resolveSearchHistory(undefined)).toEqual([]);
     expect(resolveSearchHistory("poster")).toEqual([]);
