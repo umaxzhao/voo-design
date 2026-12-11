@@ -1,10 +1,12 @@
 import { dataUrlToBlob } from "../../shared/db_wire.js";
 
-/** Image ids a scene references, from layers and their stacked fills. */
+/** Image ids a scene references, from layers, their stacked fills and an image stroke. */
 export function figmaImageIds(sceneDoc) {
   const ids = new Set();
   for (const node of sceneDoc?.nodes ?? []) {
     if (node.imageId) ids.add(node.imageId);
+    // An image stroke paints the same kind of asset as a fill.
+    if (node.strokeImageId) ids.add(node.strokeImageId);
     for (const fill of node.fills ?? []) {
       if (fill.imageId) ids.add(fill.imageId);
     }

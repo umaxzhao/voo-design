@@ -932,6 +932,22 @@ it("keeps an image stroke through the save path", async () => {
   expect(back.document.nodes[0].strokeImageTransform).toEqual([0.5, 0, 0, 0.5, 0.25, 0.25]);
 });
 
+it("collects an image stroke's asset for the save path", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 8, 8, 8]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const hashHex = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
+  const dataUrl = "data:image/png;base64," + Buffer.from(bytes).toString("base64");
+  const scene = { nodes: [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ffffff",
+    stroke: dataUrl, strokeImageId: "cover", strokeWidth: 3 }] };
+  // The stroke references the picture, so its id must be read like a fill's.
+  const assets = await collectFigmaImageAssets(scene, async () => dataUrl);
+  expect(assets.get("cover")).toMatchObject({ hashHex });
+  const container = buildFigContainer(scene, await createFigmaExportTemplate(), { imageAssets: assets });
+  expect(container.message.nodeChanges.at(-1).strokePaints[0]).toMatchObject({ type: "IMAGE", image: { hash } });
+  const back = (await figBytesToVooFileStreaming(await serializeFigArchive(container, { name: "x", images: assets }))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ strokeImageId: `img-${hashHex}`, strokeWidth: 3 });
+});
+
 it("keeps stacked strokes with no primary width", async () => {
   const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 9, 9, 9]);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
