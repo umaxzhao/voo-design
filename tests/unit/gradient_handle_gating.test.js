@@ -24,6 +24,7 @@ function mockCtx() {
     stroke() {},
     moveTo() {},
     lineTo() {},
+    closePath() {},
     arc(x, y, radius) {
       arcs.push({ x, y, radius });
     },
