@@ -64,8 +64,11 @@ async function runScenario({ scenario, sampleMs, nodeCount }) {
   let previous;
   let started;
   let selectIds;
-  // Same gesture marker as a real pointer drag: autosave defers while it is up.
-  window.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  // Same gesture marker as a real pointer drag: dispatched on the stage the
+  // pointer would hit, so gesture-scoped work (hit-plane rebuilds, autosave
+  // deferral) behaves as it does for a user, not as an idle repaint.
+  const gestureTarget = document.querySelector('[data-testid="editor-pages"]') ?? window;
+  gestureTarget.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
   await new Promise((done) => {
     function frame(now) {
       if (started === undefined) started = now;
@@ -213,7 +216,7 @@ async function main() {
           heapUsedMB: heap,
           cpuMs: +cpuMs.toFixed(0),
           ...(profile ? (() => {
-            const summary = summarizeCpuProfile(profile, 12);
+            const summary = summarizeCpuProfile(profile, 40);
             return {
               hotspots: summary.self.map(row => ({ fn: row.function, url: row.url.replace(/^.*\/src\//, "src/"), line: row.line, selfMs: row.selfMs })),
               hotPaths: summary.inclusive.map(row => ({ fn: row.function, url: row.url.replace(/^.*\/src\//, "src/"), line: row.line, inclusiveMs: row.inclusiveMs })),
