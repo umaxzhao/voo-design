@@ -70,6 +70,7 @@ import {
   SKILL_SOURCE_COLORS,
   shouldAnnounceEmptySearch,
   shouldApplySearchChange,
+  shouldSubmitOnEnter,
   skillRowLabel,
   nextAnnouncement,
   nextCustomLimit,
@@ -520,6 +521,7 @@ export default function AgentSkillsSettings() {
   const searchRef = useRef(null);
   const resultCountId = useId();
   const composingRef = useRef(false);
+  const formComposingRef = useRef(false);
 
   // Select the command after the error state has rendered, so a React re-render
   // cannot clear the selection.
@@ -1519,6 +1521,18 @@ export default function AgentSkillsSettings() {
               className={SETTINGS_INPUT_CLASS}
               value={name}
               onChange={(e) => setName(e.target.value)}
+              onCompositionStart={() => {
+                formComposingRef.current = true;
+              }}
+              onCompositionEnd={(event) => {
+                formComposingRef.current = false;
+                setName(event.target.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !shouldSubmitOnEnter(formComposingRef.current)) {
+                  event.preventDefault();
+                }
+              }}
               required
             />
           </SettingsField>
@@ -1527,6 +1541,18 @@ export default function AgentSkillsSettings() {
               className={SETTINGS_INPUT_CLASS}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
+              onCompositionStart={() => {
+                formComposingRef.current = true;
+              }}
+              onCompositionEnd={(event) => {
+                formComposingRef.current = false;
+                setDescription(event.target.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !shouldSubmitOnEnter(formComposingRef.current)) {
+                  event.preventDefault();
+                }
+              }}
             />
           </SettingsField>
           <SettingsField label={t("agent.skills.content")}>

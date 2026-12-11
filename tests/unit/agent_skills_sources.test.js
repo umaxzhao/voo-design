@@ -42,6 +42,7 @@ import {
   skillWriteResult,
   shouldAnnounceEmptySearch,
   shouldApplySearchChange,
+  shouldSubmitOnEnter,
   SKILL_SOURCE_COLORS,
   sliceSkillsForRender,
   uninstallSkill,
@@ -1561,6 +1562,14 @@ describe("shouldAnnounceEmptySearch", () => {
     expect(shouldAnnounceEmptySearch({ empty: false, query: "zzz", previouslyEmpty: false })).toBe(false);
     expect(shouldAnnounceEmptySearch({ empty: true, query: "   ", previouslyEmpty: false })).toBe(false);
     expect(shouldAnnounceEmptySearch()).toBe(false);
+  });
+});
+
+describe("shouldSubmitOnEnter", () => {
+  it("does not submit while an IME composition is in progress", () => {
+    expect(shouldSubmitOnEnter(true)).toBe(false);
+    expect(shouldSubmitOnEnter(false)).toBe(true);
+    expect(shouldSubmitOnEnter(undefined)).toBe(true);
   });
 });
 

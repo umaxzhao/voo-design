@@ -138,6 +138,11 @@ export function shouldApplySearchChange(composing) {
   return !composing;
 }
 
+/** Enter confirms an IME candidate; it must not submit the form mid-composition. */
+export function shouldSubmitOnEnter(composing) {
+  return !composing;
+}
+
 /** Announce an empty search once per transition, not on every keystroke. */
 export function shouldAnnounceEmptySearch({ empty, query, previouslyEmpty = false } = {}) {
   return Boolean(empty && String(query ?? "").trim() && !previouslyEmpty);

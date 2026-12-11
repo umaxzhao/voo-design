@@ -474,6 +474,20 @@ await withEditorBrowser(
     assert.equal(await active(), "agent-skill-name-input", "editing focuses the name field");
     const nameInput = editForm.locator("input").first();
     assert.equal(await nameInput.inputValue(), "Narrow Skill", "the edit form is prefilled");
+    // Enter confirms an IME candidate; it must not submit the form mid-composition.
+    await nameInput.evaluate((input) => {
+      input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+      setValue.call(input, "   ");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.keyboard.press("Enter");
+    assert.equal(await page.getByTestId("agent-skills-error").count(), 0, "Enter during composition does not submit");
+    await nameInput.evaluate((input) => {
+      const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+      setValue.call(input, "Renamed Skill");
+      input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "Renamed Skill" }));
+    });
     await nameInput.fill("Renamed Skill");
     await editForm.locator('button[type="submit"]').click();
     await page.waitForTimeout(200);
