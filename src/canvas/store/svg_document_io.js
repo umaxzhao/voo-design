@@ -56,6 +56,17 @@ export function svgSaveLosses({ pageCount, sceneDoc }) {
       .map((node) => node.kind),
   );
   if (kinds.size > 0) losses.push({ key: "svg.save.lossKinds", params: { kinds: [...kinds].join(", ") } });
+  const visible = (sceneDoc?.nodes ?? []).filter((node) => node.visible !== false);
+  const booleanCount = visible.filter((node) => node.kind === NODE_KIND.BOOLEAN).length;
+  if (booleanCount > 0) losses.push({ key: "svg.save.lossBoolean", params: { count: booleanCount } });
+  // Mask/clip chains are written as groups, but reopening them flattens the
+  // structure (a clip base can even be duplicated), so warn before saving.
+  const maskGroupIds = new Set(
+    visible
+      .filter((node) => node.maskBase || node.maskType || node.clipTo)
+      .map((node) => node.id),
+  );
+  if (maskGroupIds.size > 0) losses.push({ key: "svg.save.lossMaskGroup", params: { count: maskGroupIds.size } });
   if (requiresSvgSceneRaster(sceneDoc ?? {}) || sceneDoc?.nodes?.some(node => node.visible !== false && needsSvgRaster(node))) losses.push({ key: "svg.save.rasterized" });
   return losses;
 }

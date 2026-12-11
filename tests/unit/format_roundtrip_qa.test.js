@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { initializeCanvas } from "ag-psd";
-import { svgBytesToVooFile } from "../../src/canvas/store/svg_document_io.js";
+import { svgBytesToVooFile, svgSaveLosses } from "../../src/canvas/store/svg_document_io.js";
 import { documentToSvg } from "../../src/canvas/editor/editor_svg.js";
 import { psdBytesToVooFile } from "../../src/canvas/store/psd_to_voo.js";
 import { buildPsd, encodePsd } from "../../src/canvas/editor/psd_export.js";
@@ -295,6 +295,13 @@ describe("format import/export roundtrip", () => {
       missing: 0,
     });
     expect(result.assets[1].sizes).toEqual(result.assets[0].sizes);
+    // The writer now warns about exactly the losses this roundtrip shows.
+    const declared = svgSaveLosses({
+      pageCount: 1,
+      sceneDoc: first.document,
+    }).map((loss) => loss.key);
+    expect(declared).toContain("svg.save.lossBoolean");
+    expect(declared).toContain("svg.save.lossMaskGroup");
   });
 
   // Known real loss: SVG masks/clips come back as a plain layer plus an extra

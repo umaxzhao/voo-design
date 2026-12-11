@@ -30,6 +30,28 @@
 - `svgSaveLosses()` 对这些文档返回 `[]`，即产品声明“无损失”，与实际不符，属于静默结构丢失。
 - 文本样式仅存在等价差异（字体名引号、`normal`/`400`），归一化后 5/5 匹配；名称与文本内容完整保留。
 
+## SVG 损失告警（本次修复）
+
+`svgSaveLosses()` 现在会报告：
+
+- `svg.save.lossBoolean`：可见布尔图层数。导出会把它们写成一个合并路径，重开后退化为普通路径。
+- `svg.save.lossMaskGroup`：处于 mask/clip 链中的图层数（有 `maskBase`、`maskType` 或 `clipTo`）。
+  导出虽写成 `<g clip-path>` / `<mask>`，但重开会拍平结构，甚至为同一个 clipPath 生成重复的基座图层。
+
+测试同时在合成文档和真实 `graphic-*.svg` 夹具上断言这两个 key 出现。
+
+## 导出保留尝试
+
+尝试把 mask 中合并的 even-odd 布尔路径拆成独立的环（外层白色、孔洞黑色），希望重开时导入器
+能从多形状 mask 重建布尔节点。实测结果：
+
+- 布尔节点确实被重建（`kind: "boolean"`、`maskType: luminance`），不再是普通 path；
+- 但 clip 组仍被重复解析：同一个 `clipPath` 的内外两次引用生成两个 rect，图层数仍是 5 → 6；
+- 重建的布尔节点也丢失了 `clipTo` 关系。
+
+由于结构仍未往返一致，这次导出改动**未保留**（已还原），只保留告警与 `it.fails` 失败测试。
+没有发现可安全提交的平凡导出修复。
+
 ## 失败测试
 
 `tests/unit/format_roundtrip_qa.test.js` 中每个 SVG 夹具有一个
@@ -46,17 +68,19 @@ Vitest 以“预期的失败”记录（共 3 个），套件整体保持绿色�
 ## 两次运行结果（连续）
 
 ```
-RUN 1: ✓ tests/unit/format_roundtrip_qa.test.js (12 tests) 217ms
-       Tests 12 passed (12) | Duration 2.26s
+RUN 1: ✓ tests/unit/svg_document_io.test.js (8 tests) 6ms
+       ✓ tests/unit/format_roundtrip_qa.test.js (12 tests) 91ms
+       Tests 20 passed (20) | Duration 697ms
 
-RUN 2: ✓ tests/unit/format_roundtrip_qa.test.js (12 tests) 259ms
-       Tests 12 passed (12) | Duration 3.26s
+RUN 2: ✓ tests/unit/svg_document_io.test.js (8 tests) 6ms
+       ✓ tests/unit/format_roundtrip_qa.test.js (12 tests) 89ms
+       Tests 20 passed (20) | Duration 651ms
 ```
 
-12 = 6 个 FIG/PSD 无损用例 + 3 个 SVG 内容用例 + 3 个 SVG 预期失败用例。
+12 个往返用例 = 6 个 FIG/PSD 无损用例 + 3 个 SVG 内容用例 + 3 个 SVG 预期失败用例。
 
-相关回归（54 个既有用例全部通过）：`roundtrip`(16)、`svg_document_io`(7)、
-`psd_to_voo`(16)、`figma-text-fidelity`(15)。
+相关回归（39 个既有用例全部通过）：`svg-scene-raster`(3)、`svg_defs_import`(9)、
+`fill_none_and_svg_fidelity`(11)、`roundtrip`(16)。
 
 ## 限制
 

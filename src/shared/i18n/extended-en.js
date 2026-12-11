@@ -2398,6 +2398,8 @@ export default {
   "psd.save.lossRasterized": "{count} text or shape layers will be saved as pixel layers and can no longer be edited as vectors",
   "psd.save.lossDepth": "This {depth}-bit PSD will be saved at 8 bits per channel.",
   "svg.save.lossKinds": "{kinds} layers cannot be written to SVG",
+  "svg.save.lossBoolean": "{count} boolean layers are written as one merged path and reopen as a plain path",
+  "svg.save.lossMaskGroup": "{count} layers sit in mask/clip groups that reopen flattened",
   "svg.save.rasterized": "Pixel adjustments and layer styles are embedded as images in SVG. Backdrop effects and adjustment layers require a flattened image. Keep the .voo file to edit these effects later.",
   "agent.panel.suggestion.palette": "Try a colour palette for this image",
   "agent.panel.suggestion.layers": "Tidy up and align the selected layers",
