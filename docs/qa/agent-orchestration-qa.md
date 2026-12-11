@@ -580,3 +580,15 @@ CLI 会话为什么停止产出事件（子进程卡住、上游模型无响应�
 - 线上 voo.run 仍是旧构建（未部署），线上复跑只能得到修复前基线。
 
 本轮 Agent 方向到此收尾。
+
+## 第二十五轮：三个既有失败 e2e 的诊断
+
+三个文件在基线 `617f2806` 上同样失败（独立 worktree 验证），与本方向的前序修复无关。
+
+| 文件 | 诊断 | 处理 |
+|------|------|------|
+| `agent-model-catalog.e2e.mjs` | 测试等待 `settings-drawer`，但欢迎页的模型选择器现在是 `FlatSelect` 弹出层（`role=listbox`，portal 渲染），旧的 settings drawer 根本不会再出现。 | **已修复**：改为等待 `getByRole("listbox")`。完整运行通过两次（`Agent and welcome model catalogs: current, synchronized, selectable`）。 |
+| `agent-paint-text.e2e.mjs` | 在 390px 视口下断言图层/属性面板有左右留白，但移动端这两个面板默认是 `display:none` 的抽屉（由 `data-mobile-tools-open` / `use_editor_mobile_panels.js` 控制），未打开时 bounding box 为 0，断言必然失败。测试需要先打开移动面板再测量。 | 未处理（属于测试与移动端抽屉设计不一致，改动面较大）。 |
+| `agent-authoring.e2e.mjs` | HTML 流式授权：合成 SSE 服务器发出第一段 HTML 后，30 s 内没有出现预期的 `#ff0000` 图层（`waitForFunction` 超时）。属于流式解析/增量落层的深层问题，或 harness 与当前流水线漂移。 | 未处理（需要单独深入流水线）。 |
+
+选择的修复是 `agent-model-catalog.e2e.mjs`：只改了一处过时的选择器，测试完整通过。
