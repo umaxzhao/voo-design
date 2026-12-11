@@ -55,6 +55,17 @@ export function setExternalSkillPackVersion(stored, id, version) {
   return next;
 }
 
+/** Persists a pack version through the supplied writer and reports the outcome. */
+export async function saveExternalSkillPackVersion(persistFn, stored, id, version) {
+  try {
+    const next = setExternalSkillPackVersion(stored, id, version);
+    const ok = await persistFn(next);
+    return { ok: Boolean(ok), state: next };
+  } catch {
+    return { ok: false, state: stored };
+  }
+}
+
 /** One message for the result of a manual pack refresh. */
 export function packRefreshNotice(info, ok) {
   if (!ok) return "agent.skills.packUpdateFailed";
@@ -124,6 +135,11 @@ export function resultCountLabel(count, translate = (key) => key) {
 
 /** IME composition text must not filter the list; the committed value does. */
 export function shouldApplySearchChange(composing) {
+  return !composing;
+}
+
+/** Enter confirms an IME candidate; it must not submit the form mid-composition. */
+export function shouldSubmitOnEnter(composing) {
   return !composing;
 }
 

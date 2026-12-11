@@ -178,6 +178,12 @@ const auditAt = (scenario) => withEditorBrowser(async ({ page }) => {
   // Lift the finger, then Escape closes and returns focus.
   await touch("touchEnd", []);
   await page.waitForTimeout(200);
+  // Lifting the finger synthesises a click at the press point. The menu opens
+  // under that point, so the click must not activate the item underneath.
+  const afterLift = await page.evaluate(() => ({
+    menuOpen: Boolean(document.querySelector('[data-editor-context-surface="root"]')),
+    active: document.activeElement?.tagName,
+  }));
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);
   const afterClose = await page.evaluate(() => ({
@@ -295,6 +301,7 @@ const auditAt = (scenario) => withEditorBrowser(async ({ page }) => {
   assert.equal(secondItem.role, "menuitem", `${label}: second ArrowDown did not reach a menuitem: ${JSON.stringify(secondItem)}`);
   assert.notEqual(firstItem.text, secondItem.text, `${label}: ArrowDown did not advance between items`);
   assert.equal(backToFirst, firstItem.text, `${label}: ArrowUp did not return to the first item`);
+  assert.equal(afterLift.menuOpen, true, `${label}: lifting the finger activated the menu item under it: ${JSON.stringify(afterLift)}`);
   assert.equal(afterClose.menuOpen, false, `${label}: Escape did not close the canvas menu`);
   assert.equal(afterClose.isBody, false, `${label}: focus did not return after close: ${JSON.stringify(afterClose)}`);
   assert.ok(afterClose.insideCanvas, `${label}: focus did not return to the canvas: ${JSON.stringify(afterClose)}`);

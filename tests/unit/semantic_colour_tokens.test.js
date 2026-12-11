@@ -8,7 +8,7 @@ describe("semantic state colours", () => {
   it("defines one value per meaning", () => {
     const css = read("src/canvas/ui_tokens.css");
     expect(css).toContain("--voo-error: #fb7185");
-    expect(css).toContain("--voo-success: #b2ffd6");
+    expect(css).toContain("--voo-success: #a7ffd4");
     expect(css).toContain("--voo-warning: #fcd34d");
   });
 

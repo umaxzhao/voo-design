@@ -231,7 +231,7 @@ export default function AppTitleBar() {
             onClick={() => setBrowserDrawerOpen(!browserDrawerOpen)}
             className={`app-title-desktop-action flex size-7 cursor-pointer items-center justify-center rounded-lg transition-colors ${
               browserDrawerOpen
-                ? "bg-[#b2ffd6] text-black"
+                ? "bg-[#a7ffd4] text-black"
                 : "text-white/60 hover:bg-white/10 hover:text-white"
             }`}
             style={{ WebkitAppRegion: "no-drag" }}

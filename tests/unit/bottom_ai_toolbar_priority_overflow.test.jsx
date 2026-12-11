@@ -19,8 +19,13 @@ vi.mock("../../src/canvas/components/editor_hooks/use_unlimited_svg_command.js",
 
 import EditorContextualTaskBar, {
   MAX_FACE_AI_ACTIONS,
+  TASKBAR_ACTION_WIDTH,
+  TASKBAR_TOUCH_ACTION_WIDTH,
+  TASKBAR_TOUCH_TARGET_QUERY,
   quickAiActionLimit,
+  quickAiItemWidth,
 } from "../../src/canvas/components/editor_contextual_taskbar.jsx";
+import { MOBILE_LAYOUT_MAX_WIDTH } from "../../src/shared/viewport_breakpoints.js";
 import {
   AI_ACTION_IDS_BY_CONTEXT,
   AI_CONTEXT,
@@ -39,6 +44,25 @@ describe("priority overflow", () => {
     [900, MAX_FACE_AI_ACTIONS],
   ])("fits %i px of quick AI actions as %i", (width, expected) => {
     expect(quickAiActionLimit(width)).toBe(expected);
+  });
+
+  it("reserves the 48px touch target wherever the CSS enforces it", () => {
+    // editor_mobile_control_targets.css raises every taskbar control to 48px
+    // on the phone layout and on coarse pointers. The quick-action limit has
+    // to reserve that same width, or it over-fills the row in the 641-768px
+    // band (phone CSS, desktop JS) and on tablets.
+    expect(TASKBAR_TOUCH_TARGET_QUERY).toContain(`max-width: ${MOBILE_LAYOUT_MAX_WIDTH}px`);
+    expect(TASKBAR_TOUCH_TARGET_QUERY).toContain("(hover: none) and (pointer: coarse)");
+    expect(TASKBAR_TOUCH_ACTION_WIDTH).toBe(48);
+    expect(TASKBAR_ACTION_WIDTH).toBe(28);
+    expect(quickAiItemWidth(true)).toBe(48);
+    expect(quickAiItemWidth(false)).toBe(28);
+    const source = readFileSync(
+      "src/canvas/components/editor_contextual_taskbar.jsx",
+      "utf8",
+    );
+    expect(source).not.toMatch(/max-width:\s*640/);
+    expect(source).toContain("TASKBAR_TOUCH_TARGET_QUERY");
   });
 
   it("never scrolls the action row and keeps no scroll controls", () => {

@@ -93,7 +93,7 @@ export default function BackgroundSection({
           </div>
           <div className="mt-1 flex items-center gap-2">
             <span
-              className="relative size-5 shrink-0 overflow-hidden rounded-full"
+              className="relative size-5 shrink-0 overflow-hidden rounded-full focus-within:ring-2 focus-within:ring-[#a7ffd4] focus-within:ring-offset-2 focus-within:ring-offset-neutral-900"
               style={{
                 backgroundColor: currentBg,
                 backgroundImage:

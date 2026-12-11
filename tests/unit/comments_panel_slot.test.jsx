@@ -41,6 +41,9 @@ describe("comments replace the shared inspector", () => {
     expect(html.match(/<aside\b/g)).toHaveLength(1);
     expect(html).toContain('data-testid="editor-properties-panel"');
     expect(html).toContain('data-testid="editor-comments-panel"');
+    // The comments drawer is a pinned column: in the 769-1023px rail band it
+    // must not collapse into a grabber pill (and must not expand Layers).
+    expect(html).toContain('data-rail-static="true"');
     expect(html).toContain('aria-label="Comments"');
     const content = html.match(/<section[^>]+>/)?.[0];
     expect(content).toBeDefined();

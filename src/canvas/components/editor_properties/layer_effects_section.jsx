@@ -78,7 +78,7 @@ function EffectStackRow({
             onClick={onToggle}
             title={t(enabled ? "editor.hide" : "editor.show")}
             aria-label={t(enabled ? "editor.hide" : "editor.show")}
-            className="p-1 text-neutral-400 transition-colors hover:text-white"
+            className={sectionActionClass}
           >
             {enabled ? (
               <IconEye size={12} />

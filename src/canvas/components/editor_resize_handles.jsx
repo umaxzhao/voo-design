@@ -155,10 +155,10 @@ export default function EditorResizeHandles({
         >
           {handle.pill ? (
             // Flat clean grip pill on the vertical edges
-            <span className="absolute left-1/2 top-1/2 h-8 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/70 transition-all group-hover/resize:h-12 group-hover/resize:bg-[#b2ffd6]" />
+            <span className="absolute left-1/2 top-1/2 h-8 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/70 transition-all group-hover/resize:h-12 group-hover/resize:bg-[#a7ffd4]" />
           ) : (
             <span
-              className={`absolute bg-[#b2ffd6] opacity-0 transition-opacity group-hover/resize:opacity-100 ${handle.lineClass}`}
+              className={`absolute bg-[#a7ffd4] opacity-0 transition-opacity group-hover/resize:opacity-100 ${handle.lineClass}`}
             />
           )}
         </div>

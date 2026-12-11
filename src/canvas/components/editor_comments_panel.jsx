@@ -215,7 +215,7 @@ export default function EditorCommentsPanel({ model, t, open, addMode, onClose, 
   }
 
   return (
-    <PropertiesPanelShell swapSide={swapSide} testId="editor-properties-panel" showHeader={false} ariaLabel={label(t, "editor.comments.title", "Comments")}>
+    <PropertiesPanelShell swapSide={swapSide} testId="editor-properties-panel" showHeader={false} railStatic ariaLabel={label(t, "editor.comments.title", "Comments")}>
       {section}
     </PropertiesPanelShell>
   );

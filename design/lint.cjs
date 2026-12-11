@@ -317,20 +317,41 @@ const LABEL = {
   shadowCard: "shadow",
   border: "border",
   emoji: "emoji",
+  syntax: "syntax",
   ...aiTells.LABEL,
 };
 
-async function lintCode(linter, code, filePath = "snippet.jsx") {
-  const [result] = await linter.lintText(code, { filePath });
-  return result.messages
-    .filter((m) => m.ruleId === RULE_ID)
-    .map((m) => ({
-      line: m.line,
-      column: m.column,
-      label: LABEL[m.messageId] || "design",
-      messageId: m.messageId,
-      message: m.message,
-    }));
+/**
+ * One ESLint message as a finding, or null when it is not ours.
+ *
+ * A file the parser rejects has no `ruleId` at all, so filtering on the rule
+ * alone would drop it and the gate would call an uncompilable file clean. A
+ * duplicated import binding is the usual cause: two commits add the same
+ * import on different lines and the merge is textually clean.
+ */
+function toFinding(message) {
+  if (message.fatal) {
+    return {
+      line: message.line,
+      column: message.column,
+      label: LABEL.syntax,
+      messageId: null,
+      message: message.message,
+    };
+  }
+  if (message.ruleId !== RULE_ID) return null;
+  return {
+    line: message.line,
+    column: message.column,
+    label: LABEL[message.messageId] || "design",
+    messageId: message.messageId,
+    message: message.message,
+  };
 }
 
-module.exports = { createLinter, lintCode, RULE_ID, LABEL };
+async function lintCode(linter, code, filePath = "snippet.jsx") {
+  const [result] = await linter.lintText(code, { filePath });
+  return result.messages.map(toFinding).filter(Boolean);
+}
+
+module.exports = { createLinter, lintCode, toFinding, RULE_ID, LABEL };

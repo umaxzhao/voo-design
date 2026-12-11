@@ -47,7 +47,7 @@ function imageStrokeOf(raw, ctx) {
 function applyCommon(node, ctx, layer) {
   applyFigmaGeometry(node, layer);
   const outlinedStroke = VECTOR_TYPES.has(node.type) && asArray(node.raw.strokeGeometry).length > 0;
-  applyFigmaNodeProperties(node.raw, layer, { outlinedStroke });
+  applyFigmaNodeProperties(node.raw, layer, { outlinedStroke, ctx });
   const opacity = asNumber(node.raw.opacity, 1);
   if (opacity < 1) layer.opacity = Math.max(0, opacity);
   if (node.raw.visible === false) layer.visible = false;
@@ -77,6 +77,24 @@ function applyCommon(node, ctx, layer) {
   }
   const { effects, layerBlur, backgroundBlur, noise } = effectsOf(node.raw);
   if (effects) layer.effects = effects;
+  // Text renders its own shadow field, so the first drop shadow belongs there
+  // (and leaves the effect list, or the next export would write it twice).
+  if (layer.kind === NODE_KIND.TEXT) {
+    const firstShadow = effects?.shadows?.[0];
+    if (firstShadow?.enabled) {
+      layer.shadow = { enabled: true, color: firstShadow.color, blur: firstShadow.blur,
+        offsetX: firstShadow.offsetX, offsetY: firstShadow.offsetY };
+      const rest = effects.shadows.slice(1);
+      if (rest.length) {
+        effects.shadows = rest;
+        effects.shadow = rest[0];
+      } else {
+        delete effects.shadows;
+        delete effects.shadow;
+        if (!Object.keys(effects).length) layer.effects = null;
+      }
+    }
+  }
   if (layerBlur > 0) layer.layerBlur = layerBlur;
   if (backgroundBlur > 0) layer.backgroundBlur = backgroundBlur;
   if (noise) layer.noise = noise;
@@ -135,8 +153,26 @@ function buildLeaf(node, box, ctx) {
     }
     // The editor has paragraph spacing but no first-line indent.
     if (asNumber(node.raw.paragraphIndent) > 0) note(ctx, "paragraph-indent-dropped");
+    // Font features beyond the export defaults (ligatures on, no variations) have no field.
+    const rawText = node.raw;
+    const featureNames = ["fontVariantDiscretionaryLigatures", "fontVariantHistoricalLigatures", "fontVariantOrdinal", "fontVariantSlashedZero"];
+    const numericFeatures = ["fontVariantNumericFigure", "fontVariantNumericSpacing", "fontVariantNumericFraction", "fontVariantCaps", "fontVariantPosition"];
+    if (featureNames.some((name) => rawText[name] === true)
+      || numericFeatures.some((name) => rawText[name] && rawText[name] !== "NORMAL")
+      || rawText.fontVariantCommonLigatures === false || rawText.fontVariantContextualLigatures === false
+      || asArray(rawText.fontVariations).length > 0 || (rawText.textBidiVersion !== undefined && rawText.textBidiVersion !== 1)) {
+      note(ctx, "text-features-dropped");
+    }
     // Text is always laid out from the top; there is no vertical align field.
     if (node.raw.textAlignVertical && node.raw.textAlignVertical !== "TOP") note(ctx, "text-vertical-align-dropped");
+    // The editor has only an underline flag; other decorations have no field.
+    if (node.raw.textDecoration && node.raw.textDecoration !== "NONE" && node.raw.textDecoration !== "UNDERLINE") {
+      note(ctx, "text-decoration-dropped");
+    }
+    // Only left/center/right exist; justified text is imported as left.
+    if (node.raw.textAlignHorizontal && !["LEFT", "CENTER", "RIGHT"].includes(node.raw.textAlignHorizontal)) {
+      note(ctx, "text-align-dropped");
+    }
     if (!text) {
       note(ctx, "text-content-missing");
       return null;
@@ -165,8 +201,14 @@ function buildLeaf(node, box, ctx) {
       ...(path || textPath ? { width: box.width, height: box.height } : {}),
       ...(textPath ? { textPath } : {}),
       // A text stroke is painted by the text renderer for straight and curved text.
-      ...((gradientPaintFill(strokes) ?? solidPaintHex(strokes)) && asNumber(node.raw.strokeWeight) > 0
-        ? { stroke: gradientPaintFill(strokes) ?? solidPaintHex(strokes), strokeWidth: asNumber(node.raw.strokeWeight) } : {}),
+      ...(() => {
+        const textStrokes = strokePaintsOf(node.raw);
+        const primary = textStrokes[0];
+        return {
+          ...(primary ? { stroke: primary.stroke, strokeWidth: primary.strokeWidth, strokeOpacity: primary.strokeOpacity ?? 1 } : {}),
+          ...(textStrokes.length > 1 ? { strokes: textStrokes } : {}),
+        };
+      })(),
       figmaFont,
       fontMissing: !isFigmaFontAvailable(figmaFont.family),
       name: node.name,
@@ -196,14 +238,33 @@ function buildLeaf(node, box, ctx) {
         // One image can fill many layers; encode its data URL once per asset.
         ctx.assets[imageId] ??= imageBytesToDataUrl(bytes);
       }
-      return applyCommon(node, ctx, createImageNode({ ...box, imageId, name: node.name }));
+      // An image layer keeps its stroke (and stacked strokes) like any leaf.
+      const imageStrokes = strokePaintsOf(node.raw);
+      const imageStroke = imageStrokes[0]?.stroke;
+      return applyCommon(node, ctx, {
+        ...createImageNode({ ...box, imageId, name: node.name }),
+        ...(imageStroke ? { stroke: imageStroke, strokeWidth: imageStrokes[0].strokeWidth, strokeOpacity: imageStrokes[0].strokeOpacity ?? 1 } : {}),
+        ...(imageStrokes.length > 1 ? { strokes: imageStrokes } : {}),
+      });
     }
     note(ctx, "image-fill-missing");
   }
 
   if (VECTOR_TYPES.has(node.type)) {
     const pen = vectorToPenNode(node.raw, box, ctx.blobs, vectorColors(node.raw));
-    if (pen) return applyCommon(node, ctx, { ...pen, name: node.name });
+    if (pen) {
+      // A path keeps its stacked strokes like any leaf; an outlined stroke is
+      // already baked into the geometry, so it is not added again.
+      const outlined = asArray(node.raw.strokeGeometry).length > 0;
+      const pathStrokes = outlined ? [] : strokePaintsOf(node.raw);
+      const primary = pathStrokes[0];
+      return applyCommon(node, ctx, {
+        ...pen, name: node.name,
+        ...(primary && (!pen.stroke || pen.stroke === "transparent")
+          ? { stroke: primary.stroke, strokeWidth: primary.strokeWidth, strokeOpacity: primary.strokeOpacity ?? 1 } : {}),
+        ...(pathStrokes.length > 1 ? { strokes: pathStrokes } : {}),
+      });
+    }
     note(ctx, `approximated:${node.type}`);
   }
 
@@ -214,10 +275,12 @@ function buildLeaf(node, box, ctx) {
   const strokeColor = strokePaints[0]?.stroke ?? null;
   const stroke = strokeColor ?? "transparent";
   const strokeWidth = strokeColor && asNumber(node.raw.strokeWeight) > 0 ? asNumber(node.raw.strokeWeight) : 0;
+  // The first paint's opacity is the primary stroke's, as with the fill list.
+  const strokeOpacity = strokePaints[0]?.strokeOpacity;
   const layered = strokePaints.length > 1 ? { strokes: strokePaints } : {};
 
   if (ELLIPSE_TYPES.has(node.type)) {
-    return applyCommon(node, ctx, { ...createEllipseNode({ ...box, fill, stroke, strokeWidth }), ...layered, name: node.name });
+    return applyCommon(node, ctx, { ...createEllipseNode({ ...box, fill, stroke, strokeWidth }), ...(strokeOpacity !== undefined ? { strokeOpacity } : {}), ...layered, name: node.name });
   }
 
   if (!RECT_TYPES.has(node.type) && !CONTAINER_TYPES.has(node.type) && !VECTOR_TYPES.has(node.type)) {
@@ -226,7 +289,7 @@ function buildLeaf(node, box, ctx) {
   const rect = createRectNode({ ...box, fill, stroke, strokeWidth });
   const radius = asNumber(node.raw.cornerRadius);
   if (radius > 0) rect.cornerRadius = radius;
-  return applyCommon(node, ctx, { ...rect, ...layered, name: node.name });
+  return applyCommon(node, ctx, { ...rect, ...(strokeOpacity !== undefined ? { strokeOpacity } : {}), ...layered, name: node.name });
 }
 
 /**
@@ -296,7 +359,8 @@ export function emitChildren(children, originX, originY, parentId, out, ctx, emi
       if (activeMask) {
         activeMask.maskBase = true;
         // NodeChange.maskType is the MaskType enum: ALPHA, OUTLINE, LUMINANCE.
-        if (child.raw.maskType === "LUMINANCE") activeMask.maskType = "luminance";
+        if (child.raw.maskIsOutline === true) activeMask.maskType = "outline";
+        else if (child.raw.maskType === "LUMINANCE") activeMask.maskType = "luminance";
         else if (child.raw.maskType === "OUTLINE") activeMask.maskType = "outline";
         note(ctx, "mask-applied");
       }

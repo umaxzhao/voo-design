@@ -12,6 +12,16 @@ export function collectAudibleLayers(doc) {
   );
 }
 
+/**
+ * Length of an audio layer's contribution: its explicit end, or the document
+ * duration when the clip is open-ended.
+ */
+export function audioLayerSpan(layer, duration) {
+  const start = layer?.timing?.start ?? 0;
+  const end = layer?.timing?.end ?? duration;
+  return Math.max(0.001, end - start);
+}
+
 /** Linear fade-in/out envelope at `local` seconds inside a `span`-second clip. */
 export function mediaEnvelopeAt(local, span, fadeIn = 0, fadeOut = 0) {
   const time = Math.max(0, Number(local) || 0);
@@ -62,6 +72,7 @@ async function createExportAudio(doc, signal, { audioTrackIndex = 0 } = {}) {
   }
   const layers = collectAudibleLayers(doc);
   if (!layers.length || typeof document === "undefined") return null;
+  const { duration } = getMotionTimeline(doc);
   const AudioContextClass = globalThis.AudioContext ?? globalThis.webkitAudioContext;
   if (!AudioContextClass) return null;
   const context = new AudioContextClass();
@@ -108,7 +119,7 @@ async function createExportAudio(doc, signal, { audioTrackIndex = 0 } = {}) {
           const end = Math.min(layer.media?.outPoint ?? Infinity, element.duration || Infinity);
           const active = time >= start && time < (layer.timing?.end ?? Infinity) && sourceTime < end;
           const local = Math.max(0, time - start);
-          const span = Math.max(0.001, (layer.timing?.end ?? duration) - start);
+          const span = audioLayerSpan(layer, duration);
           const envelope = mediaEnvelopeAt(
             local,
             span,

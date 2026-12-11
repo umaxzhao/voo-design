@@ -3,6 +3,16 @@
 Status: **not sealed**. This is the gap list for the r8 acceptance owner; it
 does not seal anything and does not copy the evidence into the repository.
 
+## Audit (2026-12-11)
+
+Read-only re-audit of `C:\Data\deliverables\tauri-r8-acceptance` (9 files).
+Current hashes: `SUMMARY.md d17608f3...`, `storyboard-agent.json 75e5873f...`,
+`.mp4 e39542f8...`, `.srt 202a0803...`. The gaps below still apply unchanged:
+no MANIFEST, three different installer identities (24,762,274 B
+`2F84EDED...` in SUMMARY, `1EEA5FE6...` later, 24,766,276 B `3e71cafa...` on
+disk), report hashes differing from the sealed r7 manifest, and mojibake in
+`storyboard-agent.json.instruction`.
+
 Source: `C:\Data\deliverables\tauri-r8-acceptance` (Windows host), inspected
 read-only on 2026-12-10. The repository has no `reports/r8` directory; the
 sealed package is still r7.

@@ -7,7 +7,7 @@ export const PAGE_BACKGROUND = "#ffffff";
 export const WORKSPACE_BACKGROUND = "#525252";
 
 /** Selection chrome, in screen pixels so it never scales with the zoom. */
-export const SELECTION_COLOR = "#b2ffd6";
+export const SELECTION_COLOR = "#a7ffd4";
 
 export const HANDLE_SIZE = 6;
 const HANDLE_HIT_SLOP = 4;
