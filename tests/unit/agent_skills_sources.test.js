@@ -1854,6 +1854,18 @@ describe("mentionsSkillName", () => {
     expect(mentionsSkillName("做一个Poster海报", "Poster")).toBe(true);
   });
 
+  it("keeps a combining mark inside the word it belongs to", () => {
+    // A vowel sign is part of the syllable, so "मा" does not end a word of
+    // "माता" and "हिं" is not a word of "हिंदी". The mark also binds to the
+    // word before it, so "लम" is not a word of "क़लम".
+    expect(mentionsSkillName("माता पोस्टर बनाओ", "मा")).toBe(false);
+    expect(mentionsSkillName("हिंदी पोस्टर", "हिं")).toBe(false);
+    expect(mentionsSkillName("क़लम से डिज़ाइन", "लम")).toBe(false);
+    // The whole word, or the syllable on its own, still counts.
+    expect(mentionsSkillName("मा पोस्टर बनाओ", "मा")).toBe(true);
+    expect(mentionsSkillName("हिंदी पोस्टर", "हिंदी")).toBe(true);
+  });
+
   it("matches a name across a whitespace run, like the skill identity", () => {
     // The brief can be pasted with a no-break space or typed with a double
     // space; it names the same skill, so the explicit mention must count.

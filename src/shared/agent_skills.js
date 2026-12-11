@@ -1477,14 +1477,16 @@ function foldMention(value) {
 
 const CJK_CHAR_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const WORD_CHAR_RE = /[\p{L}\p{N}_]/u;
+const MARK_RE = /\p{M}/u;
 
 /**
- * True when a character binds to its neighbour as part of one word. CJK runs
- * have no spaces between words, so a CJK character never blocks a mention.
+ * True when a character binds to its neighbour as part of one word. A combining
+ * mark (a vowel sign, a nukta) belongs to the letter before it, so it binds too.
+ * CJK runs have no spaces between words, so a CJK character never blocks one.
  */
 function isWordChar(char) {
   if (!char || CJK_CHAR_RE.test(char)) return false;
-  return WORD_CHAR_RE.test(char);
+  return WORD_CHAR_RE.test(char) || MARK_RE.test(char);
 }
 
 /** True when a skill name is mentioned in the brief as a word, not inside one. */
@@ -1495,9 +1497,11 @@ export function mentionsSkillName(text, name) {
   // A word edge needs a boundary whatever the script: "Café" is not mentioned
   // by "Caféine", and "UI" is not mentioned by "quick". CJK names have no
   // spaces and are expected to match as substrings ("海报" in "设计一张海报价").
+  // A mark at the edge belongs to the base letter inside it: "हिं" ends with
+  // the letter ह, so it still needs a trailing boundary after its marks.
   const needleChars = [...needle];
-  const needsLead = isWordChar(needleChars[0]);
-  const needsTrail = isWordChar(needleChars[needleChars.length - 1]);
+  const needsLead = isWordChar(needleChars.find((char) => !MARK_RE.test(char)));
+  const needsTrail = isWordChar(needleChars.findLast((char) => !MARK_RE.test(char)));
   for (let index = haystack.indexOf(needle); index !== -1; index = haystack.indexOf(needle, index + 1)) {
     const before = [...haystack.slice(0, index)].at(-1);
     const after = [...haystack.slice(index + needle.length)].at(0);
