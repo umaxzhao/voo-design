@@ -37,21 +37,18 @@ export function createEngineGroups({
     const units = groupingRoots(doc, selectionUnits().map(node => node.id));
     if (units.length < (frame ? 1 : 2)) return;
     if (frame && units.some(node => node.locked || isLockedByGroup(doc, node))) return;
-    const left = Math.min(...units.map((node) => node.x));
-    const top = Math.min(...units.map((node) => node.y));
-    const right = Math.max(...units.map((node) => node.x + node.width));
-    const bottom = Math.max(...units.map((node) => node.y + node.height));
+    // A child may be rotated or carry a stroke that paints past its stored
+    // box; the group must wrap what is actually painted.
+    const bounds = combinedBounds(units.map((node) => nodeAABB(node)));
+    if (!bounds) return;
     const folder = createGroupNode({
-      x: left,
-      y: top,
-      width: right - left,
-      height: bottom - top,
+      ...bounds,
       section,
       name,
     });
     if (frame) {
       // Fit transformed geometry and preserve visible overflow such as shadows.
-      Object.assign(folder, combinedBounds(units.map(node => nodeAABB(node))), {
+      Object.assign(folder, {
         isFrame: true, frame: true, containerType: "frame",
         fill: "transparent", strokeWidth: 0, strokeHidden: true, clipContent: false,
       });
