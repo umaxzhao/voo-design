@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { moveEditorMenuFocus } from "../../src/canvas/components/editor_menu_navigation.js";
+import { closeMenuOnEscape, moveEditorMenuFocus } from "../../src/canvas/components/editor_menu_navigation.js";
 
 function fixture() {
   const ownerDocument = { activeElement: null };
@@ -34,6 +34,20 @@ describe("editor menu keyboard ownership", () => {
     expect(ownerDocument.activeElement).toBe(items[3]);
     moveEditorMenuFocus(event("Home"), menu);
     expect(ownerDocument.activeElement).toBe(items[0]);
+  });
+
+  it("closes on Escape and returns focus to the invoker", () => {
+    const invoker = { focus: vi.fn() };
+    const onClose = vi.fn();
+    const keyEvent = (key) => ({ key, target: {}, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+    const escape = keyEvent("Escape");
+    expect(closeMenuOnEscape(escape, { onClose, returnFocusTo: invoker })).toBe(true);
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(invoker.focus).toHaveBeenCalledOnce();
+    expect(escape.preventDefault).toHaveBeenCalledOnce();
+    const enter = keyEvent("Enter");
+    expect(closeMenuOnEscape(enter, { onClose, returnFocusTo: invoker })).toBe(false);
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("does not intercept unrelated controls or activation keys", () => {

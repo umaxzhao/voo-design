@@ -12,3 +12,13 @@ export function moveEditorMenuFocus(event, menu) {
   items[next].focus();
   return true;
 }
+
+/** Escape closes a menu and hands focus back to the control that opened it. */
+export function closeMenuOnEscape(event, { onClose, returnFocusTo } = {}) {
+  if (event?.key !== "Escape") return false;
+  event.preventDefault();
+  event.stopPropagation();
+  onClose?.();
+  returnFocusTo?.focus?.({ preventScroll: true });
+  return true;
+}

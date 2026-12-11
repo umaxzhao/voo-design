@@ -302,6 +302,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const [exitPrompt, setExitPrompt] = useState(false);
   /** Right-click menu position, or null when closed. */
   const [contextMenu, setContextMenu] = useState(null);
+  /** Last focused control before a pointer gesture; menus hand focus back to it. */
+  const contextMenuInvokerRef = useRef(null);
   /** Press-and-hold "compare with original" preview state. */
   const [comparing, setComparing] = useState(false);
   /** Export popover state: open flag, chosen format and quality. */
@@ -1423,6 +1425,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       className={`absolute bottom-0 left-0 right-0 top-0 z-50 flex flex-col overflow-hidden rounded-b-2xl ${isNarrow ? "editor-narrow" : ""} ${visible ? "" : "invisible pointer-events-none"}`}
       {...dropHandlers}
       onPointerDownCapture={(event) => {
+        contextMenuInvokerRef.current =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
         mobileCanvasGestures.onPointerDownCapture(event);
         onMobilePanelPointerDownCapture(event);
       }}
@@ -1454,7 +1458,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             engine.select(hit.id);
           }
         }
-        setContextMenu({ x: event.clientX, y: event.clientY });
+        setContextMenu({ x: event.clientX, y: event.clientY, invoker: contextMenuInvokerRef.current });
       }}
     >
       {panelsHidden ? (
@@ -3346,6 +3350,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           <EditorContextMenu
             x={contextMenu.x}
             y={contextMenu.y}
+            returnFocusTo={contextMenu.invoker}
             engine={engine}
             selectedCount={engine ? engine.getSelectedIds().length : 0}
             onClose={() => setContextMenu(null)}

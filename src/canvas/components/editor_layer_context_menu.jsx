@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { canConvertToPath, convertShapeToPathNode } from "../editor/scene_model.js";
 import { layerPanelModelType } from "./editor_layers_contract.js";
+import { closeMenuOnEscape, moveEditorMenuFocus } from "./editor_menu_navigation.js";
 const RASTERIZABLE_NODE_KINDS = new Set(["image", "text", "rect", "ellipse", "path", "boolean", "group"]);
 export default function EditorLayerContextMenu({
   model
@@ -26,18 +27,13 @@ export default function EditorLayerContextMenu({
     onRemove
   } = model;
 
+  const menuRef = useRef(null);
+  const invokerRef = useRef(null);
   useEffect(() => {
-    if (!contextMenu) return undefined;
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        setContextMenu(null);
-      }
-    };
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [contextMenu, setContextMenu]);
+    if (!contextMenu) return;
+    invokerRef.current = document.activeElement;
+    menuRef.current?.querySelector('[role=menuitem]:not(:disabled)')?.focus({ preventScroll: true });
+  }, [contextMenu]);
   return <>      {contextMenu ? createPortal(<>
       <div
         className="fixed inset-0 z-50"
@@ -51,7 +47,15 @@ export default function EditorLayerContextMenu({
         }}
       />
       <div
+        ref={menuRef}
         role="menu"
+        onKeyDown={(event) => {
+          if (moveEditorMenuFocus(event, menuRef.current)) return;
+          closeMenuOnEscape(event, {
+            onClose: () => setContextMenu(null),
+            returnFocusTo: invokerRef.current,
+          });
+        }}
         className="fixed z-50 w-40 rounded-xl bg-neutral-900 p-1 font-mono text-[11px] text-neutral-200 shadow-menu"
         style={{
           left: contextMenu.x,

@@ -1,6 +1,6 @@
 import PropTypes from "prop-types";
 import { createPortal } from "react-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useContextMenuBounds } from "./use_context_menu_bounds.js";
 import { useI18n } from "../use_i18n.js";
 import { generateCode } from "../codegen/index.js";
@@ -13,6 +13,7 @@ function tOr(t, key, fallback, params = null) {
   const value = t(key, params ?? undefined);
   return value === key ? fallback : value;
 }
+import { closeMenuOnEscape } from "./editor_menu_navigation.js";
 import { EditorContextMenuState } from "./editor_context_submenu.jsx";
 import EditorContextObjectItems from "./editor_context_object_items.jsx";
 import EditorContextPathItems from "./editor_context_path_items.jsx";
@@ -50,6 +51,7 @@ export default function EditorContextMenu({
   onDetachInstance = null,
   onImportMedia = null,
   onOpenShortcuts = null,
+  returnFocusTo = null,
 }) {
   const { t } = useI18n();
   const isMac = isMacPlatform();
@@ -57,6 +59,7 @@ export default function EditorContextMenu({
     engine?.getCanvasType?.() === "3d" ||
     engine?.getDocument?.()?.canvasType === "3d";
   const ref = useContextMenuBounds(x, y);
+  const invokerRef = useRef(null);
   const submenuState = useState(null);
   const [codeDialogOpen, setCodeDialogOpen] = useState(false);
   const activeTargetNodeId =
@@ -66,8 +69,9 @@ export default function EditorContextMenu({
   // painting a focus ring on the first item when the menu was opened by a
   // right-click. Arrow keys then move into the items.
   useEffect(() => {
+    invokerRef.current = returnFocusTo ?? document.activeElement;
     ref.current?.focus?.({ preventScroll: true });
-  }, []);
+  }, [returnFocusTo]);
 
   useEffect(() => {
     const onPointerDown = (event) => {
@@ -80,10 +84,7 @@ export default function EditorContextMenu({
     const onKeyDown = (event) => {
       if (event.defaultPrevented) return;
       if (codeDialogOpen) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
+      if (closeMenuOnEscape(event, { onClose, returnFocusTo: invokerRef.current })) {
         return;
       }
       if (event.key === "Tab") {
