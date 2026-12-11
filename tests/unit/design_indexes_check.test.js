@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkCn, checkDesignIndexes, checkGetdesign, checkStringers } from "../../scripts/check-design-indexes.mjs";
+import { checkCn, checkCnIndexSync, checkDesignIndexes, checkGetdesign, checkStringers } from "../../scripts/check-design-indexes.mjs";
 import { CN_STYLES } from "../../src/canvas/cn_styles_index.js";
 
 describe("design index check", () => {
@@ -34,6 +34,18 @@ describe("design index check", () => {
       "duplicate id cn-broken",
       "duplicate slug " + base.slug,
     ]));
+  });
+
+  it("keeps the generated cn index in sync with its DESIGN.md sources", () => {
+    expect(checkCnIndexSync().problems).toEqual([]);
+  });
+
+  it("reports a cn index that drifted from its DESIGN.md sources", () => {
+    const base = CN_STYLES[0];
+    const stale = CN_STYLES.map((entry) => entry.id === base.id ? { ...entry, radius: { ...entry.radius, card: entry.radius.card + 2 } } : entry);
+    expect(checkCnIndexSync(stale, CN_STYLES).problems).toEqual([`${base.id}: index out of date (radius)`]);
+    expect(checkCnIndexSync([], CN_STYLES).problems).toContain(`${base.id}: missing from index`);
+    expect(checkCnIndexSync(CN_STYLES, []).problems).toContain(`${base.id}: no DESIGN.md`);
   });
 
   it("fails a cn entry with broken tokens or a wrong-sized reference", () => {

@@ -12,7 +12,7 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { specRadius, specTypeScale } from "./lib/spec_tokens.mjs";
 import { resolve, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DESIGN_DIR = resolve(ROOT, "public/community/design-md");
@@ -141,60 +141,70 @@ const AESTHETIC_FAMILY = {
   "cn-wallet-payment": "minimal-modern",
 };
 
-const dirs = readdirSync(DESIGN_DIR, { withFileTypes: true })
-  .filter((d) => d.isDirectory() && d.name.startsWith("cn-"))
-  .map((d) => d.name)
-  .sort();
+/**
+ * Builds the index entries from the cn-* DESIGN.md files without writing
+ * anything, so the checker can compare the committed index with its sources.
+ */
+export function buildCnEntries({ designDir = DESIGN_DIR } = {}) {
+  const dirs = readdirSync(designDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && d.name.startsWith("cn-"))
+    .map((d) => d.name)
+    .sort();
 
-const entries = [];
-for (const slug of dirs) {
-  const md = readFileSync(resolve(DESIGN_DIR, slug, "DESIGN.md"), "utf8");
-  const fm = frontmatter(md);
-  const description = field(fm, "description");
-  const headingMatch = md.match(/^# (.+?) · 设计规范/m);
-  const nameZh = headingMatch ? headingMatch[1] : slug;
-  // The style's display name is the part before the first full stop of the
-  // description, e.g. "双十一大促 · 活动营销" -> "双十一大促".
-  const shortZh = (description.split("。")[0] ?? nameZh).split(" · ")[0].trim();
-  const tagline = (description.split("。")[0] ?? description).trim();
-  // The brief repeats both fields, so `fits` must be the spec's own use-case
-  // list, not the tagline again.
-  const fits = sectionLine(md, "适用场景") || tagline;
-  const mode = /深色|dark/i.test(description) || isDarkColor(colors(fm).canvas) ? "dark" : "light";
-  entries.push({
-    id: `cn-${slug.replace(/^cn-/, "")}`,
-    slug,
-    name: shortZh,
-    nameZh: shortZh,
-    tagline,
-    taglineZh: tagline,
-    fits,
-    mode,
-    appTypes: [AESTHETIC_FAMILY[slug] ?? "cn-lifestyle"],
-    ...(specRadius(fm) ? { radius: specRadius(fm) } : {}),
-    ...(specTypeScale(fm) ? { typeScale: specTypeScale(fm) } : {}),
-    coverImage: existsSync(resolve(ROOT, "public/community/brand-references/thumbs", `${slug}.png`))
-      ? `community/brand-references/thumbs/${slug}.png`
-      : `community/brand-references/${slug}-cn-mobile.avif`,
-    // Gallery cards use a 640-wide variant when it exists; previews and the
-    // DESIGN.md references keep the full-size image.
-    ...(existsSync(resolve(ROOT, "public/community/brand-references/previews", `${slug}-cn-mobile-640.avif`))
-      ? { cardPreview: `community/brand-references/previews/${slug}-cn-mobile-640.avif` }
-      : {}),
-    cardUrl: `community/design-md/${slug}/DESIGN.md`,
-    designMdUrl: `community/design-md/${slug}/DESIGN.md`,
-    sourceName: "VOO 原创",
-    sourceUrl: `community/design-md/${slug}/DESIGN.md`,
-    colors: roleColors(colors(fm)),
-    font: fontLine(md),
-  });
+  const entries = [];
+  for (const slug of dirs) {
+    const md = readFileSync(resolve(designDir, slug, "DESIGN.md"), "utf8");
+    const fm = frontmatter(md);
+    const description = field(fm, "description");
+    const headingMatch = md.match(/^# (.+?) · 设计规范/m);
+    const nameZh = headingMatch ? headingMatch[1] : slug;
+    // The style's display name is the part before the first full stop of the
+    // description, e.g. "双十一大促 · 活动营销" -> "双十一大促".
+    const shortZh = (description.split("。")[0] ?? nameZh).split(" · ")[0].trim();
+    const tagline = (description.split("。")[0] ?? description).trim();
+    // The brief repeats both fields, so `fits` must be the spec's own use-case
+    // list, not the tagline again.
+    const fits = sectionLine(md, "适用场景") || tagline;
+    const mode = /深色|dark/i.test(description) || isDarkColor(colors(fm).canvas) ? "dark" : "light";
+    entries.push({
+      id: `cn-${slug.replace(/^cn-/, "")}`,
+      slug,
+      name: shortZh,
+      nameZh: shortZh,
+      tagline,
+      taglineZh: tagline,
+      fits,
+      mode,
+      appTypes: [AESTHETIC_FAMILY[slug] ?? "cn-lifestyle"],
+      ...(specRadius(fm) ? { radius: specRadius(fm) } : {}),
+      ...(specTypeScale(fm) ? { typeScale: specTypeScale(fm) } : {}),
+      coverImage: existsSync(resolve(ROOT, "public/community/brand-references/thumbs", `${slug}.png`))
+        ? `community/brand-references/thumbs/${slug}.png`
+        : `community/brand-references/${slug}-cn-mobile.avif`,
+      // Gallery cards use a 640-wide variant when it exists; previews and the
+      // DESIGN.md references keep the full-size image.
+      ...(existsSync(resolve(ROOT, "public/community/brand-references/previews", `${slug}-cn-mobile-640.avif`))
+        ? { cardPreview: `community/brand-references/previews/${slug}-cn-mobile-640.avif` }
+        : {}),
+      cardUrl: `community/design-md/${slug}/DESIGN.md`,
+      designMdUrl: `community/design-md/${slug}/DESIGN.md`,
+      sourceName: "VOO 原创",
+      sourceUrl: `community/design-md/${slug}/DESIGN.md`,
+      colors: roleColors(colors(fm)),
+      font: fontLine(md),
+    });
+  }
+  return entries;
 }
 
-const output = `/**
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const entries = buildCnEntries();
+  const output = `/**
  * Generated by scripts/build-cn-styles-index.mjs from public/community/design-md/cn-*.
  * Original VOO styles for Chinese products. Do not edit by hand.
  */
 export const CN_STYLES = Object.freeze(${JSON.stringify(entries, null, 2)});
 `;
-writeFileSync(OUT, output, "utf8");
-console.log(`wrote ${entries.length} cn-* styles to ${OUT}`);
+  writeFileSync(OUT, output, "utf8");
+  console.log(`wrote ${entries.length} cn-* styles to ${OUT}`);
+}

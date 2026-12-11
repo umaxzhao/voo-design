@@ -13,6 +13,7 @@ import { resolve } from "node:path";
 import { STRINGERS_APP_TYPES, STRINGERS_STYLES } from "../src/canvas/stringers_styles_index.js";
 import { GETDESIGN_MD_CATEGORIES, GETDESIGN_MD_SYSTEMS } from "../src/canvas/getdesign_md_index.js";
 import { CN_STYLES } from "../src/canvas/cn_styles_index.js";
+import { buildCnEntries } from "./build-cn-styles-index.mjs";
 import { imageHeaderSize } from "../src/canvas/editor/image_header_size.js";
 
 const ROOT = resolve(import.meta.dirname ?? new URL("..", import.meta.url).pathname, "..");
@@ -128,10 +129,37 @@ export function checkCn(entries = CN_STYLES) {
   return { entries: entries.length, uniqueIds: new Set(entries.map((entry) => entry.id)).size, uniqueSlugs: new Set(entries.map((entry) => entry.slug)).size, problems };
 }
 
+const CN_SYNC_FIELDS = [
+  "slug", "name", "nameZh", "tagline", "taglineZh", "fits",
+  "mode", "appTypes", "radius", "typeScale", "colors", "font",
+];
+
+/**
+ * Compares the committed cn index with what the DESIGN.md frontmatter produces
+ * today, so editing a spec without regenerating the index is a hard failure.
+ */
+export function checkCnIndexSync(entries = CN_STYLES, generated = buildCnEntries()) {
+  const indexed = new Map(entries.map((entry) => [entry.id, entry]));
+  const sourceIds = new Set(generated.map((entry) => entry.id));
+  const problems = [];
+  for (const expected of generated) {
+    const actual = indexed.get(expected.id);
+    if (!actual) {
+      problems.push(`${expected.id}: missing from index`);
+      continue;
+    }
+    const changed = CN_SYNC_FIELDS.filter((field) => JSON.stringify(actual[field]) !== JSON.stringify(expected[field]));
+    if (changed.length) problems.push(`${expected.id}: index out of date (${changed.join(", ")})`);
+  }
+  for (const entry of entries) if (!sourceIds.has(entry.id)) problems.push(`${entry.id}: no DESIGN.md`);
+  return { entries: entries.length, problems };
+}
+
 export function checkDesignIndexes() {
   const stringers = checkStringers();
   const getdesign = checkGetdesign();
   const cn = checkCn();
+  cn.problems.push(...checkCnIndexSync().problems);
   return {
     stringers,
     getdesign,
