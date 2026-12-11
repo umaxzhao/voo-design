@@ -1454,6 +1454,10 @@ exportPngCanvasAsync(scale, resolveCanvas, {
 - SVG：矢量图层原先会静默丢弃混合模式，现已输出 `mix-blend-mode` 并加 `isolation:isolate`；新增 `svg_blend_export` 单测。
 - 图片节点上的渐变现在返回 `image-gradient` 并明确回退；conic 渐变的原因改为更明确的 `conic-gradient`，均有单测。
 
+最小可行方案（未实施）：在页面树中把“最后一个混合模式叶子及其下方全部内容”作为一个前缀，交给引擎以
+透明背景单独渲染成一张图片，其上图层继续原生导出。这需要新增“按节点子集渲染”的引擎 API；当前渲染器
+只能整页渲染，因此本轮只量化影响，不做会改变外观的近似。
+
 PDF 导出不含演讲者备注，确认为既有边界并记为明确限制：PPTX 的备注已随保存/导出往返保留，PDF 每页只是
 整页图片，不携带备注。`.voo` 往返仍保留 7 页（所有者 + 6 页）、分组、文本、图片、备注与演示归属。
 相关单测 39 项通过；`presentation-export-matrix` e2e 通过。

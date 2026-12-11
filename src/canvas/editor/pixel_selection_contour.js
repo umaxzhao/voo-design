@@ -11,6 +11,7 @@ import {
   contourBounds,
   traceMaskContours,
 } from "./mask_contour.js";
+import { createCanvas } from "./upscale-canvas.js";
 
 /** How many segments approximate an elliptical marquee. */
 const ELLIPSE_SEGMENTS = 64;
@@ -126,7 +127,7 @@ export async function selectionFromMatte(matte, node) {
   try {
     const width = bitmap.width;
     const height = bitmap.height;
-    const canvas = new OffscreenCanvas(width, height);
+    const canvas = createCanvas(width, height);
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return null;
     ctx.drawImage(bitmap, 0, 0);
@@ -155,7 +156,7 @@ export function contoursToMask(contours, node, width, height) {
   const scaleY = height / (node.height ?? height);
   const originX = node.x ?? 0;
   const originY = node.y ?? 0;
-  const canvas = new OffscreenCanvas(width, height);
+  const canvas = createCanvas(width, height);
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   // The mask is read back through alphaFromRgba (alpha only), so the
