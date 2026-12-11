@@ -71,6 +71,8 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(set.previews.map((shot) => shot.label)).toEqual(["Desktop", "Phones", "Kit"]);
     expect(BRAND_REFERENCE_SETS.linear.previews.map((shot) => shot.label)).toEqual(["Desktop", "Phones", "Kit"]);
     expect(Object.keys(BRAND_REFERENCE_SETS).length).toBeGreaterThan(250);
+  });
+
   it("switches previews with left/right keys and wraps", () => {
     expect(nextShotIndex(0, "ArrowRight", 2)).toBe(1);
     expect(nextShotIndex(1, "ArrowRight", 2)).toBe(0);
