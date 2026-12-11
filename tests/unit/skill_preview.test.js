@@ -64,6 +64,18 @@ describe("parseSkillPreview", () => {
     expect(blocks[0]).toMatchObject({ type: "code", language: "js", text: "const a = 1;" });
   });
 
+  it("accepts a backtick in a tilde fence's info string", () => {
+    const blocks = parseSkillPreview("~~~js `inline`\nconst a = 1;\n~~~");
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toMatchObject({ type: "code", language: "js", text: "const a = 1;" });
+  });
+
+  it("does not open a backtick fence whose info string has a backtick", () => {
+    const blocks = parseSkillPreview("```js `inline`\nx\n```");
+    expect(blocks[0]).toMatchObject({ type: "text", text: "```js `inline`\nx" });
+    expect(blocks.some((block) => block.language === "js")).toBe(false);
+  });
+
   it("closes only on a fence at least as long as the opener", () => {
     const blocks = parseSkillPreview("```js\nx\n````");
     expect(blocks).toHaveLength(1);

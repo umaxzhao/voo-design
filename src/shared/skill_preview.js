@@ -40,11 +40,14 @@ function withSegments(block) {
  * under a list item all occur in real files. Four or more spaces is an
  * indented code block, not a fence.
  */
-const FENCE_PATTERN = /^( {0,3})(`{3,}|~{3,})\s*([^`]*)$/;
+const FENCE_PATTERN = /^( {0,3})(`{3,}|~{3,})\s*(.*)$/;
 
 function readFence(line) {
   const match = String(line).match(FENCE_PATTERN);
   if (!match) return null;
+  // Only a backtick fence forbids a backtick in its info string (CommonMark), as
+  // it would read as a nested fence; a tilde fence takes any info string.
+  if (match[2][0] === "`" && match[3].includes("`")) return null;
   return {
     marker: match[2],
     length: match[2].length,
