@@ -245,3 +245,32 @@ describe("one credits guidance for chat and media", () => {
     expect(html).not.toContain("agent.guestHint.credits");
   });
 });
+
+describe("media and provider triage", () => {
+  // Retryable: the same request can succeed later.
+  it.each([
+    "providerTimeout", "providerRequestFailed", "providerNoResult", "providerJobFailed",
+    "replyIncomplete", "staleReply", "layerMaskNotReady",
+  ])("retries %s", (errorCode) => {
+    const html = render({ error: "x", errorCode, signedIn: false });
+    expect(html).toMatch(/agent\.guestHint\.(retry|busy)/);
+  });
+
+  // Not retryable as-is: the request or the setup must change.
+  it.each([
+    "emptyPrompt", "noText", "textUnsupported", "providerUnsupportedMedia",
+    "providerTransparentFormatRequired", "providerModelRequired",
+    "providerInvalidBaseUrl", "providerHostDenied", "providerUnsupported",
+    "providerStorageUnavailable", "layoutParse", "layoutNoHtml",
+  ])("adjusts for %s", (errorCode) => {
+    const html = render({ error: "x", errorCode, signedIn: false });
+    expect(html).toMatch(/agent\.guestHint\.(adjust|format|setup|model)/);
+  });
+
+  // Unknown: nothing invented, the raw message stays.
+  it("falls back to the raw text for an unknown media code", () => {
+    const html = render({ error: "Raw media detail", errorCode: "mediaMystery", signedIn: false });
+    expect(html).toContain("Raw media detail");
+    expect(html).not.toContain('data-testid="agent-guest-hint"');
+  });
+});
