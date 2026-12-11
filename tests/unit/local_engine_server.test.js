@@ -701,6 +701,37 @@ describe("VOO Local Engine unified daemon", () => {
     expect(fs.existsSync(path.join(modelsRoot, "assets", "rustorizer.wasm"))).toBe(false);
   });
 
+  it("reports a deleted model as not installed so it can be downloaded again", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const dir = path.join(modelsRoot, "llama-server", "qwen4-35b-a3b-iq4xs");
+    fs.mkdirSync(dir, { recursive: true });
+    const shard = path.join(dir, "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf");
+    fs.writeFileSync(shard, "");
+    fs.truncateSync(shard, 100 * 1024 ** 3);
+    const server = createLocalEngineServer({ port: 0, stateDir, modelsRoot });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    const readModel = async () => {
+      const body = await (await fetch(`${started.endpoint}/models`)).json();
+      return body.models.find((model) => model.id === "qwen4-35b-a3b-iq4xs");
+    };
+    expect((await readModel()).installed).toBe(true);
+    const del = await fetch(`${started.endpoint}/models/qwen4-35b-a3b-iq4xs`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${started.token}` },
+    });
+    expect(del.status).toBe(200);
+    const after = await readModel();
+    expect(after.installed).toBe(false);
+    expect(after.status).toBe("downloadable");
+    // The row is downloadable again (the actual re-download path is covered above).
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(shard, "");
+    fs.truncateSync(shard, 100 * 1024 ** 3);
+    expect((await readModel()).installed).toBe(true);
+  });
+
   it("serializes jobs in a single FIFO queue, supports cancellation, and unloads idle models", async () => {
     const stateDir = makeTempDir();
     const executionOrder = [];

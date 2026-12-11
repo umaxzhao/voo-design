@@ -132,6 +132,7 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     await loadLocale("en");
     const enHtml = renderToStaticMarkup(<SettingsLocalEngine />);
     expect(enHtml).toContain('data-testid="voo-local-engine-settings"');
+    expect(enHtml).toContain("No local models installed yet");
     expect(enHtml).toContain('data-testid="local-engine-storage-input"');
     expect(enHtml).toContain('data-testid="local-engine-model-shape-small"');
     expect(enHtml).toContain('data-testid="local-engine-model-realesr-general-x4v3"');
@@ -140,6 +141,7 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     await loadLocale("zh");
     const zhHtml = renderToStaticMarkup(<SettingsLocalEngine />);
     expect(zhHtml).toContain("统一本地服务");
+    expect(zhHtml).toContain("尚未安装本地模型");
     expect(zhHtml).toContain("模型存储目录");
   });
 

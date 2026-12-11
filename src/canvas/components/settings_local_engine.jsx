@@ -38,6 +38,7 @@ import {
   resolveHfEndpoint,
 } from "../../shared/hf_endpoint_preference.js";
 import { useI18n } from "../use_i18n.js";
+import LocalModelDeleteConfirm from "./local_model_delete_confirm.jsx";
 import LocalModelDownloadProgress, {
   downloadSpeedBytesPerSecond,
   smoothSpeedBytesPerSecond,
@@ -153,6 +154,7 @@ export default function SettingsLocalEngine() {
   const [activeCategory, setActiveCategory] = useState("all");
   const [hfEndpoint, setHfEndpoint] = useState(readStoredHfEndpoint);
   const [progressByModel, setProgressByModel] = useState({});
+  const [confirmRemoveId, setConfirmRemoveId] = useState(null);
   const pollTimersRef = useRef(new Map());
   const hfTouchedRef = useRef(false);
 
@@ -421,11 +423,32 @@ export default function SettingsLocalEngine() {
 
   async function handleRemove(modelId) {
     if (busy) return;
+    const model = state.models.find((entry) => entry.id === modelId);
+    const freedBytes = Number(model?.sizeBytes || model?.expectedBytes) || 0;
     setBusy(`remove:${modelId}`);
     setNotice("");
+    setConfirmRemoveId(null);
     try {
       await removeVooEngineModel(modelId, { endpoint });
+      setProgressByModel((prev) => {
+        const next = { ...prev };
+        delete next[modelId];
+        return next;
+      });
       await refresh({ targetEndpoint: endpoint });
+      setNotice(
+        t("localEngine.panel.deleteFreed", {
+          name: model?.name || modelId,
+          size: formatSize(freedBytes),
+        }),
+      );
+    } catch (error) {
+      setNotice(
+        t("localEngine.panel.deleteFailed", {
+          name: model?.name || modelId,
+          reason: error?.code || error?.message || "unknown",
+        }),
+      );
     } finally {
       setBusy("");
     }
@@ -694,6 +717,25 @@ export default function SettingsLocalEngine() {
           })}
         </div>
 
+        <div
+          data-testid="local-engine-installed-summary"
+          className="px-0.5 text-[11px] text-neutral-400"
+        >
+          {state.models.some((model) => model.installed)
+            ? t("localEngine.panel.installedSummary", {
+                count: state.models.filter((model) => model.installed).length,
+                size: formatSize(
+                  state.models
+                    .filter((model) => model.installed)
+                    .reduce(
+                      (sum, model) => sum + (Number(model.sizeBytes) || Number(model.expectedBytes) || 0),
+                      0,
+                    ),
+                ),
+              })
+            : t("localEngine.panel.noModelsInstalled")}
+        </div>
+
         {/* Categorized model groups with clear purpose descriptions */}
         <div className="flex flex-col gap-3">
           {visibleGroups.map((group) => (
@@ -784,7 +826,7 @@ export default function SettingsLocalEngine() {
                               </a>
                             );
                           })()}
-                          {isDownloading || isPaused ? (
+                      {isDownloading || isPaused ? (
                             <>
                               <Button
                                 type="button"
@@ -824,7 +866,7 @@ export default function SettingsLocalEngine() {
                                   variant="ghost"
                                   data-testid={`local-engine-delete-${model.id}`}
                                   disabled={Boolean(busy) || (!state.connected && !hasDesktopBridge)}
-                                  onClick={() => void handleRemove(model.id)}
+                                  onClick={() => setConfirmRemoveId(model.id)}
                                 >
                                   {t("localEngine.panel.delete")}
                                 </Button>
@@ -867,6 +909,15 @@ export default function SettingsLocalEngine() {
                         </div>
                       </div>
 
+                      {confirmRemoveId === model.id ? (
+                        <LocalModelDeleteConfirm
+                          modelName={model.name}
+                          sizeBytes={Number(model.sizeBytes || model.expectedBytes) || 0}
+                          onConfirm={() => void handleRemove(model.id)}
+                          onKeep={() => setConfirmRemoveId(null)}
+                          t={t}
+                        />
+                      ) : null}
                       {isDownloading || isPaused ? (
                         <LocalModelDownloadProgress
                           percent={pct}
