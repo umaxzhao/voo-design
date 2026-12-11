@@ -1664,6 +1664,13 @@ describe("search history", () => {
     expect(pushSearchHistory(["1", "2", "3", "4", "5"], "6")).toEqual(["6", "1", "2", "3", "4"]);
   });
 
+  it("collapses whitespace so one search is not remembered twice", () => {
+    // Matching treats runs of whitespace as one separator, so "swiss   grid"
+    // and "swiss grid" are the same search and must not fill two chips.
+    expect(pushSearchHistory(["swiss grid"], "swiss   grid")).toEqual(["swiss grid"]);
+    expect(resolveSearchHistory([" swiss  grid ", "swiss grid"])).toEqual(["swiss grid"]);
+  });
+
   it("sanitises stored history", () => {
     expect(resolveSearchHistory(undefined)).toEqual([]);
     expect(resolveSearchHistory("poster")).toEqual([]);

@@ -135,6 +135,11 @@ export function resultCountLabel(count, translate = (key) => key) {
 
 export const MAX_SEARCH_HISTORY = 5;
 
+/** One search, with runs of whitespace collapsed: matching ignores them too. */
+function normalizeSearchHistoryEntry(value) {
+  return String(value ?? "").trim().replace(/\s+/g, " ");
+}
+
 /** Cleans a stored search history: strings only, trimmed, unique, capped. */
 export function resolveSearchHistory(stored) {
   const list = Array.isArray(stored) ? stored : [];
@@ -142,7 +147,7 @@ export function resolveSearchHistory(stored) {
   const out = [];
   for (const entry of list) {
     if (typeof entry !== "string") continue;
-    const value = entry.trim();
+    const value = normalizeSearchHistoryEntry(entry);
     if (!value || seen.has(value.toLowerCase())) continue;
     seen.add(value.toLowerCase());
     out.push(value);
@@ -153,7 +158,7 @@ export function resolveSearchHistory(stored) {
 
 /** Puts a query first, dropping a case-insensitive duplicate. */
 export function pushSearchHistory(stored, query) {
-  const value = String(query ?? "").trim();
+  const value = normalizeSearchHistoryEntry(query);
   if (!value) return resolveSearchHistory(stored);
   return resolveSearchHistory([value, ...resolveSearchHistory(stored)]);
 }
