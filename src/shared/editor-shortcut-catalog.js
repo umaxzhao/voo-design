@@ -82,6 +82,7 @@ export const DESIGN_SHORTCUT_GROUPS = Object.freeze([
       Object.freeze({ key: "⌘/Ctrl+A", labelKey: "editor.menu.selectAll" }),
       Object.freeze({ key: "⌘S", labelKey: "editor.shortcut.apply" }),
       Object.freeze({ key: "⌃⌥⇧E", labelKey: "editor.shortcut.saveAndExit" }),
+      Object.freeze({ key: "⇧⌘H", labelKey: "editor.shortcut.toggleVisibility" }),
       Object.freeze({ key: "↑↓←→", labelKey: "editor.shortcut.nudge" }),
       Object.freeze({
         key: "1..9, 0",

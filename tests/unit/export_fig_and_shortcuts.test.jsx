@@ -336,6 +336,74 @@ describe("Paste in place", () => {
   });
 });
 
+describe("Show/hide selection", () => {
+  it.each([
+    ["Control", { ctrlKey: true }],
+    ["Meta", { metaKey: true }],
+  ])("hides the selected layers on %s+Shift+H", (name, modifiers) => {
+    const updateNodes = vi.fn();
+    const engine = {
+      getSelectedGroup: () => null,
+      getSelectedNodes: () => [{ id: "a", visible: true }, { id: "b" }],
+      updateNodes,
+    };
+    const event = createKeyEvent({ code: "KeyH", shiftKey: true, ...modifiers });
+
+    const handled = handleModifierShortcut(event, { engine });
+
+    expect(handled).toBe(true);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(updateNodes).toHaveBeenCalledWith([
+      { id: "a", visible: false },
+      { id: "b", visible: false },
+    ]);
+  });
+
+  it("shows the selection again when a selected layer is hidden", () => {
+    const updateNodes = vi.fn();
+    const engine = {
+      getSelectedGroup: () => null,
+      getSelectedNodes: () => [{ id: "a", visible: false }, { id: "b" }],
+      updateNodes,
+    };
+    const event = createKeyEvent({ code: "KeyH", shiftKey: true, metaKey: true });
+
+    handleModifierShortcut(event, { engine });
+
+    expect(updateNodes).toHaveBeenCalledWith([
+      { id: "a", visible: true },
+      { id: "b", visible: true },
+    ]);
+  });
+
+  it("toggles the selected group as one unit", () => {
+    const updateNodes = vi.fn();
+    const engine = {
+      getSelectedGroup: () => ({ id: "group", visible: true }),
+      getSelectedNodes: () => [{ id: "child-1", visible: true }],
+      updateNodes,
+    };
+    const event = createKeyEvent({ code: "KeyH", shiftKey: true, metaKey: true });
+
+    handleModifierShortcut(event, { engine });
+
+    expect(updateNodes).toHaveBeenCalledWith([{ id: "group", visible: false }]);
+  });
+
+  it("leaves Cmd/Ctrl+H to the platform", () => {
+    const updateNodes = vi.fn();
+    const engine = {
+      getSelectedGroup: () => null,
+      getSelectedNodes: () => [{ id: "a", visible: true }],
+      updateNodes,
+    };
+    const event = createKeyEvent({ code: "KeyH", metaKey: true });
+
+    expect(handleModifierShortcut(event, { engine })).toBe(false);
+    expect(updateNodes).not.toHaveBeenCalled();
+  });
+});
+
 describe("Agent shortcut conflict resolution", () => {
   it("provides clean conflict-free shortcut definition for Agent panel in catalog", () => {
     const viewGroup = DESIGN_SHORTCUT_GROUPS.find((g) => g.id === "view");

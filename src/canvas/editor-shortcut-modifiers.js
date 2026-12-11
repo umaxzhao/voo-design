@@ -2,6 +2,7 @@ import { TOOL } from './editor/editor_constants.js';
 import { getNodeWarpTool } from './editor/perspective_geometry.js';
 import { executeEditorCommand } from './editor/command_table.js';
 import { alignNodes } from './editor/align_ops.js';
+import { visibilityTogglePatch } from './editor/layer-visibility.js';
 /** Return true when this ordered shortcut stage owns the event. */
 export function handleModifierShortcut(event, context) {
   const { engine, toolRef, targetNodeIdRef, onSaveAs, onSave, onApply, onOpen, onDuplicateCanvas, onZoomToHundred, onTool, onNew, onZoomStep, onZoomToFit, onToggleAgent } = context;
@@ -102,6 +103,21 @@ export function handleModifierShortcut(event, context) {
           return true;
         }
         break;
+      case "KeyH": {
+        if (!event.shiftKey) break;
+        event.preventDefault();
+        // ⇧⌘H hides the selection, or shows it again when anything is hidden.
+        // A selected Group/Frame toggles as one unit, like its layer row.
+        const group = engine.getSelectedGroup?.();
+        const nodes = group
+          ? [group]
+          : engine.getSelectedNodes?.() ?? (engine.getSelected() ? [engine.getSelected()] : []);
+        const patch = visibilityTogglePatch(nodes);
+        if (patch) {
+          engine.updateNodes?.(nodes.map((node) => ({ id: node.id, ...patch })));
+        }
+        return true;
+      }
       case "KeyA":
         event.preventDefault();
         engine.selectAll();
