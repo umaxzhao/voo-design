@@ -46,7 +46,9 @@ await withEditorBrowser(async ({ page }) => {
     editing: window.__vooEditor.getEditingTextId(),
     caret: document.querySelector('textarea[aria-label="title"]')?.selectionStart,
   }));
-  assert.equal(during.text, "A中B", "intermediate composition reaches the layer");
+  // New contract (738924b88): pinyin stays in the textarea, the canvas
+  // node is only updated when the composition ends.
+  assert.equal(during.text, "AB", "intermediate composition stays out of the layer");
   assert.equal(during.editing, "title");
   assert.equal(during.caret, 2, "caret stays after the composed character");
 
@@ -61,11 +63,38 @@ await withEditorBrowser(async ({ page }) => {
     element.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "中" }));
   });
   await page.waitForTimeout(100);
-  const after = await page.evaluate(() => ({ text: window.__vooEditor.getNode("title").text, editing: window.__vooEditor.getEditingTextId() }));
-  assert.equal(after.text, "A中B");
+  // The Escape above cancelled this composition, so compositionend restores
+  // the pre-composition value instead of committing the pinyin candidate.
+  const after = await page.evaluate(() => ({
+    text: window.__vooEditor.getNode("title").text,
+    value: document.querySelector('textarea[aria-label="title"]')?.value,
+    editing: window.__vooEditor.getEditingTextId(),
+  }));
+  assert.equal(after.text, "AB", "a cancelled composition is not committed");
+  assert.equal(after.value, "AB", "the textarea restores the pre-composition value");
   assert.equal(after.editing, "title");
+
+  // A composition that ends normally commits exactly once.
+  await textarea.evaluate((element) => {
+    element.focus();
+    element.setSelectionRange(1, 1);
+    element.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" }));
+  });
+  await writeComposition("A中B", 2, true);
+  await textarea.evaluate((element) => {
+    element.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "中" }));
+  });
+  await page.waitForTimeout(100);
+  const cancelled = await page.evaluate(() => ({
+    text: window.__vooEditor.getNode("title").text,
+    value: document.querySelector('textarea[aria-label="title"]')?.value,
+    editing: window.__vooEditor.getEditingTextId(),
+  }));
+  assert.equal(cancelled.text, "A中B", "a finished composition commits");
+  assert.equal(cancelled.value, "A中B");
+
   await textarea.press("Escape");
   await page.waitForTimeout(150);
   assert.equal(await page.evaluate(() => window.__vooEditor.getEditingTextId()), null);
-  console.log(JSON.stringify({ passed: ["composition intermediate", "caret", "composing Escape", "compositionend"], during, after }));
+  console.log(JSON.stringify({ passed: ["composition intermediate deferred", "caret", "composing Escape cancels", "compositionend commits"], during, after, cancelled }));
 });
