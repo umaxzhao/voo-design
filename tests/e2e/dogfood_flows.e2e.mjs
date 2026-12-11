@@ -1362,6 +1362,156 @@ await withEditorBrowser(async ({ page, errors }) => {
     return { before: before.length, confirmVisible, after: after.length, restored: restored.length };
   });
 
+  // ---------------------------------------------------------------- flow 20
+  await flow("20. pen path editing", async () => {
+    await page.evaluate(() => document.activeElement?.blur?.());
+    const countBefore = (await state()).nodes.length;
+    await press("p");
+    await clickDoc(200, 500);
+    await clickDoc(320, 450);
+    await clickDoc(400, 560);
+    await press("Enter");
+    await page.waitForFunction((count) => window.__focusedEngine().getDocument().nodes.length === count + 1, countBefore, { timeout: 10000 });
+    const path = (await state()).nodes.at(-1);
+    assert.equal(path.kind, "path");
+    assert.ok(path.points.length >= 3, `pen path has anchors: ${JSON.stringify(nodeSummary(path))}`);
+    await press("v");
+    const anchorDoc = (node, index) => ({ x: node.x + node.points[index].x, y: node.y + node.points[index].y });
+    const start = anchorDoc(path, 0);
+    const startScreen = await screenOf(start.x, start.y);
+    await page.mouse.dblclick(startScreen.x, startScreen.y);
+    await page.waitForFunction(() => Boolean(window.__vooEditor.penEdit), null, { timeout: 10000 }).catch(async () => {
+      throw new Error(`double-click did not enter pen editing: selected=${JSON.stringify(await page.evaluate(() => window.__vooEditor.getSelectedIds()))} tool=${await page.evaluate(() => window.__vooEditor.getTool())}`);
+    });
+    await page.mouse.move(startScreen.x, startScreen.y);
+    await page.mouse.down();
+    await page.mouse.move(startScreen.x + 40, startScreen.y + 30, { steps: 8 });
+    await page.mouse.up();
+    const moved = await nodeById(path.id);
+    assert.ok(Math.abs(moved.points[0].x - path.points[0].x) + Math.abs(moved.points[0].y - path.points[0].y) > 1, `dragging an anchor moves it: ${JSON.stringify({ before: path.points[0], after: moved.points[0] })}`);
+    const mid = { x: moved.x + (moved.points[0].x + moved.points[1].x) / 2, y: moved.y + (moved.points[0].y + moved.points[1].y) / 2 };
+    const midScreen = await screenOf(mid.x, mid.y);
+    await page.mouse.click(midScreen.x, midScreen.y);
+    const inserted = await nodeById(path.id);
+    assert.equal(inserted.points.length, moved.points.length + 1, `clicking a segment inserts an anchor: ${JSON.stringify({ moved: moved.points.length, inserted: inserted.points.length })}`);
+    await press("Escape");
+    await press("Meta+z");
+    await page.waitForFunction(({ id, count }) => window.__focusedEngine().getNode(id)?.points?.length === count, { id: path.id, count: moved.points.length }, { timeout: 10000 });
+    await press("Meta+z");
+    await page.waitForFunction(({ id, point }) => {
+      const current = window.__focusedEngine().getNode(id)?.points?.[0];
+      return current && Math.abs(current.x - point.x) < 0.5 && Math.abs(current.y - point.y) < 0.5;
+    }, { id: path.id, point: path.points[0] }, { timeout: 10000 });
+    return { path: nodeSummary(path), moved: moved.points[0], insertedPoints: inserted.points.length, restored: (await nodeById(path.id)).points[0] };
+  });
+
+  // ---------------------------------------------------------------- flow 21
+  await flow("21. text on a path", async () => {
+    await page.evaluate(() => document.activeElement?.blur?.());
+    const countBefore = (await state()).nodes.length;
+    await press("p");
+    await clickDoc(150, 700);
+    await clickDoc(300, 620);
+    await clickDoc(450, 720);
+    await press("Enter");
+    await page.waitForFunction((count) => window.__focusedEngine().getDocument().nodes.length === count + 1, countBefore, { timeout: 10000 });
+    const path = (await state()).nodes.at(-1);
+    const onPath = { x: path.x + path.points[0].x, y: path.y + path.points[0].y };
+    const point = await screenOf(onPath.x, onPath.y);
+    await press("v");
+    await page.mouse.click(point.x, point.y);
+    await page.waitForFunction((id) => window.__vooEditor.getSelectedIds().includes(id), path.id, { timeout: 10000 });
+    await page.mouse.click(point.x, point.y, { button: "right" });
+    await page.locator('[data-testid="editor-menu-path-submenu"]').click({ timeout: 10000 }).catch(async () => {
+      const items = await page.locator('[role="menuitem"]').allInnerTexts().catch(() => []);
+      throw new Error(`Paths submenu missing; items=${JSON.stringify(items)}`);
+    });
+    await page.getByRole("menuitem", { name: /Type on Path/i }).click({ timeout: 10000 });
+    await page.waitForFunction(() => window.__focusedEngine().getDocument().nodes.some((node) => node.kind === "text" && node.textPath), null, { timeout: 10000 }).catch(async () => {
+      throw new Error(`Type on Path created no text layer: ${JSON.stringify((await state()).nodes.map((node) => ({ kind: node.kind, textPath: Boolean(node.textPath) })))}`);
+    });
+    const draft = await page.evaluate(() => window.__focusedEngine().getDocument().nodes.find((node) => node.kind === "text" && node.textPath));
+    // The command selects the new layer; double-click it to edit the text.
+    const draftPoint = await screenOf(draft.x + draft.width / 2, draft.y + draft.height / 2);
+    await page.mouse.dblclick(draftPoint.x, draftPoint.y);
+    const overlay = page.locator("textarea[data-canvas-text-overlay]");
+    await overlay.waitFor({ state: "visible", timeout: 15000 }).catch(async () => {
+      throw new Error(`double-click did not open the text editor: selected=${JSON.stringify(await page.evaluate(() => window.__vooEditor.getSelectedIds()))}`);
+    });
+    await page.keyboard.press("Meta+a");
+    await page.keyboard.type("Dogfood on path");
+    await press("Escape");
+    await overlay.waitFor({ state: "detached" });
+    const text = await page.evaluate(() => window.__focusedEngine().getDocument().nodes.find((node) => node.kind === "text" && node.textPath));
+    assert.ok(text, "a text-on-path layer exists");
+    assert.equal(text.text, "Dogfood on path");
+    assert.ok(text.textPath.points?.length >= 2, `the text carries the path geometry: ${JSON.stringify(text.textPath)}`);
+    await press("Meta+z");
+    await page.waitForFunction((id) => window.__focusedEngine().getDocument().nodes.find((node) => node.id === id)?.text !== "Dogfood on path", text.id, { timeout: 10000 });
+    await press("Meta+z");
+    await page.waitForFunction((id) => !window.__focusedEngine().getDocument().nodes.some((node) => node.id === id), text.id, { timeout: 10000 });
+    return { path: nodeSummary(path), text: { id: text.id, text: text.text, fontSize: text.fontSize, points: text.textPath.points.length } };
+  });
+
+  // ---------------------------------------------------------------- flow 22
+  await flow("22. image crop combined with a mask", async () => {
+    await page.evaluate(() => document.activeElement?.blur?.());
+    const before = (await state()).nodes.map((node) => node.id);
+    const pngDataUrl = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 160; canvas.height = 120;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#2f9e8f"; ctx.fillRect(0, 0, 160, 120);
+      return canvas.toDataURL("image/png");
+    });
+    await page.getByTestId("editor-media-file-input").setInputFiles({ name: "dogfood-crop-mask.png", mimeType: "image/png", buffer: Buffer.from(pngDataUrl.split(",")[1], "base64") });
+    await page.waitForFunction((count) => window.__focusedEngine().getDocument().nodes.length > count, before.length, { timeout: 15000 });
+    const image = (await state()).nodes.filter((node) => node.kind === "image" && !before.includes(node.id)).at(-1);
+    assert.ok(image, "the picked image is the new layer");
+    await page.evaluate(() => document.activeElement?.blur?.());
+
+    // 1. Crop the image.
+    await press("c");
+    await page.waitForFunction(() => window.__vooEditor.isImageCrop?.() === true, null, { timeout: 10000 }).catch(async () => {
+      throw new Error(`crop did not arm: ${JSON.stringify(await page.evaluate(() => ({ tool: window.__vooEditor.getTool(), selected: window.__vooEditor.getSelectedIds(), isImage: window.__vooEditor.isImageCrop?.() })))}`);
+    });
+    const cropBefore = await page.evaluate(() => window.__vooEditor.getCropRect());
+    const corner = await screenOf(cropBefore.x + cropBefore.width, cropBefore.y + cropBefore.height);
+    const inward = await screenOf(cropBefore.x + cropBefore.width * 0.65, cropBefore.y + cropBefore.height * 0.65);
+    await page.mouse.move(corner.x, corner.y);
+    await page.mouse.down();
+    await page.mouse.move(inward.x, inward.y, { steps: 10 });
+    await page.mouse.up();
+    await press("Enter");
+    await page.waitForFunction(({ id, width, height }) => {
+      const node = window.__focusedEngine().getNode(id);
+      return node && node.crop && node.width < width - 1 && node.height < height - 1;
+    }, { id: image.id, width: image.width, height: image.height }, { timeout: 10000 });
+    const cropped = await nodeById(image.id);
+
+    // 2. Add a layer mask on top of the crop.
+    await page.getByTestId("editor-layers-panel").getByRole("button", { name: "Mask", exact: true }).click({ timeout: 10000 });
+    await page.waitForFunction((id) => Boolean(window.__focusedEngine().getNode(id)?.maskId), image.id, { timeout: 10000 }).catch(async () => {
+      throw new Error(`mask was not added: ${JSON.stringify(await page.evaluate((id) => { const node = window.__focusedEngine().getNode(id); return { maskId: node?.maskId, mask: node?.mask, crop: node?.crop }; }, image.id))}`);
+    });
+    const combined = await nodeById(image.id);
+    assert.ok(combined.crop && combined.maskId, "crop and mask coexist on the layer");
+
+    // 3. Undo the mask, then the crop.
+    await press("Meta+z");
+    await page.waitForFunction(({ id, width, height }) => {
+      const node = window.__focusedEngine().getNode(id);
+      return node && !node.maskId && node.crop && Math.abs(node.width - width) < 0.5 && Math.abs(node.height - height) < 0.5;
+    }, { id: image.id, width: cropped.width, height: cropped.height }, { timeout: 10000 });
+    const maskUndone = await nodeById(image.id);
+    await press("Meta+z");
+    await page.waitForFunction(({ id, width, height }) => {
+      const node = window.__focusedEngine().getNode(id);
+      return node && !node.crop && Math.abs(node.width - width) < 0.5 && Math.abs(node.height - height) < 0.5;
+    }, { id: image.id, width: image.width, height: image.height }, { timeout: 10000 });
+    return { before: nodeSummary(image), cropBefore, cropped: nodeSummary(cropped), combined: nodeSummary(combined), maskUndone: nodeSummary(maskUndone), restored: nodeSummary(await nodeById(image.id)) };
+  });
+
   // ---------------------------------------------------------------- flow 13
   await flow("13. component create and instance override", async () => {
     await press("Escape");
