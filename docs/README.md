@@ -25,6 +25,7 @@ Run `node scripts/verify-editor-release.mjs` on the exact clean commit being rel
 - [qa/browser-compat.md](qa/browser-compat.md): Chromium/WebKit/Firefox smoke matrix for the draw → select → move → undo → PNG export flow
 - [qa/indexeddb-blob-audit.md](qa/indexeddb-blob-audit.md): every IndexedDB store and whether it can hand WebKit a Blob/File
 - [qa/feature-detection.md](qa/feature-detection.md): optional browser APIs (File System Access, OPFS, SharedArrayBuffer, OffscreenCanvas, WebGL2, WebCodecs, createImageBitmap) and their fallbacks
+- [qa/offline-behaviour.md](qa/offline-behaviour.md): what a network-disabled reload and local document open do (no service worker, no app-shell cache)
 
 ## Performance
 - [Evidence map](performance/README.md): distinguishes CPU, historical raster FPS, current GPU FPS and WASM results; no mixed-backend aggregate
