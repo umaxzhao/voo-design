@@ -42,6 +42,8 @@ export default {
   "localEngine.panel.deleteKeep": "Keep",
   "localEngine.panel.deleteBlockedDownloading": "Pause or cancel the download before deleting this model.",
   "localEngine.panel.deleteBlockedBusy": "Wait for the current operation to finish.",
+  "localEngine.panel.diskFree": "{size} free",
+  "localEngine.panel.diskInsufficient": "Needs {needed}, only {free} free",
   "localEngine.panel.deleteFreed": "Deleted {name}. Freed {size}.",
   "localEngine.panel.deleteFailed": "Could not delete {name}: {reason}",
   "localEngine.panel.noModelsInstalled": "No local models installed yet. Download one below.",

@@ -42,6 +42,8 @@ export default {
   "localEngine.panel.deleteKeep": "保留",
   "localEngine.panel.deleteBlockedDownloading": "请先暂停或取消下载，再删除该模型。",
   "localEngine.panel.deleteBlockedBusy": "请等待当前操作完成。",
+  "localEngine.panel.diskFree": "可用 {size}",
+  "localEngine.panel.diskInsufficient": "需要 {needed}，仅剩 {free}",
   "localEngine.panel.deleteFreed": "已删除 {name}，释放 {size}。",
   "localEngine.panel.deleteFailed": "删除 {name} 失败：{reason}",
   "localEngine.panel.noModelsInstalled": "尚未安装本地模型，可在下方下载。",

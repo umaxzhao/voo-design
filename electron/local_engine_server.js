@@ -51,6 +51,7 @@ import {
   VOO_LOCAL_RUNTIMES,
   LOCAL_LLM_CONTEXT_SIZE,
   classifyHardwareForLocalModels,
+  diskSpaceVerdict,
   estimateKvCacheBytes,
   estimateLocalLlmMemoryBytes,
   getCatalogModelById,
@@ -791,6 +792,25 @@ function directorySizeBytes(dirPath, maxDepth = 2) {
   return total;
 }
 
+/**
+ * Free and total bytes on the filesystem holding `dirPath`, or null when the
+ * platform cannot report it. Uses statfs so a network/external models disk is
+ * measured where the download will actually land.
+ */
+export function diskSpaceSnapshot(dirPath) {
+  try {
+    fs.mkdirSync(dirPath, { recursive: true });
+    const stat = fs.statfsSync(dirPath);
+    const blockSize = Number(stat.bsize) || 0;
+    return {
+      freeBytes: Number(stat.bavail) * blockSize,
+      totalBytes: Number(stat.blocks) * blockSize,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function hasAnyModelFile(dirPath, extensions = [".gguf", ".safetensors", ".onnx", ".bin"]) {
   if (!isDirSafe(dirPath)) return false;
   try {
@@ -843,6 +863,7 @@ export function createLocalEngineServer({
   idleUnloadMs,
   idleCheckIntervalMs = DEFAULT_IDLE_CHECK_MS,
   allowCustomSourceUrls = false,
+  availableDiskBytes: availableDiskBytesImpl = null,
 } = {}) {
   const effectiveHost =
     host ?? env.VOO_LOCAL_ENGINE_HOST ?? VOO_LOCAL_ENGINE_DEFAULT_HOST;
@@ -1403,6 +1424,11 @@ export function createLocalEngineServer({
     return null;
   }
 
+  const readAvailableDiskBytes = () =>
+    availableDiskBytesImpl
+      ? availableDiskBytesImpl(storageConfig.modelsRoot)
+      : (diskSpaceSnapshot(storageConfig.modelsRoot)?.freeBytes ?? null);
+
   function startModelInstall(modelId, options = {}) {
     const model = getCatalogModelById(modelId);
     if (!model) {
@@ -1421,6 +1447,24 @@ export function createLocalEngineServer({
         statusCode: 400,
         error: "source_url_not_configured",
         detail: `Model ${modelId} requires a configured download source or manual placement under ${path.join(storageConfig.modelsRoot, model.subdir || model.id)}.`,
+      };
+    }
+
+    // Refuse before writing anything when the models disk cannot hold the
+    // download plus its margin. Unknown free space is allowed (best effort).
+    const requiredBytes = Number(model.expectedBytes) || 0;
+    const freeBytes = readAvailableDiskBytes();
+    const space = diskSpaceVerdict({ freeBytes, requiredBytes });
+    if (!space.ok) {
+      const gb = (bytes) => `${(Number(bytes) / 1e9).toFixed(1)} GB`;
+      return {
+        ok: false,
+        statusCode: 507,
+        error: "insufficient_disk_space",
+        detail: `Downloading ${model.name || modelId} needs about ${gb(space.neededBytes)} free, but only ${gb(space.freeBytes)} is available on the models disk. Free space or pick a smaller model.`,
+        requiredBytes,
+        freeBytes: space.freeBytes,
+        neededBytes: space.neededBytes,
       };
     }
 
@@ -2935,6 +2979,7 @@ export function createLocalEngineServer({
     return {
       ok: true,
       modelsRoot: storageConfig.modelsRoot,
+      storage: diskSpaceSnapshot(storageConfig.modelsRoot),
       storageConfig: { ...storageConfig },
       models,
     };

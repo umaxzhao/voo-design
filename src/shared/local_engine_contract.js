@@ -112,6 +112,43 @@ export const VOO_LOCAL_ENGINE_SETTING_KEY = Object.freeze({
   DEFAULT_MODELS_BY_CAPABILITY: "voo.localEngineDefaultModels",
 });
 
+/** Free space kept after a model download (indexes, temp files, KV writes). */
+export const LOCAL_MODEL_DISK_MARGIN_BYTES = 512 * 1024 * 1024;
+
+/**
+ * Whether `requiredBytes` (plus margin) fits in `freeBytes`.
+ * Unknown free space is reported as `unknown` but not treated as a failure:
+ * the download then relies on the runtime's own error handling.
+ */
+export function diskSpaceVerdict({
+  freeBytes,
+  requiredBytes,
+  marginBytes = LOCAL_MODEL_DISK_MARGIN_BYTES,
+} = {}) {
+  const required = Number(requiredBytes) || 0;
+  const margin = Number(marginBytes) || 0;
+  const neededBytes = required > 0 ? required + margin : 0;
+  const free = Number(freeBytes);
+  if (!Number.isFinite(free) || free <= 0 || neededBytes <= 0) {
+    return {
+      status: "unknown",
+      ok: true,
+      freeBytes: Number.isFinite(free) && free > 0 ? free : null,
+      neededBytes,
+    };
+  }
+  if (neededBytes <= free) {
+    return { status: "enough", ok: true, freeBytes: free, neededBytes };
+  }
+  return {
+    status: "insufficient",
+    ok: false,
+    freeBytes: free,
+    neededBytes,
+    shortfallBytes: neededBytes - free,
+  };
+}
+
 /** Context the local engine runs llama-server with (`--ctx-size`). */
 export const LOCAL_LLM_CONTEXT_SIZE = 32768;
 

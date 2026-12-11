@@ -17,6 +17,7 @@ import {
   VOO_HF_HUB_ORIGIN,
   VOO_HF_MIRROR_ORIGIN,
   VOO_LOCAL_ENGINE_CAPABILITY_ORDER,
+  diskSpaceVerdict,
   VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT,
   VOO_LOCAL_ENGINE_SETTING_KEY,
   detectBrowserHardwareEstimate,
@@ -144,6 +145,7 @@ export default function SettingsLocalEngine() {
     health: null,
     hardware: null,
     runtimes: null,
+    storage: null,
     models: defaultModelList(),
   });
   const hardwareProfile = useMemo(
@@ -204,6 +206,7 @@ export default function SettingsLocalEngine() {
           health: result.health || null,
           hardware: result.hardware || null,
           runtimes: result.runtimes || null,
+          storage: result.storage ?? null,
           models: result.models?.length ? result.models : defaultModelList(),
         });
         if (result.endpoint) setEndpoint(result.endpoint);
@@ -352,6 +355,7 @@ export default function SettingsLocalEngine() {
           health: discovered.health || null,
           hardware: discovered.hardware || null,
           runtimes: discovered.runtimes || null,
+          storage: discovered.storage ?? null,
           models: discovered.models?.length ? discovered.models : defaultModelList(),
         });
       }
@@ -777,6 +781,11 @@ export default function SettingsLocalEngine() {
                   const isDownloading = live?.status === "downloading";
                   const isPaused = live?.status === "paused";
                   const pct = live?.percent ?? 0;
+                  const diskFreeBytes = Number(state.storage?.freeBytes) || 0;
+                  const diskSpace = diskSpaceVerdict({
+                    freeBytes: diskFreeBytes,
+                    requiredBytes: Number(model.expectedBytes) || 0,
+                  });
                   const deleteBlocked = deleteBlockedReason({
                     busy: Boolean(busy),
                     downloading: isDownloading,
@@ -822,8 +831,23 @@ export default function SettingsLocalEngine() {
                                   ? `${t("localEngine.panel.ready")} · ${formatSize(model.sizeBytes || model.expectedBytes)}`
                                   : model.configurableSource
                                     ? `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.sourceConfigurable")}`
-                                    : `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.downloadable")}`}
+                                    : `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.downloadable")}${
+                                        diskFreeBytes > 0
+                                          ? ` · ${t("localEngine.panel.diskFree", { size: formatSize(diskFreeBytes) })}`
+                                          : ""
+                                      }`}
                             </div>
+                            {diskSpace.status === "insufficient" ? (
+                              <div
+                                data-testid={`local-engine-disk-warning-${model.id}`}
+                                className="mt-0.5 text-[10px] leading-4 text-amber-300"
+                              >
+                                {t("localEngine.panel.diskInsufficient", {
+                                  needed: formatSize(diskSpace.neededBytes),
+                                  free: formatSize(diskSpace.freeBytes),
+                                })}
+                              </div>
+                            ) : null}
                           </div>
                         </div>
 
@@ -930,8 +954,21 @@ export default function SettingsLocalEngine() {
                               <Button
                                 type="button"
                                 data-testid={`local-engine-download-${model.id}`}
-                                disabled={Boolean(busy) || !canEngineInstall}
-                                title={!canEngineInstall ? t("localEngine.panel.statusDisconnected") : undefined}
+                                disabled={
+                                  Boolean(busy) ||
+                                  !canEngineInstall ||
+                                  diskSpace.status === "insufficient"
+                                }
+                                title={
+                                  !canEngineInstall
+                                    ? t("localEngine.panel.statusDisconnected")
+                                    : diskSpace.status === "insufficient"
+                                      ? t("localEngine.panel.diskInsufficient", {
+                                          needed: formatSize(diskSpace.neededBytes),
+                                          free: formatSize(diskSpace.freeBytes),
+                                        })
+                                      : undefined
+                                }
                                 onClick={() => void handleInstall(model.id)}
                               >
                                 <IconDownload size={12} className="mr-1 inline" />

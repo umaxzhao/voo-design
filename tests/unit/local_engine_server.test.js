@@ -732,6 +732,56 @@ describe("VOO Local Engine unified daemon", () => {
     expect((await readModel()).installed).toBe(true);
   });
 
+  it("refuses a download that cannot fit on the models disk, with a readable message", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const payload = Buffer.from("DISK-GUARD-PAYLOAD-".repeat(32));
+    const source = await startRangeFileServer(payload);
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+      availableDiskBytes: () => 1024,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+
+    const res = await fetch(`${started.endpoint}/models/rustorizer/install`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.token}`,
+      },
+      body: JSON.stringify({ sourceUrl: source.url }),
+    });
+    expect(res.status).toBe(507);
+    const body = await res.json();
+    expect(body.error).toBe("insufficient_disk_space");
+    expect(body.freeBytes).toBe(1024);
+    expect(body.neededBytes).toBeGreaterThan(1024);
+    expect(body.detail).toContain("needs about");
+    expect(body.detail).toContain("available on the models disk");
+    expect(fs.existsSync(path.join(modelsRoot, "assets", "rustorizer.wasm.part"))).toBe(false);
+    expect(source.requests).toHaveLength(0);
+  });
+
+  it("reports free disk space with the model snapshot", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    fs.mkdirSync(modelsRoot, { recursive: true });
+    const server = createLocalEngineServer({ port: 0, stateDir, modelsRoot });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    const body = await (await fetch(`${started.endpoint}/models`)).json();
+    expect(body.storage).toMatchObject({
+      freeBytes: expect.any(Number),
+      totalBytes: expect.any(Number),
+    });
+    expect(body.storage.freeBytes).toBeGreaterThan(0);
+    expect(body.storage.totalBytes).toBeGreaterThanOrEqual(body.storage.freeBytes);
+  });
+
   it("serializes jobs in a single FIFO queue, supports cancellation, and unloads idle models", async () => {
     const stateDir = makeTempDir();
     const executionOrder = [];

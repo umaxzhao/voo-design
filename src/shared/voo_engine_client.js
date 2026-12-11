@@ -203,6 +203,7 @@ export async function discoverVooLocalEngine({
         capabilities: capRes?.capabilities ?? null,
         runtimes: capRes?.runtimes ?? health?.runtimes ?? null,
         modelsRoot: modRes?.modelsRoot ?? health?.modelsRoot ?? null,
+        storage: modRes?.storage ?? null,
         models: modRes?.models ?? [],
       };
     } catch {
@@ -240,6 +241,7 @@ export async function discoverVooLocalEngine({
         capabilities: status.capabilities,
         runtimes: status.runtimes,
         modelsRoot: status.modelsRoot,
+        storage: status.storage ?? null,
         models: status.models || [],
       };
     }
@@ -284,6 +286,7 @@ export async function discoverVooLocalEngine({
       capabilities: capRes?.capabilities ?? null,
       runtimes: capRes?.runtimes ?? health?.runtimes ?? null,
       modelsRoot: modRes?.modelsRoot ?? health?.modelsRoot ?? null,
+      storage: modRes?.storage ?? null,
       models: modRes?.models ?? [],
     };
   } catch {
