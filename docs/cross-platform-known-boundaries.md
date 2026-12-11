@@ -111,13 +111,16 @@ Recorded so they are not mistaken for verified behavior:
 Measured 2026-12-10 (WSL2, Windows host with an NVIDIA RTX 3090):
 
 - WSL exposes `/dev/dxg` and the NVIDIA user-mode libraries in `/usr/lib/wsl/lib`.
-- Headless Chromium launched with
+- Headed Chromium under WSLg (`DISPLAY=:0`) with
   `--enable-gpu --use-gl=angle --use-angle=gl --ignore-gpu-blocklist` reports
   WebGL renderer `ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 3090),
-  OpenGL ES 3.1)` and ~60.3 rAF FPS at 1440x900.
-- Without those flags headless Chromium uses SwiftShader
-  (`ANGLE (Google, Vulkan 1.3.0 (SwiftShader ...))`); that is what
-  `tests/e2e/canvas_fps.e2e.mjs` measures by default.
+  OpenGL 4.2)` and ~59.7 rAF FPS at 1440x900. Headless Chromium (with or
+  without the flags) currently falls back to SwiftShader
+  (`ANGLE (Google, Vulkan 1.3.0 (SwiftShader ...))`), so hardware WebGL needs
+  the headed mode.
+- The canvas FPS harness measures the same way with `VOO_FPS_HEADED=1`:
+  at 1000 nodes pan/zoom/drag are 59.38 FPS each with p95 16.9 ms on the
+  RTX 3090.
 - `glxinfo -B` on the WSLg display produced no output in this shell, so GLX
   itself is unverified; the WebGL evidence above comes from Chromium's ANGLE
   path.

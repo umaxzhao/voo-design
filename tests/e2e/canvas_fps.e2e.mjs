@@ -5,6 +5,7 @@
 // VOO_FPS_COMPLEX_SCENE=1 mixes imported PNGs, effects and nested Frames.
 // VOO_FPS_SCENARIOS=zoom,drag isolates interactions for profiling.
 // VOO_FPS_CHROMIUM_ARGS="--enable-gpu ..." appends browser flags (e.g. hardware ANGLE in WSL).
+// VOO_FPS_HEADED=1 runs a headed browser (needed for hardware WebGL under WSLg).
 // VOO_FPS_PROFILE=/tmp/canvas.cpuprofile captures a Chrome CPU profile.
 // VOO_FPS_SCREENSHOT_DIR=/tmp/canvas-fps saves settled full-page PNGs.
 // Uses Playwright chromium and the `?voo-test=1` engine hook. If no dev server
@@ -152,7 +153,7 @@ try {
   }
 
   try {
-    browser = await playwright.launch({ channel: "chromium", headless: true, args: LAUNCH_ARGS });
+    browser = await playwright.launch({ channel: "chromium", headless: process.env.VOO_FPS_HEADED !== "1", args: LAUNCH_ARGS });
   } catch (error) {
     log(`Cannot measure canvas FPS: chromium could not launch (${error?.message || error}). Run \`npx playwright install chromium\`.`);
     process.exitCode = 1;
