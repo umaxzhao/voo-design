@@ -33,6 +33,16 @@ export default function EditorTextOverlay({
   const commitRef = useRef(onCommit);
   commitRef.current = onCommit;
   const committedRef = useRef(false);
+  /** IME composition owns the value until compositionend; updates wait. */
+  const composingRef = useRef(false);
+  const compositionStartValueRef = useRef("");
+  const compositionCancelledRef = useRef(false);
+  const lastNotifiedRef = useRef(node.text ?? "");
+  const notifyUpdate = (text) => {
+    if (!node.id || !onUpdate || lastNotifiedRef.current === text) return;
+    lastNotifiedRef.current = text;
+    onUpdate(text);
+  };
   const finishEdit = () => {
     if (committedRef.current) return;
     committedRef.current = true;
@@ -93,13 +103,34 @@ export default function EditorTextOverlay({
         onChange={(event) => {
           const nextVal = event.target.value;
           setValue(nextVal);
-          // Dynamically update text node box in real-time without quitting editing mode
-          if (node.id && onUpdate) {
-            onUpdate(nextVal);
-          }
+          // Pinyin candidates are not committed text: mirror the live value
+          // into the textarea but do not resize or repaint the canvas node.
+          if (!composingRef.current) notifyUpdate(nextVal);
+        }}
+        onCompositionStart={() => {
+          composingRef.current = true;
+          compositionCancelledRef.current = false;
+          compositionStartValueRef.current = valueRef.current;
+        }}
+        onCompositionEnd={(event) => {
+          composingRef.current = false;
+          const cancelled = compositionCancelledRef.current;
+          compositionCancelledRef.current = false;
+          const nextVal = cancelled
+            ? compositionStartValueRef.current
+            : event.currentTarget.value;
+          setValue(nextVal);
+          if (!cancelled) notifyUpdate(nextVal);
         }}
         onBlur={finishEdit}
         onKeyDown={(event) => {
+          // Escape while composing cancels the IME; remember it so a late
+          // compositionend cannot commit the abandoned pinyin.
+          if (event.key === "Escape" && composingRef.current) {
+            compositionCancelledRef.current = true;
+            event.stopPropagation();
+            return;
+          }
           // An IME composition owns every key while composing — Escape picks a
           // candidate (macOS) and Windows fires keystrokes with keyCode 229.
           // Guard like the rest of the codebase (ime_textarea.jsx) so a
