@@ -2055,6 +2055,24 @@ impl EditorView {
     }
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.drag.is_none() {
+            // Hovering with Alt held measures the selection against the layer
+            // under the pointer, as in the web editor.
+            let hovered = if event.modifiers.alt {
+                self.stage_origin.and_then(|origin| {
+                    let (x, y) = self.screen_to_document(event.position, origin);
+                    self.history.document().hit_test(x, y).map(|node| node.id.clone())
+                })
+            } else {
+                None
+            };
+            let measures = hover_measure(self.history.document(), &self.selected, hovered.as_deref());
+            if measures != self.alt_measures {
+                self.alt_measures = measures;
+                cx.notify();
+            }
+            return;
+        }
         if !event.dragging() { return; }
         if matches!(self.drag.as_ref().map(|drag| drag.mode), Some(DragMode::TextSelect)) {
             let Some(origin) = self.stage_origin else { return };
@@ -6280,6 +6298,18 @@ fn node_box(node: &Node) -> (f32, f32, f32, f32) {
     (node.x, node.y, node.width, node.height)
 }
 
+/// Alt-hover measurement: the selection box against the layer under the
+/// pointer, matching the web editor's `computeAltDistanceGuides`. Nothing is
+/// measured when the pointer is over the selection itself or empty space.
+fn hover_measure(document: &Document, selected: &[String], hovered: Option<&str>) -> Vec<MeasureGuide> {
+    let Some(hovered) = hovered else { return Vec::new() };
+    if selected.iter().any(|id| id == hovered) { return Vec::new(); }
+    let Some(node) = document.nodes.iter().find(|node| node.id == hovered) else { return Vec::new() };
+    let ids: HashSet<String> = selected.iter().cloned().collect();
+    let Some(selection) = roots_box(document, &document.selection_roots(&ids)) else { return Vec::new() };
+    crate::document::measure_gaps(selection, node_box(node))
+}
+
 /// Union box of the selected roots.
 fn roots_box(document: &Document, roots: &HashSet<String>) -> Option<(f32, f32, f32, f32)> {
     let nodes: Vec<&Node> = document.nodes.iter().filter(|node| roots.contains(&node.id)).collect();
@@ -9140,6 +9170,24 @@ mod tests {
         assert_eq!(selected, vec!["c".to_string()]);
         click_selection(&mut selected, None, false);
         assert!(selected.is_empty());
+    }
+
+    #[test]
+    fn alt_hover_measures_the_selection_against_the_hovered_layer() {
+        let mut document = Document::new(400.0, 300.0);
+        let selected = document.add(Node::rect(10.0, 10.0, 100.0, 100.0));
+        let hovered = document.add(Node::rect(140.0, 10.0, 50.0, 100.0));
+        let selection = vec![selected.clone()];
+
+        let measures = hover_measure(&document, &selection, Some(&hovered));
+        assert_eq!(measures.len(), 1, "{measures:?}");
+        let gap = measures[0];
+        assert!(gap.horizontal);
+        assert_eq!((gap.from, gap.to, gap.gap), (110.0, 140.0, 30.0));
+
+        // Hovering the selection itself measures nothing, and so does empty space.
+        assert!(hover_measure(&document, &selection, Some(&selected)).is_empty());
+        assert!(hover_measure(&document, &selection, None).is_empty());
     }
 
     #[test]

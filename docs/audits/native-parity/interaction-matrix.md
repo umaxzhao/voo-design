@@ -18,7 +18,7 @@ cd native/gpui-editor && cargo test
 | 四角变换 | `editor_pointer_shapes.js`、`components/editor_resize_handles.jsx` | `view.rs::resize_box` + `Handle` | 已修：Shift 锁比例、Alt 中心缩放 |
 | 角点旋转 | Figma 手感（Web 由交互层处理） | `view.rs::rotation_zone`、`rotation_handle_at` | 已加四角旋转区；多选以整体选择框为中心旋转（`Document::rotate_selection`） |
 | 智能对齐 / 等距吸附 | `editor/scene_snapping.js`、`shape_snapping.js` | `document.rs::snap_move`、`snap_move_to_grid`、`SpacingGuide` | 边对齐、等距与 8px 网格（Cmd/Ctrl 关闭）已覆盖 |
-| Alt 测量 | `editor/alt_distance_guides.js` | `document.rs::measure_gaps`、`view.rs::alt_measures` | 已加拖拽时 Alt 测量；悬停测量缺 |
+| Alt 测量 | `editor/alt_distance_guides.js` | `document.rs::measure_gaps`、`view.rs::alt_measures`、`hover_measure` | 已覆盖：拖拽与 Alt 悬停测量 |
 | 深层选择 / 进组 | `move-gesture-start.js`（meta/ctrl）、`editor_pointer_events.js`（双击进组）、`frame-selection-unit.js` | `document.rs::hit_test`、`view.rs::on_mouse_down`（双击仅进文本） | **不一致，未修** |
 | Auto Layout | `editor/scene_auto_layout.js`、`auto-layout-reflow.js` | `document.rs::reflow` + `--frame` | 核心流式/包裹/填充有单测；交互式改尺寸未验 |
 | 锁定 / 位置锁定 | `content_constraints.js`、`doc_ops_move.js`、`doc_ops_nodes.js` | `document.rs::is_locked`、`refuse_locked`、`set_locked`，`view.rs` 图层锁按钮 | 已覆盖：命中、框选、移动、缩放、旋转、对齐、删除、复制、排序受锁保护 |
@@ -68,8 +68,10 @@ cd native/gpui-editor && cargo test
 - 测试：`document::tests::alt_measure_reports_gaps_between_boxes`。
 - 交互：移动拖拽中按住 Alt 时，将移动选择框与最近图层之间的间隙画成粉色标注线并显示数值
   （`view.rs` 绘制段 `alt_measures`）。
-- 差异：Web 在悬停且按 Alt 时测量选中节点与悬停节点；原生只在移动拖拽中测量，
-  且目标是最近图层而非悬停图层。
+- 悬停：未拖拽且按住 Alt 时，`hover_measure` 用 `hit_test` 命中指针下的图层，再以
+  `measure_gaps` 测量选择框与该图层，对应 Web `computeAltDistanceGuides`；指针在
+  选择自身或空白处时不显示标注，松开 Alt 即清除。
+- 测试：`view::tests::alt_hover_measures_the_selection_against_the_hovered_layer`。
 
 ### 5. 深层选择
 
@@ -115,4 +117,4 @@ cd native/gpui-editor && cargo test
 
 - 本矩阵是代码与单测级证据，**不证明 GPU 窗口下的专业手感**；当前机器无法在
   Windows session 0 打开 DirectX 窗口，帧时间与真实指针手感仍需在有桌面会话的机器上验证。
-- 深层选择、悬停 Alt 测量仍与 Web 编辑器不一致，按上表继续。
+- 深层选择仍与 Web 编辑器不一致，按上表继续。
