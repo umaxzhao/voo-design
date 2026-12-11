@@ -222,6 +222,12 @@ describe("skillMatchesQuery", () => {
     expect(skillMatchesQuery("swiss missing", "Swiss International Grid")).toBe(false);
   });
 
+  it("matches canonically equivalent text", () => {
+    // macOS file names come back decomposed (NFD) while a typed query is NFC.
+    expect(skillMatchesQuery("Café", "Cafe\u0301 Poster")).toBe(true);
+    expect(skillMatchesQuery("Cafe\u0301", "Café Poster")).toBe(true);
+  });
+
   it("matches Chinese substrings but does not transliterate pinyin or fuzzy-match", () => {
     expect(skillMatchesQuery("海报", "品牌海报构图")).toBe(true);
     // Pinned gaps: no pinyin and no fuzzy/subsequence matching yet.
@@ -1046,6 +1052,12 @@ describe("highlightMatches", () => {
     expect(segments.filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["ΟΔΟΣ"]);
   });
 
+  it("highlights canonically equivalent text", () => {
+    const segments = highlightMatches("Cafe\u0301 Poster", "Café");
+    expect(segments.map((segment) => segment.text).join("")).toBe("Cafe\u0301 Poster");
+    expect(segments.filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["Cafe\u0301"]);
+  });
+
   it("returns one plain segment without a query or match", () => {
     expect(highlightMatches("Anything", "")).toEqual([{ text: "Anything", match: false }]);
     expect(highlightMatches("Anything", "zzz")).toEqual([{ text: "Anything", match: false }]);
@@ -1669,6 +1681,12 @@ describe("search history", () => {
     // and "swiss grid" are the same search and must not fill two chips.
     expect(pushSearchHistory(["swiss grid"], "swiss   grid")).toEqual(["swiss grid"]);
     expect(resolveSearchHistory([" swiss  grid ", "swiss grid"])).toEqual(["swiss grid"]);
+  });
+
+  it("treats canonically equivalent searches as one", () => {
+    // The same search can arrive composed or decomposed; keep one chip.
+    expect(pushSearchHistory(["Cafe\u0301"], "Café")).toEqual(["Café"]);
+    expect(resolveSearchHistory(["Cafe\u0301", "Café"])).toEqual(["Café"]);
   });
 
   it("sanitises stored history", () => {

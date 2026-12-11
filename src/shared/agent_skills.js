@@ -135,9 +135,9 @@ export function resultCountLabel(count, translate = (key) => key) {
 
 export const MAX_SEARCH_HISTORY = 5;
 
-/** One search, with runs of whitespace collapsed: matching ignores them too. */
+/** One search in one canonical form: composed, trimmed, whitespace collapsed. */
 function normalizeSearchHistoryEntry(value) {
-  return String(value ?? "").trim().replace(/\s+/g, " ");
+  return String(value ?? "").normalize("NFC").trim().replace(/\s+/g, " ");
 }
 
 /** Cleans a stored search history: strings only, trimmed, unique, capped. */
@@ -293,38 +293,58 @@ export function groupSkillsBySource(entries) {
 /** Case-insensitive match of a search query against any display field. */
 export function skillMatchesQuery(query, ...fields) {
   const tokens = String(query ?? "")
+    .normalize("NFC")
     .trim()
     .toLowerCase()
     .split(/\s+/)
     .filter(Boolean);
   if (!tokens.length) return true;
-  const haystack = fields.map((field) => String(field ?? "").toLowerCase());
+  const haystack = fields.map((field) => String(field ?? "").normalize("NFC").toLowerCase());
   // Every token must appear somewhere: "swiss grid" matches "Swiss International Grid".
   return tokens.every((token) => haystack.some((field) => field.includes(token)));
 }
 
+const COMBINING_MARK_RE = /\p{M}/u;
+
 /** Splits text into matched/unmatched segments for the search highlight. */
 export function highlightMatches(text, query) {
   const source = String(text ?? "");
-  const tokens = [...new Set(String(query ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean))];
+  const tokens = [
+    ...new Set(
+      String(query ?? "")
+        .normalize("NFC")
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean),
+    ),
+  ];
   if (!source || !tokens.length) return [{ text: source, match: false }];
-  // Lowercasing can change the length ("İ" -> "i" + combining dot), so keep a
-  // map from every lowercased unit back to the source character it came from.
+  // Lowercasing can change the length ("İ" -> "i" + combining dot), and so can
+  // composing a base with its combining marks, so keep a map from every folded
+  // unit back to the source range it came from.
   const foldedUnits = [];
   let lower = "";
   for (let index = 0; index < source.length; ) {
     const char = String.fromCodePoint(source.codePointAt(index));
-    const folded = char.toLowerCase();
-    for (let i = 0; i < folded.length; i += 1) foldedUnits.push({ start: index, end: index + char.length });
+    let end = index + char.length;
+    // Keep combining marks with their base so NFC can compose them as one.
+    while (end < source.length) {
+      const next = String.fromCodePoint(source.codePointAt(end));
+      if (!COMBINING_MARK_RE.test(next)) break;
+      end += next.length;
+    }
+    const folded = source.slice(index, end).normalize("NFC").toLowerCase();
+    for (let i = 0; i < folded.length; i += 1) foldedUnits.push({ start: index, end });
     lower += folded;
-    index += char.length;
+    index = end;
   }
   // A start boundary maps to the start of its character; an end boundary maps
   // to the end, so a one-unit query on "İ" highlights "İ" instead of nothing.
   // Lowercasing is also context-sensitive ("ΟΔΟΣ" ends in a final sigma), so
   // prefer the whole-string fold skillMatchesQuery uses when the unit counts
-  // still line up; otherwise keep the per-character fold that the map describes.
-  const wholeLower = source.toLowerCase();
+  // still line up; otherwise keep the per-segment fold that the map describes.
+  const wholeLower = source.normalize("NFC").toLowerCase();
   if (wholeLower.length === foldedUnits.length) lower = wholeLower;
   const sourceStart = (boundary) => foldedUnits[boundary]?.start ?? source.length;
   const sourceEnd = (boundary) => (boundary > 0 ? foldedUnits[Math.min(boundary, foldedUnits.length) - 1].end : 0);
