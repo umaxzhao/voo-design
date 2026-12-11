@@ -126,8 +126,6 @@ export function updateComponentLayers(args = {}) {
   return { ok: true, componentId, updated };
 }
 
-export function listInstanceVariantProperties(args = {}) {
-  const editor = requireEditor();
 export function listInstanceVariantProperties(args = {}, context = {}) {
   const editor = requireEditor(context);
   const instanceId = requireId(args.instanceId, "instanceId");
