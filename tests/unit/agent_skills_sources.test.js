@@ -228,6 +228,13 @@ describe("skillMatchesQuery", () => {
     expect(skillMatchesQuery("Cafe\u0301", "Café Poster")).toBe(true);
   });
 
+  it("folds a final sigma typed either way", () => {
+    // Lowercasing is context-sensitive: "ΟΔΟΣ" ends in a final sigma while the
+    // same letters mid-word are a normal sigma. A search must match both.
+    expect(skillMatchesQuery("οδοσ", "ΟΔΟΣ")).toBe(true);
+    expect(skillMatchesQuery("ΟΔΟΣ", "οδοσ")).toBe(true);
+  });
+
   it("matches Chinese substrings but does not transliterate pinyin or fuzzy-match", () => {
     expect(skillMatchesQuery("海报", "品牌海报构图")).toBe(true);
     // Pinned gaps: no pinyin and no fuzzy/subsequence matching yet.
@@ -1048,6 +1055,12 @@ describe("highlightMatches", () => {
     // so a listed skill must not lose its highlight.
     expect(skillMatchesQuery("οδος", "ΟΔΟΣ")).toBe(true);
     const segments = highlightMatches("ΟΔΟΣ", "οδος");
+    expect(segments.map((segment) => segment.text).join("")).toBe("ΟΔΟΣ");
+    expect(segments.filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["ΟΔΟΣ"]);
+  });
+
+  it("highlights a final sigma typed either way", () => {
+    const segments = highlightMatches("ΟΔΟΣ", "οδοσ");
     expect(segments.map((segment) => segment.text).join("")).toBe("ΟΔΟΣ");
     expect(segments.filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["ΟΔΟΣ"]);
   });

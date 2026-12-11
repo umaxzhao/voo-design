@@ -290,16 +290,26 @@ export function groupSkillsBySource(entries) {
   })).filter((group) => group.entries.length > 0);
 }
 
+/**
+ * One search fold: composed, lowercase, one sigma. Lowercasing is
+ * context-sensitive ("ΟΔΟΣ" ends in a final sigma), so collapse both sigmas
+ * to one form before comparing.
+ */
+function foldSearchText(value) {
+  return String(value ?? "")
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/\u03c2/g, "\u03c3");
+}
+
 /** Case-insensitive match of a search query against any display field. */
 export function skillMatchesQuery(query, ...fields) {
-  const tokens = String(query ?? "")
-    .normalize("NFC")
+  const tokens = foldSearchText(query)
     .trim()
-    .toLowerCase()
     .split(/\s+/)
     .filter(Boolean);
   if (!tokens.length) return true;
-  const haystack = fields.map((field) => String(field ?? "").normalize("NFC").toLowerCase());
+  const haystack = fields.map((field) => foldSearchText(field));
   // Every token must appear somewhere: "swiss grid" matches "Swiss International Grid".
   return tokens.every((token) => haystack.some((field) => field.includes(token)));
 }
@@ -311,10 +321,8 @@ export function highlightMatches(text, query) {
   const source = String(text ?? "");
   const tokens = [
     ...new Set(
-      String(query ?? "")
-        .normalize("NFC")
+      foldSearchText(query)
         .trim()
-        .toLowerCase()
         .split(/\s+/)
         .filter(Boolean),
     ),
@@ -334,7 +342,7 @@ export function highlightMatches(text, query) {
       if (!COMBINING_MARK_RE.test(next)) break;
       end += next.length;
     }
-    const folded = source.slice(index, end).normalize("NFC").toLowerCase();
+    const folded = foldSearchText(source.slice(index, end));
     for (let i = 0; i < folded.length; i += 1) foldedUnits.push({ start: index, end });
     lower += folded;
     index = end;
@@ -344,7 +352,7 @@ export function highlightMatches(text, query) {
   // Lowercasing is also context-sensitive ("ΟΔΟΣ" ends in a final sigma), so
   // prefer the whole-string fold skillMatchesQuery uses when the unit counts
   // still line up; otherwise keep the per-segment fold that the map describes.
-  const wholeLower = source.normalize("NFC").toLowerCase();
+  const wholeLower = foldSearchText(source);
   if (wholeLower.length === foldedUnits.length) lower = wholeLower;
   const sourceStart = (boundary) => foldedUnits[boundary]?.start ?? source.length;
   const sourceEnd = (boundary) => (boundary > 0 ? foldedUnits[Math.min(boundary, foldedUnits.length) - 1].end : 0);
@@ -1443,10 +1451,7 @@ const MOTION_SKILL_META_RE =
  * ("ΟΔΟΣ" ends in a final sigma), while the brief may spell either form.
  */
 function foldMention(value) {
-  return String(value ?? "")
-    .normalize("NFC")
-    .toLowerCase()
-    .replace(/\u03c2/g, "\u03c3");
+  return foldSearchText(value);
 }
 
 /** True when a skill name is mentioned in the brief as a word, not inside one. */
