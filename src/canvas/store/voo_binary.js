@@ -276,7 +276,13 @@ export function decodeVooBinary(bytes) {
   const payloadStart = PAYLOAD_PREFIX_BYTES + headerLength;
   const header = JSON.parse(new TextDecoder().decode(bytes.subarray(PAYLOAD_PREFIX_BYTES, payloadStart)));
   const { assetIndex, ...stored } = header;
-  const envelope = withRestoredPageNodes(stored);
+  // Restore the omitted adjustment trees before a deduplicated page is
+  // re-pointed at the root node array: the page must reference the restored
+  // nodes, not the stripped ones.
+  const envelope = withRestoredPageNodes({
+    ...stored,
+    document: withNeutralAdjustments(stored.document),
+  });
 
   const assets = {};
   let preview = null;
@@ -292,7 +298,7 @@ export function decodeVooBinary(bytes) {
   const assetKey = envelope.version === 1 ? "images" : "assets";
   return {
     ...envelope,
-    document: withNeutralAdjustments(envelope.document),
+    document: envelope.document,
     [assetKey]: assets,
     ...(preview ? { preview } : {}),
   };

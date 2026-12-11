@@ -115,7 +115,8 @@ describe("zoom percent label: value", () => {
     }
     const fit = flatten(root).find((node) => node.props?.["data-testid"] === "editor-fit-btn");
     expect(fit).toBeDefined();
-    expect(fit.props["aria-label"]).toBe("editor.zoomFit");
+    expect(fit.props["aria-label"]).toBeUndefined();
+    expect(renderToStaticMarkup(fit)).toContain("editor.zoomFit.label");
     expect(renderToStaticMarkup(fit)).toMatch(/58(<!-- -->)?%/);
     expect(render({ zoom: 0.58 })).not.toContain('data-testid="editor-fit-btn"');
   });

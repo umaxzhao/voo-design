@@ -90,32 +90,6 @@ export default function EditorLayersHeader({
           />
         </button>
       </EditorTooltip> : null}
-    </div>
-    {onMobileToggleExpanded ? <EditorTooltip title={t(mobileExpanded ? "editor.mobile.panels.collapseLayers" : "editor.mobile.panels.expandLayers")} className="shrink-0">
-  <button
-        type="button"
-        className="editor-mobile-panel-toggle hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg text-neutral-300 hover:bg-white/10"
-        aria-expanded={mobileExpanded}
-        aria-label={t(mobileExpanded ? "editor.mobile.panels.collapseLayers" : "editor.mobile.panels.expandLayers")}
-        title={t(mobileExpanded ? "editor.mobile.panels.collapseLayers" : "editor.mobile.panels.expandLayers")}
-        onClick={onMobileToggleExpanded}
-      >
-        <IconChevronDown
-          size={16}
-          className={mobileExpanded ? "" : "rotate-180"}
-        />
-      </button>
-      {onToggleSide ? <button
-        type="button"
-        onClick={onToggleSide}
-        aria-label={t("editor.pages.toggleAxis")}
-        title={t("editor.pages.toggleAxis")}
-        className="editor-panel-side-swap flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-      >
-        <IconSwap
-          size={13}
-        />
-      </button> : null}
       {onClosePanels ? <button
         type="button"
         data-testid="editor-hide-panels"
@@ -127,7 +101,8 @@ export default function EditorLayersHeader({
         <IconClose size={13} />
       </button> : null}
     </div>
-    {onMobileToggleExpanded ? <button
+    {onMobileToggleExpanded ? <EditorTooltip title={t(mobileExpanded ? "editor.mobile.panels.collapseLayers" : "editor.mobile.panels.expandLayers")} className="shrink-0">
+      <button
       type="button"
       className="editor-mobile-panel-toggle hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg text-neutral-300 hover:bg-white/10"
       aria-expanded={mobileExpanded}
@@ -139,7 +114,8 @@ export default function EditorLayersHeader({
         size={16}
         className={mobileExpanded ? "" : "rotate-180"}
       />
-    </button> : null}
+    </button>
+    </EditorTooltip> : null}
   </div>;
   const searchField = showSearch ? <input
     autoFocus

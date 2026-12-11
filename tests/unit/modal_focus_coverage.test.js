@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 const FIXED_DIALOGS = [
   ["src/canvas/components/SvgEditModal.jsx", /useModalFocus\(\{ open: isOpen, dialogRef/, /ref=\{dialogRef\}/],
   ["src/canvas/components/chrome_extension_guide_modal.jsx", /useModalFocus\(\{ open, dialogRef, onClose \}\)/, /ref=\{dialogRef\}/],
-  ["src/canvas/components/crash_recovery_prompt.jsx", /useModalFocus\(\{ open: Boolean\(draft\), dialogRef: panel/, /ref=\{panel\}/],
+  ["src/canvas/components/crash_recovery_prompt.jsx", /useModalFocus\(\{\s*open: items\.length > 0,\s*dialogRef: panel/, /ref=\{panel\}/],
   ["src/canvas/components/editor_icon_picker_modal.jsx", /useModalFocus\(\{ open, dialogRef, onClose/, /ref=\{dialogRef\}/],
   ["src/canvas/components/shortcut_reference_modal.jsx", /useModalFocus\(\{ open: isOpen, dialogRef, onClose \}\)/, /ref=\{dialogRef\}/],
   ["src/canvas/components/editor_properties/variables_panel.jsx", /useModalFocus\(\{ open, dialogRef/, /ref=\{dialogRef\}/],

@@ -137,7 +137,7 @@ export default function DesignBotMenu({
                   toggleDockBot(bot.id);
                 }}
                 className={`flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/10 ${
-                  isPinned ? "text-white" : "text-neutral-500 hover:text-neutral-200"
+                  isPinned ? "text-white" : "text-neutral-400 hover:text-neutral-200"
                 }`}
                 style={isPinned ? { color: bot.bot.color } : undefined}
               >

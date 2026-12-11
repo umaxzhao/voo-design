@@ -12,7 +12,7 @@ const FIXED = [
   ["src/canvas/components/flat_select.jsx", /event\.key === "Tab" && open/],
   ["src/canvas/components/welcome_dashboard/welcome_menu_surface.jsx", /event\.key === "Tab"/],
   ["src/canvas/components/editor_family_menu.jsx", /event\.key !== "Escape" && event\.key !== "Tab"/],
-  ["src/canvas/components/editor_context_menu.jsx", /opener\?\.focus\?\.\(\{ preventScroll: true \}\)/],
+  ["src/canvas/components/editor_context_menu.jsx", /returnFocusTo: invokerRef\.current/],
   ["src/canvas/components/welcome_dashboard/welcome_prompt_settings.jsx", /usePopoverFocus\(\{ open: true, surfaceRef: panelRef, onClose \}\)/],
   ["src/canvas/components/editor_properties/auto_layout_advanced_settings.jsx", /usePopoverFocus\(\{/],
 ];

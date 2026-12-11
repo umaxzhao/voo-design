@@ -15,6 +15,7 @@ export default function AgentAttachControl({ references, supported = true, messa
         accept="image/png,image/jpeg,image/webp,image/gif"
         multiple
         disabled={!supported}
+        aria-label={label}
         className="sr-only"
         onChange={(event) => {
           void references.addFiles(event.target.files);

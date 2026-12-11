@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import PropTypes from "prop-types";
 
 /**
@@ -30,12 +30,14 @@ export function useLiveMessages(active) {
     .map((message) => `${message.politeness ?? "polite"}:${String(message.text ?? "").trim()}`)
     .join("|");
   const [messages, setMessages] = useState(() => orderLiveMessages([], active));
+  // `key` is the stable identity of the active set; the array itself is new
+  // each render, so read the latest set through a ref instead of a dependency.
+  const activeRef = useRef(active);
+  activeRef.current = active;
   useEffect(() => {
     setMessages((previous) =>
-      orderLiveMessages(previous.map((message) => message.text), active),
+      orderLiveMessages(previous.map((message) => message.text), activeRef.current),
     );
-    // `key` is the stable identity of the active set; the array itself is new each render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return messages;
 }

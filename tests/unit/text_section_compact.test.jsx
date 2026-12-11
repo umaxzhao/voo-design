@@ -87,11 +87,11 @@ describe("compact text section", () => {
   it("uses the canonical weight menu without a duplicate 400 entry", () => {
     const html = render();
     // Custom menu options live in the popover; SSR exposes the current value.
-    const normalOptions = html.match(/editor\.props\.weight\.normal/g) ?? [];
-    const boldOptions = html.match(/editor\.props\.weight\.700/g) ?? [];
+    const normalOptions = html.match(/editor\.props\.weight\.normal</g) ?? [];
+    const boldOptions = html.match(/editor\.props\.weight\.700</g) ?? [];
     expect(normalOptions).toHaveLength(1);
     expect(boldOptions).toHaveLength(0);
-    expect(html).toContain('aria-label="editor.props.fontWeight"');
+    expect(html).toContain('aria-label="editor.props.fontWeight');
     expect(html).toContain('aria-haspopup="listbox"');
     expect(html).not.toContain("editor.props.weight.400");
   });

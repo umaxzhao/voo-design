@@ -48,9 +48,9 @@ describe("community style taxonomy", () => {
       expect(row.actual, `classification of ${row.id}`).toBe(row.expected);
     }
 
-    // Full catalog: 629 styles -> 329 styles, 300 systems.
+    // Full catalog: 651 styles -> 351 styles, 300 systems (22 cn styles included).
     expect(countByKind(COMMUNITY_STYLE_PRESETS)).toEqual({
-      [COMMUNITY_STYLE_KINDS.DESIGN_STYLE]: 329,
+      [COMMUNITY_STYLE_KINDS.DESIGN_STYLE]: 351,
       [COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM]: 300,
     });
 
@@ -116,7 +116,7 @@ describe("community style taxonomy", () => {
     const systems = filterCommunityStylesByKind(COMMUNITY_STYLE_PRESETS, "design-system");
 
     expect(all.map((style) => style.id)).toEqual(COMMUNITY_STYLE_PRESETS.map((style) => style.id));
-    expect(styles).toHaveLength(329);
+    expect(styles).toHaveLength(351);
     expect(systems).toHaveLength(300);
     expect(styles.every((style) => classifyCommunityStyle(style) === "design-style")).toBe(true);
     expect(systems.every((style) => classifyCommunityStyle(style) === "design-system")).toBe(true);
@@ -183,8 +183,8 @@ describe("community style taxonomy", () => {
 
   it("counts every kind for the filter chips", () => {
     expect(countCommunityStylesByKind(COMMUNITY_STYLE_PRESETS)).toEqual({
-      all: 629,
-      [COMMUNITY_STYLE_KINDS.DESIGN_STYLE]: 329,
+      all: 651,
+      [COMMUNITY_STYLE_KINDS.DESIGN_STYLE]: 351,
       [COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM]: 300,
     });
     expect(countCommunityStylesByKind([])).toEqual({

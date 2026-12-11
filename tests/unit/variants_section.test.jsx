@@ -10,8 +10,8 @@ const engine = { getDocument: () => host };
 describe('variant inspector', () => {
   it('renders property dropdowns for instances', () => {
     const html = renderToStaticMarkup(<VariantsSection engine={engine} node={{ id: 'instance', sourceCanvasId: 'main' }} />);
-    expect(html).toContain('aria-label="Size"');
-    expect(html).toContain('aria-label="State"');
+    expect(html).toContain('aria-label="Size');
+    expect(html).toContain('aria-label="State');
     expect(html).toContain('>Small</span>');
     expect(html).toContain('>Idle</span>');
   });

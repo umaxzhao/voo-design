@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { ArrowUp, ChevronDown, History, PanelLeft, Pencil, Plus } from "lucide-react";
-import { getDesignBotById, getDesignBotRole, getDesignBots } from "../../../shared/agent_persona.js";
+import { getDesignBotById, getDesignBotRole } from "../../../shared/agent_persona.js";
 import ToolCallCard from "../tool_call_card.jsx";
 import AgentModelLabel from "./agent_model_label.jsx";
 import AgentModelMenu from "./agent_model_menu.jsx";
@@ -40,8 +40,8 @@ function HeaderButton({ label, onClick, active = false, expanded, children }) {
       aria-label={label}
       title={label}
       aria-expanded={expanded}
-      className={`flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/[0.08] hover:text-white ${
-        active ? "bg-white/[0.08] text-white" : "text-neutral-400"
+      className={`flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white ${
+        active ? "bg-white/[0.08] text-white" : ""
       }`}
     >
       {children}
@@ -78,7 +78,6 @@ export default function AgentPanelView({
   onRetryStuck, onResume, canResume = false,
   onCancelTurn, onRetryLastReply, onEditLastPrompt,
 }) {
-  const stageBots = getDesignBots("stage");
   const composerRef = useRef(null);
   const historyIndexRef = useRef(-1);
   const historyDraftRef = useRef("");
@@ -271,35 +270,6 @@ export default function AgentPanelView({
               <h2 className="max-w-[280px] text-[15px] leading-snug text-neutral-200">
                 {t(resolvedBot.bot.greetingKey)}
               </h2>
-              <div
-                role="radiogroup"
-                aria-label={t("agent.bot.rosterTitle")}
-                data-testid="design-bot-lineup"
-                className="mt-1 flex items-center justify-center gap-1.5"
-              >
-                {stageBots.map((bot) => {
-                  const selected = bot.id === resolvedBot.id;
-                  return (
-                    <button
-                      key={bot.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      aria-label={`${bot.bot.codename} · ${getDesignBotRole(bot, t)}`}
-                      title={`${bot.bot.codename} · ${getDesignBotRole(bot, t)}`}
-                      data-testid={`design-bot-stage-${bot.id}`}
-                      onClick={() => handleSelectBot?.(bot.id)}
-                      className={`flex size-9 items-center justify-center rounded-xl transition-all ${
-                        selected
-                          ? "scale-110 bg-white/[0.12] ring-1 ring-white/25"
-                          : "opacity-65 hover:scale-105 hover:bg-white/[0.06] hover:opacity-100"
-                      }`}
-                    >
-                      <DesignBotAvatar bot={bot} size={selected ? 26 : 22} />
-                    </button>
-                  );
-                })}
-              </div>
             </div>
             {!activeContext && <ul className="flex flex-col gap-2">
               {suggestionKeys.map((key) => (
@@ -578,12 +548,12 @@ export default function AgentPanelView({
             onChange={onSelectReasoningEffort}
             t={t}
           />
-          {busy && gpuQueue.known && (
+          {busy && (
             <span
               data-testid="agent-gpu-queue"
               className="max-w-[160px] truncate rounded-lg px-2 py-1 text-[10px] tabular-nums text-neutral-400"
             >
-              {gpuQueueLabel(gpuQueue, t)}
+              {gpuQueue?.known ? gpuQueueLabel(gpuQueue, t) : ""}
             </span>
           )}
           {busy && (

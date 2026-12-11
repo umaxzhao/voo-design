@@ -11,7 +11,9 @@ export default function ComposerBotIdentity({ bot, t }) {
       aria-label={t("agent.composer.answeringBot", { bot: name })}
       className="pointer-events-none absolute left-0 top-0.5 flex min-w-0 max-w-[45%] items-center gap-1 pr-1"
     >
-      <DesignBotAvatar bot={bot} size={18} />
+      <span data-testid="agent-composer-bot-avatar" className="flex shrink-0">
+        <DesignBotAvatar bot={bot} size={18} />
+      </span>
       <span className="truncate text-[10px] font-medium text-neutral-400" title={name}>{name}</span>
     </span>
   );

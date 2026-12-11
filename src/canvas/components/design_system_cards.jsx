@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { ChevronDown } from "lucide-react";
 import { useI18n } from "../use_i18n.js";

@@ -61,7 +61,7 @@ describe("welcome prompt composer", () => {
     const html = render();
     expect(html).toContain("Opus 5.5");
     expect(html).toContain('aria-haspopup="listbox"');
-    expect(html).toContain('aria-label="welcome.prompt.modelLabel"');
+    expect(html).toContain('aria-label="welcome.prompt.modelLabel: ');
     expect(html).not.toContain("VOO Agent 3.5");
     expect(html).toContain("welcome.prompt.modelLabel");
   });
@@ -102,14 +102,14 @@ describe("welcome prompt composer", () => {
 
   it("keeps model selection separate from advanced generation settings", () => {
     const html = render({ initialAdvancedOpen: true });
-    const modelIndex = html.indexOf('aria-label="welcome.prompt.modelLabel"');
+    const modelIndex = html.indexOf("welcome.prompt.modelLabel");
     const advancedIndex = html.indexOf('role="dialog"');
     expect(html.match(/role="radio"/g)).toHaveLength(8);
     expect(html).toContain("welcome.pills.poster");
     expect(html).toContain("welcome.pills.storyboard");
     expect(modelIndex).toBeGreaterThan(-1);
     expect(advancedIndex).toBeGreaterThan(modelIndex);
-    expect(html.slice(advancedIndex)).not.toContain('aria-label="welcome.prompt.modelLabel"');
+    expect(html.slice(advancedIndex)).not.toContain("welcome.prompt.modelLabel");
   });
 
   it("exposes the variant count control", () => {
@@ -120,7 +120,7 @@ describe("welcome prompt composer", () => {
 
   it("renders advanced style selection as an accessible dropdown", () => {
     const html = render({ initialAdvancedOpen: true });
-    const labelIndex = html.indexOf('aria-label="welcome.prompt.styleLabel"');
+    const labelIndex = html.indexOf('aria-label="welcome.prompt.styleLabel');
     expect(labelIndex).toBeGreaterThan(-1);
     const trigger = html.slice(html.lastIndexOf("<button", labelIndex), html.indexOf(">", labelIndex));
     expect(trigger).toContain('aria-haspopup="listbox"');
@@ -134,8 +134,8 @@ describe("welcome prompt composer", () => {
   it("keeps one candidate selector in the advanced panel and leaves the animated rim to shared CSS", () => {
     const closed = render();
     const open = render({ initialAdvancedOpen: true });
-    expect(closed).not.toContain('aria-label="welcome.prompt.candidates"');
-    expect(open.match(/aria-label="welcome.prompt.candidates"/g)).toHaveLength(1);
+    expect(closed).not.toContain('aria-label="welcome.prompt.candidates');
+    expect(open.match(/aria-label="welcome.prompt.candidates/g)).toHaveLength(1);
     const form = /<form[^>]*class="([^"]+)"/.exec(closed)?.[1];
     expect(form).toContain("prompt-composer");
     expect(form).not.toMatch(/\bbg-|\bborder(?:-|\s)/);

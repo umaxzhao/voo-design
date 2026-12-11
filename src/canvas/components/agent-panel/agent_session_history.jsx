@@ -127,7 +127,7 @@ export default function AgentSessionHistory({
                   aria-label={t("agent.history.rename")}
                   title={t("agent.history.rename")}
                   data-testid="agent-session-rename"
-                  className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:text-white group-hover:text-neutral-400 max-sm:size-11"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:text-white group-hover:text-neutral-400 max-sm:size-11"
                 >
                   <Pencil size={13} aria-hidden="true" />
                 </button>
@@ -138,7 +138,7 @@ export default function AgentSessionHistory({
                 aria-label={t("agent.history.delete")}
                 title={t("agent.history.delete")}
                 data-testid="agent-session-delete"
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-white/[0.08] hover:text-white max-sm:size-11"
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white max-sm:size-11"
               >
                 <Trash2 size={13} strokeWidth={1.5} aria-hidden="true" />
               </button>

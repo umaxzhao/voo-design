@@ -76,7 +76,7 @@ describe("390px contextual AI toolbar", () => {
       "src/canvas/components/editor_mobile_control_targets.css",
       "utf8",
     );
-    expect(targets).toContain("@media (max-width: 640px)");
+    expect(targets).toContain("@media (max-width: 768px)");
     expect(targets).toContain(
       '[data-testid="editor-contextual-taskbar"] button',
     );
@@ -93,7 +93,7 @@ describe("390px contextual AI toolbar", () => {
       "src/canvas/components/editor_touch_targets.css",
       "utf8",
     );
-    expect(touch).toContain("@media (width <= 640px)");
+    expect(touch).toContain("@media (width <= 768px)");
     expect(touch).toContain('[data-editor-context-surface] [role="menuitem"]');
     expect(touch).toContain("min-height: 48px;");
   });
