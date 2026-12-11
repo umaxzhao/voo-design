@@ -35,4 +35,22 @@ describe("design index check", () => {
       "duplicate slug " + base.slug,
     ]));
   });
+
+  it("fails a cn entry with broken tokens or a wrong-sized reference", () => {
+    const base = CN_STYLES[0];
+    const report = checkCn([{
+      ...base,
+      id: "cn-tokens",
+      radius: { card: 18 },
+      typeScale: { hero: 10, title: 20, body: 20, caption: 30 },
+      cardPreview: base.coverImage,
+    }]);
+    expect(report.problems).toEqual(expect.arrayContaining([
+      "cn-tokens: radius missing chip",
+      "cn-tokens: radius missing button",
+      "cn-tokens: radius missing panel",
+      "cn-tokens: type scale out of order",
+      `cn-tokens: ${base.coverImage} is 480x270, expected 640x360`,
+    ]));
+  });
 });
