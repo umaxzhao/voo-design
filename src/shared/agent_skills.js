@@ -133,6 +133,31 @@ export function resultCountLabel(count, translate = (key) => key) {
   return `${Number(count) || 0} ${translate("agent.skills.resultCountUnit")}`;
 }
 
+export const MAX_SEARCH_HISTORY = 5;
+
+/** Cleans a stored search history: strings only, trimmed, unique, capped. */
+export function resolveSearchHistory(stored) {
+  const list = Array.isArray(stored) ? stored : [];
+  const seen = new Set();
+  const out = [];
+  for (const entry of list) {
+    if (typeof entry !== "string") continue;
+    const value = entry.trim();
+    if (!value || seen.has(value.toLowerCase())) continue;
+    seen.add(value.toLowerCase());
+    out.push(value);
+    if (out.length >= MAX_SEARCH_HISTORY) break;
+  }
+  return out;
+}
+
+/** Puts a query first, dropping a case-insensitive duplicate. */
+export function pushSearchHistory(stored, query) {
+  const value = String(query ?? "").trim();
+  if (!value) return resolveSearchHistory(stored);
+  return resolveSearchHistory([value, ...resolveSearchHistory(stored)]);
+}
+
 /** IME composition text must not filter the list; the committed value does. */
 export function shouldApplySearchChange(composing) {
   return !composing;

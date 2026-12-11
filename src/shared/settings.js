@@ -35,6 +35,7 @@ const STORAGE_KEYS = [
   "agent.skills",
   "agent.skillGroupCollapsed",
   "agent.skillGroupOrder",
+  "agent.skillSearchHistory",
   "agent.externalSkillPacks",
   "ciw.currentWorkflowId",
   "ciw.providerModels",

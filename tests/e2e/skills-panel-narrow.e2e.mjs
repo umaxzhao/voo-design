@@ -724,6 +724,19 @@ await withEditorBrowser(
     );
 
 
+    // Recent searches are offered again after clearing the field.
+    await page.getByTestId("agent-skills-search").fill("poster");
+    await page.waitForTimeout(800);
+    await page.getByTestId("agent-skills-search-clear").click();
+    const recentChip = page.getByTestId("agent-skill-recent-0");
+    await recentChip.waitFor({ timeout: 5_000 });
+    assert.equal(await recentChip.textContent(), "poster", "the settled search is remembered");
+    await recentChip.click();
+    assert.equal(await page.getByTestId("agent-skills-search").inputValue(), "poster", "a recent chip restores the query");
+    await page.getByTestId("agent-skills-search-clear").click();
+    await page.getByTestId("agent-skills-clear-history").click();
+    assert.equal(await page.getByTestId("agent-skills-recent").count(), 0, "clearing history hides the chips");
+
     console.log(`skills panel e2e passed at ${width}px`);
   },
   { mcpLink: false, openDocument: false, viewport: { width, height } },

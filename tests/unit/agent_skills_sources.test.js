@@ -36,6 +36,7 @@ import {
   reconcileExternalSkillPacks,
   removeConfirmKeyAction,
   removeConfirmLabel,
+  pushSearchHistory,
   resultCountLabel,
   resolveCollapsedGroups,
   skillPreviewMeta,
@@ -53,6 +54,7 @@ import {
   resolveAgentSkills,
   resolveExternalSkillPacks,
   resolveGroupOrder,
+  resolveSearchHistory,
   saveExternalSkillPackVersion,
   setExternalSkillPackStatus,
   setExternalSkillPackVersion,
@@ -1577,6 +1579,27 @@ describe("shouldApplySearchChange", () => {
   it("ignores text while composing", () => {
     expect(shouldApplySearchChange(true)).toBe(false);
     expect(shouldApplySearchChange(false)).toBe(true);
+  });
+});
+
+describe("search history", () => {
+  it("prepends a query and de-duplicates case-insensitively", () => {
+    expect(pushSearchHistory([], "poster")).toEqual(["poster"]);
+    expect(pushSearchHistory(["Poster", "grid"], "poster")).toEqual(["poster", "grid"]);
+    expect(pushSearchHistory(["a"], "  b  ")).toEqual(["b", "a"]);
+  });
+
+  it("ignores empty queries and caps the list", () => {
+    expect(pushSearchHistory(["a"], "   ")).toEqual(["a"]);
+    expect(pushSearchHistory(["a"], "")).toEqual(["a"]);
+    expect(pushSearchHistory(["1", "2", "3", "4", "5"], "6")).toEqual(["6", "1", "2", "3", "4"]);
+  });
+
+  it("sanitises stored history", () => {
+    expect(resolveSearchHistory(undefined)).toEqual([]);
+    expect(resolveSearchHistory("poster")).toEqual([]);
+    expect(resolveSearchHistory([" Poster ", "poster", "", 42, "grid"])).toEqual(["Poster", "grid"]);
+    expect(resolveSearchHistory(["1", "2", "3", "4", "5", "6"])).toEqual(["1", "2", "3", "4", "5"]);
   });
 });
 
