@@ -458,3 +458,20 @@ CLI 会话为什么停止产出事件（子进程卡住、上游模型无响应�
   2. 面板显示可读错误（"The model stopped responding before it started…"）；
   3. 点 Retry 后第二次 `advance` 成功，显示 "Recovered after stall retry"，`advanceCount=2`。
 - 连续两次运行通过；`codex_transport_stall` 的 5 个单元用例也仍然通过。
+
+## 第十八轮：各模型传输的停顿看门狗覆盖
+
+共享诊断形状：`src/canvas/agent/stall_diagnostics.js` 的 `buildStallDiagnostic`，核心字段固定为 `event / transport / model / timeoutMs / elapsedMs / lastEventType / lastEventAgeMs`，各传输附加自己的字段。
+
+| 传输 | 文件 | 看门狗 | 诊断 | 测试 |
+|------|------|--------|------|------|
+| CLI（claude / codex / antigravity） | `codex_transport.js` | 180 s 无事件（已有） | `agent_cli_stall` + `transport:"cli"` + requestId/sessionId/cliId/signalAborted/bridge/cliChild | `codex_transport_stall.test.js`（5） |
+| OpenAI 兼容 Chat Completions | `chat_stream.js` | 120 s 连接 + 180 s 流空闲（已有） | `agent_stream_stall`（新增）+ phase/host/endpoint/finishReason/textChars/toolCallCount | `chat_stream_connect_timeout`、`chat_stream_stall_diagnostics`（3） |
+| 本地引擎（VOO Local Engine） | 经 `chat_stream.js`���OpenAI 兼容） | 同上 | 同上，loopback 端点标记 `transport:"local-engine"` | `chat_stream_stall_diagnostics`（loopback 用例） |
+| Gemini / Vertex | `google_vertex_chat_stream.js` | **原先没有 → 新增 120 s 连接 + 180 s 流空闲** | `agent_stream_stall` + `transport:"google-vertex"` + phase/textChars/toolCallCount | `google_vertex_stall.test.js`（3） |
+| OpenAI Responses API | 本代码树中没有该传输 | n/a | n/a | n/a |
+
+说明：
+
+- 所有传输超时后都以可读错误结束（`agentStreamStalled`），面板显示错误并保留 Retry；用户主动取消仍是 `AbortError`，不会被误报为停顿（CLI 与 Vertex 都有该用例）。
+- 本轮共 6 个测试文件、29 个用例，连续两次运行通过。

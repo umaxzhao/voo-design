@@ -7,6 +7,7 @@ import {
   logLlmTurn,
   redactHost,
 } from "./llm_turn_diagnostics.js";
+import { buildStallDiagnostic, reportStall } from "./stall_diagnostics.js";
 
 /**
  * Streams one OpenAI-compatible chat completion and folds it into the reply
@@ -244,6 +245,16 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
     }
   } catch (error) {
     if (connectController.signal.aborted && !signal?.aborted) {
+      reportStall(
+        buildStallDiagnostic({
+          transport: isLoopbackBaseUrl(endpointBase) ? "local-engine" : "openai-chat",
+          model: config.model,
+          timeoutMs: connectTimeoutMs,
+          startedAt,
+          lastEvent: null,
+          extra: { phase: "connect", host, endpoint: endpointBase },
+        }),
+      );
       throw Object.assign(new Error("agentStreamStalled"), {
         code: "agentStreamStalled",
         details: { connectTimeoutMs },
@@ -322,6 +333,7 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
     typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function"
       ? AbortSignal.any([signal, idleController.signal].filter(Boolean))
       : signal;
+  let lastEvent = null;
   armIdle();
   try {
     for await (const event of readSseJson(response.body, combinedSignal, armIdle)) {
@@ -343,6 +355,7 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
         onText?.(text);
       }
       if (Array.isArray(delta.tool_calls)) mergeToolCalls(toolCalls, delta.tool_calls);
+      lastEvent = { type: text.length > 0 ? "text" : "event", at: Date.now() };
     }
   } catch (error) {
     const stalled = idleController.signal.aborted && !signal?.aborted;
@@ -356,6 +369,16 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
       aborted: Boolean(signal?.aborted),
     });
     if (stalled) {
+      reportStall(
+        buildStallDiagnostic({
+          transport: isLoopbackBaseUrl(endpointBase) ? "local-engine" : "openai-chat",
+          model: config.model,
+          timeoutMs: idleTimeoutMs,
+          startedAt,
+          lastEvent: lastEvent ?? { type: text.length > 0 ? "text" : "none", at: Date.now() },
+          extra: { phase: "stream", host, endpoint: endpointBase, finishReason, textChars: text.length, toolCallCount: toolCalls.filter(Boolean).length },
+        }),
+      );
       throw Object.assign(new Error("agentStreamStalled"), {
         code: "agentStreamStalled",
         details: { idleTimeoutMs, finishReason },

@@ -96,6 +96,7 @@ export async function* streamCodexCompletion({
     const now = Date.now();
     const diagnostic = {
       event: "agent_cli_stall",
+      transport: "cli",
       requestId,
       sessionId: entry.sessionId ?? null,
       cliId,
