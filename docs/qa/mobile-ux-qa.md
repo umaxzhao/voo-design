@@ -332,3 +332,26 @@ identical (screenshot md5 matches before, after-1 and after-2), while render
 time drops by roughly a third. Both gestures already sit at the 60 FPS cap, so
 the gain is main-thread headroom rather than a higher FPS number; the worst
 frame in every run is the profiler-start frame (~270-300 ms), not the gesture.
+
+## Interaction latency at 390
+
+`scripts/bench-mobile-interaction-latency.mjs` in the dark theme at 390x844:
+long-press menu cold/warm, edit-sheet open/close, and the same run with
+`VOO_LATENCY_LAYERS=500`.
+
+| Metric | Before | After |
+| --- | ---: | ---: |
+| Long-press cold open (gesture to menu frame) | 543.6 / 549.1 ms | 511.3 / 524.3 ms |
+| Long-press cold open, controlled A/B | 609.6 ms | 519.2 ms |
+| Long-press warm open | 513.7 / 514.2 ms | 512.9 / 513.7 ms |
+| Edit sheet open, first frame (500 layers) | 3.8-48 ms, 1-2 dropped | same |
+| Edit sheet open, worst frame (500 layers) | 66.7-99.9 ms | 50-100 ms |
+| Edit sheet close | 1.4-12.8 ms, 0 dropped | 2-10.3 ms, 0 dropped |
+
+Hot spot: the first long-press paid for loading the lazy context-menu chunk on
+top of the intentional 500ms hold. Warming that module right after the
+editor's first paint removes the penalty (cold equals warm). The edit sheet's
+first mount with 500 rows still costs one 50-100ms frame; `content-visibility`
+on the rows and a scroll-state render guard were measured and did not beat
+run-to-run noise, so both were reverted. The 500ms hold threshold dominates the
+long-press number by design.
