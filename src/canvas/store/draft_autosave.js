@@ -128,28 +128,40 @@ export function createDraftAutosaver({
       void writeNow({ skipCover: false });
     }, delayMs);
   };
+  /** One capped write per maxDeferMs for as long as the gesture lasts. */
+  const armMax = () => {
+    cancelMax();
+    maxTimer = setTimer(() => {
+      maxTimer = null;
+      if (!paused) return;
+      // Continuous edits keep resetting the debounce, so the cap also covers
+      // a still-pending write, not only one that already came due.
+      if (deferred || timer !== null) void writeNow({ skipCover: false });
+      armMax();
+    }, maxDeferMs);
+  };
   return {
     notify: schedule,
     /** Hold writes while a pointer gesture owns the editor. */
     pause() {
       if (paused) return;
       paused = true;
-      cancelMax();
       // Never starve the draft for the whole gesture.
-      maxTimer = setTimer(() => {
-        maxTimer = null;
-        if (paused && deferred) void writeNow({ skipCover: false });
-      }, maxDeferMs);
+      armMax();
     },
     /** Release after the gesture; a write that came due is flushed now. */
     resume({ flush = true } = {}) {
       if (!paused) return Promise.resolve(false);
       paused = false;
       cancelMax();
-      if (!deferred) return Promise.resolve(false);
-      if (flush) return writeNow({ skipCover: true });
-      schedule();
-      return Promise.resolve(false);
+      const hadPending = timer !== null;
+      if (!deferred && !hadPending) return Promise.resolve(false);
+      if (!flush) {
+        if (deferred) schedule();
+        return Promise.resolve(false);
+      }
+      cancel();
+      return writeNow({ skipCover: true });
     },
     flush(force = false) {
       const hadPending = timer !== null;

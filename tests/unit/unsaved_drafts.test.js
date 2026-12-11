@@ -127,6 +127,63 @@ describe("openRecentItem", () => {
 });
 
 describe("createDraftAutosaver", () => {
+  /** Virtual clock: timers run in due-time order, so a 30 s gesture is exact. */
+  function makeClock() {
+    let now = 0;
+    let nextId = 0;
+    const timers = new Map();
+    return {
+      now: () => now,
+      setTimer: (fn, ms) => {
+        timers.set(++nextId, { fn, at: now + ms });
+        return nextId;
+      },
+      clearTimer: (id) => timers.delete(id),
+      advanceTo(target) {
+        while (true) {
+          let next = null;
+          for (const [id, timer] of timers) {
+            if (timer.at > target) continue;
+            if (!next || timer.at < next[1].at) next = [id, timer];
+          }
+          if (!next) break;
+          timers.delete(next[0]);
+          now = next[1].at;
+          next[1].fn?.();
+        }
+        now = target;
+      },
+    };
+  }
+
+  it("writes at most every 5 s through a 30 s gesture and flushes at the end", async () => {
+    const clock = makeClock();
+    const writes = [];
+    const write = vi.fn((options) => {
+      writes.push({ at: clock.now(), options });
+      return Promise.resolve(true);
+    });
+    const saver = createDraftAutosaver({ write, setTimer: clock.setTimer, clearTimer: clock.clearTimer });
+    saver.pause();
+    // Continuous edits with the pointer held down for 30 s.
+    for (let at = 0; at <= 30000; at += 500) {
+      clock.advanceTo(at);
+      saver.notify();
+    }
+    clock.advanceTo(30000);
+    const during = writes.filter((entry) => entry.at < 30000);
+    expect(during.length).toBeGreaterThanOrEqual(5);
+    for (let index = 1; index < during.length; index += 1) {
+      expect(during[index].at - during[index - 1].at).toBeGreaterThanOrEqual(DRAFT_MAX_DEFER_MS);
+    }
+    expect(writes.map((entry) => entry.at).slice(0, during.length)).toEqual([5000, 10000, 15000, 20000, 25000]);
+    // Gesture end flushes the latest state immediately.
+    await saver.resume();
+    expect(writes.at(-1)).toEqual({ at: 30000, options: { skipCover: true } });
+    // A blur after the gesture has nothing left to flush.
+    expect(await saver.resume()).toBe(false);
+  });
+
   function makeTimers() {
     const timers = [];
     return {
