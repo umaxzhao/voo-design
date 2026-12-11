@@ -82,7 +82,7 @@ function applyCommon(node, ctx, layer) {
   if (layer.kind === NODE_KIND.TEXT) {
     const firstShadow = effects?.shadows?.[0];
     if (firstShadow?.enabled) {
-      layer.shadow = { enabled: true, color: firstShadow.color, blur: firstShadow.blur,
+      layer.shadow = { enabled: true, color: shadowColorWithOpacity(firstShadow.color, firstShadow.opacity), blur: firstShadow.blur,
         offsetX: firstShadow.offsetX, offsetY: firstShadow.offsetY };
       const rest = effects.shadows.slice(1);
       if (rest.length) {
@@ -119,6 +119,20 @@ function noteFont(ctx, font) {
 
 function note(ctx, message) {
   ctx.warnings.set(message, (ctx.warnings.get(message) ?? 0) + 1);
+}
+
+/**
+ * A native shadow's opacity folded into its colour. The editor's text-shadow
+ * field has no opacity of its own, so dropping the native value would paint a
+ * half-transparent shadow fully opaque.
+ */
+function shadowColorWithOpacity(color, opacity) {
+  const alpha = Math.max(0, Math.min(1, (Number.isFinite(opacity) ? opacity : 100) / 100));
+  if (alpha >= 1 || typeof color !== "string") return color;
+  const match = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(color);
+  if (!match) return color;
+  const current = match[2] ? parseInt(match[2], 16) / 255 : 1;
+  return `#${match[1]}${Math.round(current * alpha * 255).toString(16).padStart(2, "0")}`;
 }
 
 /** A single painted leaf: text, image, ellipse or rectangle (approximations included). */

@@ -669,6 +669,17 @@ it("keeps a text's gradient fill and stroke", async () => {
   expect(node).toMatchObject({ stroke: "#00ff00", strokeWidth: 2 });
 });
 
+it("keeps a text shadow's opacity through the save path", async () => {
+  const shadow = { enabled: true, color: "#ff000080", blur: 4, offsetX: 2, offsetY: 3 };
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 100, height: 20, text: "Hi", fontSize: 16, fill: "#000000", shadow }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  const effect = container.message.nodeChanges.find((n) => n.name === "T").effects[0];
+  expect(effect.color.a).toBeCloseTo(0.5, 2);
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  // The text shadow field has no opacity of its own, so the alpha rides the colour.
+  expect(back.document.nodes[0].shadow).toMatchObject({ color: "#ff000080", blur: 4, offsetX: 2, offsetY: 3 });
+});
+
 it("keeps a text shadow alongside its stroke", async () => {
   const shadow = { enabled: true, color: "#ff0000", blur: 4, offsetX: 2, offsetY: 3 };
   const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 100, height: 20, text: "Hi", fontSize: 16, fill: "#000000", shadow, stroke: "#00ff00", strokeWidth: 2 }];
