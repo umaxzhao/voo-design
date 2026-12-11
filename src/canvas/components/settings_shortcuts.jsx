@@ -4,6 +4,7 @@ import { DESIGN_SHORTCUT_GROUPS } from "../../shared/editor-shortcut-catalog.js"
 import { IconClose, IconSearch, ICON_STROKE_WIDTH } from "../icons.jsx";
 import { useI18n } from "../use_i18n.js";
 import SettingsSection from "./settings_section.jsx";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 function Kbd({ children }) {
   return (
@@ -82,15 +83,17 @@ export default function SettingsShortcuts({ asSection = true }) {
           className="h-9 w-full rounded-xl bg-white/[0.06] pl-9 pr-9 text-xs text-neutral-200 placeholder-neutral-400 outline-none transition-colors focus:bg-white/[0.1] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
         />
         {query ? (
-          <button
-            type="button"
-            onClick={() => setQuery("")}
-            aria-label={t("settings.shortcuts.clear")}
-            title={t("settings.shortcuts.clear")}
-            className="absolute right-2.5 flex size-5 items-center justify-center rounded-full text-neutral-400 transition-colors hover:text-white"
-          >
-            <IconClose size={12} strokeWidth={ICON_STROKE_WIDTH} />
-          </button>
+          <EditorTooltip title={t("settings.shortcuts.clear")}>
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label={t("settings.shortcuts.clear")}
+              title={t("settings.shortcuts.clear")}
+              className="absolute right-2.5 flex size-5 items-center justify-center rounded-full text-neutral-400 transition-colors hover:text-white"
+            >
+              <IconClose size={12} strokeWidth={ICON_STROKE_WIDTH} />
+            </button>
+          </EditorTooltip>
         ) : null}
       </div>
 

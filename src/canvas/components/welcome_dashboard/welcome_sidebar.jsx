@@ -11,6 +11,7 @@ import {
   FolderOpen,
   MoreHorizontal,
 } from "lucide-react";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Left workspace navigation sidebar for the welcome dashboard. */
 export function WelcomeSidebar({
@@ -176,18 +177,20 @@ export function WelcomeSidebar({
             <span className="text-[11px] font-semibold text-neutral-500 uppercase tracking-wider">
               {t("welcome.folders.title")}
             </span>
-            <button
-              type="button"
-              aria-label={t("welcome.folders.new")}
-              title={t("welcome.folders.new")}
-              onClick={() => {
-                setFolderError("");
-                setCreatingFolder(true);
-              }}
-              className="rounded-md p-0.5 text-neutral-400 hover:bg-neutral-800/60 hover:text-white transition-colors cursor-pointer"
-            >
-              <Plus size={12} />
-            </button>
+            <EditorTooltip title={t("welcome.folders.new")}>
+              <button
+                type="button"
+                aria-label={t("welcome.folders.new")}
+                title={t("welcome.folders.new")}
+                onClick={() => {
+                  setFolderError("");
+                  setCreatingFolder(true);
+                }}
+                className="rounded-md p-0.5 text-neutral-400 hover:bg-neutral-800/60 hover:text-white transition-colors cursor-pointer"
+              >
+                <Plus size={12} />
+              </button>
+            </EditorTooltip>
           </div>
 
           {creatingFolder && (
@@ -242,15 +245,17 @@ export function WelcomeSidebar({
                 <FolderOpen size={14} className="shrink-0 text-neutral-400" />
                 <span className="truncate">{folder.name}</span>
               </button>
-              <button
-                type="button"
-                aria-label={t("welcome.folders.manage", { name: folder.name })}
-                title={t("welcome.folders.manage", { name: folder.name })}
-                onClick={(event) => openFolderMenu(event, folder)}
-                className="shrink-0 rounded-lg p-1 text-neutral-400 hover:bg-neutral-700 hover:text-neutral-200 focus-visible:opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-              >
-                <MoreHorizontal size={14} />
-              </button>
+              <EditorTooltip title={t("welcome.folders.manage", { name: folder.name })} className="shrink-0">
+                <button
+                  type="button"
+                  aria-label={t("welcome.folders.manage", { name: folder.name })}
+                  title={t("welcome.folders.manage", { name: folder.name })}
+                  onClick={(event) => openFolderMenu(event, folder)}
+                  className="shrink-0 rounded-lg p-1 text-neutral-400 hover:bg-neutral-700 hover:text-neutral-200 focus-visible:opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                >
+                  <MoreHorizontal size={14} />
+                </button>
+              </EditorTooltip>
             </div>
           ))}
         </div>

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "@babel/parser";
+import { componentFiles, scanFile } from "./helpers/icon_only_scan.js";
 
 const FILE = "src/canvas/components/browser_drawer/browser-drawer-view.jsx";
 const source = readFileSync(new URL(`../../${FILE}`, import.meta.url), "utf8");
@@ -39,6 +40,10 @@ function titleButtonsOutsideTooltip(ast) {
 }
 
 describe("enabled title tooltip coverage", () => {
+  it("has no icon-only title button outside EditorTooltip anywhere", () => {
+    expect(componentFiles().flatMap(scanFile)).toEqual([]);
+  });
+
   it("browser drawer has no native title button outside EditorTooltip", () => {
     const ast = parse(source, { sourceType: "module", plugins: ["jsx"] });
     expect(titleButtonsOutsideTooltip(ast)).toEqual([]);

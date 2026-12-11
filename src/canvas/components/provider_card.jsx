@@ -232,15 +232,17 @@ export default function ProviderCard({
                     />
                   </button>
                 </EditorTooltip>
-                <button
-                  type="button"
-                  onClick={clear}
-                  aria-label={t("provider.remove")}
-                  title={t("provider.remove")}
-                  className="flex size-7 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 transition-colors hover:bg-rose-500/15 hover:text-rose-300"
-                >
-                  <IconTrash size={13} />
-                </button>
+                <EditorTooltip title={t("provider.remove")}>
+                  <button
+                    type="button"
+                    onClick={clear}
+                    aria-label={t("provider.remove")}
+                    title={t("provider.remove")}
+                    className="flex size-7 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 transition-colors hover:bg-rose-500/15 hover:text-rose-300"
+                  >
+                    <IconTrash size={13} />
+                  </button>
+                </EditorTooltip>
               </>
             ) : null}
           </div>

@@ -377,33 +377,37 @@ export default function ProviderModelList({ providerId, configured = false }) {
                       ) : null}
                     </div>
                     <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                      <button
-                        type="button"
-                        aria-label={t("settings.models.edit")}
-                        title={t("settings.models.edit")}
-                        onClick={() => startEdit(model)}
-                        className="rounded-md p-1 text-neutral-400 transition-colors hover:bg-white/10 hover:text-neutral-100"
-                      >
-                        <IconEdit size={11} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={t("settings.models.remove")}
-                        title={t("settings.models.remove")}
-                        onClick={() =>
-                          persist(
-                            removeProviderModel(
-                              stored,
-                              providerId,
-                              activeMediaType,
-                              model.id,
-                            ),
-                          )
-                        }
-                        className="rounded-md p-1 text-neutral-400 transition-colors hover:bg-rose-500/15 hover:text-rose-400"
-                      >
-                        <IconTrash size={11} />
-                      </button>
+                      <EditorTooltip title={t("settings.models.edit")}>
+                        <button
+                          type="button"
+                          aria-label={t("settings.models.edit")}
+                          title={t("settings.models.edit")}
+                          onClick={() => startEdit(model)}
+                          className="rounded-md p-1 text-neutral-400 transition-colors hover:bg-white/10 hover:text-neutral-100"
+                        >
+                          <IconEdit size={11} />
+                        </button>
+                      </EditorTooltip>
+                      <EditorTooltip title={t("settings.models.remove")}>
+                        <button
+                          type="button"
+                          aria-label={t("settings.models.remove")}
+                          title={t("settings.models.remove")}
+                          onClick={() =>
+                            persist(
+                              removeProviderModel(
+                                stored,
+                                providerId,
+                                activeMediaType,
+                                model.id,
+                              ),
+                            )
+                          }
+                          className="rounded-md p-1 text-neutral-400 transition-colors hover:bg-rose-500/15 hover:text-rose-400"
+                        >
+                          <IconTrash size={11} />
+                        </button>
+                      </EditorTooltip>
                     </div>
                   </div>
                 );

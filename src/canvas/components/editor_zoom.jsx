@@ -87,16 +87,18 @@ export function EditorZoom({
       className="editor-zoom-bar viewport-tools absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-0 rounded-xl px-1 py-0.5 shadow-pop"
     >
       {onAddCanvas ? (
-        <button
-          type="button"
-          data-testid="editor-add-canvas-btn"
-          onClick={onAddCanvas}
-          title={t("editor.addCanvas")}
-          aria-label={t("editor.addCanvas")}
-          className="mobile-hidden-control flex h-12 w-12 md:h-6 md:w-6 items-center justify-center rounded-lg text-black outline-none transition-opacity hover:opacity-60 focus-visible:ring-1 focus-visible:ring-black/30"
-        >
-          <IconAdd size={13} strokeWidth={1.5} />
-        </button>
+        <EditorTooltip title={t("editor.addCanvas")}>
+          <button
+            type="button"
+            data-testid="editor-add-canvas-btn"
+            onClick={onAddCanvas}
+            title={t("editor.addCanvas")}
+            aria-label={t("editor.addCanvas")}
+            className="mobile-hidden-control flex h-12 w-12 md:h-6 md:w-6 items-center justify-center rounded-lg text-black outline-none transition-opacity hover:opacity-60 focus-visible:ring-1 focus-visible:ring-black/30"
+          >
+            <IconAdd size={13} strokeWidth={1.5} />
+          </button>
+        </EditorTooltip>
       ) : null}
       <EditorTooltip title={t("editor.undo")}>
         <button
@@ -125,15 +127,18 @@ export function EditorZoom({
 
       <div className="mobile-hidden-control h-3 w-[1px] bg-black/15 mx-px" />
 
-      <button
-        type="button"
-        onClick={onZoomOut}
-        title={t("editor.zoomOut")}
-        aria-label={t("editor.zoomOut")}
-        className="editor-zoom-step flex h-6 w-6 items-center justify-center rounded-lg text-black outline-none transition-opacity hover:opacity-60 focus-visible:ring-1 focus-visible:ring-black/30"
-      >
-        <IconMinus size={13} strokeWidth={ICON_STROKE_WIDTH} />
-      </button>
+      <EditorTooltip title={t("editor.zoomOut")}>
+
+        <button
+          type="button"
+          onClick={onZoomOut}
+          title={t("editor.zoomOut")}
+          aria-label={t("editor.zoomOut")}
+          className="editor-zoom-step flex h-6 w-6 items-center justify-center rounded-lg text-black outline-none transition-opacity hover:opacity-60 focus-visible:ring-1 focus-visible:ring-black/30"
+        >
+          <IconMinus size={13} strokeWidth={ICON_STROKE_WIDTH} />
+        </button>
+      </EditorTooltip>
       {/* Live zoom ratio; clicking it resets the view to 100%. min-w keeps the bar from shifting as digits change. */}
       <button
         type="button"
@@ -144,15 +149,17 @@ export function EditorZoom({
       >
         <span aria-live="polite" aria-atomic="true">{`${zoomPercent}%`}</span>
       </button>
-      <button
-        type="button"
-        onClick={onZoomIn}
-        title={t("editor.zoomIn")}
-        aria-label={t("editor.zoomIn")}
-        className="editor-zoom-step flex h-6 w-6 items-center justify-center rounded-lg text-black outline-none transition-opacity hover:opacity-60 focus-visible:ring-1 focus-visible:ring-black/30"
-      >
-        <IconAdd size={13} strokeWidth={ICON_STROKE_WIDTH} />
-      </button>
+      <EditorTooltip title={t("editor.zoomIn")}>
+        <button
+          type="button"
+          onClick={onZoomIn}
+          title={t("editor.zoomIn")}
+          aria-label={t("editor.zoomIn")}
+          className="editor-zoom-step flex h-6 w-6 items-center justify-center rounded-lg text-black outline-none transition-opacity hover:opacity-60 focus-visible:ring-1 focus-visible:ring-black/30"
+        >
+          <IconAdd size={13} strokeWidth={ICON_STROKE_WIDTH} />
+        </button>
+      </EditorTooltip>
 
       {/* Rulers and guides live inside this one bar. */}
       {children ? (
@@ -165,24 +172,26 @@ export function EditorZoom({
       <div className="h-3 w-[1px] bg-black/15 mx-px" />
 
       <div ref={moreControlRef} className="relative flex items-center">
-        <button
-          ref={moreTriggerRef}
-          type="button"
-          data-testid="editor-more-menu-trigger"
-          aria-haspopup="menu"
-          aria-expanded={moreOpen}
-          aria-controls="editor-more-menu"
-          aria-label={t("editor.taskbar.more")}
-          title={t("editor.taskbar.more")}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            setMoreOpen(true);
-          }}
-          onClick={() => setMoreOpen((open) => !open)}
-          className="editor-zoom-more flex h-6 w-6 items-center justify-center rounded-lg text-black outline-none transition-opacity hover:opacity-60 focus-visible:ring-1 focus-visible:ring-black/30"
-        >
-          <IconMore size={13} />
-        </button>
+        <EditorTooltip title={t("editor.taskbar.more")}>
+          <button
+            ref={moreTriggerRef}
+            type="button"
+            data-testid="editor-more-menu-trigger"
+            aria-haspopup="menu"
+            aria-expanded={moreOpen}
+            aria-controls="editor-more-menu"
+            aria-label={t("editor.taskbar.more")}
+            title={t("editor.taskbar.more")}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setMoreOpen(true);
+            }}
+            onClick={() => setMoreOpen((open) => !open)}
+            className="editor-zoom-more flex h-6 w-6 items-center justify-center rounded-lg text-black outline-none transition-opacity hover:opacity-60 focus-visible:ring-1 focus-visible:ring-black/30"
+          >
+            <IconMore size={13} />
+          </button>
+        </EditorTooltip>
         {moreOpen ? (
           <div
             id="editor-more-menu"

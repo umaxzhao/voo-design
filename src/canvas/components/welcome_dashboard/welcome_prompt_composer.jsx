@@ -157,9 +157,11 @@ export function WelcomePromptComposer({
       )}
 
       <div className="welcome-prompt-controls-row mt-3 flex items-center gap-2">
-        <button type="button" onClick={() => onAddAttachments?.()} className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.08] text-neutral-400 transition-colors hover:bg-white/[0.14] hover:text-white" title={t("welcome.prompt.addAttachment")} aria-label={t("welcome.prompt.addAttachment")}>
-          <Plus size={14} />
-        </button>
+        <EditorTooltip title={t("welcome.prompt.addAttachment")} className="shrink-0">
+          <button type="button" onClick={() => onAddAttachments?.()} className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.08] text-neutral-400 transition-colors hover:bg-white/[0.14] hover:text-white" title={t("welcome.prompt.addAttachment")} aria-label={t("welcome.prompt.addAttachment")}>
+            <Plus size={14} />
+          </button>
+        </EditorTooltip>
 
         <div className="welcome-prompt-control-actions flex min-w-0 flex-1 items-center gap-2">
           {configNeeded ? <button type="button" onClick={() => onOpenSettings?.()} aria-label={t("welcome.prompt.modelLabel")} className="min-w-0 flex-1 truncate text-left text-xs text-amber-300">

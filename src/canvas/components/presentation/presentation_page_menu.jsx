@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import TopBarMenuPopover from "../top-bar-menu-popover.jsx";
 import { IconMore } from "../../icons.jsx";
 import { useI18n } from "../../use_i18n.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 const buttonClass =
   "flex min-h-8 w-full items-center rounded-lg px-2 text-left text-[11px] text-neutral-300 transition-colors hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-40";
@@ -92,22 +93,24 @@ export default function PresentationPageMenu({
 
   return (
     <>
-      <button
-        ref={anchorRef}
-        data-presentation-overlay={open || Boolean(editMode) || undefined}
-        type="button"
-        aria-label={t("presentation.pageMenu.open")}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title={t("presentation.pageMenu.open")}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]"
-        onClick={() => {
-          setEditMode(null);
-          setOpen((value) => !value);
-        }}
-      >
-        <IconMore size={16} />
-      </button>
+      <EditorTooltip title={t("presentation.pageMenu.open")} className="shrink-0">
+        <button
+          ref={anchorRef}
+          data-presentation-overlay={open || Boolean(editMode) || undefined}
+          type="button"
+          aria-label={t("presentation.pageMenu.open")}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          title={t("presentation.pageMenu.open")}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]"
+          onClick={() => {
+            setEditMode(null);
+            setOpen((value) => !value);
+          }}
+        >
+          <IconMore size={16} />
+        </button>
+      </EditorTooltip>
       {open ? (
         <TopBarMenuPopover
           anchorRef={anchorRef}

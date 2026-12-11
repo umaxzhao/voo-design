@@ -9,6 +9,7 @@ import {
   saveHy3dPreferences,
 } from "./hy3d_preferences.js";
 import { usePopoverFocus } from "./use_popover_focus.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const QUALITY_PRESETS = [
   { id: "fast", labelKey: "hy3d.quick.qualityFast", steps: 20, octree: 192 },
@@ -84,19 +85,21 @@ export default function ImageTo3dQuickPopover({
           </div>
         </div>
         {onOpenSettings ? (
-          <button
-            type="button"
-            onClick={() => {
-              onClose?.();
-              onOpenSettings();
-            }}
-            title={t("hy3d.quick.modelSettings")}
-            aria-label={t("hy3d.quick.modelSettings")}
-            data-testid="image-to-3d-open-settings"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-neutral-100"
-          >
-            <IconSettings size={13} strokeWidth={1.5} />
-          </button>
+          <EditorTooltip title={t("hy3d.quick.modelSettings")} className="shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                onClose?.();
+                onOpenSettings();
+              }}
+              title={t("hy3d.quick.modelSettings")}
+              aria-label={t("hy3d.quick.modelSettings")}
+              data-testid="image-to-3d-open-settings"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-neutral-100"
+            >
+              <IconSettings size={13} strokeWidth={1.5} />
+            </button>
+          </EditorTooltip>
         ) : null}
       </div>
 

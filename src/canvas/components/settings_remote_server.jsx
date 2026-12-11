@@ -670,15 +670,17 @@ export default function SettingsRemoteServer() {
                         ? t("settings.remoteServer.disconnect")
                         : t("settings.remoteServer.useServer")}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => removeRemoteServer(server.id)}
-                      aria-label={t("settings.remoteServer.remove")}
-                      title={t("settings.remoteServer.remove")}
-                      className="flex size-7 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 outline-none transition-colors hover:bg-white/[0.1] hover:text-rose-400 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-                    >
-                      <Trash2 size={13} />
-                    </button>
+                    <EditorTooltip title={t("settings.remoteServer.remove")}>
+                      <button
+                        type="button"
+                        onClick={() => removeRemoteServer(server.id)}
+                        aria-label={t("settings.remoteServer.remove")}
+                        title={t("settings.remoteServer.remove")}
+                        className="flex size-7 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 outline-none transition-colors hover:bg-white/[0.1] hover:text-rose-400 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </EditorTooltip>
                   </div>
                 </div>
               );

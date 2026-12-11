@@ -24,6 +24,7 @@ import {
 import { TOOL } from "../editor/editor_constants.js";
 import ScrubField from "./scrub_field.jsx";
 import { useI18n } from "../use_i18n.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const MOBILE_TOOLS = [
   { id: TOOL.SELECT, labelKey: "editor.tool.select", icon: MousePointer2 },
@@ -166,24 +167,28 @@ export default function MobileEditSheet() {
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5 border-l border-white/[0.06] pl-1">
-          <button
-            type="button"
-            aria-label={t("editor.undo")}
-            title={t("editor.undo")}
-            onClick={() => void editor?.undo?.()}
-            className="flex size-8 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
-          >
-            <Undo2 size={14} strokeWidth={1.5} />
-          </button>
-          <button
-            type="button"
-            aria-label={t("editor.redo")}
-            title={t("editor.redo")}
-            onClick={() => void editor?.redo?.()}
-            className="flex size-8 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
-          >
-            <Redo2 size={14} strokeWidth={1.5} />
-          </button>
+          <EditorTooltip title={t("editor.undo")}>
+            <button
+              type="button"
+              aria-label={t("editor.undo")}
+              title={t("editor.undo")}
+              onClick={() => void editor?.undo?.()}
+              className="flex size-8 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
+            >
+              <Undo2 size={14} strokeWidth={1.5} />
+            </button>
+          </EditorTooltip>
+          <EditorTooltip title={t("editor.redo")}>
+            <button
+              type="button"
+              aria-label={t("editor.redo")}
+              title={t("editor.redo")}
+              onClick={() => void editor?.redo?.()}
+              className="flex size-8 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
+            >
+              <Redo2 size={14} strokeWidth={1.5} />
+            </button>
+          </EditorTooltip>
         </div>
       </div>
 
@@ -200,24 +205,28 @@ export default function MobileEditSheet() {
             </span>
             {selectedNode ? (
               <div className="flex items-center gap-0.5">
-                <button
-                  type="button"
-                  aria-label={t("editor.duplicate")}
-                  title={t("editor.duplicate")}
-                  onClick={() => editor?.duplicateSelected?.()}
-                  className="flex size-5 items-center justify-center rounded-md text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-100"
-                >
-                  <Copy size={11} strokeWidth={1.5} />
-                </button>
-                <button
-                  type="button"
-                  aria-label={t("editor.delete")}
-                  title={t("editor.delete")}
-                  onClick={() => editor?.deleteSelected?.()}
-                  className="flex size-5 items-center justify-center rounded-md text-neutral-400 hover:bg-rose-500/15 hover:text-rose-400"
-                >
-                  <Trash2 size={11} strokeWidth={1.5} />
-                </button>
+                <EditorTooltip title={t("editor.duplicate")}>
+                  <button
+                    type="button"
+                    aria-label={t("editor.duplicate")}
+                    title={t("editor.duplicate")}
+                    onClick={() => editor?.duplicateSelected?.()}
+                    className="flex size-5 items-center justify-center rounded-md text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-100"
+                  >
+                    <Copy size={11} strokeWidth={1.5} />
+                  </button>
+                </EditorTooltip>
+                <EditorTooltip title={t("editor.delete")}>
+                  <button
+                    type="button"
+                    aria-label={t("editor.delete")}
+                    title={t("editor.delete")}
+                    onClick={() => editor?.deleteSelected?.()}
+                    className="flex size-5 items-center justify-center rounded-md text-neutral-400 hover:bg-rose-500/15 hover:text-rose-400"
+                  >
+                    <Trash2 size={11} strokeWidth={1.5} />
+                  </button>
+                </EditorTooltip>
               </div>
             ) : null}
           </div>

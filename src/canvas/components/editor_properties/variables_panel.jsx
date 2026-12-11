@@ -260,15 +260,17 @@ export default function VariablesPanel({
           <h2 className="text-[12px] font-medium tracking-wide text-neutral-100">
             {tv("editor.variables.panel.title")}
           </h2>
-          <button
-            type="button"
-            onClick={() => actions.close?.()}
-            aria-label={tv("editor.variables.panel.close")}
-            title={tv("editor.variables.panel.close")}
-            className={GHOST_BUTTON_CLASS}
-          >
-            <IconClose size={13} strokeWidth={1.5} />
-          </button>
+          <EditorTooltip title={tv("editor.variables.panel.close")}>
+            <button
+              type="button"
+              onClick={() => actions.close?.()}
+              aria-label={tv("editor.variables.panel.close")}
+              title={tv("editor.variables.panel.close")}
+              className={GHOST_BUTTON_CLASS}
+            >
+              <IconClose size={13} strokeWidth={1.5} />
+            </button>
+          </EditorTooltip>
         </header>
 
         <div className="flex min-h-0 flex-1 gap-3">
@@ -317,15 +319,17 @@ export default function VariablesPanel({
               })
             )}
             {collection && actions.deleteCollection ? (
-              <button
-                type="button"
-                onClick={() => actions.deleteCollection?.(collection.id)}
-                aria-label={tv("editor.variables.panel.deleteCollection")}
-                title={tv("editor.variables.panel.deleteCollection")}
-                className={`${GHOST_BUTTON_CLASS} mt-auto w-full`}
-              >
-                <IconTrash size={12} strokeWidth={1.5} />
-              </button>
+              <EditorTooltip title={tv("editor.variables.panel.deleteCollection")} className="w-full">
+                <button
+                  type="button"
+                  onClick={() => actions.deleteCollection?.(collection.id)}
+                  aria-label={tv("editor.variables.panel.deleteCollection")}
+                  title={tv("editor.variables.panel.deleteCollection")}
+                  className={`${GHOST_BUTTON_CLASS} mt-auto w-full`}
+                >
+                  <IconTrash size={12} strokeWidth={1.5} />
+                </button>
+              </EditorTooltip>
             ) : null}
           </aside>
 
@@ -400,17 +404,19 @@ export default function VariablesPanel({
                             {mode.name}
                           </button>
                           {actions.deleteMode && collection.modes.length > 1 ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                actions.deleteMode?.(collection.id, mode.id)
-                              }
-                              aria-label={`${tv("editor.variables.panel.deleteMode")} ${mode.name}`}
-                              title={tv("editor.variables.panel.deleteMode")}
-                              className="flex h-4 w-4 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-neutral-200"
-                            >
-                              <IconClose size={9} strokeWidth={2} />
-                            </button>
+                            <EditorTooltip title={tv("editor.variables.panel.deleteMode")}>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  actions.deleteMode?.(collection.id, mode.id)
+                                }
+                                aria-label={`${tv("editor.variables.panel.deleteMode")} ${mode.name}`}
+                                title={tv("editor.variables.panel.deleteMode")}
+                                className="flex h-4 w-4 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-neutral-200"
+                              >
+                                <IconClose size={9} strokeWidth={2} />
+                              </button>
+                            </EditorTooltip>
                           ) : null}
                         </span>
                       );

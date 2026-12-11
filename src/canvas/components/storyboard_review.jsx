@@ -179,16 +179,18 @@ function ShotVideoPreview({ shot, index, t }) {
         />
       </div>
       <div className="flex items-center gap-1">
-        <button
-          type="button"
-          data-testid={`shot-preview-play-${index}`}
-          aria-label={t(playing ? "storyboard.pauseClip" : "storyboard.playClip")}
-          title={t(playing ? "storyboard.pauseClip" : "storyboard.playClip")}
-          onClick={toggle}
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-white/[0.08] text-neutral-200 hover:bg-white/[0.16] hover:text-white"
-        >
-          {playing ? <Pause size={9} /> : <Play size={9} />}
-        </button>
+        <EditorTooltip title={t(playing ? "storyboard.pauseClip" : "storyboard.playClip")} className="shrink-0">
+          <button
+            type="button"
+            data-testid={`shot-preview-play-${index}`}
+            aria-label={t(playing ? "storyboard.pauseClip" : "storyboard.playClip")}
+            title={t(playing ? "storyboard.pauseClip" : "storyboard.playClip")}
+            onClick={toggle}
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-white/[0.08] text-neutral-200 hover:bg-white/[0.16] hover:text-white"
+          >
+            {playing ? <Pause size={9} /> : <Play size={9} />}
+          </button>
+        </EditorTooltip>
         <span className="shrink-0 font-mono text-[9px] tabular-nums text-neutral-400">
           {current.toFixed(2)} / {end.toFixed(2)}s
         </span>

@@ -170,15 +170,17 @@ function StyleTypeRow({
               {tv("styles.save")}
             </button>
           </EditorTooltip>
-          <button
-            type="button"
-            onClick={onCancelCreate}
-            title={tv("styles.none")}
-            aria-label={tv("styles.none")}
-            className={ICON_BUTTON_CLASS}
-          >
-            <IconClose size={11} strokeWidth={2} />
-          </button>
+          <EditorTooltip title={tv("styles.none")}>
+            <button
+              type="button"
+              onClick={onCancelCreate}
+              title={tv("styles.none")}
+              aria-label={tv("styles.none")}
+              className={ICON_BUTTON_CLASS}
+            >
+              <IconClose size={11} strokeWidth={2} />
+            </button>
+          </EditorTooltip>
         </div>
       ) : null}
 

@@ -246,32 +246,40 @@ export default function PresentationViewer({
               </div>
             ) : null}
           </div>
-          <button
-            type="button"
-            className={controlClass}
-            onClick={toggleFullscreen}
-            aria-label={t(
+          <EditorTooltip title={t(
               fullscreen
                 ? "presentation.viewer.exitFullscreen"
                 : "presentation.viewer.fullscreen",
-            )}
-            title={t(
-              fullscreen
-                ? "presentation.viewer.exitFullscreen"
-                : "presentation.viewer.fullscreen",
-            )}
-          >
-            {fullscreen ? <IconCollapse size={15} /> : <IconExpand size={15} />}
-          </button>
-          <button
-            type="button"
-            className={controlClass}
-            onClick={onClose}
-            aria-label={t("presentation.viewer.close")}
-            title={t("presentation.viewer.close")}
-          >
-            <IconClose size={15} />
-          </button>
+            )}>
+  <button
+              type="button"
+              className={controlClass}
+              onClick={toggleFullscreen}
+              aria-label={t(
+                fullscreen
+                  ? "presentation.viewer.exitFullscreen"
+                  : "presentation.viewer.fullscreen",
+              )}
+              title={t(
+                fullscreen
+                  ? "presentation.viewer.exitFullscreen"
+                  : "presentation.viewer.fullscreen",
+              )}
+            >
+              {fullscreen ? <IconCollapse size={15} /> : <IconExpand size={15} />}
+            </button>
+          </EditorTooltip>
+          <EditorTooltip title={t("presentation.viewer.close")}>
+            <button
+              type="button"
+              className={controlClass}
+              onClick={onClose}
+              aria-label={t("presentation.viewer.close")}
+              title={t("presentation.viewer.close")}
+            >
+              <IconClose size={15} />
+            </button>
+          </EditorTooltip>
         </div>
       </header>
       <main className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-4 pb-3">
