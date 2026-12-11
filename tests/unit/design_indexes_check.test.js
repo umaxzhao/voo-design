@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkCn, checkCnIndexSync, checkDesignIndexes, checkGetdesign, checkStringers } from "../../scripts/check-design-indexes.mjs";
+import { checkCn, checkCnIndexSync, checkDesignIndexes, checkGetdesign, checkGetdesignIndexSync, checkStringers } from "../../scripts/check-design-indexes.mjs";
+import { buildGetdesignSystems } from "../../scripts/build-getdesign-index.mjs";
 import { CN_STYLES } from "../../src/canvas/cn_styles_index.js";
 import { STRINGERS_STYLES } from "../../src/canvas/stringers_styles_index.js";
 import { GETDESIGN_MD_SYSTEMS } from "../../src/canvas/getdesign_md_index.js";
@@ -60,6 +61,24 @@ describe("design index check", () => {
     expect(checkCnIndexSync(stale, CN_STYLES).problems).toEqual([
       `${base.id}: index out of date (cardPreview, coverImage)`,
     ]);
+  });
+
+  it("keeps the generated getdesign index in sync with its DESIGN.md sources", () => {
+    expect(checkGetdesignIndexSync().problems).toEqual([]);
+  });
+
+  it("reports a getdesign index that drifted from its DESIGN.md sources", () => {
+    // The getdesign generator owns radius/typeScale, but nothing compared the
+    // committed index with its output: editing a spec without regenerating
+    // left the stale entry in place, exactly the failure checkCnIndexSync
+    // already catches for the cn-* index.
+    const generated = buildGetdesignSystems();
+    const withSpec = generated.find((entry) => entry.localSpec);
+    const stale = Object.values(GETDESIGN_MD_SYSTEMS).map((entry) => entry.id === withSpec.id
+      ? { ...entry, radius: { ...(entry.radius ?? {}), card: (entry.radius?.card ?? 0) + 2 } }
+      : entry);
+    expect(checkGetdesignIndexSync(stale, generated).problems).toEqual([`${withSpec.id}: index out of date (radius)`]);
+    expect(checkGetdesignIndexSync([], generated).problems).toContain(`${withSpec.id}: missing from index`);
   });
 
   it("validates every palette role the semantic tokens read, not just the primary three", () => {

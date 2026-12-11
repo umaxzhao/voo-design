@@ -14,6 +14,7 @@ import { STRINGERS_APP_TYPES, STRINGERS_STYLES } from "../src/canvas/stringers_s
 import { GETDESIGN_MD_CATEGORIES, GETDESIGN_MD_SYSTEMS } from "../src/canvas/getdesign_md_index.js";
 import { CN_STYLES } from "../src/canvas/cn_styles_index.js";
 import { buildCnEntries } from "./build-cn-styles-index.mjs";
+import { buildGetdesignSystems } from "./build-getdesign-index.mjs";
 import { imageHeaderSize } from "../src/canvas/editor/image_header_size.js";
 
 const ROOT = resolve(import.meta.dirname ?? new URL("..", import.meta.url).pathname, "..");
@@ -169,9 +170,31 @@ export function checkCnIndexSync(entries = CN_STYLES, generated = buildCnEntries
   return { entries: entries.length, problems };
 }
 
+/**
+ * Compares the committed getdesign index with what its DESIGN.md specs produce
+ * today, so editing a spec without regenerating the index is a hard failure.
+ * Unlike the cn-* index most getdesign systems have no local spec, so only a
+ * missing entry is reported; `localSpec` is generator bookkeeping, not data.
+ */
+export function checkGetdesignIndexSync(entries = Object.values(GETDESIGN_MD_SYSTEMS), generated = buildGetdesignSystems()) {
+  const indexed = new Map(entries.map((entry) => [entry.id, entry]));
+  const problems = [];
+  for (const { localSpec, ...expected } of generated) {
+    const actual = indexed.get(expected.id);
+    if (!actual) {
+      problems.push(`${expected.id}: missing from index`);
+      continue;
+    }
+    const changed = driftedFields(actual, expected);
+    if (changed.length) problems.push(`${expected.id}: index out of date (${changed.join(", ")})`);
+  }
+  return { entries: entries.length, problems };
+}
+
 export function checkDesignIndexes() {
   const stringers = checkStringers();
   const getdesign = checkGetdesign();
+  getdesign.problems.push(...checkGetdesignIndexSync().problems);
   const cn = checkCn();
   cn.problems.push(...checkCnIndexSync().problems);
   return {
