@@ -983,6 +983,17 @@ it("keeps an image layer's fill opacity", async () => {
   expect(back.document.nodes[0]).toMatchObject({ fillOpacity: 0.5, fillBlendMode: "multiply" });
 });
 
+it("warns when a text align cannot be kept", () => {
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT",
+    textData: { characters: "Hi" }, textAlignHorizontal: "JUSTIFIED" })] }, new Map());
+  expect(out.pages[0].nodes[0].align).toBe("left");
+  expect(out.warnings.map((w) => w.message)).toContain("text-align-dropped");
+  const kept = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT",
+    textData: { characters: "Hi" }, textAlignHorizontal: "CENTER" })] }, new Map());
+  expect(kept.pages[0].nodes[0].align).toBe("center");
+  expect(kept.warnings.map((w) => w.message)).not.toContain("text-align-dropped");
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
