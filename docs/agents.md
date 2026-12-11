@@ -151,7 +151,7 @@ to have performed.
 | Tool | Effect |
 | :--- | :--- |
 | `generate_vector` | Turns a prompt into editable SVG artwork (paths/rects) using the configured API agent model. |
-| `vectorize_image` | Traces a raster layer locally by default. With `method: "unlimited-svg"`, sends the selected layer to the configured Unlimited-SVG service and imports its SVG as editable artwork. |
+| `vectorize_image` | Traces a raster layer locally by default. With `method: "unlimited-svg"`, sends the selected layer to the configured Unlimited-SVG service and imports its SVG as editable artwork. `mode: "line"` (local tracer) emits editable stroke centerlines instead of filled outlines. |
 | `edit_image` | Removes or replaces an image background through the configured image provider. |
 | `stock_image` | Searches Openverse (CC-licensed) and places a matching photo. |
 | `create_icon` | Inserts a vector icon (from built-in Lucide set) directly onto the canvas. |
@@ -165,6 +165,8 @@ to have performed.
 From the Agent or MCP, call `vectorize_image` with `{"layerId":"<image layer ID>","method":"unlimited-svg"}`. When several providers list the model, select the intended provider's Unlimited-SVG model in Agent settings. Omitting `method` uses the offline tracer. Text-only artwork prompts continue to use `generate_vector`.
 
 For Rustorizer, use **Vectorize image** in the bottom **AI tools** menu or the command palette. Agent and MCP calls use `{"layerId":"<image layer ID>","method":"rustorizer"}`. The editor traces the rendered image on device and puts an editable Frame beside the source in one undo step. Standard builds download and cache the Rustorizer module on first use. Full Models installers include it.
+
+Line (centerline) tracing is the local tracer's other mode: call `vectorize_image` with `{"layerId":"<image layer ID>","mode":"line"}`. It skeletonizes the ink and returns editable stroked pen paths with no fill, which suits text, icons and line art; `detail` (1-10) controls how many vertices survive simplification and `threshold` (0-255) sets the ink cutoff for dark-on-light images. The default `mode: "fill"` keeps the existing closed-outline behavior, and Rustorizer remains a fill-only WASM vectorizer. See [Choosing between fill and line vectorization](vectorize-modes.md) for measured comparison and guidance.
 
 Mutations flash a visual focus overlay on the canvas
 (`src/canvas/editor/chrome_stage_overlays.js`) so you can see what the agent

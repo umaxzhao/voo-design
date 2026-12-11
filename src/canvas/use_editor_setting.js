@@ -11,6 +11,55 @@ export const SETTING_CHANGED_EVENT = "voo:setting-changed";
 export const EDITOR_AUTOSAVE_SETTING = "voo.editor.autoSaveDrafts";
 export const VERSION_HISTORY_SETTING = "voo.editor.versionHistory";
 export const AGENT_ENABLED_SETTING = "voo.agent.enabled";
+export const VECTORIZE_MODE_SETTING = "voo.editor.vectorizeMode";
+export const VECTORIZE_THRESHOLD_SETTING = "voo.editor.vectorizeThreshold";
+export const VECTORIZE_DETAIL_SETTING = "voo.editor.vectorizeDetail";
+export const VECTORIZE_THRESHOLD_DEFAULT = 192;
+export const VECTORIZE_DETAIL_DEFAULT = 6;
+
+/** Fill is the default; anything else stored in settings falls back to it. */
+export function normalizeVectorizeMode(value) {
+  return value === "line" ? "line" : "fill";
+}
+
+export function normalizeVectorizeThreshold(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return VECTORIZE_THRESHOLD_DEFAULT;
+  return Math.min(255, Math.max(0, Math.round(number)));
+}
+
+export function normalizeVectorizeDetail(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return VECTORIZE_DETAIL_DEFAULT;
+  return Math.min(10, Math.max(1, Math.round(number)));
+}
+
+/** The last Vectorize choice, persisted across editor sessions. */
+export function useVectorizeMode() {
+  const stored = useEditorSetting(VECTORIZE_MODE_SETTING, "fill");
+  return [
+    normalizeVectorizeMode(stored),
+    (next) => updateEditorSetting(VECTORIZE_MODE_SETTING, normalizeVectorizeMode(next)),
+  ];
+}
+
+/** Line-mode ink cutoff, persisted across editor sessions. */
+export function useVectorizeThreshold() {
+  const stored = useEditorSetting(VECTORIZE_THRESHOLD_SETTING, VECTORIZE_THRESHOLD_DEFAULT);
+  return [
+    normalizeVectorizeThreshold(stored),
+    (next) => updateEditorSetting(VECTORIZE_THRESHOLD_SETTING, normalizeVectorizeThreshold(next)),
+  ];
+}
+
+/** Line-mode simplification detail, persisted across editor sessions. */
+export function useVectorizeDetail() {
+  const stored = useEditorSetting(VECTORIZE_DETAIL_SETTING, VECTORIZE_DETAIL_DEFAULT);
+  return [
+    normalizeVectorizeDetail(stored),
+    (next) => updateEditorSetting(VECTORIZE_DETAIL_SETTING, normalizeVectorizeDetail(next)),
+  ];
+}
 
 export function isEditorAutoSaveEnabled() {
   return getSetting(EDITOR_AUTOSAVE_SETTING) !== false;

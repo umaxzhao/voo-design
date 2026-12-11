@@ -81,6 +81,9 @@ const STORAGE_KEYS = [
   // Optional background draft saver for saved documents (crash recovery).
   "voo.editor.autoSaveDrafts",
   "voo.editor.versionHistory",
+  "voo.editor.vectorizeMode",
+  "voo.editor.vectorizeThreshold",
+  "voo.editor.vectorizeDetail",
   // User-created design systems; built-in presets are code, not settings.
   "voo.designSystems.custom",
   // Default design system for new generations ("auto" = crafted per brief).

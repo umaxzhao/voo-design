@@ -1355,7 +1355,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
 
   const {
     commandPaletteOpen, toggleCommandPalette, closeCommandPalette, paletteActions, runPaletteCommand,
-    vectorizeLocal, vectorizingLocal,
+    vectorizeLocal, vectorizingLocal, vectorizingProgress,
   } = useEditorPaletteActions({
     engine, runTool, handleCreateComponent, toggleGrid, presentationHistory, multi,
     zoomSharedStep, zoomSharedHundred, fitAll, toggleRulers, toggleGuides,
@@ -1785,6 +1785,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                     splitLayersBusy={splitLayersBusy}
                     onVectorize={vectorizeLocal}
                     vectorizeBusy={vectorizingLocal}
+                    vectorizeProgress={vectorizingProgress}
                     onImageTo3d={() => void runDirectImageTo3d()}
                     onImageTo3dSettings={openImageTo3dSettings}
                     imageTo3dBusy={imageTo3dBusy}
@@ -1968,6 +1969,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                 splitLayersBusy={splitLayersBusy}
                 onVectorize={vectorizeLocal}
                 vectorizeBusy={vectorizingLocal}
+                vectorizeProgress={vectorizingProgress}
                 onImageTo3d={() => void runDirectImageTo3d()}
                 onImageTo3dSettings={openImageTo3dSettings}
                 imageTo3dBusy={imageTo3dBusy}
@@ -2494,6 +2496,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               splitLayersBusy,
               onVectorize: vectorizeLocal,
               vectorizeBusy: vectorizingLocal,
+              vectorizeProgress: vectorizingProgress,
               onImageTo3d: () => void runDirectImageTo3d(),
               onImageTo3dSettings: openImageTo3dSettings,
               imageTo3dBusy,

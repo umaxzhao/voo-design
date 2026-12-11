@@ -15,6 +15,7 @@ import InfoHint from "./info_hint.jsx";
 import ScrubField from "./scrub_field.jsx";
 import { useScrubDrag } from "./use_scrub_drag.js";
 import { useI18n } from "../use_i18n.js";
+import { VECTORIZE_DETAIL_DEFAULT, VECTORIZE_THRESHOLD_DEFAULT, useVectorizeDetail, useVectorizeMode, useVectorizeThreshold } from "../use_editor_setting.js";
 import { CAPABILITY, isCapabilitySupported } from "../platform_capabilities.js";
 import { isHostAvailable } from "../rpc.js";
 import {
@@ -168,6 +169,115 @@ AiMenuItem.propTypes = {
 };
 
 /**
+ * Fill/Line choice for the Vectorize action. The value is persisted by
+ * `useVectorizeMode`, so the next session reopens with the last choice.
+ */
+export function VectorizeModeToggle({ mode = "fill", onChange, disabled = false }) {
+  const { t } = useI18n();
+  return (
+    <div
+      role="group"
+      aria-label={t("editor.vectorize.mode")}
+      data-testid="vectorize-mode"
+      className="flex shrink-0 items-center rounded-md bg-white/[0.06] p-0.5"
+    >
+      {["fill", "line"].map((value) => (
+        <button
+          key={value}
+          type="button"
+          data-testid={`vectorize-mode-${value}`}
+          aria-pressed={mode === value}
+          disabled={disabled}
+          title={t(`editor.vectorize.mode.${value}`)}
+          onClick={(event) => {
+            event.stopPropagation();
+            onChange?.(value);
+          }}
+          className={`rounded px-1.5 py-0.5 text-[9px] font-medium transition-colors disabled:opacity-40 ${
+            mode === value
+              ? "bg-white/15 text-white"
+              : "text-neutral-400 hover:text-neutral-200"
+          }`}
+        >
+          {t(`editor.vectorize.mode.${value}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+VectorizeModeToggle.propTypes = {
+  mode: PropTypes.oneOf(["fill", "line"]),
+  onChange: PropTypes.func,
+  disabled: PropTypes.bool,
+};
+
+/** Advanced line-mode knobs, shown only while Line is selected. */
+export function VectorizeAdvancedControls({
+  threshold,
+  detail,
+  onThresholdChange,
+  onDetailChange,
+  disabled = false,
+}) {
+  const { t } = useI18n();
+  return (
+    <div data-testid="vectorize-advanced" className="flex flex-col gap-1 px-2.5 pb-1 pt-0.5">
+      <div className="flex items-center justify-between">
+        <span className="text-[9px] uppercase tracking-wide text-neutral-500">
+          {t("editor.vectorize.advanced")}
+        </span>
+        <button
+          type="button"
+          data-testid="vectorize-advanced-reset"
+          disabled={disabled || (threshold === VECTORIZE_THRESHOLD_DEFAULT && detail === VECTORIZE_DETAIL_DEFAULT)}
+          onClick={(event) => {
+            event.stopPropagation();
+            onThresholdChange(VECTORIZE_THRESHOLD_DEFAULT);
+            onDetailChange(VECTORIZE_DETAIL_DEFAULT);
+          }}
+          className="rounded px-1.5 py-0.5 text-[9px] font-medium text-neutral-400 transition-colors hover:bg-white/[0.06] hover:text-neutral-200 disabled:opacity-40"
+        >
+          {t("editor.vectorize.reset")}
+        </button>
+      </div>
+      <ScrubField
+        prefix={t("editor.vectorize.threshold")}
+        value={threshold}
+        min={0}
+        max={255}
+        step={1}
+        onValueChange={onThresholdChange}
+        ariaLabel={t("editor.vectorize.threshold")}
+        showRange
+        rangeTestId="vectorize-threshold-range"
+        disabled={disabled}
+      />
+      <ScrubField
+        prefix={t("editor.vectorize.detail")}
+        value={detail}
+        min={1}
+        max={10}
+        step={1}
+        onValueChange={onDetailChange}
+        ariaLabel={t("editor.vectorize.detail")}
+        showRange
+        rangeTestId="vectorize-detail-range"
+        disabled={disabled}
+      />
+    </div>
+  );
+}
+
+VectorizeAdvancedControls.propTypes = {
+  threshold: PropTypes.number.isRequired,
+  detail: PropTypes.number.isRequired,
+  onThresholdChange: PropTypes.func.isRequired,
+  onDetailChange: PropTypes.func.isRequired,
+  disabled: PropTypes.bool,
+};
+
+/**
  * The AI group of the More menu for a selected image layer. Every action
  * closes the menu through `onDone`, except Portrait Retouch, which first
  * unfolds its sliders in place.
@@ -183,6 +293,7 @@ export function EditorAiMenuSection({
   splitLayersBusy = false,
   onVectorize = null,
   vectorizeBusy = false,
+  vectorizeDisabled = false,
   onImageTo3d = null,
   onImageTo3dSettings = null,
   imageTo3dBusy = false,
@@ -191,6 +302,9 @@ export function EditorAiMenuSection({
   onDone,
 }) {
   const { t } = useI18n();
+  const [vectorizeMode, setVectorizeMode] = useVectorizeMode();
+  const [vectorizeThreshold, setVectorizeThreshold] = useVectorizeThreshold();
+  const [vectorizeDetail, setVectorizeDetail] = useVectorizeDetail();
   const [retouchOpen, setRetouchOpen] = useState(false);
   const canSplitLayers =
     isCapabilitySupported(CAPABILITY.AI_LAYER_SPLIT) && isHostAvailable();
@@ -294,14 +408,36 @@ export function EditorAiMenuSection({
         />
       ) : null}
       {onVectorize ? (
-        <AiMenuItem
-          icon={IconBend}
-          label={t("editor.taskbar.vectorize")}
-          title={t("editor.taskbar.vectorizeHint")}
-          testId="more-vectorize"
-          disabled={vectorizeBusy}
-          onClick={run(onVectorize)}
-        />
+        <div className="flex flex-col gap-1" data-testid="more-vectorize-row">
+          <div className="flex items-center gap-1">
+            <div className="min-w-0 flex-1">
+              <AiMenuItem
+                icon={IconBend}
+                label={vectorizeBusy ? t("editor.vectorize.cancel") : t("editor.taskbar.vectorize")}
+                title={t("editor.taskbar.vectorizeHint")}
+                testId="more-vectorize"
+                disabled={vectorizeDisabled}
+                onClick={run(() =>
+                  onVectorize(vectorizeMode, { threshold: vectorizeThreshold, detail: vectorizeDetail }),
+                )}
+              />
+            </div>
+            <VectorizeModeToggle
+              mode={vectorizeMode}
+              onChange={setVectorizeMode}
+              disabled={vectorizeBusy || vectorizeDisabled}
+            />
+          </div>
+          {vectorizeMode === "line" ? (
+            <VectorizeAdvancedControls
+              threshold={vectorizeThreshold}
+              detail={vectorizeDetail}
+              onThresholdChange={setVectorizeThreshold}
+              onDetailChange={setVectorizeDetail}
+              disabled={vectorizeBusy || vectorizeDisabled}
+            />
+          ) : null}
+        </div>
       ) : null}
       {onImageTo3d ? (
         <div className="flex items-center gap-0.5">
@@ -343,6 +479,7 @@ EditorAiMenuSection.propTypes = {
   splitLayersBusy: PropTypes.bool,
   onVectorize: PropTypes.func,
   vectorizeBusy: PropTypes.bool,
+  vectorizeDisabled: PropTypes.bool,
   onImageTo3d: PropTypes.func,
   onImageTo3dSettings: PropTypes.func,
   imageTo3dBusy: PropTypes.bool,
