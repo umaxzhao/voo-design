@@ -40,7 +40,9 @@ export function nativeStrokeFields(node) {
     strokeAlign: align.toUpperCase(),
     strokeJoin: node.kind === "rect" && node.strokeJoin == null ? "MITER" : style.join.toUpperCase(),
     strokeCap: cap === "butt" ? "NONE" : cap.toUpperCase(),
-    dashPattern: dashPatternFor(style.dash, node.strokeWidth),
+    // A dash segment's sign is not meaningful: take the magnitude before the
+    // shared normaliser drops negatives and doubles the rest of the pattern.
+    dashPattern: dashPatternFor(Array.isArray(node.strokeDash) ? node.strokeDash.map((value) => Math.abs(value)) : style.dash, node.strokeWidth),
     miterLimit: style.miterLimit,
   };
 }

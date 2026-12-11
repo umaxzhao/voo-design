@@ -770,6 +770,13 @@ it("keeps stroke join, cap and miter limit", async () => {
   expect(back.document.nodes[0]).toMatchObject({ strokeJoin: "round", strokeCap: "square", strokeMiterLimit: 7 });
 });
 
+it("keeps a negative dash segment's magnitude", async () => {
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50, fill: "#ff0000", stroke: "#000000", strokeWidth: 2, strokeDash: [4, -3] }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  // Canvas setLineDash rejects negative lengths; a dash size is a magnitude.
+  expect(container.message.nodeChanges.at(-1).dashPattern).toEqual([4, 3]);
+});
+
 it("keeps a conic gradient's start angle", async () => {
   const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 50, height: 50,
     fill: "conic-gradient(from 45deg at 30% 40%, #ff0000 0%, #0000ff 100%)" }];
