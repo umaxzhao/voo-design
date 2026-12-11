@@ -261,6 +261,15 @@ describe("parseSkillPreview inline code spans", () => {
     ]);
   });
 
+  it("does not let a backslash-escaped backtick open a code span", () => {
+    const [block] = parseSkillPreview("\\`[a](https://example.com)\\` tail");
+    expect(block.segments).toEqual([
+      { type: "text", text: "\\`" },
+      { type: "link", label: "a", href: "https://example.com" },
+      { type: "text", text: "\\` tail" },
+    ]);
+  });
+
   it("links after an unmatched backtick, which is literal text", () => {
     const [block] = parseSkillPreview("`x then [y](https://example.com/y)");
     expect(block.segments).toEqual([

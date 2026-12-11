@@ -53,11 +53,13 @@ function isEscaped(text, index) {
  * Half-open ranges of inline code spans, where markdown is literal. A span
  * opens on a backtick run and closes on a run of the same length (CommonMark),
  * so ``a ` b`` is one span; an unmatched run is plain text and covers nothing.
+ * A backslash-escaped backtick is literal text, so it never opens a span; once
+ * a span is open, escapes do not apply inside it, so a run there still closes.
  */
 function inlineCodeRanges(text) {
   const ranges = [];
   for (let i = 0; i < text.length; ) {
-    if (text[i] !== "`") {
+    if (text[i] !== "`" || isEscaped(text, i)) {
       i += 1;
       continue;
     }
