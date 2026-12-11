@@ -63,6 +63,7 @@ HeaderButton.propTypes = {
 
 /** Presentation for the Design Bot conversation and its single model-picker entry. */
 import { ACCOUNT_REQUIRED_HINTS, guestHintKey } from "./guest_hints.js";
+import { openSignIn } from "./sign_in.js";
 
 export { guestHintKey };
 
@@ -518,11 +519,7 @@ export default function AgentPanelView({
               <button
                 type="button"
                 data-testid="agent-credits-signin-btn"
-                onClick={() =>
-                  window.dispatchEvent(
-                    new CustomEvent("voo:open-settings", { detail: { tab: "account" } }),
-                  )
-                }
+                onClick={() => openSignIn()}
                 className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
               >
                 {t("credits.signInToContinue")}
@@ -567,11 +564,7 @@ export default function AgentPanelView({
             <button
               type="button"
               data-testid="agent-credits-signin-btn"
-              onClick={() =>
-                window.dispatchEvent(
-                  new CustomEvent("voo:open-settings", { detail: { tab: "account" } }),
-                )
-              }
+              onClick={() => openSignIn()}
               className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
             >
               {t("credits.signInToContinue")}
@@ -581,9 +574,7 @@ export default function AgentPanelView({
             <button
               type="button"
               data-testid="agent-config-signin-btn"
-              onClick={() =>
-                window.dispatchEvent(new CustomEvent("voo:open-settings", { detail: { tab: "general" } }))
-              }
+              onClick={() => openSignIn()}
               className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
             >
               {t("user.signIn")}
@@ -635,11 +626,7 @@ export default function AgentPanelView({
             <button
               type="button"
               data-testid="agent-model-signin-btn"
-              onClick={() =>
-                window.dispatchEvent(
-                  new CustomEvent("voo:open-settings", { detail: { tab: "general" } }),
-                )
-              }
+              onClick={() => openSignIn()}
               className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
             >
               {t("credits.signInToContinue")}

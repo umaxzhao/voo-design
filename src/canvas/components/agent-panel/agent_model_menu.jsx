@@ -6,6 +6,7 @@ import { ProviderLogo } from "../provider_icons.jsx";
 import { useI18n } from "../../use_i18n.js";
 import { getModelDisplayParts } from "./model_catalog.js";
 import { localModelFitText } from "./local_model_fit.js";
+import { openSignIn } from "./sign_in.js";
 
 const useMenuMeasureEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -185,9 +186,7 @@ export default function AgentModelMenu({
             data-testid="agent-model-menu-signin"
             onClick={() => {
               onClose();
-              window.dispatchEvent(
-                new CustomEvent("voo:open-settings", { detail: { tab: "general" } }),
-              );
+              openSignIn();
             }}
             className="min-h-9 rounded-xl bg-white px-3 text-left text-[12px] font-medium text-black transition-opacity hover:opacity-90"
           >

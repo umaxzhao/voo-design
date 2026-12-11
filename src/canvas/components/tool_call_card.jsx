@@ -4,6 +4,7 @@ import { Ban, Check, ChevronDown, ChevronRight, Circle, LoaderCircle, X } from "
 import { useI18n } from "../use_i18n.js";
 import { useUserStore } from "../store/user_store.js";
 import { guestHintKey, guestHintNeedsAccount } from "./agent-panel/guest_hints.js";
+import { openSignIn } from "./agent-panel/sign_in.js";
 
 const STATUS_ICON = {
   in_progress: LoaderCircle,
@@ -92,11 +93,7 @@ export default function ToolCallCard({ call }) {
             <button
               type="button"
               data-testid="tool-call-signin-btn"
-              onClick={() =>
-                window.dispatchEvent(
-                  new CustomEvent("voo:open-settings", { detail: { tab: "general" } }),
-                )
-              }
+              onClick={() => openSignIn()}
               className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
             >
               {t("credits.signInToContinue")}
