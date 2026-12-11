@@ -357,6 +357,31 @@ describe("first use as a guest", () => {
 });
 
 describe("a signed-out visitor whose model needs an account", () => {
+  it("offers the sign-in action when the selected model needs an account", () => {
+    // A paid VOO Cloud model stays selected after sign-out. The first-use
+    // greeting is correctly withheld there, but nothing on screen said why,
+    // and the only next step appeared after a failed send.
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [], shownModelId: "credits::gpt-6-luna",
+    });
+    expect(html).toContain("agent.guestHint.signIn");
+    expect(html).toContain('data-testid="agent-model-signin-btn"');
+  });
+
+  it("keeps that action off the free trial model", () => {
+    const html = render({
+      isEmpty: true, signedIn: false, transcript: [], shownModelId: "credits::voo-trial",
+    });
+    expect(html).not.toContain('data-testid="agent-model-signin-btn"');
+  });
+
+  it("keeps that action off for a signed-in user", () => {
+    const html = render({
+      isEmpty: true, signedIn: true, transcript: [], shownModelId: "credits::gpt-6-luna",
+    });
+    expect(html).not.toContain('data-testid="agent-model-signin-btn"');
+  });
+
   it("offers sign-in instead of the onboarding shortcut", () => {
     // notSignedIn sets configError too, but onboarding cannot sign anyone in:
     // the banner's only action must be the one that fixes the failure.

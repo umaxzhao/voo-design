@@ -612,6 +612,28 @@ export default function AgentPanelView({
       <form ref={composerRef} onSubmit={onSubmit} onPaste={references?.onPaste} className="prompt-composer agent-composer relative mx-3 shrink-0 mb-3 rounded-2xl p-3">
         {references && <PromptImageAttachments references={references} t={t} />}
         <AgentContextChip context={activeContext} onDetach={() => setActiveContext(null)} t={t} />
+        {!signedIn && needsAccountModel ? (
+          <div
+            data-testid="agent-model-account-hint-row"
+            className="mb-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200"
+          >
+            <span data-testid="agent-model-account-hint" className="min-w-0 flex-1">
+              {t("agent.guestHint.signIn")}
+            </span>
+            <button
+              type="button"
+              data-testid="agent-model-signin-btn"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent("voo:open-settings", { detail: { tab: "general" } }),
+                )
+              }
+              className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
+            >
+              {t("credits.signInToContinue")}
+            </button>
+          </div>
+        ) : null}
         {modelMenuOpen && (
           <AgentModelMenu currentModel={currentModel} groups={modelGroups}
             onSelect={handleSelectModel} onClose={closeModelMenu}
