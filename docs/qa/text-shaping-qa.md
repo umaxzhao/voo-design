@@ -95,6 +95,23 @@ Known losses left in place: strikethrough has no scene-model field, and
 CJK stays upright). The canvas underline in 直排 is drawn on the left side of
 each column, matching the block-end side after rotating a horizontal underline.
 
+## Bidirectional text (Arabic/Hebrew + Latin + digits)
+
+Test: `tests/unit/bidi_text_qa.test.js`, paragraph
+`שלום Hello 123 مرحبا world 456 עולם`.
+
+| Aspect | Before | After |
+| --- | --- | --- |
+| paragraph base direction | neither canvas nor SVG set it (LTR default) | first strong character decides: canvas `ctx.direction`, SVG `direction="rtl"` |
+| SVG anchor for RTL | `left` always mapped to `start`, which flips to the right edge | physical edge kept: RTL left uses `end` at `node.x`, RTL right uses `start` at `node.x + width` |
+| Latin words / digit runs | whole whenever the box can hold them | unchanged |
+| hard-break units | code points, so a line could start with a combining mark (`letterSpacing > 0`) | grapheme clusters; no line starts with a mark |
+| canvas vs SVG lines (same `measureCtx`) | identical layout function | identical |
+
+Visual glyph order is still delegated to the renderer's bidi algorithm; the
+tests verify logical text preservation and the base-direction/anchor contract,
+not a browser screenshot.
+
 ## CJK line breaking with mixed Latin
 
 Test: `tests/unit/cjk_line_breaking_qa.test.js`, mixed paragraph

@@ -5,6 +5,7 @@
 import { textLines } from "./scene_model.js";
 import { getTextLayout, layoutTextLines, textLineHeight } from "./text_metrics.js";
 import { estimatedBaselineOffset } from "./text_baseline.js";
+import { textDirectionOf } from "./text_fidelity.js";
 import { escapeXml, number, svgNodeTransform } from "./editor_svg_xml.js";
 import { textOnPathToSvg } from "./text_on_path.js";
 import { estimateTextSize } from "./text_fidelity.js";
@@ -150,19 +151,28 @@ export function textElement(node, measureCtx, idOf = () => null) {
       return transform ? `<g${transform}>${svg}</g>` : svg;
     }
   }
-  const anchor =
-    { left: "start", center: "middle", right: "end" }[node.align] ?? "start";
+  const physicalAlign = node.align === "center" ? "center" : node.align === "right" ? "right" : "left";
+  const vertical = node.direction === "vertical";
+  const bidiDirection = vertical ? "ltr" : textDirectionOf(node.text);
+  // In RTL, SVG's start/end flip; choose the logical anchor that keeps the
+  // same physical edge as the canvas textAlign value.
+  const anchor = vertical
+    ? (physicalAlign === "center" ? "middle" : physicalAlign === "right" ? "end" : "start")
+    : physicalAlign === "center"
+      ? "middle"
+      : (physicalAlign === "right") === (bidiDirection === "rtl")
+        ? "start"
+        : "end";
   const lines = svgTextLines(node, measureCtx);
   // 直排 columns advance leftwards: the first line is the rightmost column,
   // exactly like the canvas painter's colX calculation.
-  const x =
-    node.direction === "vertical"
-      ? node.x + Math.max(0, lines.length - 1) * textLineHeight(node)
-      : anchor === "middle"
-        ? node.x + node.width / 2
-        : anchor === "end"
-          ? node.x + node.width
-          : node.x;
+  const x = vertical
+    ? node.x + Math.max(0, lines.length - 1) * textLineHeight(node)
+    : physicalAlign === "center"
+      ? node.x + node.width / 2
+      : physicalAlign === "right"
+        ? node.x + node.width
+        : node.x;
   const spacing = node.letterSpacing ?? 0;
   const strokeParts =
     node.stroke && (node.strokeWidth ?? 0) > 0
@@ -185,6 +195,7 @@ export function textElement(node, measureCtx, idOf = () => null) {
     node.underline ? ' text-decoration="underline"' : "",
     // 直排: columns right-to-left, every glyph upright like the canvas painter.
     node.direction === "vertical" ? ' writing-mode="vertical-rl"' : "",
+    bidiDirection === "rtl" ? ' direction="rtl"' : "",
     node.direction === "vertical" ? ` text-orientation="${node.textOrientation === "mixed" ? "mixed" : "upright"}"` : "",
     node.fillOpacity != null && node.fillOpacity < 1 ? ` fill-opacity="${number(node.fillOpacity)}"` : "",
     node.strokeOpacity != null && node.strokeOpacity < 1 ? ` stroke-opacity="${number(node.strokeOpacity)}"` : "",

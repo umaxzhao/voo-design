@@ -15,6 +15,7 @@ import {
 } from "./mesh_transform.js";
 import { resolvePaintStyle } from "./render_basic_shapes.js";
 import { paintTextOnPath } from "./text_on_path.js";
+import { textDirectionOf } from "./text_fidelity.js";
 import {
   cachedSubdivision,
   perspectiveCornersInDoc,
@@ -42,6 +43,8 @@ export function paintTextBody(ctx, node) {
   ctx.font = textFont(node);
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
+  // Paragraph base direction; Canvas2D applies the bidi algorithm for us.
+  ctx.direction = textDirectionOf(node.text);
   const letterSpacing = node.letterSpacing ?? 0;
   if ("letterSpacing" in ctx) ctx.letterSpacing = `${letterSpacing}px`;
   const lineHeight = textLineHeight(node);

@@ -33,6 +33,21 @@ export function isWideChar(ch) {
   return WIDE_CHAR.test(String(ch ?? ""));
 }
 
+const RTL_STRONG = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
+const LTR_STRONG = /[\p{Script=Latin}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Devanagari}]/u;
+
+/**
+ * Paragraph base direction from the first strong character (CSS dir=auto).
+ * Digits and punctuation are weak and do not decide.
+ */
+export function textDirectionOf(text) {
+  for (const ch of String(text ?? "")) {
+    if (RTL_STRONG.test(ch)) return "rtl";
+    if (LTR_STRONG.test(ch)) return "ltr";
+  }
+  return "ltr";
+}
+
 /** Advance of one grapheme cluster, independent of the platform font. */
 function clusterAdvance(cluster, fontSize) {
   if (!cluster || MARK_CLUSTER.test(cluster) || JOINER_OR_MODIFIER_CLUSTER.test(cluster)) return 0;

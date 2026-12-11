@@ -92,6 +92,19 @@ const NO_LINE_END = /[（【〈《「『“‘([{]/;
  */
 const hasCjk = (value) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303F\uFF00-\uFFEF]/u.test(value);
 
+const graphemeSegmenter =
+  typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    : null;
+
+/** Grapheme clusters when available, code points otherwise. */
+function splitGraphemes(value) {
+  if (graphemeSegmenter) {
+    return [...graphemeSegmenter.segment(String(value))].map((part) => part.segment);
+  }
+  return [...String(value)];
+}
+
 /**
  * Splits text into atomic break units. Latin words are kept whole; CJK characters
  * and punctuation are split individually so line-breaks can occur between glyphs.
@@ -104,14 +117,12 @@ export function breakUnits(text) {
       if (isWordLike && !hasCjk(segment)) {
         units.push(segment);
       } else {
-        for (const ch of segment) {
-          units.push(ch);
-        }
+        units.push(...splitGraphemes(segment));
       }
     }
     return units;
   }
-  return [...text];
+  return splitGraphemes(text);
 }
 
 /**
@@ -163,7 +174,7 @@ function wrapTextLines(ctx, node) {
           push(line, paragraphIndex);
           line = "";
         }
-        const units = hasCjk(token) ? breakUnits(token) : [...token];
+        const units = hasCjk(token) ? breakUnits(token) : splitGraphemes(token);
         let index = 0;
         while (index < units.length) {
           if (units[index] === " " && wrapped.length > 0) {
@@ -171,7 +182,9 @@ function wrapTextLines(ctx, node) {
             continue;
           }
           if (!fit(units[index])) {
-            units.splice(index, 1, ...units[index]);
+            // Hard-break on grapheme clusters: a combining mark must never
+            // open the next line.
+            units.splice(index, 1, ...splitGraphemes(units[index]));
           }
           // Bisect the widest run that fits the box.
           let lo = 1;
@@ -246,12 +259,15 @@ export function getTextLayout(ctx, node) {
   if (!contextIds.has(ctx)) contextIds.set(ctx, ++nextContextId);
   const font = textFont(node);
   const spacing = node.letterSpacing ?? 0;
+  // "inherit"/undefined and an explicit "ltr" shape identically; normalising
+  // avoids a cache miss when the painter sets the direction it just resolved.
+  const direction = ctx.direction === "rtl" ? "rtl" : "ltr";
   const key = JSON.stringify([
     contextIds.get(ctx), String(node.text ?? ""), node.textCase ?? "original", font,
     textLineHeight(node), spacing, node.boxWidth ?? 0,
     node.paragraphSpacing ?? 0,
     // These Canvas2D properties can also affect shaping.
-    ctx.direction, ctx.fontKerning, ctx.fontStretch, ctx.fontVariantCaps,
+    direction, ctx.fontKerning, ctx.fontStretch, ctx.fontVariantCaps,
     ctx.textRendering, ctx.lang,
   ]);
   const cached = layouts.get(key);
