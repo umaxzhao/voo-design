@@ -6,6 +6,7 @@ import { ensureFontLoaded } from "../editor/font_loader.js";
 import { GOOGLE_FONT_INDEX } from "../editor/google_fonts_index.js";
 import { isFigmaFontAvailable } from "../figma/figma-text.js";
 import { useI18n } from "../use_i18n.js";
+import { usePopoverFocus } from "./use_popover_focus.js";
 
 /**
  * The sample string every font row renders in its own face.
@@ -441,6 +442,12 @@ export function CustomFontPicker({ value, onChange, defaultOpen = false, initial
 
   const buttonRef = useRef(null);
   const popRef = useRef(null);
+  usePopoverFocus({
+    open,
+    surfaceRef: popRef,
+    onClose: () => setOpen(false),
+    returnFocusRef: buttonRef,
+  });
 
   // Position popover relative to button (Figma style to the left of the properties panel)
   useLayoutEffect(() => {
@@ -479,18 +486,9 @@ export function CustomFontPicker({ value, onChange, defaultOpen = false, initial
       if (popRef.current?.contains(event.target)) return;
       setOpen(false);
     };
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setOpen(false);
-        buttonRef.current?.focus();
-      }
-    };
     document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("keydown", onKeyDown, true);
     return () => {
       document.removeEventListener("pointerdown", onDown, true);
-      document.removeEventListener("keydown", onKeyDown, true);
     };
   }, [open]);
 

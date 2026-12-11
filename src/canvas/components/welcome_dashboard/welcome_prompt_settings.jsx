@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import { AI_GEN_TYPES } from "./welcome_constants.js";
 import FlatSelect from "../flat_select.jsx";
 import { AUTO_SIZE_ID, DEFAULT_STYLE_ID, DEFAULT_DESIGN_SYSTEM_ID } from "./generation-options.js";
+import { usePopoverFocus } from "../use_popover_focus.js";
 
 /** One secondary home for every advanced generation option. */
 export default function WelcomePromptSettings({
@@ -21,8 +22,10 @@ export default function WelcomePromptSettings({
   onSelectCandidates,
   currentSize,
   sizeOptions,
-  onSelectSize
+  onSelectSize,
+  onClose
 }) {
+  usePopoverFocus({ open: true, surfaceRef: panelRef, onClose });
   const automaticSize = AI_GEN_TYPES.find(preset => preset.id === activePill) ?? AI_GEN_TYPES[0];
   const automaticSizeLabel = `${t("welcome.prompt.sizeAuto")} · ${automaticSize.width} × ${automaticSize.height}`;
   return <div ref={panelRef} role="dialog" aria-label={t("welcome.prompt.settingsLabel")} className="welcome-composer-settings fixed z-[250] w-80 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-1rem)] overflow-y-auto rounded-2xl p-3.5 backdrop-blur-2xl" style={panelPos ?? {
@@ -106,5 +109,6 @@ WelcomePromptSettings.propTypes = {
     height: PropTypes.number
   }),
   sizeOptions: PropTypes.array,
-  onSelectSize: PropTypes.func
+  onSelectSize: PropTypes.func,
+  onClose: PropTypes.func
 };

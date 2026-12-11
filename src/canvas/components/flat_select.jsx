@@ -141,6 +141,11 @@ export default function FlatSelect({
 
   const handleKeyDown = (event) => {
     if (closeOnMenuEscape(event)) return;
+    if (event.key === "Tab" && open) {
+      setOpen(false);
+      triggerRef.current?.focus();
+      return;
+    }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
     if (!open) {
@@ -210,7 +215,14 @@ export default function FlatSelect({
       data-popover-scope={popoverScope ?? undefined}
       aria-label={label}
       onKeyDown={(event) => {
-        if (closeOnMenuEscape(event)) triggerRef.current?.focus();
+        if (closeOnMenuEscape(event)) {
+          triggerRef.current?.focus();
+          return;
+        }
+        if (event.key === "Tab") {
+          setOpen(false);
+          triggerRef.current?.focus();
+        }
       }}
       className={`${PANEL_CLASS} ui-scroll ${portal ? "" : widthClass} ${
         portal ? "" : openUpwards ? "bottom-full mb-1.5" : "top-full mt-1.5"

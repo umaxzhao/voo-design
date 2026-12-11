@@ -195,7 +195,8 @@ export function WelcomePromptComposer({
         onSelectCandidates,
         currentSize,
         sizeOptions,
-        onSelectSize
+        onSelectSize,
+        onClose: () => setAdvancedOpen(false)
       }} /> : null}
     </form>
   </div>;

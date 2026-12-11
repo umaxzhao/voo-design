@@ -2,6 +2,7 @@ import PropTypes from "prop-types";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "../../use_i18n.js";
+import { usePopoverFocus } from "../use_popover_focus.js";
 
 const VIEWPORT_INSET = 12;
 const ANCHOR_GAP = 12;
@@ -17,6 +18,7 @@ export default function AnchoredAdjustmentPicker({
   const markerRef = useRef(null);
   const panelRef = useRef(null);
   const [position, setPosition] = useState(null);
+  usePopoverFocus({ open: Boolean(position), surfaceRef: panelRef, onClose });
 
   useLayoutEffect(() => {
     const anchor = markerRef.current?.parentElement;
@@ -56,27 +58,14 @@ export default function AnchoredAdjustmentPicker({
   }, [side, showPresets]);
 
   useEffect(() => {
-    if (position)
-      panelRef.current?.querySelector("button")?.focus({ preventScroll: true });
-  }, [position]);
-
-  useEffect(() => {
     const closeOnViewportChange = (event) => {
       if (!panelRef.current?.contains(event.target)) onClose();
     };
-    const closeOnEscape = (event) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      onClose();
-    };
     window.addEventListener("resize", onClose);
     document.addEventListener("scroll", closeOnViewportChange, true);
-    document.addEventListener("keydown", closeOnEscape, true);
     return () => {
       window.removeEventListener("resize", onClose);
       document.removeEventListener("scroll", closeOnViewportChange, true);
-      document.removeEventListener("keydown", closeOnEscape, true);
     };
   }, [onClose]);
 

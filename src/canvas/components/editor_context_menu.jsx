@@ -64,9 +64,12 @@ export default function EditorContextMenu({
 
   // Focus the menu itself so keyboard navigation starts at the top without
   // painting a focus ring on the first item when the menu was opened by a
-  // right-click. Arrow keys then move into the items.
+  // right-click. Arrow keys then move into the items. Closing restores the
+  // surface that opened the menu.
   useEffect(() => {
+    const opener = document.activeElement;
     ref.current?.focus?.({ preventScroll: true });
+    return () => opener?.focus?.({ preventScroll: true });
   }, []);
 
   useEffect(() => {
