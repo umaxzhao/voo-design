@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Brush,
   Circle,
@@ -41,6 +41,12 @@ const MOBILE_TOOLS = [
   { id: TOOL.CROP, labelKey: "editor.tool.crop", icon: Crop },
   { id: TOOL.DROPPER, labelKey: "editor.tool.dropper", icon: Pipette },
 ];
+
+// The layers list can hold thousands of rows; window it like the desktop
+// layers tree. Rows are a fixed h-11 (44px) with a 2px gap, so offsets are exact.
+const LAYER_ROW_STRIDE = 46;
+const LAYER_WINDOW_THRESHOLD = 40;
+const LAYER_OVERSCAN = 8;
 
 const QUICK_SWATCHES = [
   "#FFFFFF",
@@ -132,6 +138,46 @@ export default function MobileEditSheet() {
   };
 
   const displayLayers = buildDisplayLayers(nodes);
+  const layersScrollRef = useRef(null);
+  const [layerWindow, setLayerWindow] = useState({ top: 0, height: 0 });
+  useLayoutEffect(() => {
+    const list = layersScrollRef.current;
+    if (!list) return undefined;
+    let frame = null;
+    const update = () => {
+      frame = null;
+      setLayerWindow((previous) => {
+        const next = { top: list.scrollTop, height: list.clientHeight };
+        return previous.top === next.top && previous.height === next.height
+          ? previous
+          : next;
+      });
+    };
+    const schedule = () => {
+      if (frame === null) frame = requestAnimationFrame(update);
+    };
+    const observer = new ResizeObserver(schedule);
+    observer.observe(list);
+    list.addEventListener("scroll", schedule, { passive: true });
+    update();
+    return () => {
+      observer.disconnect();
+      list.removeEventListener("scroll", schedule);
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+  }, []);
+  const windowing = displayLayers.length > LAYER_WINDOW_THRESHOLD;
+  const windowStart = windowing
+    ? Math.max(0, Math.floor(layerWindow.top / LAYER_ROW_STRIDE) - LAYER_OVERSCAN)
+    : 0;
+  const windowEnd = windowing
+    ? Math.min(
+        displayLayers.length,
+        windowStart +
+          Math.ceil((layerWindow.height || LAYER_ROW_STRIDE * 6) / LAYER_ROW_STRIDE) +
+          LAYER_OVERSCAN * 2,
+      )
+    : displayLayers.length;
 
   return (
     <section
@@ -233,14 +279,20 @@ export default function MobileEditSheet() {
             ) : null}
           </div>
 
-          <div className="ui-scroll min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+          <div ref={layersScrollRef} className="ui-scroll min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
             {displayLayers.length === 0 ? (
               <div className="flex h-full min-h-16 items-center justify-center px-2 text-center text-[10px] text-neutral-400">
                 {t("mobile.edit.noLayers")}
               </div>
             ) : (
               <div className="flex flex-col gap-0.5">
-                {displayLayers.map(({ node, depth }) => {
+                {windowing && windowStart > 0 ? (
+                  <div
+                    aria-hidden="true"
+                    style={{ height: windowStart * LAYER_ROW_STRIDE - 2 }}
+                  />
+                ) : null}
+                {displayLayers.slice(windowStart, windowEnd).map(({ node, depth }) => {
                   const selected = selectedIds.includes(node.id);
                   return (
                     <div
@@ -307,6 +359,12 @@ export default function MobileEditSheet() {
                     </div>
                   );
                 })}
+                {windowing && windowEnd < displayLayers.length ? (
+                  <div
+                    aria-hidden="true"
+                    style={{ height: (displayLayers.length - windowEnd) * LAYER_ROW_STRIDE - 2 }}
+                  />
+                ) : null}
               </div>
             )}
           </div>

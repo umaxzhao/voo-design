@@ -383,3 +383,21 @@ Closing stays at 33-50 ms worst with one dropped frame, and the long-press
 menu is unaffected (539.4 ms cold / 513.5 ms warm). Mounting 5000 layer rows
 is a clear remaining hot spot - windowing the layer list is the next step, not
 done here.
+
+## Windowed layer rows (5000 layers)
+
+The edit sheet rendered every layer row on mount. It now windows the list like
+the desktop layers tree: a fixed 46px stride (44px row + 2px gap), measured
+viewport, 8-row overscan and exact top/bottom spacers, so the scroll height is
+unchanged (230006px = 5000 x 46 - 2 + 8px padding) and only ~20 rows are in the
+DOM (12 at the very bottom).
+
+| Edit sheet | Before | After (two runs) |
+| --- | ---: | ---: |
+| Open 1, first frame | 915.7 ms | 0.3 / 7.4 ms |
+| Open 1, worst frame / dropped | 916.6 ms / 3 | 16.8-33.2 ms / 0-1 |
+| Open 2, worst frame / dropped | 666.6 ms / 2 | 16.7-16.8 ms / 0 |
+| Close, worst frame / dropped | 33.4-49.9 ms / 1 | 16.7-16.8 ms / 0 |
+
+Visible rows are unchanged: the sheet screenshot hash at 5000 layers is
+`be44d4c4…` before and after (twice each).
