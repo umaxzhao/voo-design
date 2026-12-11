@@ -108,3 +108,30 @@ describe("credits notice for a signed-out visitor", () => {
     expect(html).not.toContain('data-testid="agent-credits-signin-btn"');
   });
 });
+
+describe("free trial quota and guest error hints", () => {
+  it("shows the remaining credits for the free trial model", () => {
+    const html = render({ shownModelId: "credits::voo-trial", creditsBalance: 42 });
+    expect(html).toContain('data-testid="agent-credits-balance"');
+    expect(html).toContain("agent.creditsRemaining");
+  });
+
+  it("hides the balance for a paid model", () => {
+    const html = render({ shownModelId: "claude:claude-opus-5-5", creditsBalance: 42 });
+    expect(html).not.toContain('data-testid="agent-credits-balance"');
+  });
+
+  it.each([
+    ["networkInterrupted", "agent.guestHint.network"],
+    ["tooManyRequests", "agent.guestHint.busy"],
+    ["providerServerBusy", "agent.guestHint.unavailable"],
+  ])("explains %s to a signed-out visitor", (errorCode, key) => {
+    const html = render({ error: "Something failed", errorCode, signedIn: false });
+    expect(html).toContain(key);
+  });
+
+  it("does not repeat the hint for a signed-in user", () => {
+    const html = render({ error: "Something failed", errorCode: "networkInterrupted", signedIn: true });
+    expect(html).not.toContain("agent.guestHint.network");
+  });
+});

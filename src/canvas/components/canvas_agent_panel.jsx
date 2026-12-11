@@ -135,6 +135,9 @@ export default function CanvasAgentPanel({ onClose }) {
   const [error, setError] = useState(null);
   const [configError, setConfigError] = useState(false);
   const [creditsError, setCreditsError] = useState(false);
+  /** Machine code of the last failure, for the guest hint under the message. */
+  const [errorCode, setErrorCode] = useState(null);
+  const creditsBalance = useUserStore((state) => state.creditsBalance);
   const [staleNotice, setStaleNotice] = useState(null);
   const [cancelled, setCancelled] = useState(false);
   const [lastRequest, setLastRequest] = useState(null);
@@ -418,7 +421,7 @@ export default function CanvasAgentPanel({ onClose }) {
       }
       if (!retry) persistInput("");
       if (overrideText === undefined) clearAttachments();
-      setError(null); setConfigError(false); setCreditsError(false); setCancelled(false);
+      setError(null); setErrorCode(null); setConfigError(false); setCreditsError(false); setCancelled(false);
       setLastRequest(recoveryRequest ?? { text, context: targetContext, generation: generationIntent ?? null, attachments: images });
       lastAgentActivityRef.current = Date.now();
       streamingTextRef.current = "";
@@ -554,6 +557,7 @@ export default function CanvasAgentPanel({ onClose }) {
         }
         if (!controller.signal.aborted) {
           const code = caught?.code ?? caught?.message;
+          setErrorCode(typeof code === "string" ? code : null);
           const isInsufficientCredits =
             code === "insufficientCredits" ||
             caught?.status === 402 ||
@@ -789,8 +793,9 @@ export default function CanvasAgentPanel({ onClose }) {
     isEmpty, setInput: persistInput, transcript, directions, directionChoice, busy,
     pipelineProgress, streamingText, candidates, keepCandidate,
     activeContext, setActiveContext, cancelled, lastRequest, send,
-    error, configError, creditsError, staleNotice,
+    error, errorCode, configError, creditsError, staleNotice,
     signedIn: isVooCloudSignedIn,
+    creditsBalance,
     onDismissStaleNotice: () => setStaleNotice(null),
     onSubmit, input, onKeyDown, turnRef, references,
     onRetryStuck: retryStuckQueue, onResume: resumeLast, canResume: transcript.some((item) => item.partial),
