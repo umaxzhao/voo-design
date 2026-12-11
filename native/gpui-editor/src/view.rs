@@ -280,6 +280,11 @@ struct RotateState {
     center_y: f32,
     start_angle: f32,
     start_rotation: f32,
+    /// True when the drag rotates a multi-selection about its shared box
+    /// centre; `start_rotation` is then 0 and the drag applies deltas.
+    multi: bool,
+    /// Delta already applied by this drag (multi mode only).
+    applied: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -843,9 +848,9 @@ impl EditorView {
     }
 
     fn rotate_selected(&mut self, degrees: f32, cx: &mut Context<Self>) {
-        if self.selected.len() != 1 { return; }
-        let id = self.selected[0].clone();
-        if self.history.commit(move |document| document.rotate_node(&id, degrees)).is_ok() { cx.notify(); }
+        if self.selected.is_empty() { return; }
+        let ids: HashSet<String> = self.selected.iter().cloned().collect();
+        if self.history.commit(move |document| document.rotate_selection(&ids, degrees)).is_ok() { cx.notify(); }
     }
 
     fn copy_selected(&mut self, cut: bool, cx: &mut Context<Self>) {
@@ -1845,9 +1850,15 @@ impl EditorView {
     }
 
     fn rotation_handle_at(&self, position: Point<Pixels>, origin: Bounds<Pixels>) -> Option<RotateState> {
-        let [selected] = self.selected.as_slice() else { return None };
-        let node = self.history.document().nodes.iter().find(|node| &node.id == selected)?;
-        let bounds = self.node_bounds(node, origin);
+        if self.selected.is_empty() { return None; }
+        let (x, y, width, height) = self.selection_bounds()?;
+        let bounds = Bounds::new(
+            point(
+                origin.origin.x + self.pan.x + px(x * self.zoom),
+                origin.origin.y + self.pan.y + px(y * self.zoom),
+            ),
+            size(px(width * self.zoom), px(height * self.zoom)),
+        );
         let (center_x, center_y) = rotation_zone(
             f32::from(position.x - bounds.origin.x),
             f32::from(position.y - bounds.origin.y),
@@ -1856,11 +1867,24 @@ impl EditorView {
         )?;
         let center_x = f32::from(bounds.origin.x) + center_x;
         let center_y = f32::from(bounds.origin.y) + center_y;
+        let multi = self.selected.len() > 1;
+        // A single node rotates about itself to an absolute angle; a
+        // multi-selection rotates about the shared box centre by a delta.
+        let start_rotation = if multi {
+            0.0
+        } else {
+            let selected = &self.selected[0];
+            self.history.document().nodes.iter().find(|node| &node.id == selected)
+                .map(|node| node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32)
+                .unwrap_or(0.0)
+        };
         Some(RotateState {
             center_x,
             center_y,
             start_angle: (f32::from(position.y) - center_y).atan2(f32::from(position.x) - center_x).to_degrees(),
-            start_rotation: node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32,
+            start_rotation,
+            multi,
+            applied: 0.0,
         })
     }
 
@@ -2070,7 +2094,9 @@ impl EditorView {
                 let (snap, roots) = {
                     let document = self.history.document();
                     let roots = document.selection_roots(&ids);
-                    (document.snap_move(&ids, dx, dy, 6.0 / self.zoom), roots)
+                    // Cmd/Ctrl temporarily disables snapping, as in the web editor.
+                    let grid = if event.modifiers.control || event.modifiers.platform { 0.0 } else { 8.0 };
+                    (document.snap_move_to_grid(&ids, dx, dy, 6.0 / self.zoom, grid), roots)
                 };
                 if self.history.document_mut().move_nodes(&roots, snap.dx, snap.dy).is_ok() {
                     drag.guides = snap.guides;
@@ -2170,15 +2196,28 @@ impl EditorView {
                 drag.moved = true;
                 cx.notify();
             }
-            DragMode::Rotate(state) => {
-                let Some(selected) = self.selected.first().cloned() else { return };
+            DragMode::Rotate(mut state) => {
                 let angle = (f32::from(event.position.y) - state.center_y)
                     .atan2(f32::from(event.position.x) - state.center_x).to_degrees();
                 let mut rotation = state.start_rotation + angle - state.start_angle;
                 if event.modifiers.shift { rotation = (rotation / 15.0).round() * 15.0; }
-                if self.history.document_mut().set_rotation(&selected, rotation).is_ok() {
-                    drag.moved = true;
-                    cx.notify();
+                if state.multi {
+                    // Apply only the delta since the last move event; the
+                    // selection centre is invariant under rotation about it.
+                    let delta = rotation - state.applied;
+                    let ids: HashSet<String> = self.selected.iter().cloned().collect();
+                    if self.history.document_mut().rotate_selection(&ids, delta).is_ok() {
+                        state.applied = rotation;
+                        drag.mode = DragMode::Rotate(state);
+                        drag.moved = true;
+                        cx.notify();
+                    }
+                } else {
+                    let Some(selected) = self.selected.first().cloned() else { return };
+                    if self.history.document_mut().set_rotation(&selected, rotation).is_ok() {
+                        drag.moved = true;
+                        cx.notify();
+                    }
                 }
             }
         }

@@ -85,6 +85,7 @@ export const useDesignStore = create((set, get) => {
     const id = `document-${++documentCounter}`;
     set(state => ({ activeDocumentId: id, openDocuments: [...state.openDocuments, { id }],
       edges: [], images: {}, figSource: null, psdSource: null, canvasBackgroundColor: WORKSPACE_BACKGROUND,
+      editorBridges: {},
       fileFingerprint: null, fileStamp: null, pendingEditorCameraRestore: false,
       streamingPreview: null, streamingPreviewNodeId: null, undoStack: [], redoStack: [] }));
   },
@@ -94,6 +95,8 @@ export const useDesignStore = create((set, get) => {
     get().suspendDocument();
     const doc = get().openDocuments.find(doc => doc.id === id);
     set({ ...Object.fromEntries(DOCUMENT_FIELDS.map(key => [key, doc[key]])), activeDocumentId: id, welcomeOpen: false,
+      // Bridges belong to engines of the tab being left; the next tab registers its own.
+      editorBridges: {},
       // The camera below belongs to the tab being opened. The canvas must
       // apply it instead of running its first-open "fit all" pass, which used
       // to overwrite every restored pan/zoom on the next tab switch.
@@ -122,6 +125,7 @@ export const useDesignStore = create((set, get) => {
         editingNodeId: null,
         editingNodeIds: [],
         editingGroupId: null,
+        editorBridges: {},
         fileName: null,
         filePath: null,
         fileHandle: null,
@@ -193,6 +197,26 @@ export const useDesignStore = create((set, get) => {
   editorPageCameras: {},
   pendingArtboardFitId: null,
   editorPageSession: 0,
+  // Runtime-only page id -> editor command bridge. Engines register on mount
+  // and unregister on dispose; never part of a tab snapshot.
+  editorBridges: {},
+  registerEditorBridge: (nodeId, bridge) => {
+    if (!nodeId || !bridge) return;
+    set((state) => {
+      if (state.editorBridges[nodeId] === bridge) return state;
+      return { editorBridges: { ...state.editorBridges, [nodeId]: bridge } };
+    });
+  },
+  unregisterEditorBridge: (nodeId, bridge) => {
+    if (!nodeId) return;
+    set((state) => {
+      const current = state.editorBridges[nodeId];
+      // A late cleanup from a replaced engine must not remove its successor.
+      if (!current || (bridge && current !== bridge)) return state;
+      const { [nodeId]: _removed, ...editorBridges } = state.editorBridges;
+      return { editorBridges };
+    });
+  },
 
   // Page / Artboard actions
   focusEditorPage: (id, { rememberCamera = true, exclusive = false, preserveCamera = false } = {}) => {
@@ -995,6 +1019,19 @@ export const useDesignStore = create((set, get) => {
 
   ...createEditorPanelActions(set),
   };
+});
+
+// Editor bridges point at live engines. Whenever the node set changes (page
+// delete, undo/redo, tab switch, document load) drop bridges for pages that no
+// longer exist, so agent targeting can never reach a disposed engine.
+useDesignStore.subscribe((state, previous) => {
+  if (state.nodes === previous.nodes) return;
+  const liveNodeIds = new Set(state.nodes.map((node) => node.id));
+  const staleIds = Object.keys(state.editorBridges).filter((id) => !liveNodeIds.has(id));
+  if (!staleIds.length) return;
+  const editorBridges = { ...state.editorBridges };
+  for (const id of staleIds) delete editorBridges[id];
+  useDesignStore.setState({ editorBridges });
 });
 
 export default useDesignStore;
