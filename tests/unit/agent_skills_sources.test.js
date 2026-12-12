@@ -539,6 +539,23 @@ describe("filterSkillsList", () => {
     expect(filterSkillsList({ query: "hand", customSkills }).visibleCustomSkills).toHaveLength(1);
     expect(filterSkillsList({ query: "zzz", customSkills }).empty).toBe(true);
   });
+
+  it("keeps the empty query on the fast path without folding any row", () => {
+    // A field with a counting toString observes every fold: matching and
+    // ranking stringify the fields they read. The empty query matches every
+    // row and keeps the input order, so it must read none of them.
+    let reads = 0;
+    const field = (text) => ({ toString() { reads += 1; return text; } });
+    const presets = [{ id: "p1", name: field("Preset"), descriptionKey: "preset" }];
+    const customSkills = [{ id: "c1", name: field("Mine"), description: field("hand drawn") }];
+    const packs = [{ id: "k1", name: field("Pack"), descriptionKey: "pack" }];
+    const result = filterSkillsList({ query: "  ", presets, customSkills, packs, translate: (key) => field(key) });
+    expect(reads).toBe(0);
+    expect(result.visiblePresets).toEqual(presets);
+    expect(result.visibleCustomSkills).toEqual(customSkills);
+    expect(result.visiblePacks).toEqual(packs);
+    expect(result.empty).toBe(false);
+  });
 });
 
 describe("removeConfirmKeyAction", () => {

@@ -431,6 +431,17 @@ export function filterSkillsList({
   // once too, because matching and ranking both read them: folding per call
   // (and twice per comparison in the sort) was the dominant cost of a keystroke.
   const tokens = searchTokens(query);
+  // No query words: every row matches and nothing is ranked, so there is no
+  // reason to fold each row's fields. This is the panel's first render and the
+  // state after clearing the search.
+  if (!tokens.length) {
+    return {
+      visiblePresets: [...presets],
+      visibleCustomSkills: [...customSkills],
+      visiblePacks: [...packs],
+      empty: presets.length + customSkills.length + packs.length === 0,
+    };
+  }
   const rows = (list, fieldsOf) =>
     list
       .map((item) => ({ item, folded: fieldsOf(item).map((field) => foldSearchText(field)) }))
@@ -438,12 +449,10 @@ export function filterSkillsList({
   // Score once per skill, not once per comparison; Array#sort is stable, so
   // equal scores still keep the input order.
   const rank = (entries) =>
-    !tokens.length
-      ? entries.map((entry) => entry.item)
-      : entries
-          .map((entry) => ({ entry, score: relevanceOfFolded(entry.folded[0], tokens) }))
-          .sort((a, b) => b.score - a.score)
-          .map(({ entry }) => entry.item);
+    entries
+      .map((entry) => ({ entry, score: relevanceOfFolded(entry.folded[0], tokens) }))
+      .sort((a, b) => b.score - a.score)
+      .map(({ entry }) => entry.item);
   const visiblePresets = rank(rows(presets, (preset) => [preset.name, translate(preset.descriptionKey)]));
   const visibleCustomSkills = rank(rows(customSkills, (skill) => [skill.name, skill.description]));
   const visiblePacks = rank(rows(packs, (pack) => [pack.name, translate(pack.descriptionKey)]));
