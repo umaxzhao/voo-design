@@ -13,6 +13,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{Manager, State};
 
+mod editor_exit;
 mod workspace;
 
 #[derive(Default)]
@@ -1065,8 +1066,8 @@ fn main() {
                         }
                         let handle = app.handle().clone();
                         std::thread::spawn(move || {
-                            let _ = child.wait();
-                            handle.exit(0);
+                            let code = editor_exit::exit_code(child.wait(), editor_exit::report_failure);
+                            handle.exit(code);
                         });
                         return Ok(());
                     }
