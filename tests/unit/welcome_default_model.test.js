@@ -44,6 +44,33 @@ describe("the model the welcome composer starts on", () => {
     ).toBe(DEFAULT_AGENT_MODEL);
   });
 
+  // The VOO Cloud default moved from deepseek-flash to the trial model. A
+  // guest who visited before the move still has the old id stored, and the
+  // guest picker only lists the trial under VOO Cloud: without this the
+  // composer starts on a model the picker cannot show, and the first Create
+  // runs something a signed-out visitor has no provider for. The agent panel
+  // already treats the retired default as "unset", so the welcome screen must
+  // read it the same way.
+  it("starts a hosted guest on the free trial when the retired cloud default is stored", () => {
+    expect(
+      welcomeDefaultModel({
+        storedModel: "credits::deepseek-flash",
+        ...GUEST,
+        ...HOSTED,
+      }),
+    ).toBe(VOO_CLOUD_DEFAULT_AGENT_MODEL);
+  });
+
+  it("keeps a retired cloud default off the hosted app", () => {
+    expect(
+      welcomeDefaultModel({
+        storedModel: "credits::deepseek-flash",
+        ...GUEST,
+        hosted: false,
+      }),
+    ).toBe("credits::deepseek-flash");
+  });
+
   it("keeps the built-in default off the hosted app", () => {
     // The trial gateway is a hosted route; a self-hosted deploy may not serve
     // it, so the welcome screen follows the agent panel's hosted-only rule.

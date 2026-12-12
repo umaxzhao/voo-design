@@ -1,5 +1,8 @@
 import { DEFAULT_AGENT_MODEL } from "../../../shared/agent-defaults.js";
-import { VOO_CLOUD_DEFAULT_AGENT_MODEL } from "../onboarding/account_defaults.js";
+import {
+  RETIRED_VOO_CLOUD_AGENT_MODELS,
+  VOO_CLOUD_DEFAULT_AGENT_MODEL,
+} from "../onboarding/account_defaults.js";
 
 /**
  * The model the welcome composer starts on.
@@ -10,10 +13,10 @@ import { VOO_CLOUD_DEFAULT_AGENT_MODEL } from "../onboarding/account_defaults.js
  * kept the CLI default, so the first Create started a run that could not work
  * and the picker showed a model it did not even list.
  *
- * Only an unset model or the built-in default is replaced: a model the guest
- * picked on purpose stays, and a signed-in visitor is left to the account
- * defaults. Like the agent panel, the trial is only assumed on the hosted app,
- * where its gateway is served.
+ * Only an unset model, the built-in default, or a retired VOO Cloud default is
+ * replaced: a model the guest picked on purpose stays, and a signed-in visitor
+ * is left to the account defaults. Like the agent panel, the trial is only
+ * assumed on the hosted app, where its gateway is served.
  */
 export function welcomeDefaultModel({
   storedModel,
@@ -24,7 +27,10 @@ export function welcomeDefaultModel({
     typeof storedModel === "string" && storedModel
       ? storedModel
       : DEFAULT_AGENT_MODEL;
-  if (!signedIn && hosted && current === DEFAULT_AGENT_MODEL) {
+  const nothingChosen =
+    current === DEFAULT_AGENT_MODEL ||
+    RETIRED_VOO_CLOUD_AGENT_MODELS.includes(current);
+  if (!signedIn && hosted && nothingChosen) {
     return VOO_CLOUD_DEFAULT_AGENT_MODEL;
   }
   return current;
