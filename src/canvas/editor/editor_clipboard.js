@@ -8,7 +8,6 @@
  * another, the way every other clipboard in the app behaves.
  */
 import * as ops from "./doc_ops.js";
-import { findNode, isGroupNode } from "./scene_model.js";
 import { commitEditorDocument } from "../undo-action-contracts.js";
 import { exportSvgNodes } from "./editor-svg-resources.js";
 import { createLayerDuplicator } from "./layer-duplicate.js";
@@ -17,7 +16,7 @@ import { createLayerDuplicator } from "./layer-duplicate.js";
 let layerClipboard = null;
 
 import { writeSvgToSystemClipboard, writePngToSystemClipboard } from "./system-clipboard.js";
-import { pasteLayerNodes } from "./layer-paste.js";
+import { pasteLayerNodes, validLayerBatch } from "./layer-paste.js";
 export { pngDataUrlToBlob } from "./system-clipboard.js";
 
 export function createClipboard({
@@ -39,6 +38,8 @@ export function createClipboard({
   maskTools,
   getViewportCenter,
 }) {
+  // Two open copies of the same saved canvas can share all persisted IDs.
+  const editorToken = Symbol();
   const selectedUnitIds = () => {
     const group = getSelectedGroup?.();
     return group ? [group.id] : selection.getIds();
@@ -54,6 +55,7 @@ export function createClipboard({
         layerClipboard = {
           nodes: [extracted.newNode],
           setIds: [extracted.newNode.id],
+          editorToken,
           sourceCanvasId: getDoc().canvasId,
           svgText: null,
           isPixelSelection: true,
@@ -79,22 +81,40 @@ export function createClipboard({
         return;
       }
     }
+    return copyLayers(false);
+  }
+
+  function copyLayers(cutAfterCopy) {
     const doc = getDoc();
     const selectedIds = selectedUnitIds();
     if (selectedIds.length === 0) return;
     const setIds = ops.moveAffectedIds(doc, selectedIds);
     const set = new Set(setIds);
-    const nodesToCopy = doc.nodes
-      .filter((n) => set.has(n.id))
-      .map((n) => JSON.parse(JSON.stringify(n)));
+    const selected = doc.nodes.filter(n => set.has(n.id));
+    if (selectedIds.some(id => !set.has(id))) return false;
+    let nodesToCopy;
+    try {
+      nodesToCopy = JSON.parse(JSON.stringify(selected));
+    } catch {
+      return false;
+    }
+    if (!validLayerBatch(nodesToCopy) || nodesToCopy.some((node, i) => node.id !== selected[i].id)) return false;
     layerClipboard = {
+      editorToken,
       nodes: nodesToCopy,
       setIds,
       sourceCanvasId: doc.canvasId,
       svgText: null,
       systemWriteSucceeded: false,
     };
-    const copiedLayers = layerClipboard;
+    // Start rendering before removal. Only this validated snapshot owns the cut.
+    const mirroring = mirrorLayers(layerClipboard);
+    if (cutAfterCopy && removeIds(setIds)) select(null);
+    return mirroring;
+  }
+
+  async function mirrorLayers(copiedLayers) {
+    const { nodes: nodesToCopy, setIds } = copiedLayers;
     // Write both transparent PNG and vector SVG to the SYSTEM clipboard
     // so the user can paste into other apps (Figma, Illustrator, browser)
     // with both alpha and editable vectors intact.
@@ -186,7 +206,10 @@ export function createClipboard({
         }
       }
     }
-    const pasted = pasteLayerNodes(getDoc(), layerClipboard, selection.getIds(), getViewportCenter?.(), { inPlace });
+    const pasted = pasteLayerNodes(getDoc(), layerClipboard, selection.getIds(), getViewportCenter?.(), {
+      inPlace, sameEditor: layerClipboard.editorToken === editorToken,
+    });
+    if (!pasted) return false;
     commitEditorDocument("editor.clipboard.change", setDoc, pasted.doc);
     if (layerClipboard.isPixelSelection) clearPixelSelection?.();
     selectMany(pasted.selectedIds);
@@ -210,11 +233,7 @@ export function createClipboard({
       await deleteSelectionPixels();
       return;
     }
-    const copyPromise = copySelected();
-    const selectedIds = [...new Set([...selectedUnitIds(), ...selection.getIds()])];
-    if (selectedIds.length === 0) return;
-    if (removeIds(layerClipboard?.setIds ?? selectedIds)) select(null);
-    await copyPromise;
+    return copyLayers(true);
   }
 
   return {
