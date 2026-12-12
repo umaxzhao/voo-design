@@ -596,7 +596,7 @@ async function generateImageWebTool(args, context = {}) {
   return { ok: true, provider: args.provider, layerIds };
 }
 
-function describeSelection(context = {}) {
+function describeSelection(_args, context = {}) {
   const editor = requireEditor(context);
   return {
     selectedId: editor.getSelectedId?.() ?? null,

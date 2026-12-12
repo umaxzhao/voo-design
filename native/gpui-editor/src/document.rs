@@ -297,11 +297,17 @@ impl Node {
         if rotation == 0.0 {
             return (x, y);
         }
+        self.local_transform(rotation)(x, y)
+    }
+
+    fn local_transform(&self, rotation: f32) -> impl Fn(f32, f32) -> (f32, f32) {
         let center_x = self.x + self.width / 2.0;
         let center_y = self.y + self.height / 2.0;
         let (sin, cos) = (-rotation).to_radians().sin_cos();
-        let (dx, dy) = (x - center_x, y - center_y);
-        (center_x + dx * cos - dy * sin, center_y + dx * sin + dy * cos)
+        move |x, y| {
+            let (dx, dy) = (x - center_x, y - center_y);
+            (center_x + dx * cos - dy * sin, center_y + dx * sin + dy * cos)
+        }
     }
 
     /// Clockwise from top left. Keep each arc within its quadrant.
@@ -345,17 +351,16 @@ impl Node {
         if !self.visible || self.opacity <= 0.0 {
             return false;
         }
-        if self.rotation() == 0.0 {
+        let rotation = self.rotation();
+        if rotation == 0.0 {
             return self.x <= right && self.x + self.width >= left
                 && self.y <= bottom && self.y + self.height >= top;
         }
         // Map the marquee into the node's unrotated space and compare boxes,
         // like the web editor's `nodeIntersectsMarquee`: the marquee becomes a
         // quadrilateral there, so its bounding box is a conservative overlap.
-        let corners = [
-            self.to_local(left, top), self.to_local(right, top),
-            self.to_local(right, bottom), self.to_local(left, bottom),
-        ];
+        let local = self.local_transform(rotation);
+        let corners = [local(left, top), local(right, top), local(right, bottom), local(left, bottom)];
         let min_x = corners.iter().map(|(x, _)| *x).fold(f32::INFINITY, f32::min);
         let max_x = corners.iter().map(|(x, _)| *x).fold(f32::NEG_INFINITY, f32::max);
         let min_y = corners.iter().map(|(_, y)| *y).fold(f32::INFINITY, f32::min);
@@ -1973,9 +1978,9 @@ impl Document {
     pub fn nodes_in_rect(&self, x0: f32, y0: f32, x1: f32, y1: f32) -> Vec<String> {
         let (left, right) = (x0.min(x1), x0.max(x1));
         let (top, bottom) = (y0.min(y1), y0.max(y1));
+        let mut eligible = self.hit_eligibility(None);
         self.nodes.iter().filter(|node| {
-            node.visible && node.opacity > 0.0 && !self.is_locked(node)
-                && node.intersects_rect(left, top, right, bottom)
+            node.opacity > 0.0 && node.intersects_rect(left, top, right, bottom) && eligible(node)
         }).map(|node| node.id.clone()).collect()
     }
 
@@ -2218,12 +2223,11 @@ impl Document {
     }
 
     pub fn hit_test(&self, x: f32, y: f32) -> Option<&Node> {
+        let mut eligible = self.hit_eligibility(Some((x, y)));
         self.nodes.iter().rev().find(|node| {
-            !self.is_mask_related(node) && !self.is_locked(node) && node.kind != "group"
-                && node.contains(x, y) && self.visible_at(node, x, y)
+            node.kind != "group" && node.contains(x, y) && eligible(node)
         }).or_else(|| self.nodes.iter().rev().find(|node| {
-            !self.is_mask_related(node) && !self.is_locked(node) && node.is_frame
-                && node.contains(x, y) && self.visible_at(node, x, y)
+            node.is_frame && node.contains(x, y) && eligible(node)
         }))
     }
 
@@ -2232,10 +2236,8 @@ impl Document {
     /// sibling of its children. The first entry is always what `hit_test`
     /// returns.
     pub fn hit_stack(&self, x: f32, y: f32) -> Vec<String> {
-        let pickable = |node: &Node| {
-            !self.is_mask_related(node) && !self.is_locked(node)
-                && node.contains(x, y) && self.visible_at(node, x, y)
-        };
+        let mut eligible = self.hit_eligibility(Some((x, y)));
+        let mut pickable = |node: &Node| node.contains(x, y) && eligible(node);
         let mut stack: Vec<String> = self.nodes.iter().rev()
             .filter(|node| node.kind != "group" && pickable(node))
             .map(|node| node.id.clone())
@@ -2274,17 +2276,59 @@ impl Document {
         Ok(())
     }
 
-    /// Whether `node` is pickable at the point: it paints there and every
-    /// clipping mask above it shows there too.
-    fn visible_at(&self, node: &Node, x: f32, y: f32) -> bool {
-        self.covers_at(node, x, y, &mut HashSet::new())
+    /// Run only after geometry matches. Marquee selection inherits locks only,
+    /// while point picks also respect masks, ancestor visibility, frame clips
+    /// and the base a layer is clipped into.
+    fn hit_eligibility(&self, point: Option<(f32, f32)>) -> impl FnMut(&Node) -> bool + '_ {
+        // Avoid indexing the document for misses and sparse picks. When many
+        // overlapping children qualify, bound the number of linear parent scans.
+        // The index borrows this query's nodes and cannot survive an edit.
+        let mut scans = 0;
+        let mut index = None;
+        move |node| {
+            #[cfg(test)]
+            hit_tests::candidate();
+            if node.locked() || (point.is_some() && node.is_mask()) { return false; }
+            match point {
+                Some((x, y)) => self.covers_at(node, x, y, &mut HashSet::new(), &mut scans, &mut index),
+                None => {
+                    let mut visited = HashSet::new();
+                    let mut parent = node.parent_id.as_deref();
+                    while let Some(id) = parent {
+                        // Missing and cyclic ancestry fails point visibility,
+                        // but ends the lock walk for a marquee, matching is_locked.
+                        if !visited.insert(id) { return true; }
+                        let Some(ancestor) = self.ancestor(id, &mut scans, &mut index) else {
+                            return true;
+                        };
+                        if ancestor.locked() { return false; }
+                        parent = ancestor.parent_id.as_deref();
+                    }
+                    true
+                }
+            }
+        }
+    }
+
+    /// Look one ancestor up. Small queries stay linear; a busy query builds a
+    /// first-match index once, so duplicate ids keep their original result.
+    fn ancestor<'a>(&'a self, id: &str, scans: &mut usize,
+                    index: &mut Option<HashMap<&'a str, &'a Node>>) -> Option<&'a Node> {
+        if *scans < 16 {
+            *scans += 1;
+            return self.nodes.iter().find(|node| node.id == id);
+        }
+        index.get_or_insert_with(|| {
+            self.nodes.iter().rev().map(|node| (node.id.as_str(), node)).collect::<HashMap<_, _>>()
+        }).get(id).copied()
     }
 
     /// Whether `node` paints at the point for the purpose of clipping coverage:
     /// its own box holds it, its clipping ancestors and frames do, and the base
     /// it is clipped into covers the point too. Recursion follows `clipTo`, the
     /// way nested clipping masks do.
-    fn covers_at(&self, node: &Node, x: f32, y: f32, seen: &mut HashSet<String>) -> bool {
+    fn covers_at<'a>(&'a self, node: &Node, x: f32, y: f32, seen: &mut HashSet<String>,
+                     scans: &mut usize, index: &mut Option<HashMap<&'a str, &'a Node>>) -> bool {
         if !node.visible || node.opacity <= 0.0 { return false; }
         if !node.contains(x, y) { return false; }
         // Only recursive clipTo bases need shape coverage. Direct picks keep
@@ -2315,9 +2359,8 @@ impl Document {
         let mut parent_id = node.parent_id.as_deref();
         while let Some(id) = parent_id {
             if !ancestors.insert(id) { return false; }
-            let Some(parent) = self.nodes.iter().find(|candidate| candidate.id == id) else {
-                return false;
-            };
+            let Some(parent) = self.ancestor(id, scans, index) else { return false; };
+            if parent.locked() || parent.is_mask() { return false; }
             if !parent.visible || parent.opacity <= 0.0 { return false; }
             let clips = parent.is_frame
                 && parent.extra.get("clipContent").and_then(Value::as_bool) != Some(false);
@@ -2325,8 +2368,8 @@ impl Document {
             parent_id = parent.parent_id.as_deref();
         }
         match node.clip_to() {
-            Some(container) => self.nodes.iter().find(|candidate| candidate.id == container)
-                .is_some_and(|base| self.covers_at(base, x, y, seen)),
+            Some(container) => self.ancestor(container, scans, index)
+                .is_some_and(|base| self.covers_at(base, x, y, seen, scans, index)),
             None => true,
         }
     }
@@ -2466,10 +2509,17 @@ impl Clipboard {
 /// Undo entries kept; older snapshots are dropped to bound memory.
 pub const HISTORY_LIMIT: usize = 200;
 
+struct HistoryEntry {
+    document: Document,
+    // Move transactions own their selection on both sides of the edit. Other
+    // edits retain the existing behavior of pruning deleted IDs only.
+    selection: Option<(Vec<String>, Vec<String>)>,
+}
+
 pub struct History {
     document: Document,
-    undo: Vec<Document>,
-    redo: Vec<Document>,
+    undo: Vec<HistoryEntry>,
+    redo: Vec<HistoryEntry>,
 }
 
 impl History {
@@ -2487,44 +2537,49 @@ impl History {
     pub fn commit(&mut self, edit: impl FnOnce(&mut Document) -> Result<(), String>) -> Result<(), String> {
         let previous = self.document.clone();
         edit(&mut self.document)?;
-        self.document.reflow();
-        self.document.touch();
-        self.undo.push(previous);
-        if self.undo.len() > HISTORY_LIMIT {
-            self.undo.remove(0);
-        }
-        self.redo.clear();
+        self.commit_snapshot(previous);
         Ok(())
     }
 
-    /// Commit a document snapshot captured before a live pointer gesture.
     pub fn commit_snapshot(&mut self, previous: Document) {
+        self.record(HistoryEntry { document: previous, selection: None });
+    }
+
+    pub fn commit_move(&mut self, previous: Document, source: Vec<String>, result: &[String]) {
+        self.record(HistoryEntry { document: previous, selection: Some((source, result.to_vec())) });
+    }
+
+    fn record(&mut self, entry: HistoryEntry) {
         self.document.reflow();
         self.document.touch();
-        self.undo.push(previous);
+        self.undo.push(entry);
         if self.undo.len() > HISTORY_LIMIT {
             self.undo.remove(0);
         }
         self.redo.clear();
     }
 
-    pub fn undo(&mut self) -> bool {
-        if let Some(previous) = self.undo.pop() {
-            let mut restored = previous;
-            restored.touch();
-            self.redo.push(std::mem::replace(&mut self.document, restored));
-            true
-        } else { false }
+    fn step(&mut self, redo: bool, selected: Option<&mut Vec<String>>) -> bool {
+        let (from, to) = if redo { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) };
+        let Some(mut entry) = from.pop() else { return false };
+        std::mem::swap(&mut self.document, &mut entry.document);
+        self.document.touch();
+        if let Some(ids) = selected {
+            if let Some((before, after)) = &entry.selection {
+                ids.clone_from(if redo { after } else { before });
+            } else {
+                let existing: HashSet<_> = self.document.nodes.iter().map(|node| &node.id).collect();
+                ids.retain(|id| existing.contains(id));
+            }
+        }
+        to.push(entry);
+        true
     }
 
-    pub fn redo(&mut self) -> bool {
-        if let Some(next) = self.redo.pop() {
-            let mut restored = next;
-            restored.touch();
-            self.undo.push(std::mem::replace(&mut self.document, restored));
-            true
-        } else { false }
-    }
+    pub fn undo_selected(&mut self, selected: &mut Vec<String>) -> bool { self.step(false, Some(selected)) }
+    pub fn redo_selected(&mut self, selected: &mut Vec<String>) -> bool { self.step(true, Some(selected)) }
+    pub fn undo(&mut self) -> bool { self.step(false, None) }
+    pub fn redo(&mut self) -> bool { self.step(true, None) }
 }
 
 fn new_id(prefix: &str) -> String {
@@ -2973,6 +3028,9 @@ impl<T: Clone> RevisionCache<T> {
         entry.as_ref().map(|(_, value)| value.clone()).expect("inserted above")
     }
 }
+
+#[cfg(test)]
+mod hit_tests;
 
 #[cfg(test)]
 mod tests {

@@ -4,6 +4,7 @@ import { Check, Pin } from "lucide-react";
 import { getDesignBotRole, getDesignBots } from "../../../shared/agent_persona.js";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
 import { useDockDesignBots } from "./use_active_design_bot.js";
+import { closeMenuOnEscape, closeMenuOnTab, focusMenuItem } from "../editor_menu_navigation.js";
 import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Compact popover for switching the active Design Bot from the panel header. */
@@ -23,8 +24,9 @@ export default function DesignBotMenu({
     const menu = menuRef.current;
     if (!menu) return undefined;
     const selected =
-      menu.querySelector('[aria-checked="true"]') ?? menu.querySelector("button");
-    selected?.focus({ preventScroll: true });
+      menu.querySelector('[role="menuitemradio"][aria-checked="true"]') ??
+      menu.querySelector('[role="menuitemradio"]');
+    focusMenuItem(selected);
 
     const dismiss = (event) => {
       if (
@@ -39,15 +41,11 @@ export default function DesignBotMenu({
   }, [triggerRef, onClose]);
 
   const onKeyDown = (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-      triggerRef?.current?.focus();
-      return;
-    }
+    if (closeMenuOnTab(event, { onClose, returnFocusTo: triggerRef?.current })) return;
+    if (closeMenuOnEscape(event, { onClose, returnFocusTo: triggerRef?.current })) return;
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
+    event.stopPropagation();
     const options = [
       ...(menuRef.current?.querySelectorAll(
         '[role="menuitemradio"], [role="menuitemcheckbox"]',
@@ -58,11 +56,11 @@ export default function DesignBotMenu({
     const next =
       event.key === "Home"
         ? 0
-        : event.key === "End"
+        : event.key === "End" || (index < 0 && event.key === "ArrowUp")
           ? options.length - 1
           : (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) %
             options.length;
-    options[next]?.focus();
+    focusMenuItem(options[next]);
   };
 
   return (
@@ -99,6 +97,7 @@ export default function DesignBotMenu({
                 onClick={() => {
                   onSelect(bot.id);
                   onClose();
+                  triggerRef?.current?.focus({ preventScroll: true });
                 }}
                 className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-left"
               >
@@ -132,7 +131,7 @@ export default function DesignBotMenu({
                 data-testid={`design-bot-pin-${bot.id}`}
                 aria-checked={isPinned}
                 title={t("agent.bot.dock.manage")}
-                aria-label={t("agent.bot.dock.manage")}
+                aria-label={`${t("agent.bot.dock.manage")} ${bot.bot.codename}`}
                 onClick={(event) => {
                   event.stopPropagation();
                   toggleDockBot(bot.id);

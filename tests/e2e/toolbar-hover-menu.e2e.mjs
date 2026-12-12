@@ -7,13 +7,14 @@ const settle = page => page.evaluate(() => new Promise(resolve =>
 const list = (page, id) => page.getByTestId(`editor-${id}-menu-list`);
 
 await withEditorBrowser(async ({ page }) => {
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     const editor = window.__vooEditor;
-    editor.setDoc({ ...editor.getDocument(), isCanvasRoot: true, nodes: [
-      { id: "hover-rect", kind: "rect", x: 100, y: 100, width: 80, height: 80, fill: "#ff0000", visible: true, opacity: 1 },
-    ] });
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 80;
+    canvas.getContext("2d").fillRect(0, 0, 80, 80);
+    await editor.insertImage(canvas.toDataURL(), { x: 100, y: 100 });
     editor.setTool("select");
-    editor.selectExactly([]);
+    editor.selectExactly([editor.getDocument().nodes.find(node => node.kind === "image").id]);
   });
   await settle(page);
 
@@ -45,15 +46,22 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(await list(page, "eraser").count(), 0, "choosing an item closes the menu");
   checks.push("Menu is reachable by hover and choosing Eraser activates the tool");
 
-  // Remove Background with nothing selected is a safe no-op.
+  // Pixel actions require an image. Clearing selection dismisses an open menu
+  // without ever invoking the model or altering the bitmap.
   const before = await page.evaluate(() => JSON.stringify(window.__vooEditor.getDocument()));
   await page.getByTestId("editor-eraser-menu").hover();
   await list(page, "eraser").waitFor();
-  await page.getByTestId("editor-eraser-menu-removeBackground").click();
-  await settle(page);
+  await page.evaluate(() => window.__vooEditor.selectExactly([]));
+  await list(page, "eraser").waitFor({ state: "hidden" });
+  assert.equal(await page.getByTestId("editor-eraser-menu-removeBackground").count(), 0);
   assert.equal(await page.evaluate(() => JSON.stringify(window.__vooEditor.getDocument())), before);
-  checks.push("Remove Background without a layer leaves the document unchanged");
+  checks.push("Clearing image selection dismisses Remove Background without changing the document");
 
+  // Retouch brush modes also require the image selection.
+  await page.evaluate(() => {
+    const editor = window.__vooEditor;
+    editor.selectExactly([editor.getDocument().nodes.find(node => node.kind === "image").id]);
+  });
   // The chevron still opens a pinned menu that survives mouse leave.
   await page.mouse.move(700, 600);
   await settle(page);

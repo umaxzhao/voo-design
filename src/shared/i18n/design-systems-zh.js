@@ -119,6 +119,8 @@ export default {
   "agent.skills.groupOrderReset": "分组顺序已恢复默认。",
   "agent.skills.recentSearches": "最近搜索",
   "agent.skills.clearHistory": "清除历史",
+  "agent.skills.undoRemove": "撤销",
+  "agent.skills.removeUndone": "已撤销移除",
   "agent.skills.group.builtin": "内置",
   "agent.skills.group.installed": "已安装",
   "agent.skills.group.external": "外部包",

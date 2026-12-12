@@ -8,9 +8,9 @@ import { svgContainerBlend } from "./svg-container-opacity.js";
 /** Collect every paint before writing markup, including layered fill paints. */
 export function svgStrokeDefinitionNodes(nodes) {
   return nodes.flatMap((node) => [
-    { fill: node.stroke },
+    { width: node.width, height: node.height, fill: node.stroke },
     ...(Array.isArray(node.fills) ? node.fills.map((paint) => ({ ...node, fill: paint?.fill })) : []),
-    ...(Array.isArray(node.strokes) ? node.strokes.map((stroke) => ({ fill: stroke?.stroke })) : []),
+    ...(Array.isArray(node.strokes) ? node.strokes.map((stroke) => ({ width: node.width, height: node.height, fill: stroke?.stroke })) : []),
   ]);
 }
 

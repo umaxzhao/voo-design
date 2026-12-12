@@ -96,6 +96,8 @@ export default {
   "agent.mcp.hideForm": "取消",
   "agent.skills.removed": "技能已移除",
   "agent.skills.removeCancelled": "已取消移除",
+  "agent.skills.undoRemove": "撤销",
+  "agent.skills.removeUndone": "已撤销移除",
   "agent.mcp.remove": "移除",
   "agent.mcp.invalid": "请检查唯一的服务器 ID、传输字段和 JSON 值。",
   "agent.mcp.presets": "常用预设",

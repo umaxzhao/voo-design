@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve, sep } from "node:path";
 import { Linter } from "eslint";
 import { describe, expect, it } from "vitest";
 
@@ -52,7 +53,28 @@ function resolvesFrom(fileName, specifier) {
   return candidates.some((candidate) => existsSync(candidate) && statSync(candidate).isFile());
 }
 
+function sourceModules(root) {
+  // Preserve Git exclusions in checkouts. Linux acceptance snapshots omit .git.
+  const files = existsSync(join(root, ".git"))
+    ? execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "src"],
+      { cwd: root, encoding: "utf8" }).split("\0")
+    : readdirSync(join(root, "src"), { recursive: true }).map((name) => `src/${name.split(sep).join("/")}`);
+  return files.filter((name) => /\.(?:[cm]?js|jsx)$/.test(name) && statSync(join(root, name), { throwIfNoEntry: false })?.isFile());
+}
+
 describe("source module integrity", () => {
+  it("includes nested modules in a Linux source snapshot without Git metadata", () => {
+    const root = mkdtempSync(join(tmpdir(), "module-snapshot-"));
+    try {
+      mkdirSync(join(root, "src", "nested"), { recursive: true });
+      const modules = ["src/app.jsx", "src/nested/a.js", "src/nested/b.cjs", "src/nested/c.mjs"];
+      for (const file of [...modules, "src/style.css", "outside.js"]) writeFileSync(join(root, file), "");
+      expect(sourceModules(root).sort()).toEqual(modules);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("finds literal static/dynamic imports and re-exports without mistaking text or computed paths for imports", () => {
     const source = [
       'import "./style.css";',
@@ -72,10 +94,7 @@ describe("source module integrity", () => {
   });
 
   it("resolves every relative import and re-export in tracked and new source modules", () => {
-    // Git's file list respects local/generated exclusions while including new
-    // source files. A deleted legacy module is no longer a module to validate.
-    const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "src"], { encoding: "utf8" })
-      .split("\0").filter((fileName) => /\.(?:[cm]?js|jsx)$/.test(fileName) && existsSync(fileName));
+    const files = sourceModules(process.cwd());
     const missing = [];
     for (const fileName of files) {
       for (const specifier of moduleReferences(readFileSync(fileName, "utf8"), fileName)) {
