@@ -1743,6 +1743,24 @@ describe("skills documentation", () => {
     }
   });
 
+  it("marks the search shortcut missing only when the panel does not bind it", () => {
+    const doc = fs.readFileSync(new URL("../../docs/voo-design-skill-reference.md", import.meta.url), "utf8");
+    const panel = fs.readFileSync(new URL("../../src/canvas/components/agent_skills_settings.jsx", import.meta.url), "utf8");
+    // The shortcut lives in the component, not in an exported helper, so the
+    // export-based check above cannot see it. Look for the binding itself: a
+    // Cmd/Ctrl+F keydown handler that focuses the search field.
+    const bound = /event\.key\.toLowerCase\(\)\s*!==\s*"f"/.test(panel) &&
+      /searchRef\.current/.test(panel) &&
+      /input\.focus\(\)/.test(panel);
+    const line = doc.split("\n").find((entry) => entry.includes("**Search shortcut**"));
+    expect(line).toBeTruthy();
+    // The claim and the code must agree in both directions.
+    expect(line.includes("(not implemented)"), line).toBe(!bound);
+    // The user guide documents the same shortcut the panel binds.
+    const guide = fs.readFileSync(new URL("../../docs/skills-guide.md", import.meta.url), "utf8");
+    expect(/Cmd\/Ctrl\+F/.test(guide), "guide").toBe(bound);
+  });
+
   it("describes the recent-search list instead of listing it as missing", () => {
     const guide = fs.readFileSync(new URL("../../docs/skills-guide.md", import.meta.url), "utf8");
     // The panel remembers settled searches and offers Recent searches / Clear
