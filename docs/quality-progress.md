@@ -1,5 +1,10 @@
 # 项目检查总进度
 
+## 2026-12-12 · 组件与 GLB 同屏显示（局部验证）
+
+- 基于 `9f9f1578`，验证了分段器 Git blob `28e02fc76c5ddd6582d24d838a1ba9a0d7c22d44`。Windows Chromium 中重新打开含组件实例的 VYRA 工程，确认模型可见，拖动旋转手柄后视角更新。
+- 相关单测 8/8、模块注册、设计检查通过。模型材质浏览器套件首次启动超时，重试通过。未跑全量回归、Tauri 或跨平台验证。见[交互记录](audits/design-editor-interaction-audit.md#glb-on-a-page-with-instances)。
+
 ## 2026-12-12 · 首页默认 GPT-6.3 Astra（部分验证）
 
 - 功能修复提交：`d2bffca2`。未设置/内置默认/旧版 Cloud 默认在 Welcome 首页使用 `codex:gpt-6.3-astra`；托管未登录访客仍使用 VOO Cloud 试用模型；保留明确选择的其他模型。Codex 模型菜单在实时模型发现之前也列出 Astra 6.3。

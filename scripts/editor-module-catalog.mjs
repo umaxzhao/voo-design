@@ -51,6 +51,7 @@ export const EDITOR_MODULES = [
     id: "documents",
     title: "Documents, persistence and history",
     paths: [
+      "src/canvas/components/editor-mixed-layer-segments.js",
       "src/canvas/editor/psd_export.js", "src/canvas/store/psd-pixel-cache.js", "tests/unit/psd_to_voo.test.js", "tests/unit/psd_import_pixels.test.js",
       "tests/e2e/psd-source-roundtrip-checks.mjs", "src/canvas/editor/editor_export_api.js", "src/store/design_store.js",
       "src/canvas/store/*", "src/storage/*", "src/services/*", "src/canvas/editor/editor_history*", "src/canvas/editor/editor_engine_history*",
@@ -79,7 +80,7 @@ export const EDITOR_MODULES = [
       "documents.psd-clipped-adjustments", "documents.psd-layer-roundtrip", "documents.autosave", "documents.import-export", "documents.undo-redo", "documents.portable-roundtrip", "documents.history-asset-pins",
       "documents.serialization-purity", "documents.dirty-checkpoints", "documents.version-history-preference", "documents.external-image-history", "documents.export-filename",
       "documents.empty-canvas", "documents.import-placeholder", "documents.video-import", "documents.video-export", "documents.html-project-export",
-      "documents.psd-high-depth-source", "documents.psd-page-frame-roundtrip",
+      "documents.psd-high-depth-source", "documents.psd-page-frame-roundtrip", "documents.glb-mixed-instances",
     ],
     suites: [
       "editor-session", "version-history-setting", "image-assets-history", "image-file-clipboard", "image-generated-workflow", "nested-project-roundtrip", "pages_dnd",

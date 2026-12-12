@@ -1,5 +1,11 @@
 # Design editor interaction audit
 
+## GLB on a page with instances
+
+On baseline `9f9f1578`, the mixed compositor skipped the GLB layer even though the model runtime produced 47,806 nontransparent pixels. `documents.glb-mixed-instances` routes model frames through the existing engine paint pass in stacking order. The regression in `tests/unit/model3d_insertion.test.js` failed on the baseline and passed with segmenter blob `28e02fc76c5ddd6582d24d838a1ba9a0d7c22d44`.
+
+Windows Chromium evidence in the local Output/VOO-Create/Studio-Board directory includes glb-before.log, glb-after.log, glb-e2e-retry.log and voo-fixed.webm. Open VYRA-Studio.voo, select AXIS 01.glb and drag the orbit handle. The lens and temples change orientation while the component instances stay visible. The PBR suite checks materials separately. Desktop hosts, native mesh3d, undo and export parity remain unverified.
+
 ## Frame transform cursors
 
 `selection.transforms` covers the rotation band outside each corner and the resize handle on it. Baseline `ebaa2e23` showed the upper-right arc turned 270° on a horizontal 220 × 72 Frame. The regression is retained in `tests/e2e/frame-cursor-checks.mjs` and the failing trace in `/private/tmp/voo-transform-cursors/baseline.log`.

@@ -1,5 +1,3 @@
-const SPATIAL_KINDS = new Set(["mesh3d", "model3d"]);
-
 /** Group adjacent paint kinds without changing the document's stacking order. */
 export function mixedLayerSegments(nodes) {
   const segments = [];
@@ -16,7 +14,8 @@ export function mixedLayerSegments(nodes) {
       segments.push({ kind: "canvasInstance", id: node.id });
       continue;
     }
-    const kind = SPATIAL_KINDS.has(node.kind) ? "3d" : "2d";
+    // The engine composites model3d's live GLB frame in renderLayerPass.
+    const kind = node.kind === "mesh3d" ? "3d" : "2d";
     if (pending?.kind !== kind) flush();
     if (!pending) pending = { kind, ids: [] };
     pending.ids.push(node.id);

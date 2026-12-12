@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { resolveModel3dInsertion } from "../../src/canvas/editor/model3d_insertion.js";
+import { mixedLayerSegments } from "../../src/canvas/components/editor-mixed-layer-segments.js";
+
+it("paints GLB frames in the engine pass on either side of component instances", () => {
+  expect(mixedLayerSegments([
+    { kind: "model3d", id: "back" },
+    { kind: "canvasInstance", id: "component" },
+    { kind: "rect", id: "paper" },
+    { kind: "model3d", id: "glasses" },
+    { kind: "model3d", id: "hidden", visible: false },
+    { kind: "text", id: "title" },
+  ])).toEqual([
+    { kind: "2d", ids: ["back"] },
+    { kind: "canvasInstance", id: "component" },
+    { kind: "2d", ids: ["paper", "glasses", "title"] },
+  ]);
+});
 
 describe("image-to-3D insertion target", () => {
   it("adds the model inside a Frame instead of replacing the Frame", () => {
