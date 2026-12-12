@@ -39,6 +39,14 @@ describe("module ownership and conservative check planning", () => {
       "skills-panel-narrow": ["platform"],
     });
   });
+  it("lists every browser suite at most once per module", () => {
+    const duplicates = EDITOR_MODULES.flatMap(module => {
+      const counts = new Map();
+      for (const suite of module.suites) counts.set(suite, (counts.get(suite) ?? 0) + 1);
+      return [...counts].filter(([, count]) => count > 1).map(([suite, count]) => `${module.id}:${suite} x${count}`);
+    });
+    expect(duplicates).toEqual([]);
+  });
   it("keeps every browser suite owned by exactly one module", () => {
     const owners = new Map();
     for (const module of EDITOR_MODULES) for (const suite of module.suites) {
