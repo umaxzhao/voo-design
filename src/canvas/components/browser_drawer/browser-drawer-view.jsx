@@ -17,6 +17,11 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import EditorTooltip from "../editor_tooltip.jsx";
+import {
+  closeMenuOnEscape,
+  closeMenuOnTab,
+  moveEditorMenuFocus,
+} from "../editor_menu_navigation.js";
 
 export default function BrowserDrawerView({ model, onClose }) {
   const {
@@ -47,6 +52,8 @@ export default function BrowserDrawerView({ model, onClose }) {
   } = model;
   const [toolsOpen, setToolsOpen] = useState(false);
   const toolsRef = useRef(null);
+  const toolsTriggerRef = useRef(null);
+  const toolsMenuRef = useRef(null);
   const {
     width: drawerWidth,
     isResizing,
@@ -57,15 +64,30 @@ export default function BrowserDrawerView({ model, onClose }) {
 
   useEffect(() => {
     if (!toolsOpen) return undefined;
+    // Keyboard users opening the menu land on its first entry instead of
+    // having to Tab into the list.
+    toolsMenuRef.current
+      ?.querySelector('[role="menuitem"]:not(:disabled)')
+      ?.focus({ preventScroll: true });
+    const close = () => setToolsOpen(false);
     const closeOnOutsidePointer = (event) => {
-      if (!toolsRef.current?.contains(event.target)) setToolsOpen(false);
+      if (!toolsRef.current?.contains(event.target)) close();
     };
     const onKey = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        setToolsOpen(false);
-      }
+      // Arrows stay inside the menu; Escape closes and returns focus; Tab
+      // closes and lets the browser's Tab move continue from the trigger.
+      if (moveEditorMenuFocus(event, toolsMenuRef.current)) return;
+      if (
+        closeMenuOnEscape(event, {
+          onClose: close,
+          returnFocusTo: toolsTriggerRef.current,
+        })
+      )
+        return;
+      closeMenuOnTab(event, {
+        onClose: close,
+        returnFocusTo: toolsTriggerRef.current,
+      });
     };
     document.addEventListener("pointerdown", closeOnOutsidePointer, true);
     document.addEventListener("keydown", onKey, true);
@@ -77,6 +99,9 @@ export default function BrowserDrawerView({ model, onClose }) {
 
   const runTool = (action) => {
     setToolsOpen(false);
+    // The entry unmounts with the menu; hand focus back to the trigger
+    // instead of letting it fall to <body>.
+    toolsTriggerRef.current?.focus({ preventScroll: true });
     action();
   };
 
@@ -216,8 +241,10 @@ export default function BrowserDrawerView({ model, onClose }) {
           {/* Secondary "..." Tools Menu */}
           <EditorTooltip title={t("browser.actions")}>
             <button
+              ref={toolsTriggerRef}
               type="button"
               aria-label={t("browser.actions")}
+              aria-haspopup="menu"
               aria-expanded={toolsOpen}
               title={t("browser.actions")}
               onClick={() => setToolsOpen((open) => !open)}
@@ -227,7 +254,7 @@ export default function BrowserDrawerView({ model, onClose }) {
             </button>
           </EditorTooltip>
           {toolsOpen && (
-            <div role="menu" aria-label={t("browser.actions")} className="absolute right-0 top-full z-10 mt-2 flex w-52 flex-col rounded-xl bg-neutral-900 p-1 shadow-panel">
+            <div ref={toolsMenuRef} role="menu" aria-label={t("browser.actions")} className="absolute right-0 top-full z-10 mt-2 flex w-52 flex-col rounded-xl bg-neutral-900 p-1 shadow-panel">
               <button type="button" role="menuitem" onClick={() => runTool(() => setShowCustomHtml((previous) => !previous))} className="flex min-h-9 items-center gap-2 rounded-lg px-2.5 text-left text-neutral-200 hover:bg-white/10">
                 <Code size={14} className="text-neutral-400" />
                 <span>{t("browser.customHtml")}</span>
