@@ -4,13 +4,8 @@ import { Check, Pin } from "lucide-react";
 import { getDesignBotRole, getDesignBots } from "../../../shared/agent_persona.js";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
 import { useDockDesignBots } from "./use_active_design_bot.js";
-import { closeMenuOnEscape, closeMenuOnTab } from "../editor_menu_navigation.js";
+import { closeMenuOnEscape, closeMenuOnTab, focusMenuItem } from "../editor_menu_navigation.js";
 import EditorTooltip from "../editor_tooltip.jsx";
-
-function focusMenuItem(item) {
-  item?.focus({ preventScroll: true });
-  item?.scrollIntoView?.({ block: "nearest", inline: "nearest", container: "nearest" });
-}
 
 /** Compact popover for switching the active Design Bot from the panel header. */
 export default function DesignBotMenu({
