@@ -23,6 +23,7 @@ import StaleDocumentNotice from "./stale_document_notice.jsx";
 import MessageBotBadge from "./message_bot_badge.jsx";
 import ComposerBotIdentity from "./composer_bot_identity.jsx";
 import { composerKeyAction } from "./composer_keyboard.js";
+import { isComposingEvent } from "../../../shared/ime.js";
 import { promptHistoryFromTranscript, promptRecallAction, recallPrompt } from "./composer_history.js";
 import { findRetryTarget } from "../../agent/retry_target.js";
 import AgentBusyStatus from "./agent_busy_status.jsx";
@@ -121,6 +122,7 @@ export default function AgentPanelView({
         ctrlKey: event.ctrlKey,
         altKey: event.altKey,
         shiftKey: event.shiftKey,
+        isComposing: isComposingEvent(event),
       });
       if (action !== "focus") return;
       event.preventDefault();
@@ -189,6 +191,7 @@ export default function AgentPanelView({
       selectionEnd: event.target.selectionEnd ?? 0,
       valueLength: input.length,
       menuOpen: Boolean(modelMenuOpen || botMenuOpen || historyOpen),
+      isComposing: isComposingEvent(event),
     });
     if (action) {
       if (action === "older" && historyIndexRef.current === -1) historyDraftRef.current = input;
@@ -220,7 +223,7 @@ export default function AgentPanelView({
       aria-label={t("agent.panel.title")}
       onKeyDown={(event) => {
         if (event.defaultPrevented) return;
-        const action = composerKeyAction({ key: event.key, busy });
+        const action = composerKeyAction({ key: event.key, busy, isComposing: isComposingEvent(event) });
         if (action === "cancel") {
           event.preventDefault();
           onCancelTurn?.();
