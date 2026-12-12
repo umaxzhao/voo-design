@@ -2261,11 +2261,14 @@ impl Document {
     /// way nested clipping masks do.
     fn covers_at(&self, node: &Node, x: f32, y: f32, seen: &mut HashSet<String>) -> bool {
         if !node.visible || node.opacity <= 0.0 { return false; }
-        if !seen.insert(node.id.clone()) { return false; }
         if !node.contains(x, y) { return false; }
+        if !seen.insert(node.id.clone()) { return false; }
+        // Each mask can share ancestors with the clipped layer. Only clipTo
+        // visits carry over between calls.
+        let mut ancestors = HashSet::new();
         let mut parent_id = node.parent_id.as_deref();
         while let Some(id) = parent_id {
-            if !seen.insert(id.to_owned()) { return false; }
+            if !ancestors.insert(id) { return false; }
             let Some(parent) = self.nodes.iter().find(|candidate| candidate.id == id) else {
                 return false;
             };
@@ -4480,6 +4483,19 @@ mod tests {
         // Locked layers are skipped, exactly like hit_test.
         document.set_locked(&top, true).unwrap();
         assert_eq!(document.hit_stack(30.0, 30.0), vec![middle, bottom]);
+    }
+
+    #[test]
+    fn hit_testing_allows_a_mask_and_layer_to_share_a_frame() {
+        let mut document = Document::new(200.0, 200.0);
+        let frame = document.add(Node::frame(0.0, 0.0, 50.0, 50.0));
+        let base = document.add_to(Node::rect(0.0, 0.0, 80.0, 80.0), &frame).unwrap();
+        let clipped = document.add_to(Node::rect(0.0, 0.0, 100.0, 100.0), &frame).unwrap();
+        document.set_clip_to(&clipped, Some(&base)).unwrap();
+
+        assert_eq!(document.hit_test(10.0, 10.0).map(|node| &node.id), Some(&clipped));
+        assert!(document.hit_stack(10.0, 10.0).contains(&clipped));
+        assert!(document.hit_stack(60.0, 60.0).is_empty(), "outside the shared frame");
     }
 
     #[test]
