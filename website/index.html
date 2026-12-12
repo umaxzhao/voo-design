@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="zh-CN" data-type="software" data-radius="soft" data-buttons="pill" data-motion>
+<html lang="en" data-type="software" data-radius="soft" data-buttons="pill" data-motion>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>VOO Create · 在画布上用 AI 做设计</title>
-<meta name="description" content="用 AI 在画布上设计。让 Design Bot 生成可编辑的图层，再继续调整文字和布局。">
+<title>VOO Create · AI design with editable layers</title>
+<meta name="description" content="Design posters and interfaces with AI in VOO Create. Edit the text, images and layout directly on the canvas.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="VOO Create · 在画布上用 AI 做设计">
-<meta property="og:description" content="用 AI 在画布上设计。让 Design Bot 生成可编辑的图层，再继续调整文字和布局。">
+<meta property="og:title" content="VOO Create · AI design with editable layers">
+<meta property="og:description" content="Design posters and interfaces with AI in VOO Create. Edit the text, images and layout directly on the canvas.">
 <meta property="og:image" content="share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/voo-mark.svg" type="image/svg+xml">
@@ -15,8 +15,8 @@
 <link rel="canonical" href="https://voo.run/">
 <meta name="site-kind" content="software">
 <meta name="page-type" content="software">
-<link rel="preload" href="assets/fonts/intel-one-mono-regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/fonts/intel-one-mono-medium.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/editor/fonts/octarine.bold.otf" as="font" type="font/otf" crossorigin>
+<link rel="preload" href="/editor/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/voo-editor-real.png?v=4" as="image" fetchpriority="high">
 <link rel="stylesheet" href="assets/system.css">
 <link rel="stylesheet" href="assets/ui/cards.css">
@@ -26,27 +26,23 @@
 <link rel="stylesheet" href="assets/icons/icon.css">
 <style>
 @font-face {
-  font-family: "Intel One Mono";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("assets/fonts/intel-one-mono-regular.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Intel One Mono";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("assets/fonts/intel-one-mono-medium.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Intel One Mono";
-  font-style: normal;
+  font-family: "Octarine";
   font-weight: 700;
   font-display: swap;
-  src: url("assets/fonts/intel-one-mono-bold.woff2") format("woff2");
+  src: url("/editor/fonts/octarine.bold.otf");
 }
-
+@font-face {
+  font-family: "Octarine";
+  font-weight: 300;
+  font-display: swap;
+  src: url("/editor/fonts/octarine.light.otf");
+}
+@font-face {
+  font-family: "Inter";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/editor/fonts/inter.woff2");
+}
 :root {
   --p-bg: #000000;
   --p-surface: #0b0b0b;
@@ -64,10 +60,10 @@
   --p-inv-accent-ink: #ffffff;
   --p-inv-action: #000000;
   --p-inv-action-ink: #ffffff;
-  --font-display: "Intel One Mono", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
-  --font-text: "Intel One Mono", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
-  --font-mono: "Intel One Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --display-weight: 500;
+  --font-display: Octarine, var(--font-text);
+  --font-text: Roboto, Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: var(--font-text);
+  --display-weight: 700;
   --display-tracking: -0.025em;
   --display-tracking-xl: -0.035em;
   --ly-scale: 1;
@@ -245,7 +241,8 @@
   font-size: clamp(32px, 3.6vw + 10px, 56px);
   line-height: 1.06;
   letter-spacing: var(--display-tracking-xl);
-  font-weight: 500;
+  font-family: var(--font-display);
+  font-weight: 700;
   color: var(--p-ink);
   text-wrap: balance;
 }
@@ -416,7 +413,8 @@ footer.closing.architect-screen-2 > .wrap {
   font-size: var(--text-heading);
   line-height: 1.08;
   letter-spacing: var(--display-tracking);
-  font-weight: 500;
+  font-family: var(--font-display);
+  font-weight: 700;
   color: var(--p-ink);
 }
 .squad-head p {
@@ -524,7 +522,8 @@ footer.closing.architect-screen-2 > .wrap {
 .bot-reveal__title {
   margin: 0;
   font-size: var(--text-body);
-  font-weight: 500;
+  font-family: var(--font-display);
+  font-weight: 700;
   color: var(--p-ink);
   display: inline-flex;
   align-items: center;
@@ -551,7 +550,8 @@ footer.closing.architect-screen-2 > .wrap {
 .squad-note h3 {
   margin: 0 0 6px;
   font-size: var(--text-body);
-  font-weight: 500;
+  font-family: var(--font-display);
+  font-weight: 700;
   color: var(--p-ink);
   line-height: 1.4;
 }
@@ -851,7 +851,7 @@ footer.closing.architect-screen-2 > .wrap {
 
 <header class="nav" id="site-nav">
   <div class="wrap nav__bar">
-    <a class="skip-link" href="#top" data-i18n="skip">跳到主要内容</a>
+    <a class="skip-link" href="#top" data-i18n="skip">Skip to content</a>
     <a class="nav__logo" href="#top" aria-label="VOO Create">
       <svg class="voo-logo-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <path d="M21 6.25V16.75L11.5 22L2 16.75V6.25L11.5 1L21 6.25ZM11.5 22L21 6.25H2L11.5 22ZM11.5 6.66016C14.2777 6.66016 16.5294 8.82703 16.5294 11.5C16.5294 14.173 14.2777 16.3398 11.5 16.3398C8.72233 16.3398 6.47059 14.173 6.47059 11.5C6.47059 8.82703 8.72233 6.66016 11.5 6.66016Z" fill="currentColor"/>
@@ -859,7 +859,7 @@ footer.closing.architect-screen-2 > .wrap {
       <span>VOO Create</span>
     </a>
     <div class="nav__actions">
-      <button type="button" class="lang-btn" id="lang-toggle" aria-label="Switch language">EN</button>
+      <button type="button" class="lang-btn" id="lang-toggle" aria-label="切换到中文">中文</button>
       <a class="nav-icon-link" href="https://github.com/umaxzhao/voo-design" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/>
@@ -875,21 +875,21 @@ footer.closing.architect-screen-2 > .wrap {
     <div class="wrap">
       <div class="hero-text">
         <div class="hero-masthead">
-          <h1 id="hero-h" data-i18n="heroTitle">在画布上用 AI 做设计</h1>
-          <p data-i18n="heroLead">框选一块区域，让 Design Bot 生成可编辑的图层。文字、布局和样式都能接着改。</p>
+          <h1 id="hero-h" data-i18n="heroTitle">From prompt to editable layers</h1>
+          <p data-i18n="heroLead">Describe a poster or interface. A Design Bot builds it on the canvas, where you can edit the text, swap images and move layers.</p>
           <div class="hero-actions">
-            <a class="btn btn--primary" href="https://voo.run/editor/" data-i18n="ctaPrimary">在线体验</a>
-            <a class="desktop-link" data-download-cta href="/downloads/">下载客户端</a>
+            <a class="btn btn--primary" href="https://voo.run/editor/" data-i18n="ctaPrimary">Open editor</a>
+            <a class="desktop-link" data-download-cta href="/downloads/">Download the app</a>
           </div>
         </div>
 
         <figure class="hero-gallery">
-          <img class="hero-gallery__editor" src="assets/voo-editor-real.png?v=4" width="2478" height="1548" fetchpriority="high" data-i18n-alt="altEditor" alt="带薄荷绿外框的 VOO Create 编辑器和画布">
+          <img class="hero-gallery__editor" src="assets/voo-editor-real.png?v=4" width="2478" height="1548" fetchpriority="high" data-i18n-alt="altEditor" alt="VOO Create editor and canvas with a mint-green frame">
           <div class="hero-gallery__canvas">
-            <img class="hero-gallery__work hero-gallery__work--form" src="assets/showcase-poster.webp" width="720" height="540" decoding="async" data-i18n-alt="altPoster" alt="FORM 橙黑字体海报">
-            <img class="hero-gallery__work hero-gallery__work--music" src="assets/showcase-music.webp" width="720" height="450" decoding="async" data-i18n-alt="altMusic" alt="深色音乐发现界面和渐变专辑封面">
-            <img class="hero-gallery__work hero-gallery__work--dashboard" src="assets/showcase-dashboard.webp" width="720" height="540" decoding="async" data-i18n-alt="altDashboard" alt="PULSE 绿色数据仪表盘">
-            <img class="hero-gallery__work hero-gallery__work--racing" src="assets/showcase-f1.webp" width="540" height="720" decoding="async" data-i18n-alt="altRacing" alt="红色赛车与遥测图形组成的摩纳哥海报">
+            <img class="hero-gallery__work hero-gallery__work--form" src="assets/showcase-poster.webp" width="720" height="540" decoding="async" data-i18n-alt="altPoster" alt="FORM typography poster in orange and black">
+            <img class="hero-gallery__work hero-gallery__work--music" src="assets/showcase-music.webp" width="720" height="450" decoding="async" data-i18n-alt="altMusic" alt="Dark music discovery interface with gradient album covers">
+            <img class="hero-gallery__work hero-gallery__work--dashboard" src="assets/showcase-dashboard.webp" width="720" height="540" decoding="async" data-i18n-alt="altDashboard" alt="PULSE analytics dashboard in green">
+            <img class="hero-gallery__work hero-gallery__work--racing" src="assets/showcase-f1.webp" width="540" height="720" decoding="async" data-i18n-alt="altRacing" alt="Monaco poster with a red racing car and telemetry graphics">
           </div>
         </figure>
       </div>
@@ -902,45 +902,45 @@ footer.closing.architect-screen-2 > .wrap {
   <div class="wrap">
     <div class="squad-stage">
       <div class="squad-head">
-        <h2 data-i18n="squadTitle">把画布交给它们</h2>
-        <p data-i18n="squadLead"><strong>每个Bot都有自己的角色，</strong>它的职责由你定义。</p>
+        <h2 data-i18n="squadTitle">Meet the Design Bots</h2>
+        <p data-i18n="squadLead">Choose a specialist for the task or create a bot with your own instructions.</p>
       </div>
 
       <div class="bot-cluster-wrap">
-        <div class="bot-cluster" id="bot-cluster" role="group" aria-label="Design Bot角色"></div>
+        <div class="bot-cluster" id="bot-cluster" role="group" aria-label="Design Bots" data-label-en="Design Bots" data-label-zh="Design Bot角色"></div>
         <div class="bot-reveal" id="bot-reveal" aria-live="polite"></div>
       </div>
 
       <div class="squad-notes" id="capabilities">
         <div class="squad-note">
-          <h3 data-i18n="fact1Title">拖上去就干活</h3>
-          <p data-i18n="fact1Desc">框选一块区域，直接画出能改字、能调结构的原生图层。</p>
+          <h3 data-i18n="fact1Title">Edit one area</h3>
+          <p data-i18n="fact1Desc">Select a section and ask a bot to rework just that part of the design.</p>
         </div>
         <div class="squad-note">
-          <h3 data-i18n="fact2Title">本地模型和MCP</h3>
-          <p data-i18n="fact2Desc">支持本地Flux生图和抠图，也能接上Claude Code和Codex。</p>
+          <h3 data-i18n="fact2Title">Work with local models</h3>
+          <p data-i18n="fact2Desc">Generate images with Flux or remove backgrounds with RMBG on your device.</p>
         </div>
         <div class="squad-note">
-          <h3 data-i18n="fact3Title">桌面和网页都能用</h3>
-          <p data-i18n="fact3Desc">有macOS、Windows、Linux客户端，文件用.voo存在本地。</p>
+          <h3 data-i18n="fact3Title">Keep your files</h3>
+          <p data-i18n="fact3Desc">Save a .voo file locally and open it in your browser or the desktop app for Mac, Windows or Linux.</p>
         </div>
       </div>
       <div class="cli-wrap">
-        <div class="cli-bar" role="group" aria-label="命令行安装插件">
+        <div class="cli-bar" role="group" aria-label="Install VOO from the command line" data-label-en="Install VOO from the command line" data-label-zh="命令行安装插件">
           <span class="cli-bar__prompt" aria-hidden="true">$</span>
           <code class="cli-bar__code" id="cli-cmd">npx -y voo-create install</code>
-          <button type="button" class="cli-bar__copy" id="cli-copy-btn" aria-label="复制安装命令">
+          <button type="button" class="cli-bar__copy" id="cli-copy-btn" aria-label="Copy install command" data-label-en="Copy install command" data-label-zh="复制安装命令">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-            <span id="cli-copy-label">复制</span>
+            <span id="cli-copy-label">Copy</span>
           </button>
         </div>
-        <p class="cli-note" data-i18n="cliNote">也可以安装在Claude Code、Codex、Antigravity里，输入 <code>/voo</code> 调用</p>
+        <p class="cli-note" data-i18n="cliNote">Connect VOO to Claude Code, Codex or Antigravity with this command.</p>
       </div>
     </div>
 
     <div class="closing-foot">
       <div class="closing-bar">
-        <a class="nav__logo" href="#top" aria-label="返回顶部 VOO Create">
+        <a class="nav__logo" href="#top" aria-label="VOO Create, back to top" data-label-en="VOO Create, back to top" data-label-zh="返回顶部 VOO Create">
           <svg class="voo-logo-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
             <path d="M21 6.25V16.75L11.5 22L2 16.75V6.25L11.5 1L21 6.25ZM11.5 22L21 6.25H2L11.5 22ZM11.5 6.66016C14.2777 6.66016 16.5294 8.82703 16.5294 11.5C16.5294 14.173 14.2777 16.3398 11.5 16.3398C8.72233 16.3398 6.47059 14.173 6.47059 11.5C6.47059 8.82703 8.72233 6.66016 11.5 6.66016Z" fill="currentColor"/>
           </svg>
@@ -949,8 +949,8 @@ footer.closing.architect-screen-2 > .wrap {
         <div class="closing-links">
           <span>&copy; 2026 VOO.run</span>
           <a href="https://github.com/umaxzhao/voo-design" target="_blank" rel="noopener noreferrer">GitHub</a>
-          <a href="https://voo.run/privacy" data-i18n="privacy">隐私政策</a>
-          <a href="https://voo.run/terms" data-i18n="terms">服务条款</a>
+          <a href="https://voo.run/privacy" data-i18n="privacy">Privacy</a>
+          <a href="https://voo.run/terms" data-i18n="terms">Terms</a>
           <a href="mailto:hello@taitag.net">hello@taitag.net</a>
         </div>
       </div>
@@ -963,148 +963,138 @@ footer.closing.architect-screen-2 > .wrap {
 <script type="module" src="assets/layout/layout.js"></script>
 <script>
 (() => {
-  const SHAPE_PATHS = {
-    squircle: "M 32 4 C 52 4 60 12 60 32 C 60 52 52 60 32 60 C 12 60 4 52 4 32 C 4 12 12 4 32 4 Z",
-    blob: "M 32 7 C 50 7 59 15 58 31 C 57 46 47 56 32 56 C 17 56 7 46 6 31 C 5 15 14 7 32 7 Z",
-    ghost: "M 32 6 C 48 6 54 16 54 32 L 54 54 C 54 57 50 58 48 55.5 C 46 53 43 53 41 55.5 C 39 58 35 58 33 55.5 C 32.3 54.7 31.7 54.7 31 55.5 C 29 58 25 58 23 55.5 C 21 53 18 53 16 55.5 C 14 58 10 57 10 54 L 10 32 C 10 16 16 6 32 6 Z",
-    triangle: "M 14 14.5 C 14 8.5 20.5 5 25.8 8 L 53.5 25.5 C 58.6 28.7 58.6 35.3 53.5 38.5 L 25.8 56 C 20.5 59 14 55.5 14 49.5 Z",
-    hexagon: "M 28.5 5.8 C 30.7 4.5 33.3 4.5 35.5 5.8 L 53.5 16.2 C 55.7 17.5 57 19.8 57 22.3 L 57 41.7 C 57 44.2 55.7 46.5 53.5 47.8 L 35.5 58.2 C 33.3 59.5 30.7 59.5 28.5 58.2 L 10.5 47.8 C 8.3 46.5 7 44.2 7 41.7 L 7 22.3 C 7 19.8 8.3 17.5 10.5 16.2 Z"
-  };
+  // Static 64-unit artwork from the editor’s botArtwork profiles.
+  const portraits = {"Blue":["M5 5H59V59H5Z","M28 43 20 38 20 48Z","#80FF80",41,29,-1],
+    "Mono":["M4 32 57 2 57 62Z","M17 20 Q23 14 29 20 L23 26Z","#A640FF",46,32,-1],
+    "Milo":["M 32 6 C 48 6 54 16 54 32 L 54 54 C 54 57 50 58 48 55.5 C 46 53 43 53 41 55.5 C 39 58 35 58 33 55.5 C 32.3 54.7 31.7 54.7 31 55.5 C 29 58 25 58 23 55.5 C 21 53 18 53 16 55.5 C 14 58 10 57 10 54 L 10 32 C 10 16 16 6 32 6 Z","M27 40 37 40 32 47Z","#A640FF",32,27,1],
+    "Voo":["M32 2 A30 30 0 1 1 32 62 A30 30 0 1 1 32 2","M29 47 36 43 36 51Z","#00FF00",20,32,1],
+    "Pip":["M7 3 62 32 7 61Z","M40 27 48 32 40 37Z","#000000",20,32,1],
+    "Hex":["M32 2 59 17 59 47 32 62 5 47 5 17Z","M26 38 38 38 32 48Z","#000000",32,24,-1],
+    "Mint":["M32 2 53 11 62 32 53 53 32 62 11 53 2 32 11 11Z","M32 37 26 47 38 47Z","#A640FF",32,24,1]};
 
   function renderBotSvg(bot) {
     if (bot.isCustom) {
       return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
     }
-    const dx = bot.shape === "triangle" ? -3.5 : 0;
-    const dy = bot.shape === "ghost" ? -1 : 0;
-    const body = bot.shape === "circle"
-      ? `<circle cx="32" cy="32" r="27" fill="${bot.color}"/>`
-      : `<path d="${SHAPE_PATHS[bot.shape]}" fill="${bot.color}"/>`;
-    let eyes = "";
-    if (bot.eyeStyle === "angled") {
-      eyes = `<rect x="${21 + dx}" y="${21 + dy}" width="5.2" height="15" rx="2.6" fill="${bot.eyeColor}" transform="rotate(-14 ${23.6 + dx} ${28.5 + dy})"/>`
-           + `<rect x="${37.8 + dx}" y="${21 + dy}" width="5.2" height="15" rx="2.6" fill="${bot.eyeColor}" transform="rotate(14 ${40.4 + dx} ${28.5 + dy})"/>`;
-    } else if (bot.eyeStyle === "sleepy") {
-      eyes = `<path d="M ${19.5 + dx} ${29 + dy} Q ${23.5 + dx} ${33.5 + dy} ${27.5 + dx} ${29 + dy}" fill="none" stroke="${bot.eyeColor}" stroke-width="3.4" stroke-linecap="round"/>`
-           + `<path d="M ${36.5 + dx} ${29 + dy} Q ${40.5 + dx} ${33.5 + dy} ${44.5 + dx} ${29 + dy}" fill="none" stroke="${bot.eyeColor}" stroke-width="3.4" stroke-linecap="round"/>`;
-    } else if (bot.eyeStyle === "square") {
-      eyes = `<rect x="${21 + dx}" y="${27.5 + dy}" width="6" height="6" rx="1.2" fill="${bot.eyeColor}"/>`
-           + `<rect x="${37 + dx}" y="${27.5 + dy}" width="6" height="6" rx="1.2" fill="${bot.eyeColor}"/>`;
-    } else {
-      eyes = `<circle cx="${24 + dx}" cy="${29 + dy}" r="3.5" fill="${bot.eyeColor}"/>`
-           + `<circle cx="${40 + dx}" cy="${29 + dy}" r="3.5" fill="${bot.eyeColor}"/>`;
-    }
-    return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">${body}${eyes}</svg>`;
+    const [body, mark, accent, x, y, direction] = portraits[bot.codename];
+    return `<svg viewBox="0 0 64 64" aria-hidden="true">
+      <path d="${body}" fill="${bot.color}"/>
+      <path d="${mark}" fill="${accent}"/>
+      <g transform="translate(${x} ${y}) scale(${direction} 1)">
+        <path d="M-14 0 A15 15 0 0 1 14 0 A15 15 0 0 1 -14 0Z" fill="white"/>
+        <path d="M-14 0 A15 15 0 0 1 -2 -9.48 A12 12 0 0 1 -2 9.48 A15 15 0 0 1 -14 0Z" fill="black"/>
+      </g>
+    </svg>`;
   }
 
   /* Organic staggered constellation layout (Voo centered at peak) */
   const BOTS = [
     {
-      id: "video_director", codename: "Blue", shape: "squircle", color: "#0F8BFF", eyeStyle: "sleepy", eyeColor: "#FFFFFF",
+      id: "video_director", codename: "Blue", color: "#0F8BFF",
       size: 68, y: 10, rot: -5, z: 2,
-      zh: { role: "镜头导演", detail: "写分镜、拆镜头，帮你把想法排成故事板。" },
-      en: { role: "Scene Director", detail: "Breaks ideas into clear shots and storyboards." }
+      zh: { role: "分镜师", detail: "把一段场景拆成远景、近景和特写，排成故事板。" },
+      en: { role: "Storyboard artist", detail: "Turns a scene into a sequence of shots, from wide views to close-ups." }
     },
     {
-      id: "photographer", codename: "Mono", shape: "blob", color: "#DEDEDE", eyeStyle: "dot", eyeColor: "#181818",
+      id: "photographer", codename: "Mono", color: "#CCCCCC",
       size: 74, y: -4, rot: 3, z: 3,
-      zh: { role: "棚拍视觉", detail: "跑本地Flux生图，用RMBG干净抠图。" },
-      en: { role: "Studio Visuals", detail: "Runs local Flux renders and clean RMBG cutouts." }
+      zh: { role: "产品摄影", detail: "抠出商品主体，换上适合画面的背景。" },
+      en: { role: "Product photographer", detail: "Isolates a product and sets it against a new background." }
     },
     {
-      id: "art_director", codename: "Milo", shape: "ghost", color: "#F5B82E", eyeStyle: "sleepy", eyeColor: "#181818",
+      id: "art_director", codename: "Milo", color: "#F5B82E",
       size: 78, y: 8, rot: -3, z: 4,
-      zh: { role: "美术指导", detail: "定配色和画面基调，不让页面越改越乱。" },
-      en: { role: "Art Director", detail: "Sets color and tone so pages stay cohesive." }
+      zh: { role: "美术指导", detail: "选出主色和辅助色，让不同页面的配色保持一致。" },
+      en: { role: "Art director", detail: "Chooses a palette and carries it across your screens." }
     },
     {
-      id: "general", codename: "Voo", shape: "squircle", color: "#9B5CFF", eyeStyle: "angled", eyeColor: "#FFFFFF",
+      id: "general", codename: "Voo", color: "#A640FF",
       size: 88, y: -10, rot: 0, z: 6,
-      zh: { role: "默认主力", detail: "排版、海报、界面都能接，拿来就能用。" },
-      en: { role: "Lead Bot", detail: "Handles layouts, posters, and UI out of the box." }
+      zh: { role: "主设计师", detail: "根据一句描述，画出海报或界面的第一稿。" },
+      en: { role: "Lead designer", detail: "Turns a short brief into a first draft of a poster or interface." }
     },
     {
-      id: "motion_designer", codename: "Pip", shape: "triangle", color: "#FF2E88", eyeStyle: "square", eyeColor: "#FFFFFF",
+      id: "motion_designer", codename: "Pip", color: "#FF2E88",
       size: 78, y: 8, rot: 4, z: 4,
-      zh: { role: "动效排版", detail: "调过渡手感和字体节奏，让交互更跟手。" },
-      en: { role: "Motion & Type", detail: "Tunes transitions and typography rhythm." }
+      zh: { role: "动效设计师", detail: "安排文字出现的顺序、移动的方向和停留的时间。" },
+      en: { role: "Motion designer", detail: "Plans how text enters, moves and settles into place." }
     },
     {
-      id: "designer", codename: "Hex", shape: "hexagon", color: "#FF6B00", eyeStyle: "square", eyeColor: "#FFFFFF",
+      id: "designer", codename: "Hex", color: "#FF6B00",
       size: 74, y: -4, rot: -4, z: 3,
-      zh: { role: "界面布局", detail: "搭组件、对齐栅格，把页面理顺。" },
-      en: { role: "UI & Grid", detail: "Builds clean components and aligns grids." }
+      zh: { role: "界面设计师", detail: "对齐组件，统一卡片和栏目之间的间距。" },
+      en: { role: "UI designer", detail: "Aligns components and evens out spacing across a layout." }
     },
     {
-      id: "copywriter", codename: "Mint", shape: "circle", color: "#0FA990", eyeStyle: "dot", eyeColor: "#FFFFFF",
+      id: "copywriter", codename: "Mint", color: "#80FF80",
       size: 68, y: 10, rot: 5, z: 2,
-      zh: { role: "文案", detail: "把标题和按钮写清楚，不说空话。" },
-      en: { role: "Copywriter", detail: "Writes plain headlines and buttons without fluff." }
+      zh: { role: "文案", detail: "精简标题，让人看懂点下按钮后会发生什么。" },
+      en: { role: "Copywriter", detail: "Tightens headlines and writes button labels that tell people what happens next." }
     },
     {
       id: "custom", codename: "自定义", codenameEn: "Custom", isCustom: true,
       size: 66, y: 2, rot: 0, z: 2,
-      zh: { role: "新建角色", detail: "写下你的习惯和提示词，配好模型，变成自己的常驻Bot。" },
-      en: { role: "New Bot", detail: "Add your own prompt, model, and MCP tools anytime." }
+      zh: { role: "自定义角色", detail: "选择模型，写下你常用的设计要求。" },
+      en: { role: "Your own bot", detail: "Choose a model and describe how you like to work." }
     }
   ];
 
   const COPY = {
     zh: {
       skip: "跳到主要内容",
-      ctaPrimary: "在线体验",
+      ctaPrimary: "打开编辑器",
       ctaDownload: "下载客户端",
-      heroTitle: "在画布上用 AI 做设计",
-      heroLead: "框选一块区域，让 Design Bot 生成可编辑的图层。文字、布局和样式都能接着改。",
+      heroTitle: "说出想法，生成可编辑的图层",
+      heroLead: "描述你想要的海报或界面，Design Bot 会在画布上画出初稿。你可以直接改文字、换图片、移动图层。",
       altEditor: "带薄荷绿外框的 VOO Create 编辑器和画布",
       altPoster: "FORM 橙黑字体海报",
       altDashboard: "PULSE 绿色数据仪表盘",
       altMusic: "深色音乐发现界面和渐变专辑封面",
       altRacing: "红色赛车与遥测图形组成的摩纳哥海报",
-      cliNote: "也可以安装在Claude Code、Codex、Antigravity里，输入 <code>/voo</code> 调用",
-      squadTitle: "把画布交给它们",
-      squadLead: "<strong>每个Bot都有自己的角色，</strong>它的职责由你定义。",
-      hoverHint: "鼠标移上去看看每个Bot会做什么",
-      tapHint: "点选任意Bot看看它会做什么",
-      fact1Title: "拖上去就干活",
-      fact1Desc: "框选一块区域，直接画出能改字、能调结构的原生图层。",
-      fact2Title: "本地模型和MCP",
-      fact2Desc: "支持本地Flux生图和抠图，也能接上Claude Code和Codex。",
-      fact3Title: "桌面和网页都能用",
-      fact3Desc: "有macOS、Windows、Linux客户端，文件用.voo存在本地。",
-      closingSub: "AI驱动的创意平台",
+      cliNote: "运行上面的命令，把 VOO 接入 Claude Code、Codex 或 Antigravity。",
+      squadTitle: "认识你的设计助手",
+      squadLead: "按任务挑选合适的助手，也可以写下自己的要求，定制一个新角色。",
+      hoverHint: "将鼠标移到头像上，查看它擅长的任务。",
+      tapHint: "轻点头像，查看它擅长的任务。",
+      fact1Title: "只改选中的区域",
+      fact1Desc: "选中需要调整的部分，让助手集中修改这一块。",
+      fact2Title: "在本机处理图片",
+      fact2Desc: "用本地 Flux 模型生成图片，或用 RMBG 去除背景。",
+      fact3Title: "文件保存在本地",
+      fact3Desc: "把设计存为 .voo 文件，在浏览器或 Mac、Windows、Linux 客户端中打开。",
+      closingSub: "用 AI 生成可编辑的设计",
       privacy: "隐私政策",
       terms: "服务条款"
     },
     en: {
       skip: "Skip to content",
-      ctaPrimary: "Try online",
-      ctaDownload: "Download app",
-      heroTitle: "Design with AI on the canvas",
-      heroLead: "Select an area and let a Design Bot create editable layers. Keep refining the text, layout, and styling.",
+      ctaPrimary: "Open editor",
+      ctaDownload: "Download the app",
+      heroTitle: "From prompt to editable layers",
+      heroLead: "Describe a poster or interface. A Design Bot builds it on the canvas, where you can edit the text, swap images and move layers.",
       altEditor: "VOO Create editor and canvas with a mint-green frame",
       altPoster: "FORM typography poster in orange and black",
       altDashboard: "PULSE analytics dashboard in green",
       altMusic: "Dark music discovery interface with gradient album covers",
       altRacing: "Monaco poster with a red racing car and telemetry graphics",
-      cliNote: "Or install into Claude Code, Codex, or Antigravity and type <code>/voo</code>",
-      squadTitle: "Hand off the canvas",
-      squadLead: "<strong>Each Bot handles its own craft,</strong> or build your own anytime.",
-      hoverHint: "Hover over any Bot to see what it does",
-      tapHint: "Tap any Bot to see what it does",
-      fact1Title: "Drop and go",
-      fact1Desc: "Select any region on canvas and get real layers you can edit right away.",
-      fact2Title: "Local models & MCP",
-      fact2Desc: "Run Flux and RMBG locally, or hook up Claude Code and Codex over MCP.",
-      fact3Title: "Desktop and web",
-      fact3Desc: "Runs on macOS, Windows, Linux, and the browser with local .voo files.",
-      closingSub: "The AI-powered creative platform",
+      cliNote: "Connect VOO to Claude Code, Codex or Antigravity with this command.",
+      squadTitle: "Meet the Design Bots",
+      squadLead: "Choose a specialist for the task or create a bot with your own instructions.",
+      hoverHint: "Hover over a bot to see what it does.",
+      tapHint: "Tap a bot to see what it does.",
+      fact1Title: "Edit one area",
+      fact1Desc: "Select a section and ask a bot to rework just that part of the design.",
+      fact2Title: "Work with local models",
+      fact2Desc: "Generate images with Flux or remove backgrounds with RMBG on your device.",
+      fact3Title: "Keep your files",
+      fact3Desc: "Save a .voo file locally and open it in your browser or the desktop app for Mac, Windows or Linux.",
+      closingSub: "AI design with editable layers",
       privacy: "Privacy",
       terms: "Terms"
     }
   };
 
-  let lang = "zh";
+  let lang = "en";
   let hoveredId = null;
   let pinnedId = null;
 
@@ -1208,6 +1198,9 @@ footer.closing.architect-screen-2 > .wrap {
 
   function applyLang() {
     document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+    document.title = lang === "zh" ? "VOO Create · 用 AI 生成可编辑的设计" : "VOO Create · AI design with editable layers";
+    langBtn.setAttribute("aria-label", lang === "zh" ? "Switch to English" : "切换到中文");
+    document.querySelectorAll("[data-label-en]").forEach(el => el.setAttribute("aria-label", el.getAttribute("data-label-" + lang)));
     langBtn.textContent = lang === "zh" ? "EN" : "中文";
     document.querySelectorAll("[data-i18n-alt]").forEach((img) => {
       img.alt = COPY[lang][img.dataset.i18nAlt];
