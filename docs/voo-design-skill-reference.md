@@ -111,9 +111,10 @@ Variants:
   stored in `agent.skillSearchHistory` (five at most, folded by the same word identity the
   filter uses) and shown under the empty field as Recent searches, with Clear history. The
   query itself stays component state; the list is what persists.
-- **Search shortcut** (not implemented): nothing in the codebase handles Cmd/Ctrl+F. The field
-  is reachable with Tab and Escape clears it (the panel stays open). A panel-scoped shortcut
-  would have to stop the browser/global find and focus the search input.
+- **Search shortcut** (implemented): while the panel is open, Cmd/Ctrl+F stops the
+  browser/global find, focuses the search field and selects its text; it yields while an IME
+  is composing. The field is also reachable with Tab, and Escape clears it (the panel stays
+  open).
 - **Undo after removal** (not implemented): removing a skill is immediate and only announced;
   an undo would need to keep the removed entry and its external pack state for a few seconds
   and offer an Undo action in the notice.
