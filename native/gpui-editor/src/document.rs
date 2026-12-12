@@ -270,24 +270,60 @@ impl Node {
         self.extra.get("isMask").and_then(Value::as_bool) == Some(true)
     }
 
+    /// Rotation in degrees about the node centre, as stored by `set_rotation`.
+    pub fn rotation(&self) -> f32 {
+        self.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32
+    }
+
+    /// Map a document point into the node's unrotated space. Rotation happens
+    /// about the node center, so hit testing and marquee tests share this.
+    fn to_local(&self, x: f32, y: f32) -> (f32, f32) {
+        let rotation = self.rotation();
+        if rotation == 0.0 {
+            return (x, y);
+        }
+        let center_x = self.x + self.width / 2.0;
+        let center_y = self.y + self.height / 2.0;
+        let (sin, cos) = (-rotation).to_radians().sin_cos();
+        let (dx, dy) = (x - center_x, y - center_y);
+        (center_x + dx * cos - dy * sin, center_y + dx * sin + dy * cos)
+    }
+
     fn contains(&self, x: f32, y: f32) -> bool {
         if !self.visible || self.opacity <= 0.0 {
             return false;
         }
-        // Rotation happens about the node center, so test the point in the
-        // node's unrotated space.
-        let rotation = self.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
-        let (mut px, mut py) = (x, y);
-        if rotation != 0.0 {
-            let center_x = self.x + self.width / 2.0;
-            let center_y = self.y + self.height / 2.0;
-            let (sin, cos) = (-rotation).to_radians().sin_cos();
-            let (dx, dy) = (x - center_x, y - center_y);
-            px = center_x + dx * cos - dy * sin;
-            py = center_y + dx * sin + dy * cos;
-        }
+        let (px, py) = self.to_local(x, y);
         px >= self.x && py >= self.y && px <= self.x + self.width && py <= self.y + self.height
     }
+
+    /// True when the (possibly rotated) node box overlaps an axis-aligned
+    /// rect. The marquee stays in document space while the node is tested in
+    /// its own unrotated space, so a rotated layer is caught where it paints
+    /// rather than by its larger axis-aligned bounds.
+    fn intersects_rect(&self, left: f32, top: f32, right: f32, bottom: f32) -> bool {
+        if !self.visible || self.opacity <= 0.0 {
+            return false;
+        }
+        if self.rotation() == 0.0 {
+            return self.x <= right && self.x + self.width >= left
+                && self.y <= bottom && self.y + self.height >= top;
+        }
+        // Map the marquee into the node's unrotated space and compare boxes,
+        // like the web editor's `nodeIntersectsMarquee`: the marquee becomes a
+        // quadrilateral there, so its bounding box is a conservative overlap.
+        let corners = [
+            self.to_local(left, top), self.to_local(right, top),
+            self.to_local(right, bottom), self.to_local(left, bottom),
+        ];
+        let min_x = corners.iter().map(|(x, _)| *x).fold(f32::INFINITY, f32::min);
+        let max_x = corners.iter().map(|(x, _)| *x).fold(f32::NEG_INFINITY, f32::max);
+        let min_y = corners.iter().map(|(_, y)| *y).fold(f32::INFINITY, f32::min);
+        let max_y = corners.iter().map(|(_, y)| *y).fold(f32::NEG_INFINITY, f32::max);
+        max_x >= self.x && min_x <= self.x + self.width
+            && max_y >= self.y && min_y <= self.y + self.height
+    }
+
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1050,6 +1086,9 @@ impl Document {
                 height: node.height.max(0.0),
                 original_width: node.width,
                 original_height: node.height,
+                origin_x: node.x,
+                origin_y: node.y,
+                rotation: node.rotation(),
                 layout_width: node.extra.get("layoutWidth").and_then(Value::as_str).map(str::to_owned),
                 layout_height: node.extra.get("layoutHeight").and_then(Value::as_str).map(str::to_owned),
                 auto_layout: node.is_frame && node.extra.contains_key("autoLayout"),
@@ -1261,8 +1300,8 @@ impl Document {
                     }
                 }
             }
-            let Some(node) = self.nodes.iter().find(|node| node.id == child.id) else { continue };
-            let (dx, dy) = (child.target_x - node.x, child.target_y - node.y);
+            let (box_x, box_y) = child.visual_origin();
+            let (dx, dy) = (child.target_x - box_x, child.target_y - box_y);
             let _ = self.move_nodes(&HashSet::from([child.id.clone()]), dx, dy);
         }
 
@@ -1383,8 +1422,25 @@ impl Document {
         }
         let scale_x = width / old_width;
         let scale_y = height / old_height;
+        let auto_layout = target.is_frame && target.extra.contains_key("autoLayout");
         let ids = self.subtree_ids(&HashSet::from([root.to_owned()]));
         self.refuse_locked(&ids, true)?;
+        if auto_layout {
+            // An Auto Layout frame owns its children's geometry: resizing the
+            // frame pins its axes and reflows them instead of scaling them.
+            if let Some(node) = self.nodes.iter_mut().find(|node| node.id == root) {
+                node.x = x;
+                node.y = y;
+                node.width = width;
+                node.height = height;
+                if let Some(layout) = node.extra.get_mut("autoLayout").and_then(Value::as_object_mut) {
+                    layout.insert("widthMode".into(), Value::from("fixed"));
+                    layout.insert("heightMode".into(), Value::from("fixed"));
+                }
+            }
+            self.reflow();
+            return Ok(());
+        }
         for node in &mut self.nodes {
             if !ids.contains(&node.id) { continue; }
             node.x = x + (node.x - old_x) * scale_x;
@@ -1849,12 +1905,13 @@ impl Document {
         Ok(true)
     }
 
-    /// Ids of visible nodes whose axis-aligned box intersects the given rect.
+    /// Ids of visible nodes whose painted box intersects the given rect.
     pub fn nodes_in_rect(&self, x0: f32, y0: f32, x1: f32, y1: f32) -> Vec<String> {
+        let (left, right) = (x0.min(x1), x0.max(x1));
+        let (top, bottom) = (y0.min(y1), y0.max(y1));
         self.nodes.iter().filter(|node| {
-            node.visible && node.opacity > 0.0 && !self.is_locked(node) &&
-                node.x <= x1 && node.x + node.width >= x0 &&
-                node.y <= y1 && node.y + node.height >= y0
+            node.visible && node.opacity > 0.0 && !self.is_locked(node)
+                && node.intersects_rect(left, top, right, bottom)
         }).map(|node| node.id.clone()).collect()
     }
 
@@ -2370,6 +2427,12 @@ struct LayoutChild {
     height: f32,
     original_width: f32,
     original_height: f32,
+    /// Stored box origin, kept so placement can cancel a rotated child's AABB
+    /// overhang (the stored x/y is the unrotated box, not its visual top-left).
+    origin_x: f32,
+    origin_y: f32,
+    /// Rotation about the box centre, in degrees.
+    rotation: f32,
     layout_width: Option<String>,
     layout_height: Option<String>,
     auto_layout: bool,
@@ -2380,12 +2443,31 @@ struct LayoutChild {
 }
 
 impl LayoutChild {
+    /// The box auto layout reserves for this child: a rotated child occupies
+    /// its axis-aligned visual bounds, like the web reflow's `layoutBox`.
+    fn visual_size(&self) -> (f32, f32) {
+        let (width, height) = (self.width.max(0.0), self.height.max(0.0));
+        if self.rotation == 0.0 { return (width, height); }
+        let (sin, cos) = self.rotation.to_radians().sin_cos();
+        ((width * cos).abs() + (height * sin).abs(),
+            (width * sin).abs() + (height * cos).abs())
+    }
+
+    /// Top-left of that visual box, relative to the stored box centre.
+    fn visual_origin(&self) -> (f32, f32) {
+        let (width, height) = self.visual_size();
+        (self.origin_x + (self.width - width) / 2.0,
+            self.origin_y + (self.height - height) / 2.0)
+    }
+
     fn extent(&self, horizontal: bool) -> f32 {
-        if horizontal { self.width.max(0.0) } else { self.height.max(0.0) }
+        let (width, height) = self.visual_size();
+        if horizontal { width } else { height }
     }
 
     fn cross_extent(&self, horizontal: bool) -> f32 {
-        if horizontal { self.height.max(0.0) } else { self.width.max(0.0) }
+        let (width, height) = self.visual_size();
+        if horizontal { height } else { width }
     }
 
     fn main_mode(&self, horizontal: bool) -> Option<&str> {
@@ -2904,6 +2986,19 @@ mod tests {
     }
 
     #[test]
+    fn marquee_selection_uses_the_rotated_box_not_the_axis_aligned_one() {
+        let mut document = Document::new(200.0, 200.0);
+        // A 100x20 bar centred on (50, 50), rotated upright: it now spans
+        // x 40..60, y -40..60, exactly like hit_testing_respects_node_rotation.
+        let id = document.add(Node::rect(0.0, 0.0, 100.0, 20.0));
+        document.set_rotation(&id, 90.0).unwrap();
+        // A marquee far above the unrotated box still touches the rotated one.
+        assert_eq!(document.nodes_in_rect(40.0, -30.0, 60.0, -10.0), vec![id.clone()]);
+        // A marquee over a corner of the unrotated box misses the rotated one.
+        assert!(document.nodes_in_rect(0.0, 0.0, 20.0, 15.0).is_empty());
+    }
+
+    #[test]
     fn rotation_and_alignment_update_selected_roots() {
         let mut document = Document::new(800.0, 600.0);
         let left = document.add(Node::rect(10.0, 40.0, 20.0, 20.0));
@@ -3342,6 +3437,92 @@ mod tests {
         let node = document.nodes.iter().find(|node| node.id == frame_id).unwrap();
         assert_eq!(node.width, 40.0 + 4.0 + 30.0 + 7.0 + 3.0);
         assert_eq!(node.height, 25.0 + 2.0 + 5.0);
+    }
+
+    #[test]
+    fn reflow_reserves_a_rotated_childs_visual_bounds() {
+        let mut document = Document::new(500.0, 400.0);
+        let mut frame = Node::frame(40.0, 30.0, 0.0, 0.0);
+        frame.extra.insert("autoLayout".into(), serde_json::json!({
+            "direction": "horizontal", "gap": 10,
+            "padding": { "top": 10, "right": 10, "bottom": 10, "left": 10 },
+            "alignItems": "center", "justifyContent": "start",
+            "widthMode": "hug", "heightMode": "hug"
+        }));
+        let frame_id = document.add(frame);
+        document.add_to(Node::rect(0.0, 0.0, 100.0, 50.0), &frame_id).unwrap();
+        let rotated = document.add_to(Node::rect(0.0, 0.0, 100.0, 50.0), &frame_id).unwrap();
+        document.set_rotation(&rotated, 90.0).unwrap();
+        document.reflow();
+        // Web auto-layout-reflow.js::layoutBox reserves the rotated child's AABB:
+        // 10 + 100 + 10 + 50 (rotated width) + 10 wide, 10 + 100 + 10 tall.
+        let node = document.nodes.iter().find(|node| node.id == frame_id).unwrap();
+        assert_eq!((node.x, node.y, node.width, node.height), (40.0, 30.0, 180.0, 120.0));
+        // The stored box is still 100x50; only its visual footprint is 50x100.
+        let child = document.nodes.iter().find(|node| node.id == rotated).unwrap();
+        assert_eq!((child.width, child.height), (100.0, 50.0));
+        // Placed by its visual top-left: the AABB overhang is cancelled.
+        assert_eq!(child.x + 25.0, 160.0);
+        assert_eq!(child.y - 25.0, 40.0);
+    }
+
+    #[test]
+    fn reflow_wraps_on_rotated_visual_widths() {
+        let mut document = Document::new(500.0, 400.0);
+        let mut frame = Node::frame(0.0, 0.0, 200.0, 0.0);
+        frame.extra.insert("autoLayout".into(), serde_json::json!({
+            "direction": "horizontal", "wrap": true, "gap": 10, "crossGap": 10,
+            "alignItems": "start", "justifyContent": "start", "alignContent": "start",
+            "widthMode": "fixed", "heightMode": "hug"
+        }));
+        let frame_id = document.add(frame);
+        let first = document.add_to(Node::rect(0.0, 0.0, 100.0, 50.0), &frame_id).unwrap();
+        let rotated = document.add_to(Node::rect(0.0, 0.0, 100.0, 50.0), &frame_id).unwrap();
+        document.set_rotation(&rotated, 90.0).unwrap();
+        let third = document.add_to(Node::rect(0.0, 0.0, 100.0, 50.0), &frame_id).unwrap();
+        document.reflow();
+        let position = |document: &Document, id: &str| {
+            let node = document.nodes.iter().find(|node| node.id == id).unwrap();
+            (node.x, node.y)
+        };
+        // a (100) + gap (10) + b's visual width (50) fits in 200; c wraps.
+        assert_eq!(position(&document, &first), (0.0, 0.0));
+        let child = document.nodes.iter().find(|node| node.id == rotated).unwrap();
+        assert_eq!(child.x + 25.0, 110.0);
+        assert_eq!(child.y - 25.0, 0.0);
+        assert_eq!(position(&document, &third), (0.0, 110.0));
+        let frame = document.nodes.iter().find(|node| node.id == frame_id).unwrap();
+        assert_eq!(frame.height, 160.0);
+    }
+
+    #[test]
+    fn resizing_an_auto_layout_frame_pins_its_axes_and_leaves_children_alone() {
+        let mut document = Document::new(500.0, 400.0);
+        let mut frame = Node::frame(10.0, 10.0, 200.0, 100.0);
+        frame.extra.insert("autoLayout".into(), serde_json::json!({
+            "direction": "horizontal", "gap": 0, "padding": 0,
+            "widthMode": "hug", "heightMode": "hug"
+        }));
+        let frame_id = document.add(frame);
+        let child = document.add_to(Node::rect(0.0, 0.0, 50.0, 40.0), &frame_id).unwrap();
+        document.reflow();
+        let size = |document: &Document, id: &str| {
+            let node = document.nodes.iter().find(|node| node.id == id).unwrap();
+            (node.width, node.height)
+        };
+        assert_eq!(size(&document, &frame_id), (50.0, 40.0));
+
+        document.resize_subtree(&frame_id, 10.0, 10.0, 180.0, 90.0).unwrap();
+        document.reflow();
+
+        assert_eq!(size(&document, &frame_id), (180.0, 90.0));
+        assert_eq!(size(&document, &child), (50.0, 40.0));
+        let child_node = document.nodes.iter().find(|node| node.id == child).unwrap();
+        assert_eq!((child_node.x, child_node.y), (10.0, 10.0));
+        let layout = document.nodes.iter().find(|node| node.id == frame_id).unwrap()
+            .extra["autoLayout"].as_object().unwrap().clone();
+        assert_eq!(layout["widthMode"], "fixed");
+        assert_eq!(layout["heightMode"], "fixed");
     }
 
     #[test]

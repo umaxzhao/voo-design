@@ -137,7 +137,9 @@ export const MAX_SEARCH_HISTORY = 5;
 
 /** One search in one canonical form: composed, trimmed, whitespace collapsed. */
 function normalizeSearchHistoryEntry(value) {
-  return String(value ?? "").normalize("NFC").trim().replace(/\s+/g, " ");
+  // NFKC like the search fold, so a fullwidth query is stored as the text it
+  // matches with; the chip still runs the same search either way.
+  return String(value ?? "").normalize("NFKC").trim().replace(/\s+/g, " ");
 }
 
 /**
@@ -311,10 +313,15 @@ export function groupSkillsBySource(entries) {
  * One search fold: composed, lowercase, one sigma. Lowercasing is
  * context-sensitive ("ΟΔΟΣ" ends in a final sigma), so collapse both sigmas
  * to one form before comparing.
+ *
+ * NFKC, not NFC: a CJK IME types fullwidth Latin and digits ("ｓｗｉｓｓ"), and a
+ * compatibility fold turns them into the halfwidth text a skill is named with,
+ * the same way it composes an accent. It also folds ideographic and fullwidth
+ * spaces to one separator, so the token split sees the words an IME typed.
  */
 function foldSearchText(value) {
   return String(value ?? "")
-    .normalize("NFC")
+    .normalize("NFKC")
     .toLowerCase()
     .replace(/\u03c2/g, "\u03c3");
 }

@@ -14,13 +14,13 @@ cd native/gpui-editor && cargo test
 
 | 行为 | Web 依据 | 原生依据 | 状态 |
 | --- | --- | --- | --- |
-| 点选 / Shift 加选 / 框选 | `editor/move-gesture-start.js`、`editor_pointer_marquee.js` | `view.rs::on_mouse_down`、`click_selection`、`on_mouse_up` | 已覆盖；Alt+Cmd 命中栈轮换已加 |
+| 点选 / Shift 加选 / 框选 | `editor/move-gesture-start.js`、`editor_pointer_marquee.js`、`doc_ops_selection.js::nodeIntersectsMarquee` | `view.rs::on_mouse_down`、`click_selection`、`on_mouse_up`，`document.rs::nodes_in_rect` | 已覆盖：框选按旋转后的节点框判定；Alt+Cmd 命中栈轮换已加 |
 | 四角变换 | `editor_pointer_shapes.js`、`components/editor_resize_handles.jsx` | `view.rs::resize_box` + `Handle` | 已修：Shift 锁比例、Alt 中心缩放 |
 | 角点旋转 | Figma 手感（Web 由交互层处理） | `view.rs::rotation_zone`、`rotation_handle_at` | 已加四角旋转区；多选以整体选择框为中心旋转（`Document::rotate_selection`） |
 | 智能对齐 / 等距吸附 | `editor/scene_snapping.js`、`shape_snapping.js` | `document.rs::snap_move`、`snap_move_to_grid`、`SpacingGuide` | 边对齐、等距与 8px 网格（Cmd/Ctrl 关闭）已覆盖 |
 | Alt 测量 | `editor/alt_distance_guides.js` | `document.rs::measure_gaps`、`view.rs::alt_measures`、`hover_measure` | 已覆盖：拖拽与 Alt 悬停测量 |
 | 深层选择 / 进组 | `move-gesture-start.js`（meta/ctrl）、`editor_pointer_events.js`（双击进组）、`frame-selection-unit.js` | `document.rs::hit_test`、`hit_stack`、`view.rs::cycle_hit_stack` | 已覆盖（原生选择单元是叶子层，见 §5） |
-| Auto Layout | `editor/scene_auto_layout.js`、`auto-layout-reflow.js` | `document.rs::reflow` + `--frame` | 核心流式/包裹/填充有单测；交互式改尺寸未验 |
+| Auto Layout | `editor/scene_auto_layout.js`、`auto-layout-reflow.js` | `document.rs::reflow`、`resize_subtree` + `--frame` | 核心流式/包裹/填充有单测；改尺寸已固定轴向并重排；旋转子节点按视觉 AABB 计尺寸 |
 | 锁定 / 位置锁定 | `content_constraints.js`、`doc_ops_move.js`、`doc_ops_nodes.js` | `document.rs::is_locked`、`refuse_locked`、`set_locked`，`view.rs` 图层锁按钮 | 已覆盖：命中、框选、移动、缩放、旋转、对齐、删除、复制、排序受锁保护 |
 | 撤销重做 | Web 历史栈 | `document.rs::History`（上限 200） | 已覆盖 |
 | 保存重开 | — | `voo.rs::Project::open/save`、CLI `--history` | 已覆盖 |
@@ -32,6 +32,11 @@ cd native/gpui-editor && cargo test
 - 原生 `click_selection`：普通点击替换选择；再次点击已选图层保留整组选择
   （便于继续拖动）；Shift 切换单个图层；空白处普通按下清空，Shift 按下保留。
 - 测试：`view::tests::click_selection_matches_toggle_rules`。
+- 框选：`Document::nodes_in_rect` 把框选矩形映射回节点未旋转的局部空间再比框，
+  对应 Web `nodeIntersectsMarquee`（旋转/斜切时在局部坐标里判交）；矩形以外的角落
+  不再误选旋转图层，旋转图层露出的部分也不会漏选。
+- 测试：`document::tests::marquee_selection_uses_the_rotated_box_not_the_axis_aligned_one`、
+  `document::tests::nodes_in_rect_only_returns_intersecting_visible_nodes`。
 - 原生 `hit_test` 直接返回最上层叶子层，因此 Cmd/Ctrl 深层选择就是默认行为；
   Alt+Cmd 命中栈轮换见 §5。双击仍只进入文本编辑。
 
@@ -90,7 +95,17 @@ cd native/gpui-editor && cargo test
 - 原生 `Document::reflow` 已有流式堆叠、gap/padding、主轴 fill 分配、
   cross 轴居中/拉伸、hug、wrap 等单测（`reflow_*`、`committing_an_edit_reflows_auto_layout`）。
 - `--frame` CLI 可设置 `direction/gap/padding/justifyContent/alignItems/wrap/widthMode/heightMode`。
-- 未验证：拖动 frame 手柄时 hug/fixed 的交互反馈，以及文本变化后的重新 hug。
+- 改尺寸：`resize_subtree` 对 Auto Layout frame 不再缩放子树，而是写入新的
+  x/y/width/height，把 `widthMode`/`heightMode` 固定为 `fixed` 后立即 `reflow`，
+  对应 Figma 拖动手柄时 hug 轴转为固定。手柄拖拽与 W/H 属性输入共用该路径。
+- 测试：`document::tests::resizing_an_auto_layout_frame_pins_its_axes_and_leaves_children_alone`。
+- 旋转子节点：Web `auto-layout-reflow.js::layoutBox` 用子节点的轴对齐视觉包围盒（AABB）
+  占位，而不是未旋转的存储框；原生 `LayoutChild::visual_size` 现在同样按中心旋转换算
+  AABB，`extent`/`cross_extent`（hug 尺寸、换行、填充）与摆放都用它，摆放时再抵消
+  AABB 的外扩（`visual_origin`），使存储 x/y 仍表示未旋转框。
+- 测试：`document::tests::reflow_reserves_a_rotated_childs_visual_bounds`、
+  `document::tests::reflow_wraps_on_rotated_visual_widths`。
+- 未验证：文本内容变化后的重新 hug。
 
 ### 7. 撤销重做
 
