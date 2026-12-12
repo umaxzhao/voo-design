@@ -207,6 +207,9 @@ export function handleDrawingShortcut(event, context) {
     ArrowDown: [0, 1],
   }[event.key];
   if (arrow) {
+    // ⌘/Ctrl+arrows are chords (⌘↑↓ reorders the stack); the catalog binds
+    // ↑↓←→ and Shift+↑↓←→ to the nudge, so modified arrows never move.
+    if (event.metaKey || event.ctrlKey) return false;
     event.preventDefault();
     const step = event.shiftKey ? NUDGE_STEP_FAST : NUDGE_STEP;
     const transform = engine.getSelectionTransform?.();

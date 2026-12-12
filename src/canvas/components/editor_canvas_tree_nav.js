@@ -310,6 +310,10 @@ export function handleTreeNavigationKeyDown({
   }
 
   if (key === "ArrowRight") {
+    // ⌘/Ctrl+←→ is an editor chord; only the plain/Shift arrows expand and
+    // enter, matching ⌘/Ctrl+↑↓ which already belong to the shortcut stage.
+    if (metaKey || ctrlKey)
+      return { handled: false, nextFocusedKey: currentFocusedKey };
     if (!currentItem)
       return { handled: false, nextFocusedKey: currentFocusedKey };
 
@@ -357,6 +361,9 @@ export function handleTreeNavigationKeyDown({
   }
 
   if (key === "ArrowLeft") {
+    // Same split as ArrowRight: modified left/right never collapse the tree.
+    if (metaKey || ctrlKey)
+      return { handled: false, nextFocusedKey: currentFocusedKey };
     if (!currentItem)
       return { handled: false, nextFocusedKey: currentFocusedKey };
 
