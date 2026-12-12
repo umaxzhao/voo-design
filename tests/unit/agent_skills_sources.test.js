@@ -243,6 +243,14 @@ describe("skillMatchesQuery", () => {
     expect(skillMatchesQuery("ΟΔΟΣ", "οδοσ")).toBe(true);
   });
 
+  it("matches a fullwidth query against the halfwidth field, and the reverse", () => {
+    // A CJK IME types fullwidth Latin and digits, so "ｓｗｉｓｓ" and "swiss" are
+    // the same search; the fold must treat them as one, like case or accents.
+    expect(skillMatchesQuery("ｓｗｉｓｓ", "Swiss International Grid")).toBe(true);
+    expect(skillMatchesQuery("swiss", "Ｓｗｉｓｓ International Grid")).toBe(true);
+    expect(skillMatchesQuery("ｐｏｓｔｅｒ　１", "Poster 1")).toBe(true);
+  });
+
   it("matches Chinese substrings but does not transliterate pinyin or fuzzy-match", () => {
     expect(skillMatchesQuery("海报", "品牌海报构图")).toBe(true);
     // Pinned gaps: no pinyin and no fuzzy/subsequence matching yet.
@@ -1838,6 +1846,14 @@ describe("search history", () => {
     // remember that same search twice.
     expect(pushSearchHistory(["\u03bf\u03b4\u03bf\u03c2"], "\u03bf\u03b4\u03bf\u03c3")).toEqual(["\u03bf\u03b4\u03bf\u03c3"]);
     expect(resolveSearchHistory(["\u039f\u0394\u039f\u03a3", "\u03bf\u03b4\u03bf\u03c2"])).toEqual(["\u039f\u0394\u039f\u03a3"]);
+  });
+
+  it("treats a fullwidth search as the same search as its halfwidth form", () => {
+    // A CJK IME types fullwidth Latin; the filter folds it to the same words,
+    // so history must not remember the same search twice. Like a decomposed
+    // accent, the chip keeps the canonical (halfwidth) form it matches with.
+    expect(pushSearchHistory(["swiss"], "ｓｗｉｓｓ")).toEqual(["swiss"]);
+    expect(resolveSearchHistory(["swiss grid", "ｓｗｉｓｓ　ｇｒｉｄ"])).toEqual(["swiss grid"]);
   });
 
   it("treats one search with the same words in another order as one", () => {
