@@ -27,6 +27,98 @@ import {
   getStoredUserAddedProviders,
 } from "./provider_definitions.js";
 import { getProviderStatusInfo } from "./provider_status_helpers.js";
+import { nextTabIndex } from "./tab_roving.js";
+
+/**
+ * Roving index for the provider listbox: arrows move along both axes
+ * (wrapping), Home and End jump to the ends. A selected provider that is not
+ * listed starts from the first tile, matching the rendered tab stop.
+ */
+export function providerOptionIndex(ids, selectedId, key) {
+  const normalized =
+    key === "ArrowDown" ? "ArrowRight" : key === "ArrowUp" ? "ArrowLeft" : key;
+  const index = ids.indexOf(selectedId);
+  const target = nextTabIndex(normalized, index < 0 ? 0 : index, ids.length);
+  return target === null ? null : ids[target];
+}
+
+/**
+ * Provider selector as an ARIA listbox: one tab stop on the selected tile,
+ * arrows move the selection (wrapping), Home/End jump to the ends, and focus
+ * follows the selection.
+ */
+export function ProviderSelectorGrid({
+  providers,
+  selectedId,
+  configuredIds = [],
+  verifications = new Map(),
+  onSelect,
+  t,
+}) {
+  const ids = providers.map((provider) => provider.id);
+  const hasSelection = ids.includes(selectedId);
+  const handleKeyDown = (event) => {
+    const targetId = providerOptionIndex(ids, selectedId, event.key);
+    if (targetId === null) return;
+    event.preventDefault();
+    onSelect?.(targetId);
+    // The tiles are siblings inside the listbox, so focus follows selection.
+    event.currentTarget
+      .querySelectorAll('[role="option"]')
+      [ids.indexOf(targetId)]?.focus();
+  };
+
+  return (
+    <div
+      role="listbox"
+      aria-label={t("settings.tabApiModel")}
+      onKeyDown={handleKeyDown}
+      className="grid w-full grid-cols-2 gap-1.5 sm:grid-cols-3"
+    >
+      {providers.map((tab, index) => {
+        const isSelected = tab.id === selectedId;
+        const isConfigured = configuredIds.includes(tab.id);
+        const verification = verifications.get(tab.id);
+        const { statusText, dotClass, isError } = getProviderStatusInfo(t, {
+          configured: isConfigured,
+          verification,
+        });
+        const label = tab.labelKey ? t(tab.labelKey) : tab.label;
+
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            role="option"
+            aria-selected={isSelected}
+            tabIndex={isSelected || (!hasSelection && index === 0) ? 0 : -1}
+            data-testid={`provider-tile-${tab.id}`}
+            onClick={() => onSelect?.(tab.id)}
+            title={isError ? statusText : label}
+            className={`group flex h-10 w-full min-w-0 items-center gap-2 rounded-xl px-2.5 text-left outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+              isSelected
+                ? "bg-white/[0.12] font-medium text-neutral-100"
+                : isConfigured
+                  ? "bg-white/[0.06] text-neutral-200 hover:bg-white/[0.1]"
+                  : "bg-white/[0.03] text-neutral-400 hover:bg-white/[0.07] hover:text-neutral-200"
+            }`}
+          >
+            <ProviderLogo providerId={tab.id} size={15} />
+            <span className="min-w-0 flex-1 truncate text-[11px]">
+              {label}
+            </span>
+            {isConfigured && (
+              <span
+                aria-hidden="true"
+                className={`size-1.5 shrink-0 rounded-full ${dotClass}`}
+              />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function ProviderSettings({ activeProviderId = null }) {
   const { t, locale } = useI18n();
@@ -235,55 +327,20 @@ export default function ProviderSettings({ activeProviderId = null }) {
 
       {/* Provider selector grid */}
       {displayedProviders.length > 0 ? (
-        <div
-          role="listbox"
-          aria-label={t("settings.tabApiModel")}
-          className="grid w-full grid-cols-2 gap-1.5 sm:grid-cols-3"
-        >
-          {displayedProviders.map((tab) => {
-            const isSelected =
-              customFormMode?.mode === "edit"
-                ? tab.id === customFormMode.provider?.id
-                : !customFormMode && tab.id === active?.id;
-            const isConfigured = configuredIds.includes(tab.id);
-            const verification = verifications.get(tab.id);
-            const { statusText, dotClass, isError } = getProviderStatusInfo(t, {
-              configured: isConfigured,
-              verification,
-            });
-            const label = tab.labelKey ? t(tab.labelKey) : tab.label;
-
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                data-testid={`provider-tile-${tab.id}`}
-                onClick={() => handleSelectProvider(tab.id)}
-                title={isError ? statusText : label}
-                className={`group flex h-10 w-full min-w-0 items-center gap-2 rounded-xl px-2.5 text-left outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
-                  isSelected
-                    ? "bg-white/[0.12] font-medium text-neutral-100"
-                    : isConfigured
-                      ? "bg-white/[0.06] text-neutral-200 hover:bg-white/[0.1]"
-                      : "bg-white/[0.03] text-neutral-400 hover:bg-white/[0.07] hover:text-neutral-200"
-                }`}
-              >
-                <ProviderLogo providerId={tab.id} size={15} />
-                <span className="min-w-0 flex-1 truncate text-[11px]">
-                  {label}
-                </span>
-                {isConfigured && (
-                  <span
-                    aria-hidden="true"
-                    className={`size-1.5 shrink-0 rounded-full ${dotClass}`}
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <ProviderSelectorGrid
+          providers={displayedProviders}
+          selectedId={
+            customFormMode?.mode === "edit"
+              ? customFormMode.provider?.id
+              : customFormMode
+                ? null
+                : active?.id
+          }
+          configuredIds={configuredIds}
+          verifications={verifications}
+          onSelect={handleSelectProvider}
+          t={t}
+        />
       ) : !customFormMode ? (
         <div className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-neutral-900 px-4 py-8 text-center">
           <p className="text-xs text-neutral-400">
@@ -338,6 +395,21 @@ export default function ProviderSettings({ activeProviderId = null }) {
     </div>
   );
 }
+
+ProviderSelectorGrid.propTypes = {
+  providers: PropTypes.arrayOf(
+    PropTypes.shape({
+      id: PropTypes.string.isRequired,
+      label: PropTypes.string,
+      labelKey: PropTypes.string,
+    }),
+  ).isRequired,
+  selectedId: PropTypes.string,
+  configuredIds: PropTypes.arrayOf(PropTypes.string),
+  verifications: PropTypes.instanceOf(Map),
+  onSelect: PropTypes.func,
+  t: PropTypes.func.isRequired,
+};
 
 ProviderSettings.propTypes = {
   activeProviderId: PropTypes.string,
