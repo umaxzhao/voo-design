@@ -33,6 +33,22 @@ describe("parseSkillPreview", () => {
     ]);
   });
 
+  it("keeps nested balanced parentheses in a link destination", () => {
+    const [block] = parseSkillPreview("[Foo](https://example.com/Foo_(bar_(baz)))");
+    expect(block.segments).toEqual([
+      { type: "link", label: "Foo", href: "https://example.com/Foo_(bar_(baz))" },
+    ]);
+  });
+
+  it("ignores spaces around a link destination", () => {
+    const [block] = parseSkillPreview("See [docs]( https://example.com/a ) now");
+    expect(block.segments).toEqual([
+      { type: "text", text: "See " },
+      { type: "link", label: "docs", href: "https://example.com/a" },
+      { type: "text", text: " now" },
+    ]);
+  });
+
   it("links a destination that carries a title", () => {
     const [block] = parseSkillPreview('See [docs](https://example.com/a "Docs") now');
     expect(block.segments).toEqual([
