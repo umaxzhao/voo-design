@@ -1941,10 +1941,13 @@ impl Document {
         if roots.is_empty() { return Snap::default(); }
         let subtree = self.subtree_ids(&roots);
         let bounds: Vec<&Node> = self.nodes.iter().filter(|node| roots.contains(&node.id)).collect();
-        let left = bounds.iter().map(|node| node.x).fold(f32::INFINITY, f32::min);
-        let top = bounds.iter().map(|node| node.y).fold(f32::INFINITY, f32::min);
-        let right = bounds.iter().map(|node| node.x + node.width).fold(f32::NEG_INFINITY, f32::max);
-        let bottom = bounds.iter().map(|node| node.y + node.height).fold(f32::NEG_INFINITY, f32::max);
+        // Snap the painted box: a rotated layer's stored rect is not what the
+        // user sees or aims at.
+        let boxes: Vec<(f32, f32, f32, f32)> = bounds.iter().map(|node| node.visual_box()).collect();
+        let left = boxes.iter().map(|b| b.0).fold(f32::INFINITY, f32::min);
+        let top = boxes.iter().map(|b| b.1).fold(f32::INFINITY, f32::min);
+        let right = boxes.iter().map(|b| b.0 + b.2).fold(f32::NEG_INFINITY, f32::max);
+        let bottom = boxes.iter().map(|b| b.1 + b.3).fold(f32::NEG_INFINITY, f32::max);
         let mut targets_x = vec![0.0, self.width / 2.0, self.width];
         let mut targets_y = vec![0.0, self.height / 2.0, self.height];
         // Spans along each axis, used for equal-spacing detection.
@@ -1952,10 +1955,11 @@ impl Document {
         let mut spans_y: Vec<(f32, f32)> = vec![(0.0, self.height)];
         for node in &self.nodes {
             if !node.visible || node.opacity <= 0.0 || subtree.contains(&node.id) { continue; }
-            targets_x.extend([node.x, node.x + node.width / 2.0, node.x + node.width]);
-            targets_y.extend([node.y, node.y + node.height / 2.0, node.y + node.height]);
-            spans_x.push((node.x, node.x + node.width));
-            spans_y.push((node.y, node.y + node.height));
+            let (x, y, width, height) = node.visual_box();
+            targets_x.extend([x, x + width / 2.0, x + width]);
+            targets_y.extend([y, y + height / 2.0, y + height]);
+            spans_x.push((x, x + width));
+            spans_y.push((y, y + height));
         }
         // (distance, adjustment, snapped target line)
         let best_edge = |edges: [f32; 3], targets: &[f32]| -> Option<(f32, f32, f32)> {
@@ -2032,10 +2036,11 @@ impl Document {
             .collect();
         if roots.is_empty() { return snap; }
         let bounds: Vec<&Node> = self.nodes.iter().filter(|node| roots.contains(&node.id)).collect();
-        let left = bounds.iter().map(|node| node.x).fold(f32::INFINITY, f32::min);
-        let top = bounds.iter().map(|node| node.y).fold(f32::INFINITY, f32::min);
-        let right = bounds.iter().map(|node| node.x + node.width).fold(f32::NEG_INFINITY, f32::max);
-        let bottom = bounds.iter().map(|node| node.y + node.height).fold(f32::NEG_INFINITY, f32::max);
+        let boxes: Vec<(f32, f32, f32, f32)> = bounds.iter().map(|node| node.visual_box()).collect();
+        let left = boxes.iter().map(|b| b.0).fold(f32::INFINITY, f32::min);
+        let top = boxes.iter().map(|b| b.1).fold(f32::INFINITY, f32::min);
+        let right = boxes.iter().map(|b| b.0 + b.2).fold(f32::NEG_INFINITY, f32::max);
+        let bottom = boxes.iter().map(|b| b.1 + b.3).fold(f32::NEG_INFINITY, f32::max);
         let grid_adjust = |edges: [f32; 3]| -> Option<f32> {
             let mut best: Option<(f32, f32)> = None;
             for edge in edges {
@@ -3106,6 +3111,32 @@ mod tests {
         let grid = document.snap_move_to_grid(&ids, 4.0, 6.0, 6.0, 0.0);
         assert_eq!(grid.dx, plain.dx);
         assert_eq!(grid.dy, plain.dy);
+    }
+
+    #[test]
+    fn snapping_uses_the_box_a_rotated_layer_paints() {
+        let mut document = Document::new(800.0, 600.0);
+        let rotated = document.add(Node::rect(0.0, 0.0, 100.0, 20.0));
+        document.set_rotation(&rotated, 90.0).unwrap();
+        document.add(Node::rect(60.0, 0.0, 10.0, 10.0));
+        // The layer paints x 40..60, so its right edge already meets the
+        // sibling at 60. Its stored rect (0..100) must not claim the page edge.
+        let snap = document.snap_move(&HashSet::from([rotated]), 0.0, 0.0, 6.0);
+        assert!(snap.guides.iter().any(|guide| guide.vertical
+            && (guide.position - 60.0).abs() < 0.001), "{:?}", snap.guides);
+        assert!(!snap.guides.iter().any(|guide| guide.vertical
+            && (guide.position - 0.0).abs() < 0.001), "{:?}", snap.guides);
+    }
+
+    #[test]
+    fn grid_snapping_measures_a_rotated_layer_by_its_painted_box() {
+        let mut document = Document::new(800.0, 600.0);
+        let rotated = document.add(Node::rect(0.0, 0.0, 100.0, 20.0));
+        document.set_rotation(&rotated, 45.0).unwrap();
+        // The painted box starts at 7.57, whose left edge is 0.57 from the
+        // grid line at 7. The stored rect starts at 0 and would hide that.
+        let snap = document.snap_move_to_grid(&HashSet::from([rotated]), 0.0, 0.0, 1.0, 7.0);
+        assert!((snap.dx - (-0.574)).abs() < 0.01, "{:?}", snap.dx);
     }
 
     #[test]
