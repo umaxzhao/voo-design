@@ -21,7 +21,7 @@ it.each([
   const menu = DesignBotMenu({
     activeBotId: "general", onSelect: vi.fn(), onClose: vi.fn(), t: (key) => key,
   });
-  const buttons = Array.from({ length: 4 }, () => ({ focus: vi.fn() }));
+  const buttons = Array.from({ length: 4 }, () => ({ focus: vi.fn(), scrollIntoView: vi.fn() }));
   menu.ref.current = { querySelectorAll: () => buttons };
   vi.stubGlobal("document", { activeElement: buttons[1] });
   try {
@@ -29,6 +29,10 @@ it.each([
     menu.props.onKeyDown(event);
 
     expect(buttons[next].focus).toHaveBeenCalledTimes(1);
+    expect(buttons[next].focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(buttons[next].scrollIntoView).toHaveBeenCalledWith({
+      block: "nearest", inline: "nearest", container: "nearest",
+    });
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
     expect(event.stopPropagation).toHaveBeenCalledTimes(1);
   } finally {

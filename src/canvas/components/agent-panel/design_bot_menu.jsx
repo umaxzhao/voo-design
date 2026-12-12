@@ -7,6 +7,11 @@ import { useDockDesignBots } from "./use_active_design_bot.js";
 import { closeMenuOnTab } from "../editor_menu_navigation.js";
 import EditorTooltip from "../editor_tooltip.jsx";
 
+function focusMenuItem(item) {
+  item?.focus({ preventScroll: true });
+  item?.scrollIntoView?.({ block: "nearest", inline: "nearest", container: "nearest" });
+}
+
 /** Compact popover for switching the active Design Bot from the panel header. */
 export default function DesignBotMenu({
   activeBotId,
@@ -26,8 +31,7 @@ export default function DesignBotMenu({
     const selected =
       menu.querySelector('[role="menuitemradio"][aria-checked="true"]') ??
       menu.querySelector('[role="menuitemradio"]');
-    selected?.focus({ preventScroll: true });
-    selected?.scrollIntoView?.({ block: "nearest", inline: "nearest", container: "nearest" });
+    focusMenuItem(selected);
 
     const dismiss = (event) => {
       if (
@@ -67,7 +71,7 @@ export default function DesignBotMenu({
           ? options.length - 1
           : (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) %
             options.length;
-    options[next]?.focus();
+    focusMenuItem(options[next]);
   };
 
   return (
