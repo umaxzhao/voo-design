@@ -36,6 +36,10 @@ dictionary, this page is the long form.
   find 海报).
 - Matches are highlighted, and results are ranked: exact name, then prefix, then name
   hit, then description-only.
+- Settled searches that matched something are remembered (five at most) and shown as
+  **Recent searches** (`agent.skills.recentSearches`) under the empty field; click one
+  to run it again, or **Clear history** (`agent.skills.clearHistory`) to forget them all.
+  Repeats are folded: case, accents, width and word order do not create a second entry.
 - No results shows the empty state (`agent.skills.searchEmpty`) with **Clear filters**
   (`agent.skills.clearFilters`) and **Show all sources** (`agent.skills.showAllSources`);
   `Escape` clears the search and returns focus to the field.
@@ -70,7 +74,7 @@ dictionary, this page is the long form.
 
 ## Known limits
 
-- No pinyin or fuzzy search, no search history, no drag-to-reorder or pinning.
+- No pinyin or fuzzy search, no drag-to-reorder or pinning.
 - Long lists render 100 rows per page with a **Show more** button.
 - The house skill context is 11,810 B, above the 9-10 KiB target; see
   `voo-design-skill-reference.md` for the evidence.

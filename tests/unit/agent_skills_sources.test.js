@@ -1716,6 +1716,15 @@ describe("skills documentation", () => {
       expect(zh[key], key).toBeTruthy();
     }
   });
+
+  it("describes the recent-search list instead of listing it as missing", () => {
+    const guide = fs.readFileSync(new URL("../../docs/skills-guide.md", import.meta.url), "utf8");
+    // The panel remembers settled searches and offers Recent searches / Clear
+    // history, so the guide must document it and must not call it a limit.
+    expect(guide).toContain("agent.skills.recentSearches");
+    expect(guide).toContain("agent.skills.clearHistory");
+    expect(guide).not.toMatch(/no search history/i);
+  });
 });
 
 describe("source badges", () => {
