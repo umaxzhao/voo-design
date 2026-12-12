@@ -4,7 +4,7 @@ import { AI_GEN_TYPES } from "./welcome_constants.js";
 import { openSignIn as openSignInAction } from "../agent-panel/sign_in.js";
 import { guestHintNeedsAccount } from "../agent-panel/guest_hints.js";
 import { resolvedErrorCode } from "../../error_text.js";
-import { VOO_TRIAL_MODEL_ID } from "../onboarding/account_defaults.js";
+import { isVooTrialModel } from "../onboarding/account_defaults.js";
 
 /**
  * Whether a signed-out visitor's free trial is known to be used up.
@@ -15,8 +15,7 @@ import { VOO_TRIAL_MODEL_ID } from "../onboarding/account_defaults.js";
 function trialIsSpent(modelId, { signedIn, creditsBalance } = {}) {
   if (signedIn) return false;
   if (typeof creditsBalance !== "number" || creditsBalance > 0) return false;
-  const id = String(modelId ?? "");
-  return id === VOO_TRIAL_MODEL_ID || id.endsWith(`::${VOO_TRIAL_MODEL_ID}`);
+  return isVooTrialModel(modelId);
 }
 
 export function useWelcomePromptSubmit({

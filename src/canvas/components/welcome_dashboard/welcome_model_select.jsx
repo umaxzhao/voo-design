@@ -3,7 +3,7 @@ import { openAgentModelSettings } from "../agent-panel/model-settings.js";
 import { openSignIn } from "../agent-panel/sign_in.js";
 import { useUserStore } from "../../store/user_store.js";
 import { PROVIDER_ID } from "../../../shared/providers.js";
-import { VOO_TRIAL_MODEL_ID } from "../onboarding/account_defaults.js";
+import { isVooTrialModel } from "../onboarding/account_defaults.js";
 import PropTypes from "prop-types";
 import FlatSelect from "../flat_select.jsx";
 import { ProviderLogo } from "../provider_icons.jsx";
@@ -72,17 +72,17 @@ export default function WelcomeModelSelect({
   // in the list, so the trigger shows only its placeholder; without this hint
   // the guest cannot tell that the model needs an account, and the agent panel
   // already offers the same next step.
+  const trialSelected = isVooTrialModel(selectedModel);
+  const selectedOption = options.find((option) => option.value === selectedModel)
+    ?? (trialSelected ? options.find((option) => isVooTrialModel(option.value)) : undefined);
   const selectedNeedsAccount =
     !signedIn &&
     String(selectedModel ?? "").startsWith(`${PROVIDER_ID.CREDITS}::`) &&
-    !String(selectedModel).endsWith(`::${VOO_TRIAL_MODEL_ID}`) &&
-    !options.some((option) => option.value === selectedModel);
+    !trialSelected &&
+    !selectedOption;
   // The trial is the only VOO Cloud route a guest can run, and this screen has
   // no balance line: once it is spent the picker is the one place that can say
   // so before a submit that cannot succeed. The agent panel shows it already.
-  const trialSelected =
-    String(selectedModel ?? "").endsWith(`::${VOO_TRIAL_MODEL_ID}`) ||
-    selectedModel === VOO_TRIAL_MODEL_ID;
   const trialSpent =
     !signedIn &&
     trialSelected &&
@@ -101,7 +101,7 @@ export default function WelcomeModelSelect({
   return (
     <>
       <FlatSelect
-        value={options.some(option => option.value === selectedModel) ? selectedModel : ""}
+        value={selectedOption?.value ?? ""}
         onChange={onSelectModel}
         label={label}
         placeholder={t("agent.selectModel")}

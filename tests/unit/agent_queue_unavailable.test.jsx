@@ -149,6 +149,11 @@ describe("free trial quota and guest error hints", () => {
     expect(html).toContain('data-testid="agent-credits-balance"');
   });
 
+  it("does not label another provider's same-named model as the trial when signed in", () => {
+    const html = render({ shownModelId: "custom::voo-trial", creditsBalance: 42, signedIn: true });
+    expect(html).not.toContain('data-testid="agent-credits-balance"');
+  });
+
   it("hides the balance for a paid model", () => {
     const html = render({ shownModelId: "claude:claude-opus-5-5", creditsBalance: 42 });
     expect(html).not.toContain('data-testid="agent-credits-balance"');

@@ -11,9 +11,10 @@ import {
   VOO_COMPANION_LLM,
   getCatalogModelById,
 } from "../../../shared/local_engine_contract.js";
-import { ANTIGRAVITY_TEXT_MODELS } from "../../../shared/providers.js";
+import { ANTIGRAVITY_TEXT_MODELS, PROVIDER_ID } from "../../../shared/providers.js";
 import { getDiscoveredModels } from "./model_discovery.js";
 import { customModelGroups } from "../../agent/custom-model-groups.js";
+import { isVooTrialModel } from "../onboarding/account_defaults.js";
 
 /** Available CLI agent model groups for selection. */
 export const CLI_MODEL_GROUPS = [
@@ -105,14 +106,31 @@ export function getModelDisplayParts(modelId, groups = availableModelGroups()) {
       modelName: "Flash",
       tier: "",
     };
+  const partsFor = (group, model) => ({
+    providerId: platformProviderId(group.cliId),
+    platformName: group.name,
+    ...splitModelLabel(model.label),
+  });
+  // An exact entry always wins, so a provider that reuses the trial name keeps
+  // its own label; only then may the bare and routed trial ids stand in for
+  // each other.
   for (const group of groups) {
     const model = group.models.find((entry) => entry.id === modelId);
-    if (model)
-      return {
-        providerId: platformProviderId(group.cliId),
-        platformName: group.name,
-        ...splitModelLabel(model.label),
-      };
+    if (model) return partsFor(group, model);
+  }
+  if (isVooTrialModel(modelId)) {
+    for (const group of groups) {
+      const model = group.models.find((entry) => isVooTrialModel(entry.id));
+      if (model) return partsFor(group, model);
+    }
+    // The composer pill resolves the id without the VOO Cloud group the
+    // picker builds at runtime; the trial still has one public name.
+    return {
+      providerId: platformProviderId(PROVIDER_ID.CREDITS),
+      platformName: "VOO Cloud",
+      modelName: "Test Model",
+      tier: "",
+    };
   }
   if (String(modelId).startsWith("api:")) {
     const [, encodedProvider, ...rest] = String(modelId).split(":");

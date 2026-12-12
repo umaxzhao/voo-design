@@ -47,9 +47,26 @@ import { DEFAULT_AGENT_MODEL } from "../../../shared/agent-defaults.js";
  */
 export const VOO_TRIAL_MODEL_ID = "voo-trial";
 
+/** Accept the bare trial id and its VOO Cloud route. Other providers can reuse the name. */
+export function isVooTrialModel(modelId) {
+  return modelId === VOO_TRIAL_MODEL_ID || modelId === `${PROVIDER_ID.CREDITS}::${VOO_TRIAL_MODEL_ID}`;
+}
+
 /** Default VOO Cloud models applied automatically after signing into VOO Cloud. */
 export const VOO_CLOUD_DEFAULT_LLM_MODEL_ID = VOO_TRIAL_MODEL_ID;
 export const VOO_CLOUD_DEFAULT_AGENT_MODEL = `${PROVIDER_ID.CREDITS}::${VOO_CLOUD_DEFAULT_LLM_MODEL_ID}`;
+/**
+ * VOO Cloud agent ids that used to be the default and are no longer offered.
+ *
+ * A stored one is a leftover, not a choice: the picker no longer lists it, so
+ * a surface that read it as a deliberate selection would start on a model the
+ * visitor cannot even see. Every surface that picks a default treats it like
+ * an unset model, and keeps the list here so they cannot drift apart.
+ */
+export const RETIRED_VOO_CLOUD_AGENT_MODELS = Object.freeze([
+  `${PROVIDER_ID.CREDITS}::deepseek-flash`,
+]);
+
 export const VOO_CLOUD_DEFAULT_IMAGE_PROVIDER_ID = PROVIDER_ID.OPENAI;
 export const VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID = "gpt-image-2.5-sunburst";
 export const VOO_CLOUD_DEFAULT_VIDEO_PROVIDER_ID = PROVIDER_ID.VOLCENGINE;
