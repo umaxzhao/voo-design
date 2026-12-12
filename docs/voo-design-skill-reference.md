@@ -6,8 +6,8 @@ house aesthetic prompt injected into every agent turn (see `formatEnabledSkillsP
 
 ## Current size
 
-11,810 bytes / 134 lines (v4.6). The per-turn prompt (VOO Design + up to 3 selected skills)
-is about 14 KB in the default install.
+10,165 bytes / 105 lines (v4.6). The per-turn prompt (VOO Design + up to 3 selected skills)
+is about 12.4 KB in the default install.
 
 ## Section bytes
 
@@ -20,59 +20,50 @@ is about 14 KB in the default install.
 | 2. One art direction, then obey it | 161 |
 | 3. Reference → decompose → assign a medium | 1,582 |
 | 4. Compose in layers, not framed photos | 1,489 |
-| 5. Frame safety (the #1 failure) | 1,017 |
+| 5. Frame safety (the #1 failure) | 614 |
 | 6. Skeleton rules | 795 |
-| 7. Format playbooks | 1,422 |
-| 8. Signature moves (pick 2–3, rotate) | 802 |
+| 7. Format playbooks | 1,274 |
+| 8. Signature moves (pick 2–3, rotate) | 483 |
 | 9. Copy | 420 |
-| 10. Self-audit before answering | 775 |
 
-Each row counts UTF-8 bytes including the section's trailing newline, so the rows sum to
-the 11,810-byte total.
+Each row counts UTF-8 bytes including the section's trailing newline (the last section has
+none), so the rows sum to the 10,165-byte total.
 
 ## Redundancy notes
 
 - Cross-check against every other default skill and every `docs/*.md` file (normalised,
   line by line): **0 duplicated lines**. The skill is not restating existing documentation.
-- Remaining redundancy is internal: section 10 restates rules from sections 4–9, and the
-  section 5 HTML skeleton repeats rules already given in prose.
+- The trim below removed the two internal repeats the earlier version carried: the HTML
+  skeleton example in section 5 (its rules stay in prose) and section 10, which restated
+  sections 4–9 as a checklist. Every remaining section states its rules once.
 
-## Externalisation / trim attempts (all reverted)
+## Trim history
 
-Candidates and measured outcome, using `tests/unit/canvas_agent_local_context.test.js`
-(32K local-context compaction retry) as the regression check:
+The current content is the trim from `0bdd533cd` (10,165 B), re-applied after the
+local-context retry was fixed. The original revert (`af68b9128`) was caused by the retry,
+not by the content:
 
-| Removed | New size | Regression test |
+| Variant | Size | `canvas_agent_local_context` |
 |---|---:|---|
-| Section 10 self-audit + HTML example + compressed sections 7–8 | 10,067 B | fails (`seenLengths[2] < seenLengths[1]`, both 12135) |
-| HTML skeleton example only | 11,287 B | fails |
+| Full content | 11,810 B | passes |
+| Section 10 self-audit + HTML example + compressed sections 7–8 | 10,165 B | failed before `aae1eb74c` (`seenLengths[2] < seenLengths[1]`, both 12135); passes now |
+| HTML skeleton example only | 11,287 B | failed before `aae1eb74c` |
 
-The candidate sizes were recorded as JavaScript string lengths before the byte fix; they are
-indicative sizes of the trimmed variants, not UTF-8 byte counts of the shipped skill.
+`trimMessagesForLocalContext` used to cap the system prompt at a fixed 10K, so a pruned base
+below that boundary made the retry repeat an identical prompt length. `aae1eb74c` caps the
+system prompt to the remaining retry budget instead, so the retry shrinks any base and the
+test now expresses the real contract (a smaller prompt on retry) rather than a fixed size.
 
-The test is prompt-size sensitive: once the pruned base shrinks below a boundary, the retry
-produces an identical prompt length. Any removal from the skill moves that boundary, so
-shortening the skill is not safe under this check, regardless of how small the removed text is.
+A same-prompt A/B on the local Qwen 4 model (2 styles, full vs the trimmed text) showed no
+visible quality collapse. Two samples cannot prove no degradation, so the regression test
+and the full suite remain the binding evidence.
 
-A same-prompt A/B on the local Qwen 4 model (2 styles, full vs 10,067 B) showed no visible
-quality collapse, but two samples cannot prove no degradation, and the regression test is
-the binding criterion. The content therefore stays inline at 11,810 B.
+## Decision: within the 9-10KB target
 
-## Decision: how to reach the 9-10KB target
-
-The context is 11,810 B against a 9-10 KiB target (9,216-10,240 B), i.e. 1,570 B over the
-upper bound. Three options, with their cost and evidence:
-
-| Option | Size | Cost | Evidence |
-|---|---:|---|---|
-| A. Keep 11,810 B | 11,810 B | Stays over target by 1,570 B; no functional risk. | Full suite green apart from unrelated upstream failures; no prompt change. |
-| B. Externalise part of the content | 10,067 B candidate | The model no longer sees the removed guidance at generation time (docs are not injected). Every removal, even the 416 B HTML example, breaks the local-context regression. | Trim to 10,067 B: `canvas_agent_local_context` fails with `expected 12135 to be less than 12135`. Remove only the HTML example (11,287 B): same failure. Exact line duplication against docs/other skills: 0. |
-| C. Accept the regression for a smaller context | 10,067 B (or less) | `trimMessagesForLocalContext` retry no longer shrinks an overflowing prompt; the test must be updated or the behaviour fixed. | A/B on Qwen 4, 2 styles, full vs 10,067 B: no visible quality collapse, but 2 samples cannot prove no degradation. |
-
-Recommendation: A until the compaction retry is understood or fixed. B is the least
-attractive: it loses guidance without fixing the underlying retry behaviour, and the only
-measured effect is a regression. C becomes reasonable once the retry boundary is fixed and
-the test can express the real contract (a smaller prompt on retry) instead of a fixed size.
+The context is 10,165 B against a 9-10 KiB target (9,216-10,240 B), inside the budget with
+75 B of headroom. Keeping it there is now enforced: `scripts/check-skills-list.mjs` fails
+when `deltaToTarget` is non-zero, and `tests/unit/check_skills_list_cli.test.js` asserts the
+same budget.
 
 Reproduce the numbers: `node scripts/check-skills-list.mjs --context-size` prints the current
 size and gap; `node scripts/check-skills-list.mjs --diff` prints what changed since the last
@@ -115,9 +106,10 @@ Variants:
   browser/global find, focuses the search field and selects its text; it yields while an IME
   is composing. The field is also reachable with Tab, and Escape clears it (the panel stays
   open).
-- **Undo after removal** (not implemented): removing a skill is immediate and only announced;
-  an undo would need to keep the removed entry and its external pack state for a few seconds
-  and offer an Undo action in the notice.
+- **Undo after removal** (implemented): removing a skill is immediate, but the notice
+  keeps the removed entry, its index and the external pack state for a few seconds
+  (`UNDO_REMOVE_MS`) and offers **Undo** (`agent.skills.undoRemove`). Restoring puts the
+  row back at its old position and announces `agent.skills.removeUndone`.
 - **Custom group order** (implemented): the order is stored in `agent.skillGroupOrder` and
   changed with the up/down buttons on each group header. Dragging the headers is an optional
   alternative only; the buttons already work from the keyboard.

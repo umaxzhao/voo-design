@@ -529,19 +529,52 @@ function exportSkillBase(name) {
   return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(stem) ? `skill-${base}` : base;
 }
 
+function needsExportNumber(base, count, bases) {
+  return count > 1 || bases.some((other) => other.startsWith(`${base}-`));
+}
+
+// Assign consecutive slots in list order, skipping other skills' own bases.
+function numberedExportBases(base, count, reserved) {
+  const names = [];
+  for (let next = 1; names.length < count; next += 1) {
+    const candidate = `${base}-${next}`;
+    if (!reserved.has(candidate)) names.push(candidate);
+  }
+  return names;
+}
+
 /** File name for an exported skill: sanitised, Windows-safe and collision-free. */
 export function exportSkillFileName(skill, skills = []) {
   // Group by the final base, not the raw name: "Poster" and "poster", or
   // "Swiss Grid!" and "swiss-grid", share one file on most file systems.
   const safe = exportSkillBase(skill?.name);
   const list = Array.isArray(skills) ? skills : [];
-  const sameName = list.filter((item) => exportSkillBase(item?.name) === safe);
-  if (sameName.length > 1) {
-    const index = sameName.findIndex((item) => item?.id === skill?.id);
-    // A skill missing from the list takes the next free slot instead of "-0".
-    return `${safe}-${index < 0 ? sameName.length + 1 : index + 1}.md`;
+  const bases = list.map((item) => exportSkillBase(item?.name));
+  const sameName = list.filter((_, index) => bases[index] === safe);
+  // Skills without an id are only themselves: matching on undefined === undefined
+  // would hand two id-less skills the same slot and one export would overwrite
+  // the other.
+  const isSameSkill = (item) => item === skill || (skill?.id != null && item?.id === skill.id);
+  // Another skill's own base is reserved: "Same" next to a skill called
+  // "same-1" must not export to same-1.md, even when it is the only "Same".
+  const reserved = new Set(bases.filter((base) => base !== safe));
+  // A skill outside the list also collides with a single matching row.
+  const needsNumber =
+    needsExportNumber(safe, sameName.length, bases) ||
+    (sameName.length === 1 && !isSameSkill(sameName[0]));
+  if (!needsNumber) {
+    // An unlisted base like "same-3" may already be a numbered export of "same".
+    const parent = sameName.length === 0 && safe.match(/^(.+)-[1-9]\d*$/)?.[1];
+    if (!parent || !reserved.has(parent)) return `${safe}.md`;
+    const count = bases.filter((base) => base === parent).length;
+    if (!needsExportNumber(parent, count, bases) || !numberedExportBases(parent, count, reserved).includes(safe)) {
+      return `${safe}.md`;
+    }
   }
-  return `${safe}.md`;
+  // A skill missing from the list takes the next free slot.
+  const index = sameName.findIndex(isSameSkill);
+  const slot = index < 0 ? sameName.length : index;
+  return `${numberedExportBases(safe, slot + 1, reserved)[slot]}.md`;
 }
 
 /**
@@ -646,6 +679,32 @@ export function updateSkill(skills, id, patch) {
 export function uninstallSkill(skills, id) {
   const list = Array.isArray(skills) ? skills : [];
   return list.some((skill) => skill?.id === id) ? list.filter((skill) => skill?.id !== id) : list;
+}
+
+/** How long the panel offers to undo a removal. */
+export const UNDO_REMOVE_MS = 6000;
+
+/**
+ * Removes one skill and returns everything an undo needs: the entry, its
+ * index and the external pack state it clears. An unknown id is a no-op.
+ */
+export function beginSkillRemoval(skills, id, externalPacks) {
+  const list = Array.isArray(skills) ? skills : [];
+  const index = list.findIndex((skill) => skill?.id === id);
+  if (index === -1) return { skills: list, undo: null };
+  return {
+    skills: list.filter((skill) => skill?.id !== id),
+    undo: { skill: list[index], index, externalPacks },
+  };
+}
+
+/** Puts the stashed skill back at its old index and restores the pack state. */
+export function undoSkillRemoval(skills, undo) {
+  const list = Array.isArray(skills) ? skills : [];
+  if (!undo?.skill) return { skills: list, externalPacks: undefined };
+  const next = list.slice();
+  next.splice(Math.min(Math.max(undo.index ?? next.length, 0), next.length), 0, undo.skill);
+  return { skills: next, externalPacks: undo.externalPacks };
 }
 
 /**

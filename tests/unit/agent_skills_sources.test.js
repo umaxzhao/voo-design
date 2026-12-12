@@ -6,6 +6,7 @@ import {
   DESIGN_SKILL_PRESETS,
   EXTERNAL_SKILL_PACKAGES,
   announcementText,
+  beginSkillRemoval,
   classifyAgentSkills,
   clearExternalPackForSkill,
   exportSkillFileName,
@@ -48,6 +49,7 @@ import {
   shouldSubmitOnEnter,
   SKILL_SOURCE_COLORS,
   sliceSkillsForRender,
+  undoSkillRemoval,
   uninstallSkill,
   updateSkill,
   validateSkillFields,
@@ -555,6 +557,36 @@ describe("filterSkillsList", () => {
     expect(result.visibleCustomSkills).toEqual(customSkills);
     expect(result.visiblePacks).toEqual(packs);
     expect(result.empty).toBe(false);
+  });
+});
+
+describe("skill removal undo", () => {
+  const skills = [
+    { id: "a", name: "A" },
+    { id: "b", name: "B" },
+    { id: "c", name: "C" },
+  ];
+
+  it("stashes the removed skill, its index and the pack state", () => {
+    const packs = { pack: { status: "installed" } };
+    const { skills: remaining, undo } = beginSkillRemoval(skills, "b", packs);
+
+    expect(remaining.map((skill) => skill.id)).toEqual(["a", "c"]);
+    expect(undo).toMatchObject({ index: 1, skill: { id: "b" }, externalPacks: packs });
+  });
+
+  it("restores the skill at its old position and the pack state", () => {
+    const packs = { pack: { status: "installed" } };
+    const { skills: remaining, undo } = beginSkillRemoval(skills, "b", packs);
+    const restored = undoSkillRemoval(remaining, undo);
+
+    expect(restored.skills.map((skill) => skill.id)).toEqual(["a", "b", "c"]);
+    expect(restored.externalPacks).toEqual(packs);
+  });
+
+  it("is a no-op for an unknown id or a spent undo", () => {
+    expect(beginSkillRemoval(skills, "missing", {}).undo).toBeNull();
+    expect(undoSkillRemoval(skills, null).skills).toBe(skills);
   });
 });
 
@@ -1380,6 +1412,54 @@ describe("exportSkillFileName", () => {
     ];
     expect(exportSkillFileName({ id: "x", name: "Same" }, list)).toBe("same-3.md");
   });
+
+  it("distinguishes skills without IDs by reference when their export names collide", () => {
+    const list = [{ name: "Swiss Grid" }, { name: "swiss-grid!" }];
+    expect(exportSkillFileName(list[0], list)).toBe("swiss-grid-1.md");
+    expect(exportSkillFileName(list[1], list)).toBe("swiss-grid-2.md");
+    expect(exportSkillFileName({ name: "Swiss Grid" }, list)).toBe("swiss-grid-3.md");
+    expect(exportSkillFileName(list[1], [list[0]])).toBe("swiss-grid-2.md");
+  });
+
+  it("reserves the only matching row's file when exporting a skill outside the list", () => {
+    const list = [{ id: "a", name: "Swiss Grid" }];
+    expect(exportSkillFileName(list[0], list)).toBe("swiss-grid.md");
+    expect(exportSkillFileName({ id: "b", name: "swiss-grid!" }, list)).toBe("swiss-grid-2.md");
+  });
+
+  it("keeps an unlisted skill from reusing a numbered export already assigned to the list", () => {
+    const list = [
+      { id: "a", name: "Same" },
+      { id: "b", name: "Same" },
+      { id: "c", name: "same-1" },
+    ];
+    expect(exportSkillFileName(list[1], list)).toBe("same-3.md");
+    expect(exportSkillFileName({ id: "x", name: "Same 3" }, list)).toBe("same-3-1.md");
+    expect(exportSkillFileName({ id: "y", name: "Same 4" }, list)).toBe("same-4.md");
+  });
+
+  it("never hands out a name another skill already exports to", () => {
+    // "Same" twice disambiguates to same-1 / same-2, but a third skill whose
+    // own name sanitises to "same-1" would overwrite the first export. The
+    // synthetic numbered names yield to a real base name.
+    const skills = [
+      { id: "a", name: "Same" },
+      { id: "b", name: "Same" },
+      { id: "c", name: "same-1" },
+    ];
+    const files = skills.map((skill) => exportSkillFileName(skill, skills));
+    expect(files).toEqual(["same-2.md", "same-3.md", "same-1.md"]);
+    expect(new Set(files).size).toBe(files.length);
+    // Two collision families still never cross: each numbers past the other.
+    const mixed = [
+      { id: "d", name: "Swiss Grid" },
+      { id: "e", name: "swiss-grid" },
+      { id: "f", name: "swiss grid 1" },
+      { id: "g", name: "swiss grid 2" },
+    ];
+    const mixedFiles = mixed.map((skill) => exportSkillFileName(skill, mixed));
+    expect(new Set(mixedFiles).size).toBe(mixedFiles.length);
+  });
 });
 
 describe("normalizeStoredSkills", () => {
@@ -1768,6 +1848,7 @@ describe("skills documentation", () => {
     const requirements = [
       ["Search history / recent searches", ["resolveSearchHistory", "pushSearchHistory", "MAX_SEARCH_HISTORY"]],
       ["External pack update", ["setExternalSkillPackVersion", "packUpdateInfo", "packRefreshNotice"]],
+      ["Undo after removal", ["beginSkillRemoval", "undoSkillRemoval", "UNDO_REMOVE_MS"]],
     ];
     for (const [title, symbols] of requirements) {
       const line = doc.split("\n").find((entry) => entry.includes(`**${title}**`));
