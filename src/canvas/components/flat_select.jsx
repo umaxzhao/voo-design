@@ -125,6 +125,7 @@ export default function FlatSelect({
 
   const select = (opt) => {
     if (opt.disabled) return;
+    triggerRef.current?.focus();
     onChange?.(opt.value);
     setOpen(false);
   };

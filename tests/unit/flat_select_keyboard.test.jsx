@@ -27,6 +27,25 @@ const disabled = { value: "offline", label: "Offline", disabled: true };
 const options = ["alpha", disabled, { ...disabled, value: "busy" }, "beta"];
 
 describe("FlatSelect keyboard navigation", () => {
+  it("returns focus to the trigger when an option is activated", () => {
+    const focus = vi.fn();
+    const setOpen = vi.fn();
+    const onChange = vi.fn();
+    function Probe() {
+      useState.mockReturnValueOnce([true, setOpen]);
+      const select = FlatSelect({ options, value: "alpha", label: "Model", onChange });
+      const [trigger, menu] = select.props.children;
+      trigger.ref.current = { focus };
+      const items = React.Children.toArray(menu.props.children);
+      items.find((item) => item.key.endsWith("beta")).props.onClick();
+      return null;
+    }
+    renderToStaticMarkup(<Probe />);
+    expect(onChange).toHaveBeenCalledWith("beta");
+    expect(setOpen).toHaveBeenCalledWith(false);
+    expect(focus).toHaveBeenCalledOnce();
+  });
+
   it("jumps to enabled boundaries with Home and End without reselecting", () => {
     const list = [disabled, "alpha", "beta", { ...disabled, value: "busy" }];
     expect(pressArrow(list, "beta", "Home")).toEqual([["alpha"]]);
