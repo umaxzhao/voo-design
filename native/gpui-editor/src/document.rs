@@ -2298,6 +2298,10 @@ impl Document {
             let dy = 2.0 * (py - node.y) / node.height - 1.0;
             if dx * dx + dy * dy > 1.0 { return false; }
         }
+        if !seen.is_empty() && node.kind == "path" {
+            let (px, py) = node.to_local(x, y);
+            if !crate::boolean::point_in_polygons((px, py), &node_polygons(node)) { return false; }
+        }
         if !seen.insert(node.id.clone()) { return false; }
         // Each mask can share ancestors with the clipped layer. Only clipTo
         // visits carry over between calls.
@@ -4561,6 +4565,35 @@ mod tests {
         // The local top-left corner rotates to the top right. The other corners stay square.
         assert_eq!(document.hit_stack(69.0, 11.0), vec![background.clone()]);
         assert_eq!(document.hit_stack(31.0, 11.0), vec![clipped, background]);
+    }
+
+    #[test]
+    fn hit_testing_skips_unpainted_areas_of_a_path_mask() {
+        let mut document = Document::new(100.0, 100.0);
+        let background = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        let mut mask = Node::rect(10.0, 10.0, 80.0, 80.0);
+        mask.kind = "path".into();
+        mask.extra.insert("points".into(), serde_json::json!([
+            {"x": 0.0, "y": 0.0, "close": false},
+            {"x": 80.0, "y": 0.0, "close": false},
+            {"x": 80.0, "y": 80.0, "close": true}
+        ]));
+        mask.extra.insert("isMask".into(), Value::Bool(true));
+        let base = document.add(mask);
+        let clipped = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        document.set_clip_to(&clipped, Some(&base)).unwrap();
+
+        // The pen path paints one triangle; the other half of its bounding box
+        // is transparent and must not take the click.
+        assert_eq!(document.hit_test(70.0, 30.0).map(|node| &node.id), Some(&clipped));
+        assert_eq!(document.hit_test(20.0, 70.0).map(|node| &node.id), Some(&background));
+        assert_eq!(document.hit_stack(20.0, 70.0), vec![background.clone()]);
+
+        // Rotation follows the painted path, not the stored box.
+        let mask = document.nodes.iter_mut().find(|node| node.id == base).unwrap();
+        mask.extra.insert("rotation".into(), Value::from(90.0));
+        assert_eq!(document.hit_test(70.0, 70.0).map(|node| &node.id), Some(&clipped));
+        assert_eq!(document.hit_stack(30.0, 60.0), vec![background]);
     }
 
     #[test]
