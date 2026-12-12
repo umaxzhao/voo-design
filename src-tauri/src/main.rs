@@ -13,6 +13,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{Manager, State};
 
+mod cli_pipe;
 mod workspace;
 
 #[derive(Default)]
@@ -855,6 +856,7 @@ fn start_desktop_mcp_bridge(app: &tauri::AppHandle) {
         path.is_file().then_some(path)
     });
     let Some(script) = script else { return };
+    let handle = app.clone();
     std::thread::spawn(move || {
         let Some(node) = find_binary("node") else { return };
         let mut attempt: u32 = 0;
@@ -866,13 +868,25 @@ fn start_desktop_mcp_bridge(app: &tauri::AppHandle) {
             match command
                 .arg(&script)
                 .env("VOO_CLI_BRIDGE_PARENT_PID", std::process::id().to_string())
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
+                .arg("--tauri-pipe")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
                 .spawn()
             {
                 Ok(mut child) => {
                     let started = std::time::Instant::now();
                     eprintln!("[voo-bridge] started pid={} attempt={attempt}", child.id());
+                    let served = match (child.stdin.take(), child.stdout.take()) {
+                        (Some(input), Some(output)) => {
+                            handle.state::<cli_pipe::CliPipe>().serve(input, output)
+                        }
+                        _ => false,
+                    };
+                    if !served {
+                        // An incompatible child would otherwise keep running its
+                        // own listener while this supervisor waits forever.
+                        let _ = child.kill();
+                    }
                     let _ = child.wait();
                     let alive = started.elapsed();
                     eprintln!("[voo-bridge] exited after {:?}", alive);
@@ -1022,6 +1036,7 @@ fn launch_native_editor(app: &tauri::AppHandle) -> Result<Child, String> {
 
 fn main() {
     tauri::Builder::default()
+        .manage(cli_pipe::CliPipe::default())
         .manage(PendingVooFiles::default())
         .manage(ManagedEngine {
             child: Mutex::new(None),
@@ -1121,6 +1136,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            cli_pipe::cli_pipe_open,
+            cli_pipe::cli_pipe_send,
             desktop_platform,
             get_hardware_info,
             local_engine_status,

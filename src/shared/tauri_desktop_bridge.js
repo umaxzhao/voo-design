@@ -8,6 +8,8 @@
  * work identically to Electron.
  */
 
+import { createTauriLocalCli } from './tauri_local_cli.js';
+
 function tauriInvoke(cmd, args = {}, options) {
   return window.__TAURI_INTERNALS__.invoke(cmd, args, options);
 }
@@ -269,7 +271,7 @@ export function installTauriDesktopBridge() {
         exportAudit: () => tauriInvoke("mcp_gateway_request", { op: "exportAudit" }),
         checkCanvas: () => tauriInvoke("mcp_gateway_request", { op: "checkCanvas" }),
       },
-      localCli: {
+      localCli: createTauriLocalCli(tauriInvoke, {
         checkAll: async () => {
           const raw = await tauriInvoke("cli_check_all");
           const map = raw?.results && typeof raw.results === "object" ? raw.results : raw || {};
@@ -333,7 +335,7 @@ export function installTauriDesktopBridge() {
             version: entry?.version ?? null,
           };
         },
-      },
+      }),
     };
   }
 
