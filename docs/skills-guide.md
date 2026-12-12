@@ -78,5 +78,5 @@ dictionary, this page is the long form.
 
 - No pinyin or fuzzy search, no drag-to-reorder or pinning.
 - Long lists render 100 rows per page with a **Show more** button.
-- The house skill context is 11,810 B, above the 9-10 KiB target; see
-  `voo-design-skill-reference.md` for the evidence.
+- The house skill context is 10,165 B, inside the 9-10 KiB target; see
+  `voo-design-skill-reference.md` for the budget and the trim evidence.

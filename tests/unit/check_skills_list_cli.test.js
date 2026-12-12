@@ -55,7 +55,31 @@ it("--context-size reports UTF-8 bytes, not UTF-16 code units", () => {
     // its JavaScript string length; the 9-10 KiB target is defined in bytes.
     expect(bytes).toBeGreaterThan(VOO_DESIGN_SKILL_CONTENT.length);
     expect(contextSize.houseSkillBytes).toBe(bytes);
-    expect(contextSize.deltaToTarget).toBe(bytes - contextSize.targetMax);
+    // Positive over the upper bound, negative under the lower bound, 0 inside.
+    const expectedDelta =
+      bytes > contextSize.targetMax
+        ? bytes - contextSize.targetMax
+        : bytes < contextSize.targetMin
+          ? -(contextSize.targetMin - bytes)
+          : 0;
+    expect(contextSize.deltaToTarget).toBe(expectedDelta);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("keeps the house skill inside the 9-10 KiB context budget", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "skills-budget-"));
+  try {
+    const output = execFileSync(
+      process.execPath,
+      [path.resolve("scripts/check-skills-list.mjs"), "--context-size", "--json"],
+      { cwd: dir, encoding: "utf8" },
+    );
+    const { contextSize } = JSON.parse(output);
+    // The target is a budget, not a note: the local-context retry now shrinks
+    // any prompt, so a smaller house skill no longer breaks compaction.
+    expect(contextSize.deltaToTarget).toBe(0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
