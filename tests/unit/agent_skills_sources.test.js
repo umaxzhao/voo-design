@@ -6,6 +6,7 @@ import {
   DESIGN_SKILL_PRESETS,
   EXTERNAL_SKILL_PACKAGES,
   announcementText,
+  beginSkillRemoval,
   classifyAgentSkills,
   clearExternalPackForSkill,
   exportSkillFileName,
@@ -48,6 +49,7 @@ import {
   shouldSubmitOnEnter,
   SKILL_SOURCE_COLORS,
   sliceSkillsForRender,
+  undoSkillRemoval,
   uninstallSkill,
   updateSkill,
   validateSkillFields,
@@ -538,6 +540,36 @@ describe("filterSkillsList", () => {
     const customSkills = [{ id: "c1", name: "Mine", description: "hand drawn", enabled: true }];
     expect(filterSkillsList({ query: "hand", customSkills }).visibleCustomSkills).toHaveLength(1);
     expect(filterSkillsList({ query: "zzz", customSkills }).empty).toBe(true);
+  });
+});
+
+describe("skill removal undo", () => {
+  const skills = [
+    { id: "a", name: "A" },
+    { id: "b", name: "B" },
+    { id: "c", name: "C" },
+  ];
+
+  it("stashes the removed skill, its index and the pack state", () => {
+    const packs = { pack: { status: "installed" } };
+    const { skills: remaining, undo } = beginSkillRemoval(skills, "b", packs);
+
+    expect(remaining.map((skill) => skill.id)).toEqual(["a", "c"]);
+    expect(undo).toMatchObject({ index: 1, skill: { id: "b" }, externalPacks: packs });
+  });
+
+  it("restores the skill at its old position and the pack state", () => {
+    const packs = { pack: { status: "installed" } };
+    const { skills: remaining, undo } = beginSkillRemoval(skills, "b", packs);
+    const restored = undoSkillRemoval(remaining, undo);
+
+    expect(restored.skills.map((skill) => skill.id)).toEqual(["a", "b", "c"]);
+    expect(restored.externalPacks).toEqual(packs);
+  });
+
+  it("is a no-op for an unknown id or a spent undo", () => {
+    expect(beginSkillRemoval(skills, "missing", {}).undo).toBeNull();
+    expect(undoSkillRemoval(skills, null).skills).toBe(skills);
   });
 });
 
@@ -1734,6 +1766,7 @@ describe("skills documentation", () => {
     const requirements = [
       ["Search history / recent searches", ["resolveSearchHistory", "pushSearchHistory", "MAX_SEARCH_HISTORY"]],
       ["External pack update", ["setExternalSkillPackVersion", "packUpdateInfo", "packRefreshNotice"]],
+      ["Undo after removal", ["beginSkillRemoval", "undoSkillRemoval", "UNDO_REMOVE_MS"]],
     ];
     for (const [title, symbols] of requirements) {
       const line = doc.split("\n").find((entry) => entry.includes(`**${title}**`));

@@ -106,9 +106,10 @@ Variants:
   browser/global find, focuses the search field and selects its text; it yields while an IME
   is composing. The field is also reachable with Tab, and Escape clears it (the panel stays
   open).
-- **Undo after removal** (not implemented): removing a skill is immediate and only announced;
-  an undo would need to keep the removed entry and its external pack state for a few seconds
-  and offer an Undo action in the notice.
+- **Undo after removal** (implemented): removing a skill is immediate, but the notice
+  keeps the removed entry, its index and the external pack state for a few seconds
+  (`UNDO_REMOVE_MS`) and offers **Undo** (`agent.skills.undoRemove`). Restoring puts the
+  row back at its old position and announces `agent.skills.removeUndone`.
 - **Custom group order** (implemented): the order is stored in `agent.skillGroupOrder` and
   changed with the up/down buttons on each group header. Dragging the headers is an optional
   alternative only; the buttons already work from the keyboard.

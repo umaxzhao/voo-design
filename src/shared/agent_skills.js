@@ -621,6 +621,32 @@ export function uninstallSkill(skills, id) {
   return list.some((skill) => skill?.id === id) ? list.filter((skill) => skill?.id !== id) : list;
 }
 
+/** How long the panel offers to undo a removal. */
+export const UNDO_REMOVE_MS = 6000;
+
+/**
+ * Removes one skill and returns everything an undo needs: the entry, its
+ * index and the external pack state it clears. An unknown id is a no-op.
+ */
+export function beginSkillRemoval(skills, id, externalPacks) {
+  const list = Array.isArray(skills) ? skills : [];
+  const index = list.findIndex((skill) => skill?.id === id);
+  if (index === -1) return { skills: list, undo: null };
+  return {
+    skills: list.filter((skill) => skill?.id !== id),
+    undo: { skill: list[index], index, externalPacks },
+  };
+}
+
+/** Puts the stashed skill back at its old index and restores the pack state. */
+export function undoSkillRemoval(skills, undo) {
+  const list = Array.isArray(skills) ? skills : [];
+  if (!undo?.skill) return { skills: list, externalPacks: undefined };
+  const next = list.slice();
+  next.splice(Math.min(Math.max(undo.index ?? next.length, 0), next.length), 0, undo.skill);
+  return { skills: next, externalPacks: undo.externalPacks };
+}
+
 /**
  * Fetches an external pack manifest and classifies the failure, so a caller can
  * show a readable message for a bad URL, a timeout, a 404 or non-JSON content.

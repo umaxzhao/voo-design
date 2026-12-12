@@ -14,7 +14,8 @@ dictionary, this page is the long form.
   immediately and survives a restart.
 - Custom rows also offer **Edit** (name, description, instructions) and **Remove**.
   Remove asks for a second click (`agent.mcp.remove`) and can be cancelled with
-  `Escape` or the cancel button.
+  `Escape` or the cancel button. After a removal the notice offers **Undo**
+  (`agent.skills.undoRemove`) for a few seconds; the row returns to its old position.
 - If a write fails (`agent.skills.storageFailed`) the row rolls back to its stored
   value and the error line offers **Retry** (`agent.skills.retry`).
 
