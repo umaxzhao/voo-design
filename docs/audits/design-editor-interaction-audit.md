@@ -1,5 +1,9 @@
 # Design editor interaction audit
 
+### 2026-12-13 · Mixed inspiration feed
+
+Base 9915b0a9, view 3fc001e357afeb080ebcbe5f268024b9b5ece865, gallery 976f88acf2628a0c1bae626a12058e1b9312c214. Previously two separate lists. Windows Chromium now verifies a single feed, alternating API and UI cards, no empty previews, saved UI filtering, pagination, dedicated 351-item UI collection and prompt handoff. Onyx Chapters search and dialog filled 1305 characters. Output/VOO-Create/Studio-Board evidence includes mixed-before.log, mixed-ui.log, mix-browser2.log, mix-final.log (214 tests), mix-lint.log and mix-build.log. First E2E assertion matched phone frames by background color and was replaced with an image check. Other browsers and Tauri not tested.
+
 ### 2026-12-13 · Community inspiration and prompt handoff
 
 Base 9422ccf5. View 708490b06167348475ef9414a3b73e037ebca404, dashboard 00409693b32c5d40937fba2a762faf61e30dfc8c. The default feed omitted UI examples and showed nine empty built-in previews. Prompt selections opened documents. Regression evidence in Output/VOO-Create/Studio-Board (restore-before2.log, restore2-final.log, restore-e2e.log, restored-ui3.log, restore-text.log). Windows Chromium verified 351 UI examples in both views, 94 bold graphic matches, 24 API images decoded and 24 prompt values matched after textarea newline normalization, including a dialog selection. One style and a local multiline prompt also reached home. 214 tests passed across 28 files, module registration valid, design lint and Vite build passed. No cloud inference, generation, Tauri or cross-browser validation.

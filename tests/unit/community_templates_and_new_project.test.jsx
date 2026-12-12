@@ -102,6 +102,8 @@ describe("Community Templates and New Project Workbench Experience", () => {
     seedIllustratedPosts();
     const html = renderToStaticMarkup(<CommunityTemplatesView onUseTemplate={() => {}} />);
     expect(html).toContain('data-testid="community-templates"');
+    const ids = [...html.matchAll(/data-template-id="([^"]+)"/g)].map(match => match[1]);
+    expect(ids.slice(0, 4)).toEqual([expect.not.stringMatching(/^ui:/), "ui:native", expect.not.stringMatching(/^ui:/), "ui:onyx-chapters"]);
     expect(html).toContain("数据看板");
     expect(html).toContain("移动钱包");
     expect(html).not.toMatch(/\d+ × \d+ px/);
@@ -261,9 +263,10 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(iPrompts).toBe(-1);
     expect(iDiscussions).toBeGreaterThan(iSkills);
     expect(html).toContain('data-testid="community-ui-inspiration"');
-    expect(html).toContain('data-testid="community-styles-gallery"');
-    expect(html).toContain("351 / 351");
-    expect(html).not.toContain('data-testid="template-card"');
+    expect(html).not.toContain('data-testid="community-styles-gallery"');
+    expect(html).not.toContain('data-testid="community-style-cat-all"');
+    expect(html.match(/data-testid="template-card"/g)).toHaveLength(24);
+    expect(html).toContain('data-testid="community-templates-masonry"');
     expect(html).not.toContain("SaaS看板");
     expect(html).toContain("community-style-card-native");
 
@@ -376,7 +379,7 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(html).not.toContain("专为iPhone 16 Pro打造");
     // Comment trigger button is rendered on every template card.
     expect(html.match(/data-testid="template-comment-trigger"/g)).toHaveLength(
-      COMMUNITY_TEMPLATES.length,
+      COMMUNITY_TEMPLATES.length + 24,
     );
 
     const added = addTemplateComment("saas-analytics-dashboard", {

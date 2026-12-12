@@ -40,11 +40,31 @@ import {
   toggleInstallCommunitySkill,
 } from "./community_posts.js";
 import CommunityPostComposer from "./community_post_composer.jsx";
-import CommunityStylesGallery from "./community_styles_gallery.jsx";
+import CommunityStylesGallery, { UI_INSPIRATION, PhoneStage, StyleDialog } from "./community_styles_gallery.jsx";
 import CommunityImagePrompt, { CommunityPromptAction } from "./community_image_prompt.jsx";
 import CommunityDiscussionsBbs from "./community_discussions_bbs.jsx";
 import { debounce, SEARCH_DEBOUNCE_MS } from "../community_search.js";
 import { resolveTheSvgUrl, TheSvgIcon } from "./thesvg_icon.jsx";
+
+const UI_PAGE_SIZE = 24;
+const uiPosts = UI_INSPIRATION.map(style => ({
+  id: "ui:" + style.id,
+  uiStyle: style,
+  author: style.sourceName || "Stringers",
+  title: { en: style.name, zh: style.nameZh || style.name },
+  description: { en: style.tagline, zh: style.taglineZh || style.tagline },
+  preview: style.coverImage,
+  prompt: style.designMd,
+}));
+
+function mixInspirations(posts, styles) {
+  const result = [];
+  for (let i = 0; i < Math.max(posts.length, styles.length); i++) {
+    if (posts[i]) result.push(posts[i]);
+    if (styles[i]) result.push(styles[i]);
+  }
+  return result;
+}
 
 const TEMPLATE_API_URL = `${VOO_RUN_ORIGIN}/api/v1/templates`;
 
@@ -548,7 +568,9 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
   const isSkillMode = viewMode === "skills";
   const inInspiration = viewMode === "templates";
   const showInspiration = inInspiration && selectedCategory === "ui-design";
-  const includeUiGallery = showInspiration || (inInspiration && selectedCategory === "all" && sortBy !== "saved");
+  const mixed = inInspiration && selectedCategory === "all";
+  const [uiLimit, setUiLimit] = useState(UI_PAGE_SIZE);
+  useEffect(() => setUiLimit(UI_PAGE_SIZE), [viewMode, selectedCategory, searchQuery, sortBy]);
   const textPrompts = [...userPromptPosts.filter(item => !isDesignTemplate(item)), ...onlinePromptTemplates]
     .filter(item => communityPrompt(item, locale).trim());
   const designs = [...userDesignPosts, ...userPromptPosts.filter(isDesignTemplate), ...onlineDesignTemplates]
@@ -657,9 +679,9 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
     return localized(category, locale) || id;
   };
 
-  const filteredTemplates = (() => {
+  const filteredPosts = (() => {
     const query = searchQuery.trim().toLowerCase();
-    let list = templates.filter((template) => {
+    const matches = (template) => {
       if (sortBy === "saved" && !savedByPost[template.id]) return false;
       const cat = template.category || template.categories;
       const matchCat =
@@ -675,31 +697,42 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
             localized(template.description, locale),
             localized(template.body, locale),
             localized(template.prompt, locale),
+            template.uiStyle?.name, template.uiStyle?.tagline, template.uiStyle?.fits,
             template.skillContent,
             authorName,
             ...(template.tags || []),
             ...catLabels,
           ].some((value) => typeof value === "string" && value.toLowerCase().includes(query)))
       );
-    });
-    if (sortBy === "newest") {
-      list = [...list].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    } else if (sortBy === "popular") {
-      list = [...list].sort((a, b) => {
-        if (a.isUserPost !== b.isUserPost) return a.isUserPost ? -1 : 1;
-        const likesA = parseLikeMetric(a.stats?.likes) + (likesByPost[a.id] ? 1 : 0);
-        const likesB = parseLikeMetric(b.stats?.likes) + (likesByPost[b.id] ? 1 : 0);
-        return likesB - likesA;
-      });
+    };
+    const list = templates.filter(matches);
+    const styles = mixed ? uiPosts.filter(matches) : [];
+    for (const group of [list, styles]) {
+      if (sortBy === "newest") {
+        group.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      } else if (sortBy === "popular") {
+        group.sort((a, b) => {
+          if (a.isUserPost !== b.isUserPost) return a.isUserPost ? -1 : 1;
+          const likesA = parseLikeMetric(a.stats?.likes) + (likesByPost[a.id] ? 1 : 0);
+          const likesB = parseLikeMetric(b.stats?.likes) + (likesByPost[b.id] ? 1 : 0);
+          return likesB - likesA;
+        });
+      }
     }
-    return list;
+    return { list, styles };
   })();
+  const filteredTemplates = mixed
+    ? mixInspirations(filteredPosts.list, filteredPosts.styles.slice(0, uiLimit))
+    : filteredPosts.list;
+  const remainingStyles = filteredPosts.styles.length - uiLimit;
 
-  const handleUse = async (template) => {
+  const handleUse = async (template, prompt) => {
     setActiveModalTemplate(null);
     setApplyError(false);
-    try { await onUseTemplate?.(template); }
-    catch (error) {
+    try {
+      if (template.uiStyle) await onSelectDesignStyle?.(template.uiStyle, prompt || template.prompt);
+      else await onUseTemplate?.(template);
+    } catch (error) {
       console.error("[VOO] Template could not be opened:", error);
       setApplyError(true);
     }
@@ -1033,6 +1066,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                     {/* Visual media / preview (double-click to like) */}
                     <button
                       type="button"
+                      data-testid={template.uiStyle ? `community-style-card-${template.uiStyle.id}` : undefined}
                       onClick={() => openModal(template, false)}
                       onDoubleClick={(event) => {
                         event.stopPropagation();
@@ -1042,7 +1076,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                       className="block w-full overflow-hidden bg-neutral-950 transition-opacity hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/50"
                     >
                       <div aria-hidden="true" className="w-full">
-                        <TemplatePreview template={template} natural />
+                        {template.uiStyle ? <PhoneStage style={template.uiStyle} /> : <TemplatePreview template={template} natural />}
                       </div>
                     </button>
 
@@ -1115,7 +1149,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                           ) : (
                             <button
                               type="button"
-                              data-testid="use-template"
+                              data-testid={template.uiStyle ? `community-style-use-${template.uiStyle.id}` : "use-template"}
                               onClick={() => handleUse(template)}
                               className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-white/20"
                             >
@@ -1142,19 +1176,32 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                 );
               })}
             </div>
-          ) : includeUiGallery ? null : (
+          ) : (
             <div className="py-20 text-center">
               <p role="status" className="text-xs text-neutral-400">{t("welcome.community.empty")}</p>
               <button type="button" onClick={() => { clearSearch(); setSelectedCategory("all"); setSortBy("popular"); }}
                 className="mt-3 text-xs text-neutral-300 hover:text-white hover:underline">{t("welcome.community.reset")}</button>
             </div>
           )}
-          {includeUiGallery && (
-            <CommunityStylesGallery collection="inspiration" hideEmpty={!showInspiration && filteredTemplates.length > 0} searchQuery={searchQuery}
+          {remainingStyles > 0 && (
+            <div className="flex justify-center">
+              <button type="button" data-testid="community-styles-load-more"
+                onClick={() => setUiLimit(limit => limit + UI_PAGE_SIZE)}
+                className="rounded-lg bg-white/10 px-4 py-2 text-xs text-neutral-100 hover:bg-white/15">
+                {t("welcome.community.loadMoreStyles")} ({remainingStyles})
+              </button>
+            </div>
+          )}
+          {showInspiration && (
+            <CommunityStylesGallery collection="inspiration" searchQuery={searchQuery}
               onClearSearch={clearSearch}
               onSelectDesignStyle={onSelectDesignStyle} />
           )}
-          {activeModalTemplate && (
+          {activeModalTemplate?.uiStyle && !focusCommentsOnOpen ? (
+            <StyleDialog style={activeModalTemplate.uiStyle} locale={locale} t={t}
+              onClose={() => setActiveModalTemplate(null)}
+              onUse={(_, prompt) => handleUse(activeModalTemplate, prompt)} />
+          ) : activeModalTemplate && (
             <TemplateDialog
               template={activeModalTemplate}
               title={title(activeModalTemplate)}

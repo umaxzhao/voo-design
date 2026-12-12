@@ -34,7 +34,7 @@ export const EDITOR_MODULES = [
       "workspace.touch-file-open", "workspace.file-actions-ready", "workspace.cold-start-new", "workspace.import-references",
       "workspace.community-brand-covers", "workspace.inspiration-categories",
       "workspace.inspiration-prompts", "workspace.brand-carousel",
-      "workspace.inspiration-all-content", "workspace.community-prompt-use",
+      "workspace.inspiration-mixed-feed", "workspace.inspiration-all-content", "workspace.community-prompt-use",
       "workspace.bitmap-import", "workspace.open-save-formats", "workspace.source-export-separation", "workspace.home-model-default",
     ],
     suites: [

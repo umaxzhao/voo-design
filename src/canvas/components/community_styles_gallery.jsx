@@ -23,10 +23,11 @@ import CommunityCoverImage, { RetryableImage, coverImageProps } from "./communit
 const PAGE_SIZE = 24;
 const inspirationTypes = new Set(STRINGERS_APP_TYPES.map(item => item.slug));
 const isInspiration = style => style.appTypes?.some(type => inspirationTypes.has(type));
+export const UI_INSPIRATION = COMMUNITY_STYLE_PRESETS.filter(isInspiration);
 const collections = {
   all: COMMUNITY_STYLE_PRESETS,
   brands: COMMUNITY_STYLE_PRESETS.filter(style => !isInspiration(style)),
-  inspiration: COMMUNITY_STYLE_PRESETS.filter(isInspiration),
+  inspiration: UI_INSPIRATION,
 };
 const CHIP_BASE =
   "rounded-lg px-3 py-1.5 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 max-sm:min-h-11";
@@ -210,7 +211,7 @@ function ReferenceSet({ style, all = false }) {
   );
 }
 
-function PhoneStage({ style, tall = false, shots = false }) {
+export function PhoneStage({ style, tall = false, shots = false }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [style.id, style.coverImage]);
   if (style.previews?.length) return <ReferenceSet style={style} all={shots} />;
@@ -270,7 +271,7 @@ function PhoneStage({ style, tall = false, shots = false }) {
   );
 }
 
-function StyleDialog({ style, locale, t, onClose, onUse }) {
+export function StyleDialog({ style, locale, t, onClose, onUse }) {
   const dialogRef = useRef(null);
   const returnFocusRef = useRef(typeof document !== "undefined" ? document.activeElement : null);
   const closeDialog = () => {
