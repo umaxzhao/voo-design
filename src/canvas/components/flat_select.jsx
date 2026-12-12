@@ -158,14 +158,13 @@ export default function FlatSelect({
       return;
     }
     const currentIndex = normalized.findIndex((opt) => opt.value === value);
-    const nextIndex = Math.max(
-      0,
-      Math.min(
-        normalized.length - 1,
-        currentIndex + (event.key === "ArrowDown" ? 1 : -1),
-      ),
-    );
-    if (normalized[nextIndex]) onChange?.(normalized[nextIndex].value);
+    // With no selection, either arrow starts at the first enabled option.
+    const step = currentIndex < 0 || event.key === "ArrowDown" ? 1 : -1;
+    for (let index = currentIndex + step; normalized[index]; index += step) {
+      if (normalized[index].disabled) continue;
+      onChange?.(normalized[index].value);
+      break;
+    }
   };
 
   const renderOption = (opt) => {
