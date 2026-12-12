@@ -194,12 +194,24 @@ export async function getSettingAsync(key) {
 
 /** Writes through every store, notifying listeners once. */
 export async function setSetting(key, value) {
-  updateCache(key, value);
-  const area = storageArea();
-  if (area) {
-    await area.set({ [key]: value ?? null });
-  } else if (transport) {
-    await transport.set(key, value ?? null);
+  const previous = cache.get(key) ?? null;
+  try {
+    updateCache(key, value);
+    const area = storageArea();
+    if (area) {
+      await area.set({ [key]: value ?? null });
+    } else if (transport) {
+      await transport.set(key, value ?? null);
+    }
+  } catch (error) {
+    // A failed write must not leave the cache or mirror ahead of storage:
+    // reopening a panel would otherwise read a value that was never saved.
+    try {
+      updateCache(key, previous);
+    } catch {
+      // The mirror is still failing; the cache already holds the previous value.
+    }
+    throw error;
   }
 }
 

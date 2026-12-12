@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setSetting } from "../../src/shared/settings.js";
+import { getSetting, setSetting } from "../../src/shared/settings.js";
 
 const KEY = "agent.skills";
 
@@ -59,5 +59,29 @@ describe("settings mirror failures", () => {
     };
     await expect(setSetting(KEY, [{ id: "mirror-3" }])).resolves.toBeUndefined();
     expect(stored[KEY]).toEqual([{ id: "mirror-3" }]);
+  });
+
+  it("restores the cache and mirror when the authoritative write fails", async () => {
+    const key = "agent.skillGroupOrder";
+    const mirror = new Map();
+    vi.stubGlobal("localStorage", {
+      getItem: (name) => mirror.get(name) ?? null,
+      setItem: (name, value) => mirror.set(name, value),
+      removeItem: (name) => mirror.delete(name),
+    });
+    globalThis.chrome = {
+      storage: {
+        local: {
+          get: async () => ({}),
+          set: async () => {
+            throw new Error("quota");
+          },
+        },
+      },
+    };
+    await expect(setSetting(key, ["builtin", "installed"])).rejects.toThrow("quota");
+    // Reopening the panel reads the cache; a failed write must not look saved.
+    expect(getSetting(key)).toBeNull();
+    expect(mirror.has(key)).toBe(false);
   });
 });

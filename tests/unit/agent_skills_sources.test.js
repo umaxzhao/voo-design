@@ -9,6 +9,7 @@ import {
   beginSkillRemoval,
   classifyAgentSkills,
   clearExternalPackForSkill,
+  createSkillWriteQueue,
   exportSkillFileName,
   fetchSkillPackJson,
   filterSkillsList,
@@ -36,6 +37,7 @@ import {
   persistSkillSetting,
   prepareSkillPreview,
   reconcileExternalSkillPacks,
+  recordFailedWrite,
   removeConfirmKeyAction,
   removeConfirmLabel,
   pushSearchHistory,
@@ -62,6 +64,7 @@ import {
   saveExternalSkillPackVersion,
   setExternalSkillPackStatus,
   setExternalSkillPackVersion,
+  settleFailedWrite,
   SKILL_FILE_VERSION,
   skillErrorMessage,
   skillMatchesQuery,
@@ -549,27 +552,81 @@ describe("skill removal undo", () => {
     { id: "b", name: "B" },
     { id: "c", name: "C" },
   ];
+  const pack = EXTERNAL_SKILL_PACKAGES[0];
 
-  it("stashes the removed skill, its index and the pack state", () => {
-    const packs = { pack: { status: "installed" } };
-    const { skills: remaining, undo } = beginSkillRemoval(skills, "b", packs);
+  it("stashes only the pack entry the removal actually clears", () => {
+    const packs = { [pack.id]: { status: "pending", requestedAt: 7, version: "1.0.0" } };
+    const plain = beginSkillRemoval(skills, "b", packs);
+    expect(plain.externalPacks).toBe(packs);
+    expect(plain.undo).toMatchObject({ index: 1, skill: { id: "b" }, pack: null });
 
-    expect(remaining.map((skill) => skill.id)).toEqual(["a", "c"]);
-    expect(undo).toMatchObject({ index: 1, skill: { id: "b" }, externalPacks: packs });
+    const removal = beginSkillRemoval([{ id: pack.id, name: pack.name }], pack.id, packs);
+    expect(removal.externalPacks[pack.id]).toMatchObject({ status: "installable", version: "1.0.0" });
+    expect(removal.undo.pack).toEqual({ id: pack.id, before: packs[pack.id], after: removal.externalPacks[pack.id] });
   });
 
-  it("restores the skill at its old position and the pack state", () => {
-    const packs = { pack: { status: "installed" } };
-    const { skills: remaining, undo } = beginSkillRemoval(skills, "b", packs);
-    const restored = undoSkillRemoval(remaining, undo);
+  it("restores the skill at its old position and the cleared pack entry", () => {
+    const packs = { [pack.id]: { status: "pending", requestedAt: 7, version: "1.0.0" } };
+    const removal = beginSkillRemoval([{ id: pack.id, name: pack.name }], pack.id, packs);
+    const restored = undoSkillRemoval(removal.skills, removal.undo, removal.externalPacks);
 
-    expect(restored.skills.map((skill) => skill.id)).toEqual(["a", "b", "c"]);
-    expect(restored.externalPacks).toEqual(packs);
+    expect(restored.skills.map((skill) => skill.id)).toEqual([pack.id]);
+    expect(restored.externalPacks[pack.id]).toMatchObject({ status: "pending", requestedAt: 7, version: "1.0.0" });
+  });
+
+  it("keeps a pack update made after the removal", () => {
+    const packs = { [pack.id]: { status: "pending", requestedAt: 7, version: "1.0.0" } };
+    const removal = beginSkillRemoval([{ id: pack.id, name: pack.name }], pack.id, packs);
+    const updated = setExternalSkillPackVersion(removal.externalPacks, pack.id, "2.0.0");
+    const restored = undoSkillRemoval(removal.skills, removal.undo, updated);
+
+    expect(restored.externalPacks).toBeUndefined();
+    expect(restored.skills.map((skill) => skill.id)).toEqual([pack.id]);
+  });
+
+  it("does not duplicate or overwrite a skill reinstalled under the same id", () => {
+    const { skills: remaining, undo } = beginSkillRemoval(skills, "b", {});
+    const reinstalled = [
+      { id: "a", name: "A" },
+      { id: "b", name: "B v2", content: "new" },
+      { id: "c", name: "C" },
+    ];
+    const restored = undoSkillRemoval(reinstalled, undo, {});
+
+    expect(restored.skills).toBe(reinstalled);
   });
 
   it("is a no-op for an unknown id or a spent undo", () => {
     expect(beginSkillRemoval(skills, "missing", {}).undo).toBeNull();
     expect(undoSkillRemoval(skills, null).skills).toBe(skills);
+  });
+});
+
+describe("skill write queue", () => {
+  const pack = EXTERNAL_SKILL_PACKAGES[0];
+
+  it("keeps the newest write per key and lets keys settle independently", () => {
+    const queue = createSkillWriteQueue();
+    const firstSkills = queue.begin("agent.skills");
+    const firstPacks = queue.begin("agent.externalSkillPacks");
+    const secondSkills = queue.begin("agent.skills");
+
+    expect(queue.isLatest("agent.skills", firstSkills)).toBe(false);
+    expect(queue.isLatest("agent.skills", secondSkills)).toBe(true);
+    expect(queue.isLatest("agent.externalSkillPacks", firstPacks)).toBe(true);
+    expect(queue.isLatest("agent.externalSkillPacks", secondSkills)).toBe(false);
+  });
+
+  it("keeps one key's failure when another key succeeds", () => {
+    let failed = recordFailedWrite({}, "agent.skills", [{ id: "a" }]);
+    failed = recordFailedWrite(failed, "agent.externalSkillPacks", { [pack.id]: { status: "pending" } });
+    expect(Object.keys(failed)).toEqual(["agent.skills", "agent.externalSkillPacks"]);
+
+    failed = settleFailedWrite(failed, "agent.skills", true);
+    expect(Object.keys(failed)).toEqual(["agent.externalSkillPacks"]);
+
+    failed = settleFailedWrite(failed, "agent.externalSkillPacks", false);
+    expect(Object.keys(failed)).toEqual(["agent.externalSkillPacks"]);
   });
 });
 
