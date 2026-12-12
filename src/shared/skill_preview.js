@@ -198,6 +198,50 @@ function readDestination(text, index) {
 }
 
 /**
+ * Half-open ranges of inline images, which the preview keeps literal.
+ *
+ * ![alt](src) is an image, not a link, and the alt text may hold anything a
+ * link label can - including another link ([![a](b)](c)) - so the whole
+ * construct has to be read as one range, not by looking at the character
+ * before a single match. The alt is closed by its balanced bracket pair and
+ * the range ends after the destination, so a nested link is never rendered
+ * inside an image. An image inside a code span is sample text and is left to
+ * the code range.
+ *
+ * An image can also be a reference (![alt][ref], ![alt][] or ![alt] with a
+ * definition), so the reference part is read the same way a link's is; the
+ * alt text is the label in the collapsed and shortcut forms.
+ */
+function imageRanges(text, codeRanges, definitions) {
+  const ranges = [];
+  for (let i = 0; i + 1 < text.length; i += 1) {
+    if (text[i] !== "!" || text[i + 1] !== "[" || isEscaped(text, i) || inRanges(codeRanges, i)) continue;
+    let depth = 0;
+    let close = -1;
+    for (let j = i + 1; j < text.length; j += 1) {
+      if (text[j] === "\\") {
+        j += 1;
+        continue;
+      }
+      if (text[j] === "[") depth += 1;
+      else if (text[j] === "]" && (depth -= 1) === 0) {
+        close = j;
+        break;
+      }
+    }
+    if (close < 0) continue;
+    const alt = text.slice(i + 2, close);
+    const destination =
+      readDestination(text, close + 1) ?? readReference(text, close + 1, definitions, alt);
+    if (!destination) continue;
+    const end = close + 1 + destination.length;
+    ranges.push([i, end]);
+    i = end - 1;
+  }
+  return ranges;
+}
+
+/**
  * The reference part after a link's closing bracket: [label], [] (the link text
  * is the label) or nothing (a shortcut reference, where the link text is the
  * label). A second bracket that is not a defined label is not a link at all,
@@ -234,14 +278,14 @@ function readReference(text, index, definitions, linkText) {
  * link is made the earlier openers are dropped, because a link cannot contain
  * another link.
  */
-function linkMatches(text, codeRanges, definitions) {
+function linkMatches(text, literalRanges, definitions) {
   const matches = [];
   const openers = [];
   let rangeIndex = 0;
   for (let i = 0; i < text.length; ) {
-    while (rangeIndex < codeRanges.length && i >= codeRanges[rangeIndex][1]) rangeIndex += 1;
-    if (rangeIndex < codeRanges.length && i >= codeRanges[rangeIndex][0]) {
-      i = codeRanges[rangeIndex][1];
+    while (rangeIndex < literalRanges.length && i >= literalRanges[rangeIndex][1]) rangeIndex += 1;
+    if (rangeIndex < literalRanges.length && i >= literalRanges[rangeIndex][0]) {
+      i = literalRanges[rangeIndex][1];
       continue;
     }
     const char = text[i];
@@ -290,15 +334,20 @@ function withSegments(block, definitions) {
   if (block.type !== "text") return block;
   const segments = [];
   const codeRanges = inlineCodeRanges(block.text);
+  // Code spans and images are both literal text: markdown inside them is not
+  // read, so a nested link in an image alt stays part of the image.
+  const literalRanges = [...codeRanges, ...imageRanges(block.text, codeRanges, definitions)].sort(
+    (a, b) => a[0] - b[0],
+  );
   let last = 0;
-  for (const link of linkMatches(block.text, codeRanges, definitions)) {
+  for (const link of linkMatches(block.text, literalRanges, definitions)) {
     // A match that starts before the previous one ended is inside it; an
     // autolink in an angle-bracket destination must not be read twice.
     if (link.index < last) continue;
     // \[ is a literal bracket, not the start of a link.
     if (isEscaped(block.text, link.index)) continue;
-    // A link inside an inline code span is sample text, not a link.
-    if (inRanges(codeRanges, link.index)) continue;
+    // A link inside an inline code span or an image is literal text.
+    if (inRanges(literalRanges, link.index)) continue;
     // ![alt](src) is an image, not a link. The preview does not render images,
     // so the whole construct stays literal text, and its source is not read as
     // an autolink; an escaped \! is a literal bang followed by a real link.

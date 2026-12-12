@@ -469,6 +469,27 @@ describe("parseSkillPreview images", () => {
     expect(block.segments.map((segment) => segment.text).join("")).toBe(raw);
   });
 
+  it("keeps an image literal when its alt text holds a link", () => {
+    const raw = "![a [b](https://example.com/b.png)](https://example.com/a.png)";
+    const [block] = parseSkillPreview(raw);
+    expect(block.segments.every((segment) => segment.type === "text")).toBe(true);
+    expect(block.segments.map((segment) => segment.text).join("")).toBe(raw);
+  });
+
+  it("keeps a full reference image literal when its alt text holds a link", () => {
+    const raw = "![a [b](https://example.com/b.png)][ref]";
+    const [block] = parseSkillPreview(`${raw}\n\n[ref]: https://example.com/a.png`);
+    expect(block.segments.every((segment) => segment.type === "text")).toBe(true);
+    expect(block.segments.map((segment) => segment.text).join("")).toBe(`${raw}\n`);
+  });
+
+  it("keeps a reference image literal when the definition has an angle destination and title", () => {
+    const raw = "![a [b](https://example.com/b.png)][ref] tail";
+    const [block] = parseSkillPreview(`${raw}\n\n[ref]: <https://example.com/a.png> "Title"`);
+    expect(block.segments.every((segment) => segment.type === "text")).toBe(true);
+    expect(block.segments.map((segment) => segment.text).join("")).toBe(`${raw}\n`);
+  });
+
   it("still links after an escaped bang", () => {
     const [block] = parseSkillPreview("\\![x](https://example.com/x)");
     expect(block.segments).toEqual([
