@@ -78,7 +78,7 @@ pub struct EditorView {
     text_preferred_x: Option<f32>,
     marked_range: Option<std::ops::Range<usize>>,
     entity: gpui::WeakEntity<EditorView>,
-    editing_field: Option<Field>,
+    editing_field: Option<FieldEdit>,
     field_draft: String,
     editing_name: Option<String>,
     name_draft: String,
@@ -298,6 +298,12 @@ enum Handle {
     South,
     SouthWest,
     West,
+}
+
+struct FieldEdit {
+    field: Field,
+    initial: String,
+    _activation: gpui::Subscription,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1195,11 +1201,6 @@ impl EditorView {
         (anchor.min(caret), anchor.max(caret))
     }
 
-    /// The active buffer as an owned string (borrow-friendly in handlers).
-    fn field_or_text(&self) -> String {
-        self.edit_target_buffer().cloned().unwrap_or_default()
-    }
-
     fn focus_search(&mut self) {
         self.search_editing = true;
         self.text_caret = self.layer_query.len();
@@ -1226,8 +1227,17 @@ impl EditorView {
         cx.notify();
     }
 
-    fn begin_field(&mut self, field: Field, value: String, cx: &mut Context<Self>) {
-        self.editing_field = Some(field);
+    fn begin_field(&mut self, field: Field, value: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.search_editing = false;
+        if self.editing_name.is_some() { self.commit_name(cx); }
+        if self.editing_text.is_some() { self.commit_text_edit(cx); }
+        self.editing_field = Some(FieldEdit {
+            field,
+            initial: value.clone(),
+            _activation: cx.observe_window_activation(window, |view, window, cx| {
+                if !window.is_window_active() { view.finish_field(true, cx); }
+            }),
+        });
         self.field_draft = value;
         self.text_caret = self.field_draft.len();
         self.text_anchor = self.text_caret;
@@ -1235,12 +1245,16 @@ impl EditorView {
         cx.notify();
     }
 
-    fn commit_field(&mut self, field: Field, cx: &mut Context<Self>) {
+    fn finish_field(&mut self, commit: bool, cx: &mut Context<Self>) {
+        let Some(FieldEdit { field, initial, .. }) = self.editing_field.take() else { return };
         let draft = std::mem::take(&mut self.field_draft);
-        self.editing_field = None;
-        if self.selected.len() != 1 { cx.notify(); return; }
+        let composing = self.marked_range.take().is_some();
+        if !commit || composing || draft == initial || self.selected.len() != 1 {
+            cx.notify();
+            return;
+        }
         let id = self.selected[0].clone();
-        let committed = self.history.commit(|document| match field {
+        let _ = self.history.commit(|document| match field {
             Field::Fill => document.set_fill(&id, &draft),
             Field::Blend => document.set_blend_mode(&id, &draft),
             Field::Source => {
@@ -1297,7 +1311,7 @@ impl EditorView {
                 }
             }
         });
-        if committed.is_ok() { cx.notify(); }
+        cx.notify();
     }
 
     fn export_png(&mut self, cx: &mut Context<Self>) {
@@ -2454,16 +2468,37 @@ impl EditorView {
             cx.notify();
             return;
         }
-        if let Some(field) = self.editing_field {
+        if self.editing_field.is_some() {
+            // GPUI delivers printable text through EntityInputHandler after keydown.
+            // Never insert a key name here or collapse the pending replacement range.
+            if self.marked_range.is_some() {
+                // The IME owns composing keys; a newline must not land in a
+                // single-line field when Enter commits the composition.
+                if matches!(event.keystroke.key.as_str(), "enter" | "return") {
+                    cx.stop_propagation();
+                }
+                return;
+            }
+            let shortcut = (modifiers.control || modifiers.platform) && !modifiers.alt;
             match event.keystroke.key.as_str() {
-                "escape" => self.editing_field = None,
-                "enter" | "return" => self.commit_field(field, cx),
-                key if !modifiers.control && !modifiers.platform => {
+                "escape" => self.finish_field(false, cx),
+                "enter" | "return" => self.finish_field(true, cx),
+                "a" if shortcut => {
+                    self.text_anchor = 0;
+                    self.text_caret = self.field_draft.len();
+                }
+                "v" if shortcut => {
+                    if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                        gpui::EntityInputHandler::replace_text_in_range(self, None, &text, window, cx);
+                    }
+                }
+                key @ ("left" | "right" | "home" | "end" | "backspace" | "delete") if !shortcut => {
                     apply_edit_key(&mut self.field_draft, &mut self.text_caret,
                         &mut self.text_anchor, key, modifiers.shift);
                 }
-                _ => {}
+                _ => return,
             }
+            cx.stop_propagation();
             cx.notify();
             return;
         }
@@ -3497,9 +3532,10 @@ impl gpui::EntityInputHandler for EditorView {
             self.marked_range = Some(start_of_composition..start_of_composition + new_text.len());
         }
         if let Some(selected) = new_selected_range_utf16 {
-            let start = offset_from_utf16(&self.field_or_text(), selected.start);
-            let end = offset_from_utf16(&self.field_or_text(), selected.end);
-            let base = self.marked_range.as_ref().map(|range| range.start).unwrap_or(0);
+            // The selected range is relative to the preedit, not the document.
+            let start = offset_from_utf16(new_text, selected.start);
+            let end = offset_from_utf16(new_text, selected.end);
+            let base = start_of_composition;
             self.text_anchor = base + start;
             self.text_caret = base + end;
         }
@@ -3529,9 +3565,14 @@ impl Render for EditorView {
             self.advance_window_bench(window, cx);
         }
         let selected = self.selected.clone();
-        let editing_field = self.editing_field;
-        let field_draft = self.field_draft.clone();
-        let field_marked = self.marked_range.clone();
+        let editing_field = self.editing_field.as_ref().map(|edit| edit.field);
+        let mut field_draft = self.field_draft.clone();
+        let mut field_marked = self.marked_range.clone();
+        if editing_field.is_some() && field_marked.is_none() {
+            let (start, end) = self.edit_caret_range(&field_draft);
+            if start == end { field_draft.insert(start, '▎'); }
+            else { field_marked = Some(start..end); }
+        }
         let mut axis_rows: Vec<Div> = Vec::new();
         let override_inspector = self.override_target.as_ref().and_then(|(instance, layer)| {
             let node = self.history.document().instance_layer(instance, layer)?;
@@ -4243,14 +4284,17 @@ impl Render for EditorView {
                                 })
                                 .children(inspector.into_iter().map(|(field, label, value)| {
                                     let editing = field.is_some() && editing_field == field;
-                                    let display = if editing { format!("{field_draft}▎") } else { value.clone() };
+                                    let display = if editing { &field_draft } else { &value };
                                     let row = div().px(px(10.0)).py(px(2.0)).flex().items_center()
                                         .when(!label.is_empty(), |this| this.child(format!("{label}  ")))
-                                        .child(marked_text_element(&display,
+                                        .child(marked_text_element(display,
                                             if editing { field_marked.as_ref() } else { None }));
                                     match field {
+                                        Some(_) if editing => row.on_mouse_down_out(cx.listener(|view, _, _, cx| {
+                                            view.finish_field(true, cx);
+                                        })),
                                         Some(field) => row.cursor_pointer().on_mouse_down(MouseButton::Left,
-                                            cx.listener(move |view, _, _, cx| view.begin_field(field, value.clone(), cx))),
+                                            cx.listener(move |view, _, window, cx| view.begin_field(field, value.clone(), window, cx))),
                                         None => row,
                                     }
                                 }))),
@@ -9217,5 +9261,202 @@ mod tests {
         assert_eq!(summary["minMs"], 0.0);
         assert_eq!(summary["maxMs"], 99.0);
         assert_eq!(bench_summary(&intervals, "zoom")["frames"], 0);
+    }
+
+    fn open_field(cx: &mut gpui::VisualTestContext, view: &gpui::Entity<EditorView>, field: Field, value: &str) {
+        cx.update(|window, app| view.update(app, |view, cx| view.begin_field(field, value.to_owned(), window, cx)));
+        cx.run_until_parked();
+    }
+
+    fn field_draft(cx: &mut gpui::VisualTestContext, view: &gpui::Entity<EditorView>) -> String {
+        view.update(cx, |view, _| view.field_draft.clone())
+    }
+
+    fn width_of_selected(view: &EditorView) -> f32 {
+        let id = &view.selected[0];
+        view.history.document().nodes.iter().find(|node| &node.id == id).unwrap().width
+    }
+
+    fn selected_node_width(cx: &mut gpui::VisualTestContext, view: &gpui::Entity<EditorView>) -> f32 {
+        view.update(cx, |view, _| {
+            assert_eq!(view.selected.len(), 1);
+            width_of_selected(view)
+        })
+    }
+
+    #[gpui::test]
+    fn field_typing_replaces_the_selected_value_once(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        cx.simulate_keystrokes("r");
+        assert!((selected_node_width(cx, &view) - 180.0).abs() < 0.01);
+
+        open_field(cx, &view, Field::W, "180");
+        cx.simulate_keystrokes("ctrl-a");
+        view.update(cx, |view, _| {
+            assert_eq!(view.selected.len(), 1);
+            assert_eq!((view.text_anchor, view.text_caret), (0, 3));
+        });
+        cx.simulate_keystrokes("2 3 7");
+        assert_eq!(field_draft(cx, &view), "237");
+
+        cx.simulate_keystrokes("enter");
+        view.update(cx, |view, _| {
+            assert!(view.editing_field.is_none());
+            assert!((width_of_selected(view) - 237.0).abs() < 0.01);
+            assert!(view.history.undo());
+            assert!((width_of_selected(view) - 180.0).abs() < 0.01);
+            assert!(view.history.redo());
+            assert!((width_of_selected(view) - 237.0).abs() < 0.01);
+        });
+    }
+
+    #[gpui::test]
+    fn field_keeps_repeated_digits_and_edits_at_the_caret(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        cx.simulate_keystrokes("r");
+        open_field(cx, &view, Field::W, "180");
+        cx.simulate_keystrokes("ctrl-a 2 2 2");
+        assert_eq!(field_draft(cx, &view), "222");
+        cx.simulate_keystrokes("left backspace");
+        assert_eq!(field_draft(cx, &view), "22");
+        cx.simulate_keystrokes("home delete");
+        assert_eq!(field_draft(cx, &view), "2");
+        cx.simulate_keystrokes("end 9");
+        assert_eq!(field_draft(cx, &view), "29");
+        cx.simulate_keystrokes("shift-left shift-left 7");
+        assert_eq!(field_draft(cx, &view), "7");
+        cx.simulate_keystrokes("escape");
+        assert!((selected_node_width(cx, &view) - 180.0).abs() < 0.01);
+    }
+
+    #[gpui::test]
+    fn field_paste_inserts_text_once(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        cx.simulate_keystrokes("r");
+        let nodes = view.update(cx, |view, _| view.history.document().nodes.len());
+        view.update(cx, |_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("55.25".into())));
+        open_field(cx, &view, Field::W, "180");
+        cx.simulate_keystrokes("ctrl-a ctrl-v");
+        assert_eq!(field_draft(cx, &view), "55.25");
+        view.update(cx, |view, _| assert_eq!(view.history.document().nodes.len(), nodes));
+        cx.simulate_keystrokes("enter");
+        assert!((selected_node_width(cx, &view) - 55.25).abs() < 0.01);
+    }
+
+    #[gpui::test]
+    fn field_commit_is_one_step_and_escape_cancels(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        cx.simulate_keystrokes("r");
+        let x0 = view.update(cx, |view, _| {
+            let id = &view.selected[0];
+            view.history.document().nodes.iter().find(|node| &node.id == id).unwrap().x
+        });
+        open_field(cx, &view, Field::X, "0");
+        cx.simulate_keystrokes("ctrl-a 9 escape");
+        view.update(cx, |view, _| {
+            assert!(view.editing_field.is_none());
+            let id = &view.selected[0];
+            let x = view.history.document().nodes.iter().find(|node| &node.id == id).unwrap().x;
+            assert!((x - x0).abs() < 0.01);
+        });
+
+        open_field(cx, &view, Field::X, "0");
+        cx.simulate_keystrokes("ctrl-a - 2 2 . 5");
+        assert_eq!(field_draft(cx, &view), "-22.5");
+        cx.simulate_keystrokes("enter");
+        view.update(cx, |view, _| {
+            assert!(view.editing_field.is_none());
+            let id = &view.selected[0];
+            let x = view.history.document().nodes.iter().find(|node| &node.id == id).unwrap().x;
+            assert!((x - -22.5).abs() < 0.01);
+            assert!(view.history.undo());
+            let x = view.history.document().nodes.iter().find(|node| &node.id == id).unwrap().x;
+            assert!((x - x0).abs() < 0.01);
+            assert!(view.history.redo());
+            let x = view.history.document().nodes.iter().find(|node| &node.id == id).unwrap().x;
+            assert!((x - -22.5).abs() < 0.01);
+        });
+    }
+
+    #[gpui::test]
+    fn field_blur_commits_once(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        cx.simulate_keystrokes("r");
+        open_field(cx, &view, Field::W, "180");
+        cx.simulate_keystrokes("ctrl-a 2 3 7");
+        cx.simulate_click(point(px(2.0), px(2.0)), gpui::Modifiers::default());
+        view.update(cx, |view, _| {
+            assert!(view.editing_field.is_none());
+            assert!((width_of_selected(view) - 237.0).abs() < 0.01);
+            assert!(view.history.undo());
+            assert!((width_of_selected(view) - 180.0).abs() < 0.01);
+            assert!(view.history.redo());
+            assert!((width_of_selected(view) - 237.0).abs() < 0.01);
+        });
+    }
+
+    #[gpui::test]
+    fn field_shortcuts_do_not_reach_the_canvas(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        cx.simulate_keystrokes("r");
+        let nodes = view.update(cx, |view, _| view.history.document().nodes.len());
+        open_field(cx, &view, Field::W, "180");
+        view.update(cx, |view, _| eprintln!("DEBUG after open: editing={:?} anchor={} caret={} draft={:?}", view.editing_field.is_some(), view.text_anchor, view.text_caret, view.field_draft));
+        cx.simulate_keystrokes("ctrl-a");
+        view.update(cx, |view, _| {
+            eprintln!("DEBUG after ctrl-a: editing={:?} anchor={} caret={} draft={:?} selected={:?}", view.editing_field.is_some(), view.text_anchor, view.text_caret, view.field_draft, view.selected);
+            assert_eq!(view.selected.len(), 1);
+            assert_eq!((view.text_anchor, view.text_caret), (0, 3));
+        });
+        cx.simulate_keystrokes("r");
+        view.update(cx, |view, _| {
+            assert_eq!(view.history.document().nodes.len(), nodes);
+            assert_eq!(view.field_draft, "r");
+        });
+        view.update(cx, |_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("55.25".into())));
+        cx.simulate_keystrokes("ctrl-a ctrl-v");
+        view.update(cx, |view, _| {
+            assert_eq!(view.field_draft, "55.25");
+            assert_eq!(view.history.document().nodes.len(), nodes);
+        });
+        cx.simulate_keystrokes("?");
+        view.update(cx, |view, _| {
+            assert!(!view.palette_open);
+            assert_eq!(view.field_draft, "55.25?");
+        });
+        cx.simulate_keystrokes("escape");
+    }
+
+    #[gpui::test]
+    fn field_ime_composition_owns_keys(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        cx.simulate_keystrokes("r");
+        open_field(cx, &view, Field::OverrideText, "旧");
+        cx.update(|window, app| view.update(app, |view, cx| {
+            use gpui::EntityInputHandler;
+            view.replace_and_mark_text_in_range(None, "に", Some(1..1), window, cx);
+            assert_eq!(view.field_draft, "旧に");
+            assert_eq!(view.marked_range, Some(3..6));
+            assert_eq!((view.text_anchor, view.text_caret), (6, 6));
+        }));
+        let selection = view.update(cx, |view, _| (view.text_anchor, view.text_caret));
+        cx.simulate_keystrokes("ctrl-a");
+        view.update(cx, |view, _| {
+            assert_eq!((view.text_anchor, view.text_caret), selection);
+            assert!(view.editing_field.is_some());
+        });
+        cx.simulate_keystrokes("enter");
+        view.update(cx, |view, _| {
+            assert!(view.editing_field.is_some());
+            assert_eq!(view.field_draft, "旧に");
+        });
+        cx.update(|window, app| view.update(app, |view, cx| {
+            use gpui::EntityInputHandler;
+            view.replace_text_in_range(None, "本", window, cx);
+            assert_eq!(view.field_draft, "旧本");
+            assert!(view.marked_range.is_none());
+        }));
+        cx.simulate_keystrokes("escape");
+        view.update(cx, |view, _| assert!(view.editing_field.is_none()));
     }
 }
