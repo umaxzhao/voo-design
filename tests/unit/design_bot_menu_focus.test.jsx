@@ -15,6 +15,21 @@ afterEach(() => {
   hooks.effects.length = 0;
 });
 
+it("names each pin control after the Bot it toggles", () => {
+  const menu = DesignBotMenu({
+    activeBotId: "general", onSelect: vi.fn(), onClose: vi.fn(), t: (key) => key,
+  });
+  const labels = Object.fromEntries(menu.props.children[1].props.children.map((row) => {
+    const pin = row.props.children[1].props.children;
+    return [pin.props["data-testid"], pin.props["aria-label"]];
+  }));
+
+  expect(labels).toMatchObject({
+    "design-bot-pin-general": "agent.bot.dock.manage Voo",
+    "design-bot-pin-designer": "agent.bot.dock.manage Hex",
+  });
+});
+
 it("returns focus to the trigger after selecting a different Bot", () => {
   const onSelect = vi.fn();
   const onClose = vi.fn();

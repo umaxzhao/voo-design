@@ -136,7 +136,7 @@ export default function DesignBotMenu({
                 data-testid={`design-bot-pin-${bot.id}`}
                 aria-checked={isPinned}
                 title={t("agent.bot.dock.manage")}
-                aria-label={t("agent.bot.dock.manage")}
+                aria-label={`${t("agent.bot.dock.manage")} ${bot.bot.codename}`}
                 onClick={(event) => {
                   event.stopPropagation();
                   toggleDockBot(bot.id);
