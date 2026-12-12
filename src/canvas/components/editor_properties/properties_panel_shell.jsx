@@ -15,7 +15,6 @@ export default function PropertiesPanelShell({
   swapSide = false,
   bottomInset = 0,
   onToggleSide = null,
-  onClosePanels = null,
   mobileExpanded = false,
   onMobileToggleExpanded = null,
   testId = undefined,
@@ -58,7 +57,6 @@ export default function PropertiesPanelShell({
       {showHeader ? (
         <PropertiesPanelHeader
         onToggleSide={onToggleSide}
-        onClosePanels={onClosePanels}
         mobileExpanded={mobileExpanded}
         onMobileToggleExpanded={onMobileToggleExpanded}
         t={t}
@@ -75,7 +73,6 @@ PropertiesPanelShell.propTypes = {
   swapSide: PropTypes.bool,
   bottomInset: PropTypes.number,
   onToggleSide: PropTypes.func,
-  onClosePanels: PropTypes.func,
   mobileExpanded: PropTypes.bool,
   onMobileToggleExpanded: PropTypes.func,
   testId: PropTypes.string,

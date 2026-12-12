@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>VOO Create · AI design with editable layers</title>
-<meta name="description" content="Design posters and interfaces with AI in VOO Create. Edit the text, images and layout directly on the canvas.">
+<title>VOO Create · AI-powered design, ready to edit</title>
+<meta name="description" content="VOO turns your ideas into editable posters and interfaces with AI Design Bots. Refine every layer directly on the canvas.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="VOO Create · AI design with editable layers">
-<meta property="og:description" content="Design posters and interfaces with AI in VOO Create. Edit the text, images and layout directly on the canvas.">
+<meta property="og:title" content="VOO Create · AI-powered design, ready to edit">
+<meta property="og:description" content="VOO turns your ideas into editable posters and interfaces with AI Design Bots. Refine every layer directly on the canvas.">
 <meta property="og:image" content="share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/voo-mark.svg" type="image/svg+xml">
@@ -548,12 +548,27 @@ footer.closing.architect-screen-2 > .wrap {
   gap: var(--gutter);
 }
 .squad-note h3 {
-  margin: 0 0 6px;
+  margin: 0;
   font-size: var(--text-body);
   font-family: var(--font-display);
   font-weight: 700;
   color: var(--p-ink);
   line-height: 1.4;
+}
+.squad-note__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.squad-note__head h3 {
+  margin: 0;
+}
+.squad-note__icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--voo-mint);
 }
 .squad-note p {
   margin: 0;
@@ -807,6 +822,9 @@ footer.closing.architect-screen-2 > .wrap {
     margin: 0 0 6px;
     font-size: 15px;
   }
+  .squad-note__head h3 {
+    margin: 0;
+  }
   .squad-note p {
     font-size: 13.5px;
     line-height: 1.55;
@@ -875,10 +893,10 @@ footer.closing.architect-screen-2 > .wrap {
     <div class="wrap">
       <div class="hero-text">
         <div class="hero-masthead">
-          <h1 id="hero-h" data-i18n="heroTitle">From prompt to editable layers</h1>
-          <p data-i18n="heroLead">Describe a poster or interface. A Design Bot builds it on the canvas, where you can edit the text, swap images and move layers.</p>
+          <h1 id="hero-h" data-i18n="heroTitle">AI-powered design. Ready to edit.</h1>
+          <p data-i18n="heroLead">Describe an idea. VOO’s Design Bots turn it into an editable poster or interface on the canvas, so you can refine every layer.</p>
           <div class="hero-actions">
-            <a class="btn btn--primary" href="https://voo.run/editor/" data-i18n="ctaPrimary">Open editor</a>
+            <a class="btn btn--primary" href="https://voo.run/editor/"><span data-i18n="ctaPrimary">Start designing</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
             <a class="desktop-link" data-download-cta href="/downloads/">Download the app</a>
           </div>
         </div>
@@ -902,31 +920,40 @@ footer.closing.architect-screen-2 > .wrap {
   <div class="wrap">
     <div class="squad-stage">
       <div class="squad-head">
-        <h2 data-i18n="squadTitle">Meet the Design Bots</h2>
-        <p data-i18n="squadLead">Choose a specialist for the task or create a bot with your own instructions.</p>
+        <h2 data-i18n="squadTitle">Design with AI specialists</h2>
+        <p data-i18n="squadLead">Choose a Design Bot for the task, or create one with your own instructions.</p>
       </div>
 
       <div class="bot-cluster-wrap">
-        <div class="bot-cluster" id="bot-cluster" role="group" aria-label="Design Bots" data-label-en="Design Bots" data-label-zh="Design Bot角色"></div>
+        <div class="bot-cluster" id="bot-cluster" role="group" aria-label="AI Design Bots" data-label-en="AI Design Bots" data-label-zh="AI 设计助手"></div>
         <div class="bot-reveal" id="bot-reveal" aria-live="polite"></div>
       </div>
 
       <div class="squad-notes" id="capabilities">
         <div class="squad-note">
-          <h3 data-i18n="fact1Title">Edit one area</h3>
-          <p data-i18n="fact1Desc">Select a section and ask a bot to rework just that part of the design.</p>
+          <div class="squad-note__head">
+            <svg class="squad-note__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path d="m8 16 8-8"/></svg>
+            <h3 data-i18n="fact1Title">Guide AI edits, section by section</h3>
+          </div>
+          <p data-i18n="fact1Desc">Select a section and tell a Design Bot what to change. The rest of your design stays untouched.</p>
         </div>
         <div class="squad-note">
-          <h3 data-i18n="fact2Title">Work with local models</h3>
-          <p data-i18n="fact2Desc">Generate images with Flux or remove backgrounds with RMBG on your device.</p>
+          <div class="squad-note__head">
+            <svg class="squad-note__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/><path d="M10 10h4v4h-4z"/></svg>
+            <h3 data-i18n="fact2Title">Run AI on your device</h3>
+          </div>
+          <p data-i18n="fact2Desc">Generate images with Flux and remove backgrounds with RMBG on your device.</p>
         </div>
         <div class="squad-note">
-          <h3 data-i18n="fact3Title">Keep your files</h3>
-          <p data-i18n="fact3Desc">Save a .voo file locally and open it in your browser or the desktop app for Mac, Windows or Linux.</p>
+          <div class="squad-note__head">
+            <svg class="squad-note__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v6h6M9 15l2 2 4-4"/></svg>
+            <h3 data-i18n="fact3Title">Your designs stay yours</h3>
+          </div>
+          <p data-i18n="fact3Desc">Save locally as .voo and keep editing in the browser or desktop app on Mac, Windows or Linux.</p>
         </div>
       </div>
       <div class="cli-wrap">
-        <div class="cli-bar" role="group" aria-label="Install VOO from the command line" data-label-en="Install VOO from the command line" data-label-zh="命令行安装插件">
+        <div class="cli-bar" role="group" aria-label="Connect AI design assistants" data-label-en="Connect AI design assistants" data-label-zh="连接 AI 设计助手">
           <span class="cli-bar__prompt" aria-hidden="true">$</span>
           <code class="cli-bar__code" id="cli-cmd">npx -y voo-create install</code>
           <button type="button" class="cli-bar__copy" id="cli-copy-btn" aria-label="Copy install command" data-label-en="Copy install command" data-label-zh="复制安装命令">
@@ -934,7 +961,7 @@ footer.closing.architect-screen-2 > .wrap {
             <span id="cli-copy-label">Copy</span>
           </button>
         </div>
-        <p class="cli-note" data-i18n="cliNote">Connect VOO to Claude Code, Codex or Antigravity with this command.</p>
+        <p class="cli-note" data-i18n="cliNote">Connect VOO to Claude Code, Codex or Antigravity to create designs in your AI workflow.</p>
       </div>
     </div>
 
@@ -992,103 +1019,103 @@ footer.closing.architect-screen-2 > .wrap {
     {
       id: "video_director", codename: "Blue", color: "#0F8BFF",
       size: 68, y: 10, rot: -5, z: 2,
-      zh: { role: "分镜师", detail: "把一段场景拆成远景、近景和特写，排成故事板。" },
-      en: { role: "Storyboard artist", detail: "Turns a scene into a sequence of shots, from wide views to close-ups." }
+      zh: { role: "分镜师", detail: "用 AI 把场景拆成远景、近景和特写，快速排出故事板。" },
+      en: { role: "Storyboard artist", detail: "Use AI to turn a scene into a sequence of shots, from wide views to close-ups." }
     },
     {
       id: "photographer", codename: "Mono", color: "#CCCCCC",
       size: 74, y: -4, rot: 3, z: 3,
-      zh: { role: "产品摄影", detail: "抠出商品主体，换上适合画面的背景。" },
-      en: { role: "Product photographer", detail: "Isolates a product and sets it against a new background." }
+      zh: { role: "产品摄影", detail: "用 AI 提取商品主体并替换背景，尝试不同产品画面。" },
+      en: { role: "Product photographer", detail: "Use AI to isolate a product and try it against new backgrounds." }
     },
     {
       id: "art_director", codename: "Milo", color: "#F5B82E",
       size: 78, y: 8, rot: -3, z: 4,
-      zh: { role: "美术指导", detail: "选出主色和辅助色，让不同页面的配色保持一致。" },
-      en: { role: "Art director", detail: "Chooses a palette and carries it across your screens." }
+      zh: { role: "美术指导", detail: "用 AI 提炼主色与辅助色，并将配色延展到不同页面。" },
+      en: { role: "Art director", detail: "Use AI to shape a palette and carry it consistently across screens." }
     },
     {
       id: "general", codename: "Voo", color: "#A640FF",
       size: 88, y: -10, rot: 0, z: 6,
-      zh: { role: "主设计师", detail: "根据一句描述，画出海报或界面的第一稿。" },
-      en: { role: "Lead designer", detail: "Turns a short brief into a first draft of a poster or interface." }
+      zh: { role: "主设计师", detail: "说出你的想法，让 AI 生成可继续编辑的海报或界面初稿。" },
+      en: { role: "Lead designer", detail: "Turn a short brief into an editable first draft of a poster or interface with AI." }
     },
     {
       id: "motion_designer", codename: "Pip", color: "#FF2E88",
       size: 78, y: 8, rot: 4, z: 4,
-      zh: { role: "动效设计师", detail: "安排文字出现的顺序、移动的方向和停留的时间。" },
-      en: { role: "Motion designer", detail: "Plans how text enters, moves and settles into place." }
+      zh: { role: "动效设计师", detail: "用 AI 规划文字出现、移动和停留的节奏，形成动效草案。" },
+      en: { role: "Motion designer", detail: "Use AI to plan how text enters, moves and settles into place." }
     },
     {
       id: "designer", codename: "Hex", color: "#FF6B00",
       size: 74, y: -4, rot: -4, z: 3,
-      zh: { role: "界面设计师", detail: "对齐组件，统一卡片和栏目之间的间距。" },
-      en: { role: "UI designer", detail: "Aligns components and evens out spacing across a layout." }
+      zh: { role: "界面设计师", detail: "让 AI 对齐组件，梳理卡片和栏目间距。" },
+      en: { role: "UI designer", detail: "Ask AI to align components and balance spacing across a layout." }
     },
     {
       id: "copywriter", codename: "Mint", color: "#80FF80",
       size: 68, y: 10, rot: 5, z: 2,
-      zh: { role: "文案", detail: "精简标题，让人看懂点下按钮后会发生什么。" },
-      en: { role: "Copywriter", detail: "Tightens headlines and writes button labels that tell people what happens next." }
+      zh: { role: "文案", detail: "用 AI 精简标题、撰写按钮文案，让下一步一目了然。" },
+      en: { role: "Copywriter", detail: "Use AI to sharpen headlines and make button labels clear about what happens next." }
     },
     {
       id: "custom", codename: "自定义", codenameEn: "Custom", isCustom: true,
       size: 66, y: 2, rot: 0, z: 2,
-      zh: { role: "自定义角色", detail: "选择模型，写下你常用的设计要求。" },
-      en: { role: "Your own bot", detail: "Choose a model and describe how you like to work." }
+      zh: { role: "自定义角色", detail: "选择模型并写下设计要求，创建符合自己工作方式的 AI 助手。" },
+      en: { role: "Your own bot", detail: "Choose a model and instructions to create an AI design assistant that fits your workflow." }
     }
   ];
 
   const COPY = {
     zh: {
       skip: "跳到主要内容",
-      ctaPrimary: "打开编辑器",
+      ctaPrimary: "开始设计",
       ctaDownload: "下载客户端",
-      heroTitle: "说出想法，生成可编辑的图层",
-      heroLead: "描述你想要的海报或界面，Design Bot 会在画布上画出初稿。你可以直接改文字、换图片、移动图层。",
+      heroTitle: "AI 驱动设计，生成即可编辑",
+      heroLead: "说出你的想法，VOO 的 Design Bot 会在画布上生成可编辑的海报或界面，让你继续细化每一层。",
       altEditor: "带薄荷绿外框的 VOO Create 编辑器和画布",
       altPoster: "FORM 橙黑字体海报",
       altDashboard: "PULSE 绿色数据仪表盘",
       altMusic: "深色音乐发现界面和渐变专辑封面",
       altRacing: "红色赛车与遥测图形组成的摩纳哥海报",
-      cliNote: "运行上面的命令，把 VOO 接入 Claude Code、Codex 或 Antigravity。",
-      squadTitle: "认识你的设计助手",
-      squadLead: "按任务挑选合适的助手，也可以写下自己的要求，定制一个新角色。",
-      hoverHint: "将鼠标移到头像上，查看它擅长的任务。",
-      tapHint: "轻点头像，查看它擅长的任务。",
-      fact1Title: "只改选中的区域",
-      fact1Desc: "选中需要调整的部分，让助手集中修改这一块。",
-      fact2Title: "在本机处理图片",
-      fact2Desc: "用本地 Flux 模型生成图片，或用 RMBG 去除背景。",
-      fact3Title: "文件保存在本地",
-      fact3Desc: "把设计存为 .voo 文件，在浏览器或 Mac、Windows、Linux 客户端中打开。",
-      closingSub: "用 AI 生成可编辑的设计",
+      cliNote: "将 VOO 接入 Claude Code、Codex 或 Antigravity，在现有 AI 工作流中生成设计。",
+      squadTitle: "与 AI 设计助手协作",
+      squadLead: "按任务选择 Design Bot，也可以写下自己的要求，创建专属设计助手。",
+      hoverHint: "选择一个 Design Bot，查看它如何协助完成设计。",
+      tapHint: "轻点一个 Design Bot，查看它如何协助完成设计。",
+      fact1Title: "逐区引导 AI 修改",
+      fact1Desc: "选中需要调整的区域，告诉 Design Bot 怎么改；其余设计保持原样。",
+      fact2Title: "AI 模型在本机运行",
+      fact2Desc: "在本机使用 Flux 生成图片、用 RMBG 去除背景。",
+      fact3Title: "设计始终由你掌控",
+      fact3Desc: "设计保存在本地 .voo 文件中，可在浏览器或 Mac、Windows、Linux 客户端继续编辑。",
+      closingSub: "AI 驱动设计，生成即可编辑",
       privacy: "隐私政策",
       terms: "服务条款"
     },
     en: {
       skip: "Skip to content",
-      ctaPrimary: "Open editor",
+      ctaPrimary: "Start designing",
       ctaDownload: "Download the app",
-      heroTitle: "From prompt to editable layers",
-      heroLead: "Describe a poster or interface. A Design Bot builds it on the canvas, where you can edit the text, swap images and move layers.",
+      heroTitle: "AI-powered design. Ready to edit.",
+      heroLead: "Describe an idea. VOO’s Design Bots turn it into an editable poster or interface on the canvas, so you can refine every layer.",
       altEditor: "VOO Create editor and canvas with a mint-green frame",
       altPoster: "FORM typography poster in orange and black",
       altDashboard: "PULSE analytics dashboard in green",
       altMusic: "Dark music discovery interface with gradient album covers",
       altRacing: "Monaco poster with a red racing car and telemetry graphics",
-      cliNote: "Connect VOO to Claude Code, Codex or Antigravity with this command.",
-      squadTitle: "Meet the Design Bots",
-      squadLead: "Choose a specialist for the task or create a bot with your own instructions.",
-      hoverHint: "Hover over a bot to see what it does.",
-      tapHint: "Tap a bot to see what it does.",
-      fact1Title: "Edit one area",
-      fact1Desc: "Select a section and ask a bot to rework just that part of the design.",
-      fact2Title: "Work with local models",
-      fact2Desc: "Generate images with Flux or remove backgrounds with RMBG on your device.",
-      fact3Title: "Keep your files",
-      fact3Desc: "Save a .voo file locally and open it in your browser or the desktop app for Mac, Windows or Linux.",
-      closingSub: "AI design with editable layers",
+      cliNote: "Connect VOO to Claude Code, Codex or Antigravity to create designs in your AI workflow.",
+      squadTitle: "Design with AI specialists",
+      squadLead: "Choose a Design Bot for the task, or create one with your own instructions.",
+      hoverHint: "Choose a Design Bot to see how it can help shape your design.",
+      tapHint: "Tap a Design Bot to see how it can help shape your design.",
+      fact1Title: "Guide AI edits, section by section",
+      fact1Desc: "Select a section and tell a Design Bot what to change. The rest of your design stays untouched.",
+      fact2Title: "Run AI on your device",
+      fact2Desc: "Generate images with Flux and remove backgrounds with RMBG on your device.",
+      fact3Title: "Your designs stay yours",
+      fact3Desc: "Save locally as .voo and keep editing in the browser or desktop app on Mac, Windows or Linux.",
+      closingSub: "AI-powered design, made editable",
       privacy: "Privacy",
       terms: "Terms"
     }
@@ -1198,7 +1225,7 @@ footer.closing.architect-screen-2 > .wrap {
 
   function applyLang() {
     document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
-    document.title = lang === "zh" ? "VOO Create · 用 AI 生成可编辑的设计" : "VOO Create · AI design with editable layers";
+    document.title = lang === "zh" ? "VOO Create · AI 驱动设计，生成即可编辑" : "VOO Create · AI-powered design, ready to edit";
     langBtn.setAttribute("aria-label", lang === "zh" ? "Switch to English" : "切换到中文");
     document.querySelectorAll("[data-label-en]").forEach(el => el.setAttribute("aria-label", el.getAttribute("data-label-" + lang)));
     langBtn.textContent = lang === "zh" ? "EN" : "中文";

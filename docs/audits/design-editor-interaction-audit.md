@@ -411,3 +411,12 @@ notification, unchanged-mode deduplication, unsubscribe/disposal, invalid
 subscriptions, and both empty/populated root gesture ownership. The final gate above
 certifies only its recorded source; preceding failed reports remain retained
 rather than rewritten as passes.
+
+## Frame zoom bounds and panel reveal behavior · 2026-12-13
+
+- Defect reproduced in the Windows Chromium editor: mixed 2D layer surfaces were sized from the visible viewport, and the canvas resize helper applied the same viewport cap to Frame-local canvases. When a Frame exceeded the window, its background and layer content were clipped at viewport bounds.
+- Fix: size mixed 2D passes from their parent Frame surface; pass explicit Frame dimensions through the render path and bypass the window-size cap only for those local surfaces. Keep hard canvas pixel limits. Free-page background now fills its local stage.
+- Regression evidence: `tests/e2e/canvas-zoom-preview.e2e.mjs` passed at the current working tree; 24 preview samples, positional spread 0.2614 document px, unchanged settled pixels. Mixed layer surfaces match the Frame surface dimensions and background fills the stage.
+- Panel behavior: `tests/e2e/hide-panels.e2e.mjs` passed. Tab hides both panels from the canvas; the inset 8px reveal rails have no shadow and hovering reveals panels without a click. Menu toggle remains available.
+- `npm run lint:design` passed (1758 files); `node scripts/editor-checks.mjs --check` passed (13 modules, 242 features, 338 browser suites, 31 additional checks). `node scripts/editor-checks.mjs --changed --json` selected 12 modules, no unmapped paths, fullReleaseRequired=false; functional coverage remains partial.
+- This is local Windows Chromium evidence only. Tauri clients, other browser engines, physical input devices, and full release suites are not certified by these checks.

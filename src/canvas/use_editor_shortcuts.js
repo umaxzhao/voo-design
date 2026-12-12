@@ -13,23 +13,27 @@ export { resolveTargetEditorBridge } from "./editor/editor_target_resolver.js";
 export { unwindEscape, resolveToolFamilyKeyAction } from "./editor-shortcut-actions.js";
 
 const EDITOR_FOCUS_SURFACE_SELECTOR =
-  '[data-testid="editor-pages"] canvas, [data-editor-artboard], [data-testid="editor-three-instance-input"]';
+  '[data-testid="editor-pages"], [data-testid="editor-pages"] canvas, [data-editor-artboard], [data-testid="editor-three-instance-input"]';
 const EDITOR_NATIVE_CONTROL_SELECTOR =
   'input, select, textarea, button, a[href], [contenteditable], [role="link"], [role="button"], [role="listbox"]';
 // End keyboard previews before the engine's passive snapshot/dispose cleanup.
 const useShortcutLifecycle = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /**
- * Chrome shortcuts stay outside the tool pipeline: Cmd/Ctrl+\ hides or shows
- * the side panels (Tab is reserved for focus navigation), while text fields,
- * native controls and open modals keep the key for themselves.
+ * Chrome shortcuts stay outside the tool pipeline: Tab on the canvas or
+ * Cmd/Ctrl+\ hides or shows the side panels. Text fields, native controls and
+ * open modals keep their normal keyboard behavior.
  */
 function handleChromeShortcut(event, context) {
-  const isPanelToggle =
+  const isChordPanelToggle =
     (event.metaKey || event.ctrlKey) &&
     !event.altKey &&
     !event.shiftKey &&
     (event.code === "Backslash" || event.key === "\\");
+  const isCanvasTabToggle = event.key === "Tab" && !event.metaKey &&
+    !event.ctrlKey && !event.altKey && !event.shiftKey &&
+    Boolean(event.target?.closest?.(EDITOR_FOCUS_SURFACE_SELECTOR));
+  const isPanelToggle = isChordPanelToggle || isCanvasTabToggle;
   if (!isPanelToggle || !context.onTogglePanels || context.modalOpen) return false;
   if (isTextEditingTarget(event.target) || isNonTextControlTarget(event.target)) return false;
   event.preventDefault();
@@ -100,9 +104,9 @@ export function useEditorShortcuts(options) {
 
   useShortcutLifecycle(() => {
     if (!enabled) return undefined;
-    // One capture keydown listener owns every editor shortcut. Tab is never
-    // claimed here so an external keyboard can move focus through the chrome;
-    // it reads the live engine so switching documents never re-registers it.
+    // One capture keydown listener owns every editor shortcut. Tab toggles
+    // panels only from the canvas, preserving normal focus navigation in UI.
+    // The live engine means switching documents never re-registers it.
     const onKeyDown = (event) => {
       if (handleChromeShortcut(event, latestRef.current)) return;
       routeKeyDown(event, latestRef.current);

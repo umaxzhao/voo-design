@@ -4,6 +4,7 @@ export const EDITOR_MODULES = [
     id: "workspace",
     title: "Workspace and resources",
     paths: [
+      "website/index.html",
       "src/canvas/components/community_templates_view.jsx", "src/canvas/components/community_styles_gallery.jsx",
       "src/canvas/components/community-image-prompt.js", "tests/unit/community_image_prompt.test.js",
       "src/canvas/components/community_image_prompt.jsx",
@@ -122,6 +123,8 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/editor_constants.js", "tests/unit/wheel_zoom_step.test.js", "src/canvas/editor/workspace_grid_plan.js", "tests/unit/workspace_grid_plan.test.js", "tests/unit/zoom_snap.test.js", "tests/unit/snap_zoom.test.js", "tests/unit/snap_guides.test.js",
       "vendor/voo-canvas-core/dist/lib/skia/skia-renderer.js", "tests/unit/editor_panel_hover.test.js",
       "src/canvas/components/editor_free*", "src/canvas/components/editor_full*", "src/canvas/components/editor_page*",
+      "src/canvas/components/editor_mixed_layers.jsx", "src/canvas/editor/canvas_backing_store.js",
+      "src/canvas/use_editor_shortcuts.js",
       "src/canvas/editor/*viewport*", "src/canvas/editor/*snapp*", "src/canvas/editor/*tile*", "src/canvas/page_camera.js",
       "native/gpui-canvas/*", "scripts/gpui-canvas-*.mjs", "tests/unit/gpui-canvas-detail-sources.test.js",
       "src/canvas/editor/display-bitmap.js", "tests/unit/bitmap_display_downscale.test.js",

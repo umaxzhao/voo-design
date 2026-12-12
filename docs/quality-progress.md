@@ -1,3 +1,4 @@
+2026-12-13 · Frame 缩放裁切与面板快捷交互（局部验证），基于 `45f8da16` 的工作树。修复混合图层按窗口视口裁切 Frame 内容；画布中 Tab 隐藏左右面板，悬停无阴影、内缩 8px 的侧边条恢复面板。Chromium 回归：缩放 24 点位置散布 0.2614 文档像素，面板交互 5 项通过；设计 lint 1756 文件通过，检查器登记 13 模块/242 能力/338 浏览器套件有效。只验证 Windows Chromium，Tauri、其他浏览器与完整 Release 门禁未验证。见 [交互审计](audits/design-editor-interaction-audit.md#frame-zoom-bounds-and-panel-reveal-behavior--2026-12-13)。
 # 项目检查总进度
 
 2026-12-13 · 社区局部验证，基于 8891adeb，画廊 09335fdd、社区 4588096a、反推 b5e5b16f。24 个文件 179 项测试通过。网页检查 UI 分类、原图切换和使用入口。反推仅模拟视觉服务，未提交真实图片。见 [交互审计](audits/design-editor-interaction-audit.md)。

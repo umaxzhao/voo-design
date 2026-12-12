@@ -293,7 +293,12 @@ export function renderEngineLayerPass({
   if (!ctx) throw new Error("Mixed layer canvas requires a 2D context");
   const width = stageWidth || stage.clientWidth;
   const height = stageHeight || stage.clientHeight;
-  resizeCanvas(targetCanvas, width, height, dpr);
+  // A mixed-layer canvas lives inside its Frame and may be larger than the
+  // screen viewport. Its explicit surface dimensions define the clipping
+  // boundary; clamping it to the whole window cuts the Frame during zoom.
+  resizeCanvas(targetCanvas, width, height, dpr, {
+    capToViewport: stageWidth == null && stageHeight == null,
+  });
   const pass = layerPassDocument(doc, nodeIds);
   const { paintNodeIds } = pass;
   draw(ctx, {

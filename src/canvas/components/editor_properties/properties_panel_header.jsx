@@ -16,7 +16,6 @@ import {
   IconBucket,
   IconSelectionRect,
   IconFrame,
-  IconClose,
 } from "../../icons.jsx";
 import { TOOL } from "../../editor/editor_constants.js";
 import EditorTooltip from "../editor_tooltip.jsx";
@@ -118,7 +117,6 @@ export default function PropertiesPanelHeader({
   maskBusy,
   maskEditing,
   onToggleSide,
-  onClosePanels = null,
   mobileExpanded = false,
   onMobileToggleExpanded = null,
   inspectOpen = false,
@@ -300,19 +298,6 @@ export default function PropertiesPanelHeader({
               className="editor-panel-side-swap flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white"
             >
               <IconSwap size={13} />
-            </button>
-          </EditorTooltip>
-        ) : null}
-        {onClosePanels ? (
-          <EditorTooltip title={t("editor.panels.hide")} side="bottom">
-            <button
-              type="button"
-              data-testid="editor-hide-panels"
-              onClick={onClosePanels}
-              aria-label={t("editor.panels.hide")}
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-            >
-              <IconClose size={13} />
             </button>
           </EditorTooltip>
         ) : null}

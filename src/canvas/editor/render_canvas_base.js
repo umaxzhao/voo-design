@@ -55,14 +55,11 @@ export function getCheckerboardSource() {
  * Returns true when the size changed, so the caller can skip a redraw that
  * would otherwise be redundant.
  */
-export function resizeCanvas(canvas, width, height, dpr) {
-  // Live editor surfaces cover the viewport, never the content-driven height of
-  // their stage; the backing store is additionally hard-capped (see
-  // canvas_backing_store.js). File exports do not come through here.
-  // Only live, on-screen surfaces are capped to the viewport. Offscreen
-  // artwork bitmaps (zoom previews with overscan) must keep their requested
-  // size or their edges are clipped away.
-  const viewport = canvas.isConnected ? viewportSize() : null;
+export function resizeCanvas(canvas, width, height, dpr, { capToViewport = true } = {}) {
+  // Viewport-sized surfaces stay bounded, while explicit Frame-local surfaces
+  // may exceed the window. All backings still use the hard dimension/pixel
+  // caps in canvas_backing_store.js.
+  const viewport = canvas.isConnected && capToViewport ? viewportSize() : null;
   const size = boundedCanvasSize(
     viewport ? Math.min(Number(width) || 1, viewport.width) : Number(width) || 1,
     viewport ? Math.min(Number(height) || 1, viewport.height) : Number(height) || 1,

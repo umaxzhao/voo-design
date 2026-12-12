@@ -10,11 +10,18 @@ const EditorCanvasInstances = lazy(
   () => import("./editor_canvas_instances.jsx"),
 );
 
-function TwoDimensionalPass({ engine, ids, revision }) {
+function TwoDimensionalPass({ engine, ids, revision, viewport }) {
   const canvasRef = useRef(null);
   useLayoutEffect(() => {
-    if (canvasRef.current) engine.renderLayerPass(canvasRef.current, ids);
-  }, [engine, ids, revision]);
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const surface = canvas.parentElement;
+    engine.renderLayerPass(canvas, ids, {
+      viewport,
+      stageWidth: surface?.clientWidth,
+      stageHeight: surface?.clientHeight,
+    });
+  }, [engine, ids, revision, viewport.zoom, viewport.panX, viewport.panY]);
   return (
     <canvas
       ref={canvasRef}
@@ -30,12 +37,15 @@ TwoDimensionalPass.propTypes = {
   engine: PropTypes.object.isRequired,
   ids: PropTypes.arrayOf(PropTypes.string).isRequired,
   revision: PropTypes.number.isRequired,
+  viewport: PropTypes.object.isRequired,
 };
 
 /** Each child is its own stacking context, so DOM order matches doc.nodes. */
 export default function EditorMixedLayers({
   doc,
   engine,
+  free = false,
+  viewport: sharedViewport = null,
   resolveCanvas,
   selectedId = null,
   selectedInstanceChild = null,
@@ -51,8 +61,16 @@ export default function EditorMixedLayers({
   }, [engine]);
 
   const segments = mixedLayerSegments(doc.nodes);
-  const viewport = engine.getViewport();
+  const viewport = sharedViewport ?? engine.getViewport();
   const pageRect = docToScreenRect(effectivePage(doc), viewport);
+  const backgroundStyle = free
+    ? { inset: 0 }
+    : {
+        left: pageRect.x,
+        top: pageRect.y,
+        width: pageRect.width,
+        height: pageRect.height,
+      };
   const onSelectInstance = useCallback(
     (instance) => onSelectInstanceChild?.(null) ?? engine.selectExactly([instance.id]),
     [engine, onSelectInstanceChild],
@@ -66,14 +84,9 @@ export default function EditorMixedLayers({
         aria-hidden="true"
       >
         <div
+          data-testid="editor-mixed-page-background"
           className="pointer-events-none absolute"
-          style={{
-            left: pageRect.x,
-            top: pageRect.y,
-            width: pageRect.width,
-            height: pageRect.height,
-            background: doc.backgroundColor || "transparent",
-          }}
+          style={{ ...backgroundStyle, background: doc.backgroundColor || "transparent" }}
         />
         {segments.map((segment, index) => (
           <div
@@ -88,6 +101,7 @@ export default function EditorMixedLayers({
                 engine={engine}
                 ids={segment.ids}
                 revision={revision}
+                viewport={viewport}
               />
             ) : segment.kind === "canvasInstance" && resolveCanvas ? (
               <Suspense fallback={null}>
@@ -113,6 +127,8 @@ export default function EditorMixedLayers({
 EditorMixedLayers.propTypes = {
   doc: PropTypes.object.isRequired,
   engine: PropTypes.object.isRequired,
+  free: PropTypes.bool,
+  viewport: PropTypes.object,
   resolveCanvas: PropTypes.func,
   selectedId: PropTypes.string,
   selectedInstanceChild: PropTypes.object,

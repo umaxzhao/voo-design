@@ -310,7 +310,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const [swapPanels, setSwapPanels] = useState(
     () => loadEditorPanelLayout().swapped,
   );
-  // Tab hides both side panels so the canvas can fill the stage, as in Figma.
+  // Tab on the canvas and Cmd/Ctrl+\\ hide both side panels.
   const [panelsHidden, setPanelsHidden] = useState(false);
   // Hovering a side edge reveals the panels; leaving them hides them again
   // unless the button was clicked (keyboard/touch keeps them pinned).
@@ -1696,7 +1696,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               setHoverRevealedPanels(false);
               setPanelsHidden(false);
             }}
-            className="absolute left-0 top-1/2 z-40 flex h-24 w-2.5 -translate-y-1/2 items-center justify-center rounded-r-md bg-neutral-900 text-neutral-400 outline-none transition-colors hover:bg-neutral-800 hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            className="absolute left-2 top-1/2 z-40 flex h-24 w-2.5 -translate-y-1/2 items-center justify-center rounded-md bg-neutral-900 text-neutral-400 outline-none transition-colors hover:bg-neutral-800 hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
           >
             <span aria-hidden="true" className="h-8 w-0.5 rounded-full bg-current" />
           </button>
@@ -1713,7 +1713,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               setHoverRevealedPanels(false);
               setPanelsHidden(false);
             }}
-            className="absolute right-0 top-1/2 z-40 flex h-24 w-2.5 -translate-y-1/2 items-center justify-center rounded-l-md bg-neutral-900 text-neutral-400 outline-none transition-colors hover:bg-neutral-800 hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            className="absolute right-2 top-1/2 z-40 flex h-24 w-2.5 -translate-y-1/2 items-center justify-center rounded-md bg-neutral-900 text-neutral-400 outline-none transition-colors hover:bg-neutral-800 hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
           >
             <span aria-hidden="true" className="h-8 w-0.5 rounded-full bg-current" />
           </button>
@@ -2421,7 +2421,6 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             testId="editor-properties-panel"
             swapSide={inspectorSwap}
             onToggleSide={toggleSwapPanels}
-            onClosePanels={() => setPanelsHidden(true)}
             mobileExpanded={mobilePropertiesExpanded}
             onMobileToggleExpanded={toggleMobilePropertiesExpanded}
             onPointerEnter={keepHoveredPanels}
@@ -2916,7 +2915,6 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             onDeleteAnchor={() => engine?.deleteActiveAnchor?.()}
             swapSide={sidePanelSwap}
             onToggleSide={toggleSwapPanels}
-            onClosePanels={() => setPanelsHidden(true)}
             mobileExpanded={mobilePropertiesExpanded}
             onMobileToggleExpanded={toggleMobilePropertiesExpanded}
             onLayout={
@@ -3106,7 +3104,6 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             isolationGroupId={isolationGroupId}
             swapSide={swapPanels}
             onToggleSide={toggleSwapPanels}
-            onClosePanels={() => setPanelsHidden(true)}
             mobileExpanded={mobileLayersExpanded}
             onMobileToggleExpanded={toggleMobileLayersExpanded}
             onSelect={(index) => {
@@ -3268,7 +3265,6 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               onJumpTo={(idx) => void engine?.jumpToHistory?.(idx)}
               swapSide={sidePanelSwap}
               onToggleSide={toggleSwapPanels}
-            onClosePanels={() => setPanelsHidden(true)}
               mobileExpanded={mobilePropertiesExpanded}
               onMobileToggleExpanded={toggleMobilePropertiesExpanded}
               onUndo={presentationHistory.undo}

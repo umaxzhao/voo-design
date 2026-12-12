@@ -125,6 +125,62 @@ await withEditorBrowser(async ({ page, errors }) => {
   await page.evaluate(() => window.__vooEditor.redo());
   assert.equal(await page.evaluate(() => window.__vooEditor.sampleColorAt({ x: 10, y: 10 })), "#0088ff");
 
+  // Shared free-page zoom also drives the mixed-layer compositor. The page
+  // box updates in React immediately; its engine viewport must match before
+  // the first paint or its 2D passes briefly use the previous zoom.
+  await page.evaluate(() => {
+    const e = window.__vooEditor;
+    e.setDoc({ ...e.getDocument(), nodes: [...e.getDocument().nodes, {
+      id: "zoom-missing-instance", kind: "canvasInstance", sourceCanvasId: "missing-zoom-master",
+      x: 4, y: 6, width: 40, height: 30, visible: true,
+    }] });
+  });
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="editor-mixed-2d-pass"]').length > 0);
+  const mixedZoom = await page.evaluate(async () => {
+    const { useDesignStore } = await import("/src/store/design_store.js");
+    const e = window.__vooEditor;
+    const renderedZooms = [];
+    const renderLayerPass = e.renderLayerPass;
+    e.renderLayerPass = (...args) => {
+      renderedZooms.push(args[2]?.viewport?.zoom ?? null);
+      return renderLayerPass(...args);
+    };
+    const target = useDesignStore.getState().editorCamera.zoom + .01;
+    useDesignStore.setState(state => ({ editorCamera: { ...state.editorCamera, zoom: target } }));
+    return new Promise(resolve => requestAnimationFrame(() => resolve({
+      target,
+      actual: e.getViewport().zoom,
+      renderedZooms,
+      passes: document.querySelectorAll('[data-testid="editor-mixed-2d-pass"]').length,
+    })));
+  });
+  assert.ok(mixedZoom.passes > 0, "The mixed-layer zoom fixture should mount its compositor");
+  assert.ok(mixedZoom.renderedZooms.includes(mixedZoom.target),
+    `Mixed-layer passes must render with the shared zoom before paint: ${mixedZoom.renderedZooms}`);
+  await page.waitForFunction(() => {
+    const pass = document.querySelector('[data-testid="editor-mixed-2d-pass"]');
+    return pass && pass.style.width === `${pass.parentElement.clientWidth}px` &&
+      pass.style.height === `${pass.parentElement.clientHeight}px`;
+  });
+  const mixedSurface = await page.evaluate(() => {
+    const pass = document.querySelector('[data-testid="editor-mixed-2d-pass"]');
+    return { canvas: [parseFloat(pass.style.width), parseFloat(pass.style.height)],
+      frame: [pass.parentElement.clientWidth, pass.parentElement.clientHeight] };
+  });
+  assert.deepEqual(mixedSurface.canvas, mixedSurface.frame,
+    `Each mixed-layer raster must cover its Frame at the current zoom: ${JSON.stringify(mixedSurface)}`);
+  const mixedBackground = await page.evaluate(() => {
+    const background = document.querySelector('[data-testid="editor-mixed-page-background"]');
+    const stage = background?.closest('[data-testid="editor-mixed-layers"]')?.parentElement;
+    if (!background || !stage) return null;
+    const a = background.getBoundingClientRect(), b = stage.getBoundingClientRect();
+    return { background: [a.left, a.top, a.width, a.height], stage: [b.left, b.top, b.width, b.height] };
+  });
+  assert.ok(mixedBackground, "The mixed-layer page background should be mounted");
+  assert.ok(mixedBackground.background.every((value, index) =>
+    Math.abs(value - mixedBackground.stage[index]) < 1),
+  `The free-page background must cover its whole zoomed stage: ${JSON.stringify(mixedBackground)}`);
+
   // Small generated Frames used to re-rasterize their labels at every scale.
   // Measure the centre of the dark title on the actual FORM poster, in document
   // coordinates, independently of the label's layout box.

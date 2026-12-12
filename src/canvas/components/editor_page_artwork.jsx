@@ -9,6 +9,7 @@ const EditorMixedLayers = lazy(() => import("./editor_mixed_layers.jsx"));
 export default function EditorPageArtwork({ page }) {
   const { free, doc, mixedLayers, engine, resolveCanvas, selected,
     selectedInstanceChild, adjustingInstanceId, focused, onSelectInstanceChild,
+    viewport,
     workspaceRendererReady, canvasRef, skiaCanvasRef, skiaPainting,
     skiaEnabled, skiaStatus } = page;
   return free ? (
@@ -21,6 +22,8 @@ export default function EditorPageArtwork({ page }) {
         <EditorMixedLayers
           doc={doc}
           engine={engine}
+          free
+          viewport={viewport}
           resolveCanvas={resolveCanvas}
           selectedId={selected?.id ?? null}
           selectedInstanceChild={selectedInstanceChild}
@@ -70,6 +73,7 @@ export default function EditorPageArtwork({ page }) {
           <EditorMixedLayers
             doc={doc}
             engine={engine}
+            viewport={viewport}
             resolveCanvas={resolveCanvas}
             selectedId={selected?.id ?? null}
             selectedInstanceChild={selectedInstanceChild}
