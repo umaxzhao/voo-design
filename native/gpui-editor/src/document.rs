@@ -275,6 +275,21 @@ impl Node {
         self.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32
     }
 
+    /// The axis-aligned box this node paints, in document coordinates. A
+    /// rotated layer occupies its rotated footprint, not its stored rect, so
+    /// anything that lines up what the eye sees (alignment, distribution)
+    /// measures this box. Untransformed nodes keep their stored box exactly.
+    pub fn visual_box(&self) -> (f32, f32, f32, f32) {
+        let (width, height) = (self.width.max(0.0), self.height.max(0.0));
+        let rotation = self.rotation();
+        if rotation == 0.0 { return (self.x, self.y, width, height); }
+        let (sin, cos) = rotation.to_radians().sin_cos();
+        let box_width = (width * cos).abs() + (height * sin).abs();
+        let box_height = (width * sin).abs() + (height * cos).abs();
+        (self.x + (width - box_width) / 2.0, self.y + (height - box_height) / 2.0,
+            box_width, box_height)
+    }
+
     /// Map a document point into the node's unrotated space. Rotation happens
     /// about the node center, so hit testing and marquee tests share this.
     fn to_local(&self, x: f32, y: f32) -> (f32, f32) {
@@ -293,6 +308,31 @@ impl Node {
             let (dx, dy) = (x - center_x, y - center_y);
             (center_x + dx * cos - dy * sin, center_y + dx * sin + dy * cos)
         }
+    }
+
+    /// Clockwise from top left. Keep each arc within its quadrant.
+    pub fn mask_corner_radii(&self) -> [f32; 4] {
+        let Some(value) = self.extra.get("cornerRadius") else { return [0.0; 4] };
+        let limit = self.width.min(self.height).max(0.0) / 2.0;
+        ["tl", "tr", "br", "bl"].map(|key| {
+            let radius = value.as_f64().or_else(|| value.get(key)?.as_f64()).unwrap_or(0.0);
+            (radius as f32).clamp(0.0, limit)
+        })
+    }
+
+    fn inside_rect_mask(&self, x: f32, y: f32) -> bool {
+        let (px, py) = self.to_local(x, y);
+        let (u, v) = (px - self.x, py - self.y);
+        let [tl, tr, br, bl] = self.mask_corner_radii();
+        let radius = match (u < self.width / 2.0, v < self.height / 2.0) {
+            (true, true) => tl,
+            (false, true) => tr,
+            (false, false) => br,
+            (true, false) => bl,
+        };
+        let dx = (radius - u.min(self.width - u)).max(0.0);
+        let dy = (radius - v.min(self.height - v)).max(0.0);
+        dx * dx + dy * dy <= radius * radius
     }
 
     fn contains(&self, x: f32, y: f32) -> bool {
@@ -350,6 +390,28 @@ pub struct Document {
     /// document receives a fresh value when it enters a History.
     #[serde(skip)]
     revision: u64,
+}
+
+/// The union of the selection's painted boxes: a rotated layer covers more
+/// than its stored rect, so a frame drawn from x/y/width/height would clip its
+/// corners. Nodes that are not in the document are skipped.
+pub fn selection_bounds(document: &Document, selection: &[String]) -> Option<(f32, f32, f32, f32)> {
+    let mut left = f32::INFINITY;
+    let mut top = f32::INFINITY;
+    let mut right = f32::NEG_INFINITY;
+    let mut bottom = f32::NEG_INFINITY;
+    let mut found = false;
+    for id in selection {
+        if let Some(node) = document.nodes.iter().find(|node| &node.id == id) {
+            found = true;
+            let (x, y, width, height) = node.visual_box();
+            left = left.min(x);
+            top = top.min(y);
+            right = right.max(x + width);
+            bottom = bottom.max(y + height);
+        }
+    }
+    found.then(|| (left, top, right - left, bottom - top))
 }
 
 impl Document {
@@ -1820,9 +1882,11 @@ impl Document {
     pub fn align_nodes(&mut self, ids: &HashSet<String>, edge: &str) -> Result<(), String> {
         let roots = self.selection_roots(ids);
         self.refuse_locked(&roots, true)?;
+        // Measured by the painted box: a rotated layer's stored rect is
+        // invisible, so aligning it would line up something the user cannot see.
         let bounds: Vec<(String, f32, f32, f32, f32)> = self.nodes.iter()
             .filter(|node| roots.contains(&node.id))
-            .map(|node| (node.id.clone(), node.x, node.y, node.width, node.height))
+            .map(|node| { let (x, y, width, height) = node.visual_box(); (node.id.clone(), x, y, width, height) })
             .collect();
         if bounds.len() < 2 { return Ok(()); }
         let left = bounds.iter().map(|node| node.1).fold(f32::INFINITY, f32::min);
@@ -1929,10 +1993,13 @@ impl Document {
         if roots.is_empty() { return Snap::default(); }
         let subtree = self.subtree_ids(&roots);
         let bounds: Vec<&Node> = self.nodes.iter().filter(|node| roots.contains(&node.id)).collect();
-        let left = bounds.iter().map(|node| node.x).fold(f32::INFINITY, f32::min);
-        let top = bounds.iter().map(|node| node.y).fold(f32::INFINITY, f32::min);
-        let right = bounds.iter().map(|node| node.x + node.width).fold(f32::NEG_INFINITY, f32::max);
-        let bottom = bounds.iter().map(|node| node.y + node.height).fold(f32::NEG_INFINITY, f32::max);
+        // Snap the painted box: a rotated layer's stored rect is not what the
+        // user sees or aims at.
+        let boxes: Vec<(f32, f32, f32, f32)> = bounds.iter().map(|node| node.visual_box()).collect();
+        let left = boxes.iter().map(|b| b.0).fold(f32::INFINITY, f32::min);
+        let top = boxes.iter().map(|b| b.1).fold(f32::INFINITY, f32::min);
+        let right = boxes.iter().map(|b| b.0 + b.2).fold(f32::NEG_INFINITY, f32::max);
+        let bottom = boxes.iter().map(|b| b.1 + b.3).fold(f32::NEG_INFINITY, f32::max);
         let mut targets_x = vec![0.0, self.width / 2.0, self.width];
         let mut targets_y = vec![0.0, self.height / 2.0, self.height];
         // Spans along each axis, used for equal-spacing detection.
@@ -1940,10 +2007,11 @@ impl Document {
         let mut spans_y: Vec<(f32, f32)> = vec![(0.0, self.height)];
         for node in &self.nodes {
             if !node.visible || node.opacity <= 0.0 || subtree.contains(&node.id) { continue; }
-            targets_x.extend([node.x, node.x + node.width / 2.0, node.x + node.width]);
-            targets_y.extend([node.y, node.y + node.height / 2.0, node.y + node.height]);
-            spans_x.push((node.x, node.x + node.width));
-            spans_y.push((node.y, node.y + node.height));
+            let (x, y, width, height) = node.visual_box();
+            targets_x.extend([x, x + width / 2.0, x + width]);
+            targets_y.extend([y, y + height / 2.0, y + height]);
+            spans_x.push((x, x + width));
+            spans_y.push((y, y + height));
         }
         // (distance, adjustment, snapped target line)
         let best_edge = |edges: [f32; 3], targets: &[f32]| -> Option<(f32, f32, f32)> {
@@ -2020,10 +2088,11 @@ impl Document {
             .collect();
         if roots.is_empty() { return snap; }
         let bounds: Vec<&Node> = self.nodes.iter().filter(|node| roots.contains(&node.id)).collect();
-        let left = bounds.iter().map(|node| node.x).fold(f32::INFINITY, f32::min);
-        let top = bounds.iter().map(|node| node.y).fold(f32::INFINITY, f32::min);
-        let right = bounds.iter().map(|node| node.x + node.width).fold(f32::NEG_INFINITY, f32::max);
-        let bottom = bounds.iter().map(|node| node.y + node.height).fold(f32::NEG_INFINITY, f32::max);
+        let boxes: Vec<(f32, f32, f32, f32)> = bounds.iter().map(|node| node.visual_box()).collect();
+        let left = boxes.iter().map(|b| b.0).fold(f32::INFINITY, f32::min);
+        let top = boxes.iter().map(|b| b.1).fold(f32::INFINITY, f32::min);
+        let right = boxes.iter().map(|b| b.0 + b.2).fold(f32::NEG_INFINITY, f32::max);
+        let bottom = boxes.iter().map(|b| b.1 + b.3).fold(f32::NEG_INFINITY, f32::max);
         let grid_adjust = |edges: [f32; 3]| -> Option<f32> {
             let mut best: Option<(f32, f32)> = None;
             for edge in edges {
@@ -2058,7 +2127,7 @@ impl Document {
         let roots = self.selection_roots(ids);
         let mut bounds: Vec<(String, f32, f32, f32, f32)> = self.nodes.iter()
             .filter(|node| roots.contains(&node.id))
-            .map(|node| (node.id.clone(), node.x, node.y, node.width, node.height))
+            .map(|node| { let (x, y, width, height) = node.visual_box(); (node.id.clone(), x, y, width, height) })
             .collect();
         if bounds.len() < 3 { return Ok(()); }
         bounds.sort_by(|a, b| if horizontal { a.1.total_cmp(&b.1) } else { a.2.total_cmp(&b.2) });
@@ -2208,7 +2277,8 @@ impl Document {
     }
 
     /// Run only after geometry matches. Marquee selection inherits locks only,
-    /// while point picks also respect masks, ancestor visibility and frame clips.
+    /// while point picks also respect masks, ancestor visibility, frame clips
+    /// and the base a layer is clipped into.
     fn hit_eligibility(&self, point: Option<(f32, f32)>) -> impl FnMut(&Node) -> bool + '_ {
         // Avoid indexing the document for misses and sparse picks. When many
         // overlapping children qualify, bound the number of linear parent scans.
@@ -2219,30 +2289,88 @@ impl Document {
             #[cfg(test)]
             hit_tests::candidate();
             if node.locked() || (point.is_some() && node.is_mask()) { return false; }
-            let mut parent = node.parent_id.as_deref();
-            let mut visited = HashSet::new();
-            while let Some(id) = parent {
-                // Missing and cyclic ancestry fails point visibility, but ends
-                // the lock walk for a marquee, matching is_locked.
-                if !visited.insert(id) { return point.is_none(); }
-                let found = if scans < 16 {
-                    scans += 1;
-                    self.nodes.iter().find(|n| n.id == id)
-                } else {
-                    index.get_or_insert_with(|| {
-                        // Preserve first-match lookup even for duplicate ids.
-                        self.nodes.iter().rev().map(|n| (n.id.as_str(), n)).collect::<HashMap<_, _>>()
-                    }).get(id).copied()
-                };
-                let Some(ancestor) = found else { return point.is_none(); };
-                if ancestor.locked() { return false; }
-                if let Some((x, y)) = point {
-                    if ancestor.is_mask() || !ancestor.visible || ancestor.opacity <= 0.0
-                        || (ancestor.is_frame && !ancestor.contains(x, y)) { return false; }
+            match point {
+                Some((x, y)) => self.covers_at(node, x, y, &mut HashSet::new(), &mut scans, &mut index),
+                None => {
+                    let mut visited = HashSet::new();
+                    let mut parent = node.parent_id.as_deref();
+                    while let Some(id) = parent {
+                        // Missing and cyclic ancestry fails point visibility,
+                        // but ends the lock walk for a marquee, matching is_locked.
+                        if !visited.insert(id) { return true; }
+                        let Some(ancestor) = self.ancestor(id, &mut scans, &mut index) else {
+                            return true;
+                        };
+                        if ancestor.locked() { return false; }
+                        parent = ancestor.parent_id.as_deref();
+                    }
+                    true
                 }
-                parent = ancestor.parent_id.as_deref();
             }
-            true
+        }
+    }
+
+    /// Look one ancestor up. Small queries stay linear; a busy query builds a
+    /// first-match index once, so duplicate ids keep their original result.
+    fn ancestor<'a>(&'a self, id: &str, scans: &mut usize,
+                    index: &mut Option<HashMap<&'a str, &'a Node>>) -> Option<&'a Node> {
+        if *scans < 16 {
+            *scans += 1;
+            return self.nodes.iter().find(|node| node.id == id);
+        }
+        index.get_or_insert_with(|| {
+            self.nodes.iter().rev().map(|node| (node.id.as_str(), node)).collect::<HashMap<_, _>>()
+        }).get(id).copied()
+    }
+
+    /// Whether `node` paints at the point for the purpose of clipping coverage:
+    /// its own box holds it, its clipping ancestors and frames do, and the base
+    /// it is clipped into covers the point too. Recursion follows `clipTo`, the
+    /// way nested clipping masks do.
+    fn covers_at<'a>(&'a self, node: &Node, x: f32, y: f32, seen: &mut HashSet<String>,
+                     scans: &mut usize, index: &mut Option<HashMap<&'a str, &'a Node>>) -> bool {
+        if !node.visible || node.opacity <= 0.0 { return false; }
+        if !node.contains(x, y) { return false; }
+        // Only recursive clipTo bases need shape coverage. Direct picks keep
+        // the editor's usual bounding-box selection.
+        if !seen.is_empty() && node.kind == "rect" && node.extra.contains_key("cornerRadius")
+            && !node.inside_rect_mask(x, y) { return false; }
+        if !seen.is_empty() && node.kind == "ellipse" {
+            if node.width <= 0.0 || node.height <= 0.0 { return false; }
+            let (px, py) = node.to_local(x, y);
+            let dx = 2.0 * (px - node.x) / node.width - 1.0;
+            let dy = 2.0 * (py - node.y) / node.height - 1.0;
+            if dx * dx + dy * dy > 1.0 { return false; }
+        }
+        if !seen.is_empty() && node.kind == "path" {
+            let (px, py) = node.to_local(x, y);
+            let polygons = node_polygons(node);
+            let inside = if node.extra.get("fillRule").and_then(Value::as_str) == Some("evenodd") {
+                crate::boolean::point_in_polygons((px, py), &polygons)
+            } else {
+                crate::boolean::point_in_polygons_nonzero((px, py), &polygons)
+            };
+            if !inside { return false; }
+        }
+        if !seen.insert(node.id.clone()) { return false; }
+        // Each mask can share ancestors with the clipped layer. Only clipTo
+        // visits carry over between calls.
+        let mut ancestors = HashSet::new();
+        let mut parent_id = node.parent_id.as_deref();
+        while let Some(id) = parent_id {
+            if !ancestors.insert(id) { return false; }
+            let Some(parent) = self.ancestor(id, scans, index) else { return false; };
+            if parent.locked() || parent.is_mask() { return false; }
+            if !parent.visible || parent.opacity <= 0.0 { return false; }
+            let clips = parent.is_frame
+                && parent.extra.get("clipContent").and_then(Value::as_bool) != Some(false);
+            if clips && !parent.contains(x, y) { return false; }
+            parent_id = parent.parent_id.as_deref();
+        }
+        match node.clip_to() {
+            Some(container) => self.ancestor(container, scans, index)
+                .is_some_and(|base| self.covers_at(base, x, y, seen, scans, index)),
+            None => true,
         }
     }
 }
@@ -2706,6 +2834,8 @@ fn node_polygons(node: &Node) -> Vec<Vec<Point>> {
             let polygons = flatten_pen_points(node, points);
             if !polygons.is_empty() { return polygons; }
         }
+        // A path with no usable geometry paints nothing; its box is not a fill.
+        return Vec::new();
     }
     if node.kind == "ellipse" {
         let (center_x, center_y) = (node.x + node.width / 2.0, node.y + node.height / 2.0);
@@ -3139,6 +3269,46 @@ mod tests {
         let grid = document.snap_move_to_grid(&ids, 4.0, 6.0, 6.0, 0.0);
         assert_eq!(grid.dx, plain.dx);
         assert_eq!(grid.dy, plain.dy);
+    }
+
+    #[test]
+    fn selection_bounds_frame_the_box_a_rotated_layer_paints() {
+        let mut document = Document::new(800.0, 600.0);
+        let rotated = document.add(Node::rect(0.0, 0.0, 100.0, 20.0));
+        document.set_rotation(&rotated, 90.0).unwrap();
+        // A quarter turn keeps the centre (50, 10) and paints 20 wide by 100
+        // tall around it; the stored rect would frame 0..100 by 0..20.
+        let (x, y, width, height) = selection_bounds(&document, &[rotated]).expect("bounds");
+        assert!((x - 40.0).abs() < 0.001, "{x}");
+        assert!((y - (-40.0)).abs() < 0.001, "{y}");
+        assert!((width - 20.0).abs() < 0.001, "{width}");
+        assert!((height - 100.0).abs() < 0.001, "{height}");
+    }
+
+    #[test]
+    fn snapping_uses_the_box_a_rotated_layer_paints() {
+        let mut document = Document::new(800.0, 600.0);
+        let rotated = document.add(Node::rect(0.0, 0.0, 100.0, 20.0));
+        document.set_rotation(&rotated, 90.0).unwrap();
+        document.add(Node::rect(60.0, 0.0, 10.0, 10.0));
+        // The layer paints x 40..60, so its right edge already meets the
+        // sibling at 60. Its stored rect (0..100) must not claim the page edge.
+        let snap = document.snap_move(&HashSet::from([rotated]), 0.0, 0.0, 6.0);
+        assert!(snap.guides.iter().any(|guide| guide.vertical
+            && (guide.position - 60.0).abs() < 0.001), "{:?}", snap.guides);
+        assert!(!snap.guides.iter().any(|guide| guide.vertical
+            && (guide.position - 0.0).abs() < 0.001), "{:?}", snap.guides);
+    }
+
+    #[test]
+    fn grid_snapping_measures_a_rotated_layer_by_its_painted_box() {
+        let mut document = Document::new(800.0, 600.0);
+        let rotated = document.add(Node::rect(0.0, 0.0, 100.0, 20.0));
+        document.set_rotation(&rotated, 45.0).unwrap();
+        // The painted box starts at 7.57, whose left edge is 0.57 from the
+        // grid line at 7. The stored rect starts at 0 and would hide that.
+        let snap = document.snap_move_to_grid(&HashSet::from([rotated]), 0.0, 0.0, 1.0, 7.0);
+        assert!((snap.dx - (-0.574)).abs() < 0.01, "{:?}", snap.dx);
     }
 
     #[test]
@@ -3599,6 +3769,44 @@ mod tests {
         document.set_name(&id, "Hero card").unwrap();
         assert_eq!(document.nodes[0].extra["name"], "Hero card");
         assert!(document.set_name("missing", "x").is_err());
+    }
+
+    #[test]
+    fn aligning_a_rotated_layer_uses_the_box_it_paints() {
+        let mut document = Document::new(800.0, 600.0);
+        let rotated = document.add(Node::rect(0.0, 0.0, 100.0, 20.0));
+        document.set_rotation(&rotated, 90.0).unwrap();
+        let plain = document.add(Node::rect(200.0, 0.0, 10.0, 10.0));
+        document.align_nodes(&HashSet::from([rotated.clone(), plain.clone()]), "left").unwrap();
+        let x = |id: &str| document.nodes.iter().find(|node| node.id == id).unwrap().x;
+        // A 100x20 layer turned 90 degrees paints a 20x100 box whose left edge is
+        // 40, not its stored x (0). Web align_ops.js lines up that painted box.
+        assert_eq!(x(&rotated), 0.0);
+        assert_eq!(x(&plain), 40.0);
+    }
+
+    #[test]
+    fn distributing_nodes_equalizes_the_painted_gaps_of_a_rotated_layer() {
+        let mut document = Document::new(1000.0, 600.0);
+        let rotated = document.add(Node::rect(0.0, 0.0, 100.0, 20.0));
+        document.set_rotation(&rotated, 90.0).unwrap();
+        let middle = document.add(Node::rect(30.0, 0.0, 10.0, 10.0));
+        let last = document.add(Node::rect(200.0, 0.0, 10.0, 10.0));
+        document.distribute_nodes(&HashSet::from([rotated.clone(), middle.clone(), last.clone()]), true).unwrap();
+        let mut boxes: Vec<(f32, f32)> = [&rotated, &middle, &last].iter()
+            .map(|id| {
+                let node = document.nodes.iter().find(|node| &node.id == *id).unwrap();
+                let (x, _, width, _) = node.visual_box();
+                (x, x + width)
+            })
+            .collect();
+        boxes.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // Equal painted gaps: the rotated layer's stored rect is invisible, so
+        // only the box it paints may be used to even the spacing out.
+        let first_gap = boxes[1].0 - boxes[0].1;
+        let second_gap = boxes[2].0 - boxes[1].1;
+        assert!((first_gap - second_gap).abs() < 0.001, "gaps {first_gap} and {second_gap}");
+        assert!((first_gap - 70.0).abs() < 0.001, "gap {first_gap}");
     }
 
     #[test]
@@ -4392,6 +4600,128 @@ mod tests {
         // Locked layers are skipped, exactly like hit_test.
         document.set_locked(&top, true).unwrap();
         assert_eq!(document.hit_stack(30.0, 30.0), vec![middle, bottom]);
+    }
+
+    #[test]
+    fn hit_testing_skips_transparent_corners_of_a_rotated_ellipse_mask() {
+        let mut document = Document::new(100.0, 100.0);
+        let background = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        let mut mask = Node::ellipse(10.0, 30.0, 80.0, 40.0);
+        mask.extra.insert("isMask".into(), Value::Bool(true));
+        mask.extra.insert("rotation".into(), Value::from(90.0));
+        let base = document.add(mask);
+        let clipped = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        document.set_clip_to(&clipped, Some(&base)).unwrap();
+
+        // After rotation the vertical radius is 40 and the horizontal radius is 20.
+        assert_eq!(document.hit_test(50.0, 15.0).map(|node| &node.id), Some(&clipped));
+        assert_eq!(document.hit_test(35.0, 15.0).map(|node| &node.id), Some(&background));
+        assert_eq!(document.hit_stack(35.0, 15.0), vec![background]);
+    }
+
+    #[test]
+    fn hit_testing_skips_transparent_corners_of_a_rounded_rect_mask() {
+        let mut document = Document::new(100.0, 100.0);
+        let background = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        let mut mask = Node::rect(10.0, 30.0, 80.0, 40.0);
+        mask.extra.insert("isMask".into(), Value::Bool(true));
+        mask.extra.insert("cornerRadius".into(), Value::from(10.0));
+        let base = document.add(mask);
+        let clipped = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        document.set_clip_to(&clipped, Some(&base)).unwrap();
+
+        assert_eq!(document.hit_test(11.0, 31.0).map(|node| &node.id), Some(&background));
+        assert_eq!(document.hit_stack(89.0, 69.0), vec![background.clone()]);
+        assert_eq!(document.hit_stack(14.0, 32.0), vec![clipped.clone(), background.clone()]);
+
+        let mask = document.nodes.iter_mut().find(|node| node.id == base).unwrap();
+        mask.extra.insert("cornerRadius".into(), serde_json::json!({"tl": 10}));
+        mask.extra.insert("rotation".into(), Value::from(90.0));
+        // The local top-left corner rotates to the top right. The other corners stay square.
+        assert_eq!(document.hit_stack(69.0, 11.0), vec![background.clone()]);
+        assert_eq!(document.hit_stack(31.0, 11.0), vec![clipped, background]);
+    }
+
+    #[test]
+    fn hit_testing_skips_unpainted_areas_of_a_path_mask() {
+        let mut document = Document::new(100.0, 100.0);
+        let background = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        let mut mask = Node::rect(10.0, 10.0, 80.0, 80.0);
+        mask.kind = "path".into();
+        mask.extra.insert("points".into(), serde_json::json!([
+            {"x": 0.0, "y": 0.0, "close": false},
+            {"x": 80.0, "y": 0.0, "close": false},
+            {"x": 80.0, "y": 80.0, "close": true}
+        ]));
+        mask.extra.insert("isMask".into(), Value::Bool(true));
+        let base = document.add(mask);
+        let clipped = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        document.set_clip_to(&clipped, Some(&base)).unwrap();
+
+        // The pen path paints one triangle; the other half of its bounding box
+        // is transparent and must not take the click.
+        assert_eq!(document.hit_test(70.0, 30.0).map(|node| &node.id), Some(&clipped));
+        assert_eq!(document.hit_test(20.0, 70.0).map(|node| &node.id), Some(&background));
+        assert_eq!(document.hit_stack(20.0, 70.0), vec![background.clone()]);
+
+        // Rotation follows the painted path, not the stored box.
+        let mask = document.nodes.iter_mut().find(|node| node.id == base).unwrap();
+        mask.extra.insert("rotation".into(), Value::from(90.0));
+        assert_eq!(document.hit_test(70.0, 70.0).map(|node| &node.id), Some(&clipped));
+        assert_eq!(document.hit_stack(30.0, 60.0), vec![background]);
+    }
+
+    #[test]
+    fn hit_testing_respects_disabled_frame_clipping_for_a_layer_and_its_mask() {
+        let mut document = Document::new(200.0, 200.0);
+        let mut frame = Node::frame(0.0, 0.0, 50.0, 50.0);
+        frame.extra.insert("clipContent".into(), Value::Bool(false));
+        let frame = document.add(frame);
+        let base = document.add_to(Node::rect(0.0, 0.0, 80.0, 80.0), &frame).unwrap();
+        let clipped = document.add_to(Node::rect(0.0, 0.0, 100.0, 100.0), &frame).unwrap();
+        document.set_clip_to(&clipped, Some(&base)).unwrap();
+
+        assert_eq!(document.hit_test(60.0, 60.0).map(|node| &node.id), Some(&clipped));
+        assert_eq!(document.hit_stack(60.0, 60.0), vec![clipped, base]);
+        assert!(document.hit_stack(90.0, 90.0).is_empty(), "outside the mask");
+    }
+
+    #[test]
+    fn hit_testing_allows_a_mask_and_layer_to_share_a_frame() {
+        let mut document = Document::new(200.0, 200.0);
+        let frame = document.add(Node::frame(0.0, 0.0, 50.0, 50.0));
+        let base = document.add_to(Node::rect(0.0, 0.0, 80.0, 80.0), &frame).unwrap();
+        let clipped = document.add_to(Node::rect(0.0, 0.0, 100.0, 100.0), &frame).unwrap();
+        document.set_clip_to(&clipped, Some(&base)).unwrap();
+
+        assert_eq!(document.hit_test(10.0, 10.0).map(|node| &node.id), Some(&clipped));
+        assert!(document.hit_stack(10.0, 10.0).contains(&clipped));
+        assert!(document.hit_stack(60.0, 60.0).is_empty(), "outside the shared frame");
+    }
+
+    #[test]
+    fn hit_testing_respects_the_coverage_of_a_clipping_mask() {
+        let mut document = Document::new(200.0, 200.0);
+        // A small base with a much larger layer clipped into it: only the base's
+        // coverage paints, so the part of the clipped layer outside it must not
+        // take the click.
+        let base = document.add(Node::rect(0.0, 0.0, 20.0, 20.0));
+        let clipped = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        document.set_clip_to(&clipped, Some(&base)).unwrap();
+        assert_eq!(document.hit_test(10.0, 10.0).map(|node| node.id.clone()), Some(clipped.clone()));
+        assert!(document.hit_test(80.0, 80.0).is_none(), "outside the base's coverage");
+        assert!(!document.hit_stack(80.0, 80.0).contains(&clipped));
+
+        // Clipping nests: a base clipped into a narrower base only covers their
+        // intersection, like the web editor's `maskContains` recursion.
+        let outer = document.add(Node::rect(0.0, 0.0, 10.0, 100.0));
+        document.set_clip_to(&base, Some(&outer)).unwrap();
+        let stack = document.hit_stack(5.0, 10.0);
+        assert!(stack.contains(&clipped), "inside every base: {stack:?}");
+        // At 15 the outer base has ended: the clipped layer and the base it is
+        // clipped into are both unpickable, and the outer base does not reach.
+        assert!(document.hit_test(15.0, 10.0).is_none(), "outside the outer base");
+        assert!(!document.hit_stack(15.0, 10.0).contains(&clipped));
     }
 
     #[test]

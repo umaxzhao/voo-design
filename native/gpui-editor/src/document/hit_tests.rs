@@ -266,3 +266,60 @@ fn hit_query_profile() {
         }
     }
 }
+
+// The reference oracle above is the pre-#182 algorithm: it knows neither
+// `clipTo` nor a disabled frame clip. These expectations deliberately differ
+// from it and pin the #196 semantics the joint implementation keeps.
+#[test]
+fn clip_semantics_deliberately_extend_the_reference_oracle() {
+    fn point(d: &Document, x: f32, y: f32) -> (Vec<String>, Vec<String>) {
+        (query(d, Query::Point, x, y, 0., true), query(d, Query::Point, x, y, 0., false))
+    }
+
+    // A clipping mask only covers the shape it paints.
+    let mut d = Document::new(200., 200.);
+    let mut base = Node::rect(10., 10., 40., 40.);
+    base.extra.insert("cornerRadius".into(), 20.into());
+    base.extra.insert("isMask".into(), true.into());
+    let base = d.add(base);
+    let clipped = d.add(Node::rect(0., 0., 100., 100.));
+    d.set_clip_to(&clipped, Some(&base)).unwrap();
+    let (old, new) = point(&d, 11., 11.);
+    assert_eq!(old, vec![clipped.clone()], "oracle ignores the mask shape");
+    assert!(new.is_empty(), "the rounded corner is transparent: {new:?}");
+    assert_eq!(point(&d, 30., 30.).1, vec![clipped.clone()]);
+
+    // A frame with clipping disabled does not hide its children.
+    let mut d = Document::new(200., 200.);
+    let mut frame = Node::frame(0., 0., 60., 60.);
+    frame.extra.insert("clipContent".into(), false.into());
+    let frame = d.add(frame);
+    let mut base = Node::rect(10., 10., 80., 80.);
+    base.extra.insert("isMask".into(), true.into());
+    let base = d.add_to(base, &frame).unwrap();
+    let clipped = d.add_to(Node::rect(0., 0., 100., 100.), &frame).unwrap();
+    d.set_clip_to(&clipped, Some(&base)).unwrap();
+    let (old, new) = point(&d, 70., 70.);
+    assert!(old.is_empty(), "oracle clips at the frame box");
+    assert_eq!(new, vec![clipped.clone()], "clipContent=false does not clip");
+
+    // Missing and cyclic clipTo references cover nothing.
+    let mut d = Document::new(100., 100.);
+    let clipped = d.add(Node::rect(0., 0., 100., 100.));
+    // A loaded document can name a container that no longer exists.
+    d.nodes.iter_mut().find(|node| node.id == clipped).unwrap()
+        .extra.insert("clipTo".into(), Value::String("missing".into()));
+    assert!(point(&d, 50., 50.).1.is_empty());
+    let mut loop_a = Node::rect(0., 0., 100., 100.);
+    loop_a.extra.insert("isMask".into(), true.into());
+    let loop_a = d.add(loop_a);
+    let mut loop_b = Node::rect(0., 0., 100., 100.);
+    loop_b.extra.insert("isMask".into(), true.into());
+    let loop_b = d.add(loop_b);
+    // Cycle written past the validating setter, as a corrupt file could hold.
+    for (node, container) in [(&loop_a, &loop_b), (&loop_b, &loop_a), (&clipped, &loop_a)] {
+        d.nodes.iter_mut().find(|candidate| candidate.id == *node).unwrap()
+            .extra.insert("clipTo".into(), Value::String(container.clone()));
+    }
+    assert!(point(&d, 50., 50.).1.is_empty());
+}
