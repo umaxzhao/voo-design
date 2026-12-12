@@ -20,6 +20,13 @@ reqwest = { package = "zed-reqwest", version = "0.12.15-zed", default-features =
 tokio = { version = "1", features = ["rt", "time", "net", "sync"] }
 futures-lite = "2"
 
+# GPUI's Linux window backends are opt-in with default features disabled.
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui = { version = "=0.2.2", default-features = false, features = ["x11", "wayland"] }
+# zed-async-tar 0.5.0-zed uses xattr 0.2.3, which needs Linux ENOATTR
+# removed in libc 0.2.190. Drop this pin when that chain is updated.
+libc = "=0.2.189"
+
 # The native canvas layer (blend modes, masks) is built on AppKit and
 # Core Animation, which only exist on macOS.
 [target.'cfg(target_os = "macos")'.dependencies]
