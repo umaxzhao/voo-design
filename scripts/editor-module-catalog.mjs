@@ -14,7 +14,7 @@ export const EDITOR_MODULES = [
       "src/canvas/components/page_switcher.jsx", "tests/unit/titlebar_actions.test.jsx", "tests/unit/welcome_header_actions.test.js",
       "tests/e2e/critical_flows.e2e.mjs", "src/canvas/use_window_controls.js", "tests/unit/workspace_platform_badge.test.js",
       "tests/unit/settings_workspace.test.js", "tests/unit/close_project_tab.test.jsx", "tests/unit/page-switch-unsaved.test.js", "tests/unit/page-delete-neighbour.test.js", "tests/unit/close_active_tab_action.test.js", "tests/unit/welcome_home_actions.test.js",
-      "tests/unit/community_templates_and_new_project.test.jsx", "tests/unit/welcome_prompt_composer.test.jsx",
+      "tests/unit/community_templates_and_new_project.test.jsx", "tests/unit/welcome_prompt_composer.test.jsx", "tests/unit/welcome_default_model.test.js",
       "tests/unit/welcome_prompt_types.test.jsx", "tests/unit/welcome_dashboard_interactions.test.jsx", "tests/unit/open_recent_missing.test.js", "tests/unit/recent_file_prune.test.js", "tests/e2e/qa_flows.e2e.mjs",
       "tests/e2e/welcome-type-row.e2e.mjs", "tests/e2e/welcome-type-row-harness.jsx",
       "tests/unit/open-project.test.js", "tests/unit/editor_readiness.test.js", "src/canvas/store/pick-project-source.js", "src/canvas/store/open-project.js", "src/canvas/store/save_error.js", "tests/unit/save_error.test.js",
@@ -27,7 +27,7 @@ export const EDITOR_MODULES = [
     features: [
       "workspace.projects", "workspace.covers", "workspace.assets", "workspace.asset-batch-import", "workspace.templates", "workspace.settings-entry", "workspace.project-tabs",
       "workspace.touch-file-open", "workspace.file-actions-ready", "workspace.cold-start-new", "workspace.import-references",
-      "workspace.bitmap-import", "workspace.open-save-formats", "workspace.source-export-separation",
+      "workspace.bitmap-import", "workspace.open-save-formats", "workspace.source-export-separation", "workspace.home-model-default",
     ],
     suites: [
       "project-picker", "titlebar-file-actions", "welcome-model-menu", "welcome-prompt-actions", "welcome-draft-trash", "ui-home-settings", "welcome-covers", "welcome-cover-retry", "welcome-a11y", "editor-resources", "editor-resources-built", "editor-startup", "shortcut-catalog", "section-shortcut", "canvas-fit-shortcuts", "shortcut-audit-more", "shortcut-audit-reorder", "shortcut-audit-colour-settings", "zoom-to-selection", "comment-mode-arming", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-recent-prune", "workspace-name-conflict", "image-delete-resource", "image-replace-undo", "video-delete-resource", "video-fixture-delete-resource", "export-document-change", "media-export-write-recovery", "close-unsaved-prompt", "welcome-import-references", "tab-close-shortcut", "toolbar-menu-a11y", "hide-panels", "bottom-bar", "left-toolbar", "toolbar-align", "qa_flows", "welcome-type-row",
@@ -455,7 +455,7 @@ export const EDITOR_MODULES = [
     id: "platform",
     title: "Agent, runtime and platform integration",
     paths: [
-      "src/shared/agent-defaults.js", "src/shared/cloud_models_catalog.js", "tests/unit/astra_model_defaults.test.js", "tests/unit/reference_image_placement.test.js",
+      "src/shared/agent-defaults.js", "src/shared/cloud_models_catalog.js", "tests/unit/astra_model_defaults.test.js", "tests/unit/agent_model_catalog.test.js", "tests/unit/reference_image_placement.test.js",
       "tests/unit/collab_resource_security.test.js", "tests/unit/collab_undo.test.js", "tests/e2e/collab-undo.e2e.mjs",
       "tests/unit/agent_variants.test.js", "tests/unit/agent-design-system.test.js",
       "src/shared/app_error_boundary.jsx", "src/shared/app-error-boundary.module.css",
@@ -547,6 +547,7 @@ export const EDITOR_MODULES = [
       "platform.lightweight-gemini-design",
       "platform.web-image-batch", "platform.web-prompt-expansion", "platform.mcp-http-gateway",
       "platform.dsh-plugin-market", "platform.offline-app-shell",
+      "platform.codex-preferred-model-menu",
     ],
     suites: [
       "confirm-action-modal",

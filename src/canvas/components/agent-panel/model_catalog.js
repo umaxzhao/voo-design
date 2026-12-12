@@ -74,20 +74,16 @@ export const LOCAL_ENGINE_MODEL_GROUP = {
   ],
 };
 
-/** Show the preferred Astra as unavailable instead of silently substituting. */
+/** Keep the preferred Astra available in the picker before live discovery. */
 function withPreferredCodexModel(models) {
   const preferred = {
     id: `codex:${PREFERRED_CODEX_MODEL}`,
     label: "GPT-6.3 Astra",
-    unavailable: true,
   };
   if (models.some((model) => model.id === preferred.id)) return models;
-  // Without any Astra in the live catalog there is no preference to report.
-  if (!models.some((model) => /-astra$/.test(model.id))) return models;
-  // A newer Astra supersedes the preference; only keep the unavailable entry
-  // when 6.3 would still be the newest Astra the family has.
+  // A newer Astra supersedes the preference.
   const newest = latestModelVersions([preferred, ...models]);
-  return newest[0] === preferred ? [preferred, ...models] : models;
+  return newest[0]?.id === preferred.id ? [preferred, ...models] : models;
 }
 
 /** Same rule for the VOO Cloud group, whose ids carry the `credits::` route. */
@@ -117,8 +113,8 @@ export function availableModelGroups(customGroups = customModelGroups()) {
       return {
         ...group,
         models:
-          group.cliId === "codex" && discovered
-            ? withPreferredCodexModel(discovered)
+          group.cliId === "codex"
+            ? withPreferredCodexModel(discovered ?? group.models)
             : discovered ?? group.models,
       };
     }),

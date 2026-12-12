@@ -32,6 +32,11 @@ describe("agent model catalog", () => {
     expect(codex.models.map((model) => model.id)).not.toEqual(
       expect.arrayContaining(["codex:gpt-5.6-sol", "codex:gpt-6-sol"]),
     );
+    expect(codex.models[0]).toMatchObject({
+      id: "codex:gpt-6.3-astra",
+      label: "GPT-6.3 Astra",
+    });
+    expect(codex.models[0].unavailable).toBeUndefined();
   });
 
   it("filters old discovered versions while keeping current reasoning tiers", async () => {
@@ -67,10 +72,11 @@ describe("agent model catalog", () => {
     });
     const [claude, codex, antigravity] = availableModelGroups([]);
     expect(codex.models.map(({ id }) => id)).toEqual([
+      "codex:gpt-6.3-astra",
       "codex:gpt-6.1-sol",
       "codex:gpt-6.1-terra",
     ]);
-    expect(codex.models[0]).toMatchObject({
+    expect(codex.models[1]).toMatchObject({
       supportedReasoningEfforts: ["minimal", "low", "medium", "high"],
       defaultReasoningEffort: "medium",
     });
@@ -123,6 +129,7 @@ describe("agent model catalog", () => {
     const custom = { cliId: "api", models: [{ id: "api:custom" }] };
     const groups = availableModelGroups([custom]);
     expect(groups[1].models).toEqual([
+      { id: "codex:gpt-6.3-astra", label: "GPT-6.3 Astra" },
       {
         id: "codex:next-model",
         label: "Next model",

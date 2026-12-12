@@ -109,7 +109,7 @@ describe("Codex 6.3 preference", () => {
     expect(getSetting(AGENT_SETTING.MODEL)).toBe(AGENT_DEFAULT_MODELS.codex);
   });
 
-  it("shows 6.3 as a disabled entry when the live catalog lacks it", async () => {
+  it("shows 6.3 as a selectable entry when the live catalog lacks it", async () => {
     vi.resetModules();
     const { refreshModelCatalog } = await import(
       "../../src/canvas/components/agent-panel/model_discovery.js"
@@ -130,8 +130,9 @@ describe("Codex 6.3 preference", () => {
     );
     expect(codex.models[0]).toMatchObject({
       id: "codex:gpt-6.3-astra",
-      unavailable: true,
+      label: "GPT-6.3 Astra",
     });
+    expect(codex.models[0].unavailable).toBeUndefined();
     expect(codex.models.map((model) => model.id)).toContain(
       "codex:gpt-6.2-astra",
     );

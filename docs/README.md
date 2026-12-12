@@ -15,6 +15,7 @@
 - [mcp-server.md](mcp-server.md): MCP server, bridge, client configuration, portable connectors
 
 ## Editor features
+- [audits/welcome-model-default.md](audits/welcome-model-default.md): Welcome dashboard default model and Codex 6.3 picker acceptance scope
 - [editor-resources.md](editor-resources.md): Assets browser, workspace Resources directory, components and template insertion
 - [design-systems.md](design-systems.md): signature systems, welcome choice and agent contracts
 - [offline-app-shell.md](offline-app-shell.md): opt-in service-worker shell, cache strategy, update prompt and how to disable it

@@ -1,4 +1,7 @@
-import { DEFAULT_AGENT_MODEL } from "../../../shared/agent-defaults.js";
+import {
+  DEFAULT_AGENT_MODEL,
+  PREFERRED_CODEX_MODEL,
+} from "../../../shared/agent-defaults.js";
 import {
   RETIRED_VOO_CLOUD_AGENT_MODELS,
   VOO_CLOUD_DEFAULT_AGENT_MODEL,
@@ -14,9 +17,8 @@ import {
  * and the picker showed a model it did not even list.
  *
  * Only an unset model, the built-in default, or a retired VOO Cloud default is
- * replaced: a model the guest picked on purpose stays, and a signed-in visitor
- * is left to the account defaults. Like the agent panel, the trial is only
- * assumed on the hosted app, where its gateway is served.
+ * replaced: a model the user picked on purpose stays. Hosted guests use the
+ * trial gateway; other welcome sessions start on the preferred Codex model.
  */
 export function welcomeDefaultModel({
   storedModel,
@@ -33,5 +35,6 @@ export function welcomeDefaultModel({
   if (!signedIn && hosted && nothingChosen) {
     return VOO_CLOUD_DEFAULT_AGENT_MODEL;
   }
+  if (nothingChosen) return `codex:${PREFERRED_CODEX_MODEL}`;
   return current;
 }
