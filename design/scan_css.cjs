@@ -26,7 +26,8 @@
  *    (`tailwind_lite.css`, passed as `generated`): it is produced from the
  *    installed Tailwind package so agent-authored documents can speak the
  *    standard palette, so hue/gray scales there are the product it ships,
- *    not VOO chrome. Its radius/type/hex checks still run.
+ *    not VOO chrome. Its radius ladder is Tailwind's too, so the radius rule
+ *    stands down there as well; its type/hex checks still run.
  *
  * A rule that fires on legitimate code trains people to reach for a disable
  * comment, and then it stops working even where it is right. Narrow and
@@ -325,12 +326,14 @@ function scanCss(source, { generated = false } = {}) {
     const at = m.index + rawProp.length;
     const prelude = inConditionPrelude(css, m.index);
 
-    if (prop === "border-radius" || prop.startsWith("border-") && prop.endsWith("-radius")) {
+    // The generated Tailwind sheet ships Tailwind's own radius ladder, not
+    // VOO's (its `rounded` is 0.25rem), so it is not judged here.
+    if (!generated && (prop === "border-radius" || prop.startsWith("border-") && prop.endsWith("-radius"))) {
       for (const token of value.split(/\s+/)) {
         if (CAPSULE.has(token)) continue;
-        const px = /^(\d+(?:\.\d+)?)px$/.exec(token);
-        if (!px) continue;
-        const n = parseFloat(px[1]);
+        const length = /^(\d+(?:\.\d+)?)(px|rem)$/.exec(token);
+        if (!length) continue;
+        const n = parseFloat(length[1]) * (length[2] === "rem" ? 16 : 1);
         if (isExempt(selectorAt(css, m.index), prop, token)) continue;
         if (!Object.prototype.hasOwnProperty.call(RADIUS_PX, n)) {
           push(at, "radius",

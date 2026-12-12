@@ -103,6 +103,15 @@ export async function runDesignSelfTest() {
         findings.some((f) => f.label === "type" && f.text.includes("13px")),
     },
     {
+      // The radius ladder is written in px, but 1rem is 16px on the default
+      // root: an off-ladder corner written in rem is the same corner.
+      name: "Catches an off-ladder radius written in rem",
+      code: ".bad { border-radius: 1.25rem; }",
+      css: true,
+      assert: (findings) =>
+        findings.some((f) => f.label === "radius" && f.text.includes("1.25rem")),
+    },
+    {
       name: "Permits a neutral colour written as hsl()",
       code: ".good { color: hsl(0 0% 9%); }",
       css: true,
