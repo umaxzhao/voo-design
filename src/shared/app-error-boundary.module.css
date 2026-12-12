@@ -20,7 +20,7 @@
 .content { width: min(100%, 400px); }
 .brand { margin-bottom: 20px; color: #fff; }
 .logo { display: block; width: 28px; height: 28px; }
-.title { margin: 0 0 8px; font-size: 15px; font-weight: 600; line-height: 1.5; }
+.title { margin: 0 0 8px; font-family: var(--font-heading); font-size: 15px; font-weight: 700; line-height: 1.5; }
 .description { margin: 0; color: var(--recovery-muted); font-size: 12px; line-height: 1.65; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .button { font-family: var(--font-ui); }

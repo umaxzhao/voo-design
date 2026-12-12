@@ -13,11 +13,7 @@ export default function DesignBotAvatar({
   className = "",
 }) {
   const profile = bot?.bot ?? bot ?? {};
-  const shape = profile.shape || "squircle";
-  const color = profile.color || "#9B5CFF";
-  const eyeStyle = profile.eyeStyle || "angled";
-  const eyeColor = profile.eyeColor || "#FFFFFF";
-  const art = botArtwork({ shape, color, eyeStyle, eyeColor, codename: profile.codename });
+  const art = botArtwork({ ...profile, isCustom: bot?.isCustom });
   const eyeAnimClass =
     mood === "thinking"
       ? "voo-bot-eyes-thinking"
@@ -35,16 +31,12 @@ export default function DesignBotAvatar({
       className={`shrink-0 select-none ${animated ? "voo-bot-float" : ""} ${className}`}
     >
       <path d={art.body} fill={art.color} />
-      <path d={art.visor} fill={art.visorColor} />
-      <g transform={`translate(${art.dx} ${art.dy})`}>
-        <path
-          className={eyeAnimClass}
-          d={art.eyes}
-          fill={art.sleepy ? "none" : art.eyeColor}
-          stroke={art.sleepy ? art.eyeColor : "none"}
-          strokeWidth={3.6}
-          strokeLinecap="round"
-        />
+      <path d={art.mark} fill={art.accent} />
+      <g transform={`translate(${art.x} ${art.y}) scale(${art.direction} 1)`}>
+        <g className={eyeAnimClass}>
+          <path d={art.eye} fill="#FFFFFF" />
+          <path d={art.pupil} fill="#000000" />
+        </g>
       </g>
     </svg>
   );

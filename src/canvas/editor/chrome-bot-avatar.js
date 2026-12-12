@@ -12,7 +12,7 @@ const DEFAULT_BOT = Object.freeze({
   id: "general",
   codename: "Voo",
   shape: "squircle",
-  color: "#9B5CFF",
+  color: "#A640FF",
   eyeStyle: "angled",
   eyeColor: "#FFFFFF",
 });
@@ -41,6 +41,7 @@ export function resolveBotIdentity(bot) {
   }
   const profile = source?.bot ?? source ?? {};
   return {
+    isCustom: source?.isCustom === true,
     id: source?.id || profile.id || DEFAULT_BOT.id,
     codename: profile.codename || DEFAULT_BOT.codename,
     shape: profile.shape || DEFAULT_BOT.shape,
@@ -79,30 +80,27 @@ export function drawBotAvatar2d(
   ctx.fillStyle = art.color;
   if (body) {
     ctx.fill(body);
-    ctx.fillStyle = art.visorColor;
-    ctx.fill(getShapePath2D(art.visor));
-    const glance = !reducedMotion && mood === "thinking" ? Math.sin(timeMs / 260) * 2.4 : 0;
-    ctx.translate(art.dx + glance, art.dy);
-    const eyes = getShapePath2D(art.eyes);
-    if (art.sleepy) {
-      ctx.lineWidth = 3.6;
-      ctx.lineCap = "round";
-      ctx.strokeStyle = art.eyeColor;
-      ctx.stroke(eyes);
-    } else {
-      ctx.fillStyle = art.eyeColor;
-      ctx.fill(eyes);
-    }
+    ctx.fillStyle = art.accent;
+    ctx.fill(getShapePath2D(art.mark));
+    const glance = !reducedMotion && mood === "thinking" ? Math.sin(timeMs / 260) * 2 : 0;
+    ctx.translate(art.x + glance, art.y);
+    ctx.scale(art.direction, 1);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fill(getShapePath2D(art.eye));
+    ctx.fillStyle = "#000000";
+    ctx.fill(getShapePath2D(art.pupil));
   } else {
     ctx.beginPath();
     ctx.arc(32, 32, 26, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = identity.eyeColor;
-    for (const x of [24, 40]) {
-      ctx.beginPath();
-      ctx.arc(x, 29, 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.arc(32, 29, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#000000";
+    ctx.beginPath();
+    ctx.arc(28, 29, 8, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }

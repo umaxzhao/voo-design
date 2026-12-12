@@ -113,7 +113,7 @@ export const BUILTIN_PERSONAS = [
     bot: {
       codename: "Voo",
       shape: "squircle",
-      color: "#9B5CFF",
+      color: "#A640FF",
       eyeStyle: "angled",
       eyeColor: "#FFFFFF",
       roleKey: "agent.bot.voo.role",
@@ -216,7 +216,7 @@ export const BUILTIN_PERSONAS = [
     bot: {
       codename: "Mint",
       shape: "circle",
-      color: "#0FA990",
+      color: "#80FF80",
       eyeStyle: "dot",
       eyeColor: "#FFFFFF",
       roleKey: "agent.bot.mint.role",
@@ -266,7 +266,7 @@ export const BUILTIN_PERSONAS = [
     bot: {
       codename: "Mono",
       shape: "blob",
-      color: "#DEDEDE",
+      color: "#CCCCCC",
       eyeStyle: "dot",
       eyeColor: "#181818",
       roleKey: "agent.bot.mono.role",

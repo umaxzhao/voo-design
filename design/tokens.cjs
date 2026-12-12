@@ -166,6 +166,10 @@ const AGENT_IDENTITY_COLORS = {
  * Adding a brand icon means adding its colour here first.
  */
 const BRAND_COLORS = new Set([
+  "#A640FF", // Voo
+  "#80FF80", // Mint
+  "#00FF00", // Voo accent
+  "#CCCCCC", // Mono
   "#1677FF", // Alipay
   "#D97757", // Claude
   "#10A37F", // OpenAI / Codex

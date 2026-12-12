@@ -1,5 +1,10 @@
 # 项目检查总进度
 
+## 2026-12-12 · Inspector / Platform 编辑器字体和单眼 Bot（局部验证）
+
+- 基线 1591621d，记录本条前的验证树 e61b5d215ac39c03abc5e3a437194c8d0a495805。七个角色使用不同轮廓和单眼造型，替代先前的双眼版本。首页与 Bot 的 15px 标题使用 Octarine Bold，小字优先 Roboto，缺失时使用 Inter 和系统中文字体。
+- 首页和 Bot 相关 25 个测试文件 143/143 通过，设计检查 1754 个文件通过，模块登记有效，Vite 构建通过。Chromium 构建样式样本中 15px H1/H2 为 Octarine 700，11/12/14px 为 Roboto、Inter 字体栈，两个 Octarine 字重与 Inter 均加载成功。未全量验证所有窗口、语言和桌面平台。
+
 ## 2026-12-12 · 跨页面组件预览和错误提示（局部验证）
 
 - 基于 `bd682ee8`，预览器 Git blob `cc1d57fa0370a6c92a7edc585542c2fbfafc5830`。VYRA-Studio 原生草稿可以从画框工具栏进入预览。Chromium 验证 2496 px 长页在 1001 px 视口滚动 850 px，滚动条隐藏，Esc 返回。隔离触发错误页，标志为白色。

@@ -124,7 +124,9 @@ describe("VOO Design Bots", () => {
       const markup = renderToStaticMarkup(<DesignBotAvatar bot={bot} size={40} animated />);
       expect(markup).toContain(bot.bot.color);
       expect(markup).toContain("voo-bot-float");
-      shapes.add(markup);
+      expect(markup).toContain('fill="#FFFFFF"');
+      expect(markup).toContain('fill="#000000"');
+      shapes.add(markup.match(/<path d="([^"]+)"/)[1]);
     }
     expect(shapes.size).toBe(7);
   });
