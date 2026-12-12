@@ -2,7 +2,7 @@
 
 ### 2026-12-13 · 官网社区发现页
 
-在官网新增 `/discover/`，直接呈现应用社区同源数据：首 Tab 为 300 个设计风格，第二 Tab 为 351 个 UI 灵感和 API 当前返回的 24 个作品，CSS 瀑布流完整铺开；支持搜索、分类和中英切换。Chromium fixture 验证 Tab 顺序、完整展示、筛选、双语、封面缺失时的调色板预览和 390px 两列无溢出。设置 Skill 清单添加官方 [Motion Design Skill](https://github.com/LottieFiles/motion-design-skill) 可安装条目，并使用 LottieFiles 品牌图标；社区 Skill 卡改用 Skill 自身图标，未提供时使用通用图标而非作者头像。Skill 来源单测 200 项及社区 Skill UI 回归通过，模块目录无未映射路径。线上部署待记录；API 分页外内容、真实登录态社区内容、Safari/真机及 Tauri 尚未覆盖。
+代码提交 `570a5385a9b0e4a716fe54013ed59d65575a5932`。在官网新增 `/discover/`，直接呈现应用社区同源数据：首 Tab 为 300 个设计风格，第二 Tab 为 351 个 UI 灵感和 API 当前返回的 24 个作品，CSS 瀑布流完整铺开；支持搜索、分类和中英切换。Chromium fixture 验证 Tab 顺序、完整展示、筛选、双语、封面缺失时的调色板预览和 390px 两列无溢出。设置 Skill 清单添加官方 [Motion Design Skill](https://github.com/LottieFiles/motion-design-skill) 可安装条目，并使用 LottieFiles 品牌图标；社区 Skill 卡改用 Skill 自身图标，未提供时使用通用图标而非作者头像。Skill 来源单测 200 项及社区 Skill UI 回归通过，模块登记无未映射路径、设计 lint 通过。官网本地部署后现场浏览器验证 300/375 张卡片；GitHub push 因本机无 gh CLI/写凭据失败，远端仍为 `90e02bf1`。API 分页外内容、真实登录态社区内容、Safari/真机及 Tauri 尚未覆盖。
 
 ### 2026-12-13 · Mixed inspiration feed
 
