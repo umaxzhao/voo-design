@@ -9,7 +9,11 @@ let baseUrl;
 beforeAll(async () => {
   server = await createServer({
     configFile: false,
-    root: process.cwd(),
+    // Serve only the IME harness. Rooting the dev server at the repository
+    // makes Vite scan every HTML entry in it (extension, website, ...) and
+    // optimize their dependencies before this page can load, which pushed
+    // page.goto past its 30s timeout under full-suite load.
+    root: "tests/fixtures/ime",
     server: { host: "127.0.0.1", port: 0 },
     esbuild: { jsx: "automatic" },
     logLevel: "silent",
@@ -28,7 +32,7 @@ describe("IME composition in the text overlay", () => {
   it("shows pinyin while composing, commits once, cancels on Escape and keeps undo", async () => {
     const page = await browser.newPage();
     try {
-      await page.goto(baseUrl + "tests/fixtures/ime/index.html");
+      await page.goto(baseUrl + "index.html");
       await page.waitForSelector("textarea");
       const snapshots = await page.evaluate(async () => {
         const ta = document.querySelector("textarea");
