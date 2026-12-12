@@ -215,11 +215,18 @@ Run the web app:
 npm run dev          # http://localhost:5173
 ```
 
-Run the desktop app against the dev server (starts Vite and Electron together):
+Run the Tauri desktop app against the dev server in two terminals:
 
 ```bash
-npm run electron:dev
+# Terminal 1 (from the repository root)
+npm run dev
+
+# Terminal 2
+cd src-tauri
+node ../node_modules/@tauri-apps/cli/tauri.js dev
 ```
+
+The desktop mainline is Tauri 2 (`src-tauri/`). `npm run electron:dev` starts a historical Electron candidate and is not the local desktop app.
 
 Build the web app, or package the desktop app:
 
@@ -240,7 +247,7 @@ npm run electron:build
 | Command | What it does |
 | :--- | :--- |
 | `npm run dev` | Vite dev server for the web editor (port 5173) |
-| `npm run electron:dev` | Vite + Electron together (`concurrently` + `wait-on`) |
+| `npm run electron:dev` | Historical Electron candidate; not the Tauri desktop app |
 | `npm run build` / `npm run preview` | Production web build / serve it |
 | `npm run build:offline` | Web build with the opt-in offline app shell (`VOO_OFFLINE_SHELL=1`); see [docs/offline-app-shell.md](docs/offline-app-shell.md) |
 | `npm run electron:build` | Production build plus `electron-builder --dir` (output in `release/`) |
