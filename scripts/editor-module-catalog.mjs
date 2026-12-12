@@ -272,7 +272,7 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/*pen*", "tests/unit/pen_overlay_color.test.js", "src/canvas/editor/*svg*", "src/canvas/editor/editor_export*", "src/canvas/figma/*", "src/canvas/pen/*",
       "src/canvas/codegen/*", "tests/unit/pen-midpoint-insertion.test.js", "tests/unit/pen_curve_math.test.js",
       "tests/unit/figma_worker_subscription.test.js",
-      "tests/unit/fill_none_and_svg_fidelity.test.js", "tests/e2e/gradient-shape-svg-export.e2e.mjs", "tests/e2e/shape-gradient-image-blend.e2e.mjs", "tests/e2e/composite-shape-export.e2e.mjs", "tests/e2e/vector-vs-raster-svg.e2e.mjs", "tests/e2e/rect-image-fill-svg.e2e.mjs", "tests/e2e/image-fill-modes.e2e.mjs", "tests/e2e/complex-fill-modes.e2e.mjs", "tests/e2e/masked-image-fill-svg.e2e.mjs",
+      "tests/unit/fill_none_and_svg_fidelity.test.js", "tests/e2e/gradient-shape-svg-export.e2e.mjs", "tests/e2e/gradient-workflow.e2e.mjs", "tests/e2e/shape-gradient-image-blend.e2e.mjs", "tests/e2e/composite-shape-export.e2e.mjs", "tests/e2e/vector-vs-raster-svg.e2e.mjs", "tests/e2e/rect-image-fill-svg.e2e.mjs", "tests/e2e/image-fill-modes.e2e.mjs", "tests/e2e/complex-fill-modes.e2e.mjs", "tests/e2e/masked-image-fill-svg.e2e.mjs",
     ],
     related: [
       "selection", "compositing", "documents", "inspector", "images",
@@ -285,7 +285,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "pen-midpoint-insertion", "boolean-stroke-export", "boolean-resize", "destructive-boolean", "image-svg-parity", "figma-import-fidelity", "figma-fidelity-visual",
-      "html2nodes", "pen_join_rotation", "pen_join_cold_reopen", "browser-html-root-background", "browser-html-root-background-cold-reopen", "gradient-shape-svg-export", "shape-gradient-image-blend", "composite-shape-export", "vector-vs-raster-svg", "rect-image-fill-svg", "image-fill-modes", "complex-fill-modes", "masked-image-fill-svg",
+      "html2nodes", "pen_join_rotation", "pen_join_cold_reopen", "browser-html-root-background", "browser-html-root-background-cold-reopen", "gradient-shape-svg-export", "gradient-workflow", "shape-gradient-image-blend", "composite-shape-export", "vector-vs-raster-svg", "rect-image-fill-svg", "image-fill-modes", "complex-fill-modes", "masked-image-fill-svg",
     ],
     remaining: [
       "Arbitrary third-party paths/fonts and every format round-trip loss require corpus expansion.",
