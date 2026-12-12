@@ -55,3 +55,23 @@ it("retains stable painter order and frame parenting when camera culling changes
   expect(culled[1].zIndex).toBe(2);
   expect(documentToScene({ ...doc, isCanvasRoot: true }, {})[0].parentId).toBeNull();
 });
+
+it("reuses non-rect elements but still follows resources and ancestor state", () => {
+  const rounded = { id: "rounded", kind: "rect", x: 4, y: 8, width: 60, height: 40, cornerRadius: 9, fill: "#aabbcc" };
+  const first = cachedElementFor(rounded, 0, 0, 0);
+  expect(cachedElementFor(rounded, 0, 0, 0)).toBe(first);
+  expect(cachedElementFor({ ...rounded, fill: "#445566" }, 0, 0, 0).fills).not.toEqual(first.fills);
+  expect(cachedElementFor(rounded, 2, 0, 0).zIndex).toBe(3);
+  expect(cachedElementFor(rounded, 0, 12, 0).bounds.x).toBe(16);
+  expect(cachedElementFor(rounded, 0, 0, 0, null, null, "frame-1").parentId).toBe("frame-1");
+
+  const text = { id: "text", kind: "text", x: 0, y: 0, width: 80, height: 20, text: "Hi", fill: "#000000", fontSize: 12 };
+  expect(cachedElementFor(text, 0, 0, 0)).toBe(cachedElementFor(text, 0, 0, 0));
+
+  let resolved = 0;
+  const image = { id: "image", kind: "image", x: 0, y: 0, width: 10, height: 10, src: "asset" };
+  const resolve = () => { resolved += 1; return null; };
+  cachedElementFor(image, 0, 0, 0, resolve);
+  cachedElementFor(image, 0, 0, 0, resolve);
+  expect(resolved).toBe(2);
+});
