@@ -16,13 +16,13 @@ import { useProviderConfigs } from "../use_provider_state.js";
 import { useAllProviderVerifications } from "./provider_verification_state.js";
 import { ProviderLogo } from "./provider_icons.jsx";
 import ProviderCard from "./provider_card.jsx";
+import ProviderCategoryTabs from "./provider_category_tabs.jsx";
 import ProviderModelList from "./provider_model_list.jsx";
 import CustomProviderForm from "./custom_provider_form.jsx";
 import {
   ALL_PROVIDERS,
   DEFAULT_ESSENTIAL_PROVIDERS,
   PROVIDER_CATEGORY,
-  PROVIDER_CATEGORY_TABS,
   USER_ADDED_PROVIDERS_KEY,
   getStoredUserAddedProviders,
 } from "./provider_definitions.js";
@@ -210,35 +210,13 @@ export default function ProviderSettings({ activeProviderId = null }) {
     <div className="flex flex-col gap-3.5">
       {/* Category filter strip + Add Custom button */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
-          role="tablist"
-          aria-label={t("settings.tabApiModel")}
-          className="flex flex-wrap items-center gap-1"
-        >
-          {PROVIDER_CATEGORY_TABS.map((cat) => {
-            const activeCat = category === cat.id;
-            const customCount =
-              cat.id === PROVIDER_CATEGORY.CUSTOM ? customProviders.length : 0;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                role="tab"
-                aria-selected={activeCat}
-                data-testid={`provider-category-${cat.id}`}
-                onClick={() => handleSelectCategory(cat.id)}
-                className={`rounded-lg px-2.5 py-1 text-[11px] outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
-                  activeCat
-                    ? "bg-white/[0.12] font-medium text-neutral-100"
-                    : "text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200"
-                }`}
-              >
-                {t(cat.labelKey)}
-                {customCount > 0 ? ` (${customCount})` : ""}
-              </button>
-            );
-          })}
-        </div>
+        <ProviderCategoryTabs
+          activeId={category}
+          onSelect={handleSelectCategory}
+          label={t("settings.tabApiModel")}
+          counts={{ [PROVIDER_CATEGORY.CUSTOM]: customProviders.length }}
+          t={t}
+        />
 
         <button
           type="button"

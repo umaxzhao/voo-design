@@ -16,6 +16,10 @@ import {
 } from "../codegen/index.js";
 import { getImageBlobMap } from "../store/db.js";
 import { useExportDialogKeyboard } from "./editor_hooks/use_export_dialog_keyboard.js";
+import {
+  nextEnabledRadioIndex,
+  rovingRadioTabStop,
+} from "./ui/radio_group.js";
 
 const FORMAT_LABELS = Object.freeze({
   html: ["editor.codegen.format.tailwind", "HTML + Tailwind"],
@@ -37,6 +41,62 @@ export function tOr(t, key, fallback, params = null) {
   const value = t(key, params ?? undefined);
   return value === key ? fallback : value;
 }
+
+/**
+ * Code-export radio group: the APG radio pattern with roving tabindex. The
+ * arrow keys move selection and focus (wrapping), Home/End jump to the ends,
+ * and disabled radios are skipped instead of being selected or focused.
+ */
+export function CodeExportRadioGroup({ label, value, options, onChange }) {
+  const activeIndex = options.findIndex((option) => option.value === value);
+  const tabStop = rovingRadioTabStop(options, activeIndex);
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      onKeyDown={(event) => {
+        const next = nextEnabledRadioIndex(options, activeIndex, event.key);
+        if (next === -1) return;
+        event.preventDefault();
+        onChange(options[next].value);
+        event.currentTarget.querySelectorAll('[role="radio"]')[next]?.focus();
+      }}
+      className="flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5"
+    >
+      {options.map((option, index) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={option.value === value}
+          tabIndex={index === tabStop ? 0 : -1}
+          disabled={option.disabled}
+          onClick={() => onChange(option.value)}
+          className={`min-h-6 rounded-md px-2 text-[10px] transition-colors outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 disabled:cursor-default disabled:opacity-40 ${
+            option.value === value
+              ? "bg-white/[0.12] text-white"
+              : "text-neutral-400 hover:text-neutral-200"
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+CodeExportRadioGroup.propTypes = {
+  label: PropTypes.string.isRequired,
+  value: PropTypes.string.isRequired,
+  options: PropTypes.arrayOf(
+    PropTypes.shape({
+      value: PropTypes.string.isRequired,
+      label: PropTypes.string.isRequired,
+      disabled: PropTypes.bool,
+    }),
+  ).isRequired,
+  onChange: PropTypes.func.isRequired,
+};
 
 function blobToDataUrl(blob) {
   return new Promise((resolve, reject) => {
@@ -105,37 +165,20 @@ export async function resolveCodegenAssets(
 
 function ScopeToggle({ scope, selectedCount, onScope, t }) {
   const scopes = [
-    ["selection", "editor.codegen.scope.selection", "Selection"],
-    ["page", "editor.codegen.scope.page", "Page"],
+    {
+      value: "selection",
+      label: tOr(t, "editor.codegen.scope.selection", "Selection"),
+      disabled: selectedCount === 0,
+    },
+    { value: "page", label: tOr(t, "editor.codegen.scope.page", "Page") },
   ];
   return (
-    <div
-      role="radiogroup"
-      aria-label={tOr(t, "editor.codegen.scope", "Scope")}
-      className="flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5"
-    >
-      {scopes.map(([value, key, fallback]) => {
-        const disabled = value === "selection" && selectedCount === 0;
-        const active = scope === value;
-        return (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            disabled={disabled}
-            onClick={() => onScope(value)}
-            className={`min-h-6 rounded-md px-2 text-[10px] transition-colors outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 disabled:cursor-default disabled:opacity-40 ${
-              active
-                ? "bg-white/[0.12] text-white"
-                : "text-neutral-400 hover:text-neutral-200"
-            }`}
-          >
-            {tOr(t, key, fallback)}
-          </button>
-        );
-      })}
-    </div>
+    <CodeExportRadioGroup
+      label={tOr(t, "editor.codegen.scope", "Scope")}
+      value={scope}
+      options={scopes}
+      onChange={onScope}
+    />
   );
 }
 
@@ -351,32 +394,15 @@ export default function EditorCodeExportDialog({
         </header>
 
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
-          <div
-            role="radiogroup"
-            aria-label={tOr(t, "editor.codegen.format", "Format")}
-            className="flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5"
-          >
-            {CODEGEN_FORMATS.map((value) => {
+          <CodeExportRadioGroup
+            label={tOr(t, "editor.codegen.format", "Format")}
+            value={format}
+            options={CODEGEN_FORMATS.map((value) => {
               const [key, fallback] = FORMAT_LABELS[value];
-              const active = format === value;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setFormat(value)}
-                  className={`min-h-6 rounded-md px-2 text-[10px] transition-colors outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
-                    active
-                      ? "bg-white/[0.12] text-white"
-                      : "text-neutral-400 hover:text-neutral-200"
-                  }`}
-                >
-                  {tOr(t, key, fallback)}
-                </button>
-              );
+              return { value, label: tOr(t, key, fallback) };
             })}
-          </div>
+            onChange={setFormat}
+          />
           <ScopeToggle
             scope={scope}
             selectedCount={selectedCount}

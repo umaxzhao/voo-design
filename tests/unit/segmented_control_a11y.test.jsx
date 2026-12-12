@@ -24,3 +24,68 @@ describe("SegmentedControl", () => {
     expect(radios[1]).toContain('tabindex="0"');
   });
 });
+
+function findAllByRole(node, role) {
+  if (!node || typeof node !== "object") return [];
+  const found = node.props?.role === role ? [node] : [];
+  return React.Children.toArray(node.props?.children).reduce(
+    (all, child) => all.concat(findAllByRole(child, role)),
+    found,
+  );
+}
+
+function press(element, key) {
+  const focuses = [vi.fn(), vi.fn()];
+  const event = {
+    key,
+    preventDefault: vi.fn(),
+    currentTarget: {
+      querySelectorAll: () => focuses.map((focus) => ({ focus })),
+    },
+  };
+  element.props.onKeyDown?.(event);
+  return { event, focuses };
+}
+
+describe("SegmentedControl keyboard", () => {
+  const options = [{ value: "a", label: "A" }, { value: "b", label: "B" }];
+
+  it.each([
+    ["ArrowRight", "a", "b", 1],
+    ["ArrowDown", "a", "b", 1],
+    ["ArrowLeft", "a", "b", 1],
+    ["ArrowUp", "b", "a", 0],
+    ["Home", "b", "a", 0],
+    ["End", "a", "b", 1],
+  ])("moves selection and focus for %s from %s", (key, value, expected, focusIndex) => {
+    const onChange = vi.fn();
+    const tree = SegmentedControl({ value, options, onChange, label: "Mode" });
+    const group = findAllByRole(tree, "radiogroup")[0];
+    const { event, focuses } = press(group, key);
+
+    expect(onChange).toHaveBeenCalledWith(expected);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(focuses[focusIndex]).toHaveBeenCalled();
+    expect(focuses[1 - focusIndex]).not.toHaveBeenCalled();
+  });
+
+  it("leaves other keys alone", () => {
+    const onChange = vi.fn();
+    const tree = SegmentedControl({ value: "a", options, onChange, label: "Mode" });
+    const { event, focuses } = press(findAllByRole(tree, "radiogroup")[0], "Enter");
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(focuses[0]).not.toHaveBeenCalled();
+    expect(focuses[1]).not.toHaveBeenCalled();
+  });
+
+  it("ignores arrow keys while the group is disabled", () => {
+    const onChange = vi.fn();
+    const tree = SegmentedControl({ value: "a", options, onChange, label: "Mode", disabled: true });
+    const { event } = press(findAllByRole(tree, "radiogroup")[0], "ArrowRight");
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(event.preventDefault).not.toHaveBeenCalled();
+  });
+});
