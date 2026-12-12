@@ -15,6 +15,24 @@ afterEach(() => {
   hooks.effects.length = 0;
 });
 
+it("returns focus to the trigger after selecting a different Bot", () => {
+  const onSelect = vi.fn();
+  const onClose = vi.fn();
+  const focus = vi.fn();
+  const menu = DesignBotMenu({
+    activeBotId: "general", onSelect, onClose,
+    triggerRef: { current: { focus } }, t: (key) => key,
+  });
+  const designer = menu.props.children[1].props.children
+    .map((row) => row.props.children[0])
+    .find((option) => option.props["data-testid"] === "design-bot-option-designer");
+  designer.props.onClick();
+
+  expect(onSelect).toHaveBeenCalledWith("designer");
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(focus).toHaveBeenCalledTimes(1);
+});
+
 it.each([false, true])("closes the Bot menu and lets native Tab continue from the trigger (shiftKey=%s)", (shiftKey) => {
   const onClose = vi.fn();
   const focus = vi.fn();
