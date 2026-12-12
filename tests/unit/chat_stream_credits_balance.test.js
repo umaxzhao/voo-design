@@ -5,6 +5,7 @@ if (typeof globalThis.window === "undefined") {
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { streamChatTurn } from "../../src/canvas/agent/chat_stream.js";
+import { streamGoogleVertexChatTurn } from "../../src/canvas/agent/google_vertex_chat_stream.js";
 
 const config = { apiKey: "voo-trial", baseUrl: "https://example.test/v1", model: "voo-trial" };
 
@@ -68,6 +69,45 @@ describe("the trial balance reported by a credits failure", () => {
         code: "insufficientCredits",
       });
       expect(seen).toEqual([]);
+    } finally {
+      stop();
+    }
+  });
+
+  // The gateway answers 403 when the model has no price. That is the same
+  // credits failure as a 402: the hint table, the error copy and the image
+  // provider all already treat modelNotPriced that way, but the stream only
+  // recognised 402, so the guest read a generic HTTP error with no next step
+  // and the balance was never cached.
+  it("treats an unpriced model as the credits failure it is", async () => {
+    vi.stubGlobal("fetch", async () =>
+      json({ error: "modelNotPriced", balance: 0, required: 4 }, 403),
+    );
+    const { seen, stop } = captureBalances();
+    try {
+      await expect(
+        streamChatTurn({ config, messages: [] }),
+      ).rejects.toMatchObject({ code: "modelNotPriced", balance: 0 });
+      expect(seen).toEqual([0]);
+    } finally {
+      stop();
+    }
+  });
+
+  it("treats it the same way on the Vertex stream", async () => {
+    vi.stubGlobal("fetch", async () =>
+      json({ error: "modelNotPriced", balance: 1, required: 4 }, 403),
+    );
+    const { seen, stop } = captureBalances();
+    try {
+      await expect(
+        streamGoogleVertexChatTurn({
+          config: { apiKey: "tok", baseUrl: "https://example.test", model: "gemini-4-neon" },
+          messages: [],
+          tools: [],
+        }),
+      ).rejects.toMatchObject({ code: "modelNotPriced" });
+      expect(seen).toEqual([1]);
     } finally {
       stop();
     }
