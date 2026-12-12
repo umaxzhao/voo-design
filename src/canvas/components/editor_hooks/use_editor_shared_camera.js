@@ -180,6 +180,7 @@ export function useEditorSharedCamera({
     const wheel = createCameraRafBatcher({
       getCamera: () => useDesignStore.getState().editorCamera,
       setCamera: setEditorCamera,
+      setCameraUpdater: true,
     });
     const onWheel = (event) => {
       event.preventDefault();

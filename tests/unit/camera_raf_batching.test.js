@@ -37,6 +37,31 @@ describe('camera rAF batching', () => {
     s.batch.flush();
     expect(s.setCamera).toHaveBeenCalledTimes(2);
   });
+  it('applies zoom after the setter flushes an independent pending pan', () => {
+    let camera = { panX: 0, panY: 0, zoom: 1 };
+    const panFrames = [], zoomFrames = [];
+    const pendingPan = createCameraRafBatcher({
+      getCamera: () => camera,
+      setCamera: next => { camera = next; },
+      requestAnimationFrame: cb => panFrames.push(cb),
+    });
+    const zoom = createCameraRafBatcher({
+      getCamera: () => camera,
+      setCamera: update => {
+        pendingPan.flush();
+        camera = typeof update === 'function' ? update(camera) : update;
+      },
+      setCameraUpdater: true,
+      requestAnimationFrame: cb => zoomFrames.push(cb),
+    });
+    pendingPan.pan(30, -12);
+    zoom.zoom(prev => ({ zoom: prev.zoom * 2, panX: prev.panX - 10, panY: prev.panY + 5 }));
+    zoomFrames.shift()();
+    expect(camera).toEqual({ panX: 20, panY: -7, zoom: 2 });
+    // The older scheduled pan callback must not apply a second time.
+    panFrames.shift()();
+    expect(camera).toEqual({ panX: 20, panY: -7, zoom: 2 });
+  });
 });
 
 it('batches store pan calls while discrete camera sets stay immediate', async () => {

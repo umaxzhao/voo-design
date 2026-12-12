@@ -66,6 +66,8 @@
 
 4802c970 工作区，editor_constants.js d686c4eacb28、use_editor_shared_camera.js 49c318588a19。隔离 Chromium，DPR 1.5，恢复 135 层 FORM FM 画稿。锚点距离 373px，模拟 Ctrl+wheel ±0.25px，单步平移量由 39.155 降至 0.466 CSS px。±120px 整格往返仍回到 80%。wheel_zoom_step、camera_raf_batching、free-canvas-surface 共 14 项通过。未取得用户鼠标的真实事件序列，普通整格输入未复现额外闪动。模块检查被 tmp-cloud-media-selector 未归类阻塞。
 
+后续在 390a3583 上复查发现，缩放 rAF 批处理把相机对象提前算好；写入时 Zustand setter 会先冲刷另一个尚未完成的平移批次，再写回旧相机，交错的 pan + zoom 会丢失这段平移。修复为把缩放更新作为 updater 延迟到 setter 冲刷之后计算。`camera_raf_batching` 新回归覆盖该竞态。验证：camera_raf_batching + wheel_zoom_step 9 项通过；`canvas-zoom-preview.e2e.mjs` 通过，Frame 标题漂移 0.2614 文档像素（门槛 0.35）；`check-design.mjs` 1754 文件通过；`editor-checks --check` 注册通过。已覆盖 rAF 批次竞态、Frame 连续缩放与本地设计 lint；尚未取得用户实际触控板/鼠标事件序列或 Tauri 客户端实机证据。基线提交为 390a3583；验证的精确源码 blob：`camera_raf.js` 72d4e8c0b5550fc6701238689749b49bcc1dfaec，`use_editor_shared_camera.js` 1c12294bfdb5ad1bff294e081a199fa262011e57，`camera_raf_batching.test.js` 606fb49edb902634db74d993a917dde750437a14。
+
 ## 2026-12-12 · 本地引擎 chat 显存调度修复（真实 GPU 验证）
 
 `platform.local-engine-vram-guard` / `platform.local-engine-gpu-lease` 的 chat 路径在 RTX 3090（24 GB）上修复并复验。修复前：chat 路由先加载 llama-server、后过显存门限，加载后只剩 862–865 MiB，低于 1536 MiB 保留值，请求永远等不到门限（300 秒超时）。

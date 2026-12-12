@@ -130,6 +130,7 @@ export const EDITOR_MODULES = [
       "src/canvas/components/editor_hooks/use_editor_page_engine.js", "src/canvas/editor/free-artwork-hit-regions.js",
       "src/canvas/components/editor_hooks/use_editor_canvas_navigation.js",
       "src/canvas/components/editor_hooks/use_editor_shared_camera.js", "src/canvas/components/editor_hooks/use_camera_pan_transform.js", "src/canvas/components/editor_hooks/use_editor_page_chrome.js",
+      "src/canvas/camera_raf.js", "tests/unit/camera_raf_batching.test.js",
       "src/canvas/components/editor_panel_layout.js",
       "src/canvas/components/editor_motion_timeline.jsx", "src/canvas/editor/scene-motion.js",
       "src/canvas/storyboard/*", "src/canvas/components/storyboard_review.jsx", "src/canvas/components/bezier_easing_editor.jsx", "tests/e2e/storyboard-first.e2e.mjs", "tests/e2e/storyboard-first-harness.mjs", "tests/e2e/storyboard-first-acceptance.e2e.mjs", "tests/e2e/storyboard-llm-animation.e2e.mjs", "tests/fixtures/storyboard-first/*", "tests/fixtures/storyboard-first-acceptance/*",
