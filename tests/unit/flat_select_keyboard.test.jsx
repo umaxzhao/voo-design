@@ -27,6 +27,14 @@ const disabled = { value: "offline", label: "Offline", disabled: true };
 const options = ["alpha", disabled, { ...disabled, value: "busy" }, "beta"];
 
 describe("FlatSelect keyboard navigation", () => {
+  it("jumps to enabled boundaries with Home and End without reselecting", () => {
+    const list = [disabled, "alpha", "beta", { ...disabled, value: "busy" }];
+    expect(pressArrow(list, "beta", "Home")).toEqual([["alpha"]]);
+    expect(pressArrow(list, "alpha", "End")).toEqual([["beta"]]);
+    expect(pressArrow(list, "beta", "End")).toEqual([]);
+    expect(pressArrow([disabled], "", "Home")).toEqual([]);
+  });
+
   it("skips consecutive disabled options in either direction", () => {
     expect(pressArrow(options, "alpha", "ArrowDown")).toEqual([["beta"]]);
     expect(pressArrow(options, "beta", "ArrowUp")).toEqual([["alpha"]]);

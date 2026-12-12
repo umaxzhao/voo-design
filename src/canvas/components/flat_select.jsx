@@ -5,7 +5,7 @@
  * brightness-layered) instead of the browser's system popup, so every
  * dropdown in VOO looks identical across platforms.
  *
- * Supports keyboard navigation (Up/Down/Enter/Escape), click-outside close,
+ * Supports keyboard navigation (Up/Down/Home/End/Enter/Escape), click-outside close,
  * and auto up/down expansion based on available space.
  */
 
@@ -149,6 +149,15 @@ export default function FlatSelect({
     if (event.key === "Tab" && open) {
       setOpen(false);
       triggerRef.current?.focus();
+      return;
+    }
+    if (open && (event.key === "Home" || event.key === "End")) {
+      event.preventDefault();
+      const enabled = (opt) => !opt.disabled;
+      const target = event.key === "Home"
+        ? normalized.find(enabled)
+        : normalized.findLast(enabled);
+      if (target && target.value !== value) onChange?.(target.value);
       return;
     }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
