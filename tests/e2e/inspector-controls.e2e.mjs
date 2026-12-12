@@ -107,11 +107,15 @@ await withEditorBrowser(async ({ page, tool, errors }) => {
   assert.notEqual(blurred, "#ff0000");
   await tool("undo");
   assert.equal(await sample(149, 150), blurred);
+  // Opacity lives in the filter's edit popover, opened from the entry label.
+  await host.getByTestId("live-filter-entry-blur").getByRole("button", { name: "Blur", exact: true }).click();
   const opacity = host.getByRole("spinbutton", {name:"Opacity",exact:true});
   await opacity.fill("0"); await opacity.press("Enter");
   assert.equal(await sample(149, 150), "#ff0000");
   await opacity.fill("100"); await opacity.press("Enter");
   assert.equal(await sample(149, 150), blurred);
+  // Close the edit popover before reaching the row's remove control.
+  await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   await host.getByTestId("live-filter-remove-blur").click();
   assert.equal(await sample(149, 150), "#ff0000");
   checks.push("Live Filter toggle/opacity/remove changes pixels and one undo restores the filtered image");
@@ -149,19 +153,18 @@ await withEditorBrowser(async ({ page, tool, errors }) => {
   assert.equal(await page.evaluate((id) => window.__vooEditor.getNode(id).adjustments?.brightness?.enabled, adjustmentId), false, "Brightness toggle must persist disabled state");
   assert.equal(await sample(175, 150), brightnessBefore);
   checks.push("adjustment inspector brightness field and enable switch change actual composite pixels");
-  await host.locator('input[type="checkbox"]').first().click();
-  const paired = await page.evaluate((id) => window.__vooEditor.getNode(id).adjustments, adjustmentId);
-  assert.equal(paired.brightness.enabled, true, "Header must enable brightness together with contrast");
-  assert.equal(paired.contrast.enabled, true);
-  await host.locator('input[type="checkbox"]').first().click();
-  const disabledPair = await page.evaluate((id) => window.__vooEditor.getNode(id).adjustments, adjustmentId);
-  assert.equal(disabledPair.brightness.enabled, false);
-  assert.equal(disabledPair.contrast.enabled, false);
+  await host.getByRole("checkbox", { name: "Brightness", exact: true }).click();
+  const reenabled = await page.evaluate((id) => window.__vooEditor.getNode(id).adjustments, adjustmentId);
+  assert.equal(reenabled.brightness.enabled, true, "Brightness switch re-enables its own parameter");
+  assert.equal(reenabled.contrast.enabled, true, "toggling brightness leaves contrast unchanged");
+  await host.getByRole("checkbox", { name: "Brightness", exact: true }).click();
+  const disabledAgain = await page.evaluate((id) => window.__vooEditor.getNode(id).adjustments, adjustmentId);
+  assert.equal(disabledAgain.brightness.enabled, false);
+  assert.equal(disabledAgain.contrast.enabled, true);
   await tool("undo");
-  const restoredPair = await page.evaluate((id) => window.__vooEditor.getNode(id).adjustments, adjustmentId);
-  assert.equal(restoredPair.brightness.enabled, true);
-  assert.equal(restoredPair.contrast.enabled, true);
-  checks.push("adjustment header switches both paired parameters atomically with one undo");
+  const restored = await page.evaluate((id) => window.__vooEditor.getNode(id).adjustments, adjustmentId);
+  assert.equal(restored.brightness.enabled, true);
+  checks.push("brightness switch toggles independently and one undo restores it");
 
   id = await seedImage();
   await page.evaluate(async (id) => {
@@ -221,8 +224,7 @@ await withEditorBrowser(async ({ page, tool, errors }) => {
       nodes: [{ ...createRectNode({ x: 100, y: 100, width: 100, height: 100, fill: "#ff0000" }), id: "variable-manager-target" }] });
     e.selectExactly(["variable-manager-target"]);
   });
-  await page.getByTestId("properties-add-menu").last().getByRole("button").first().click();
-  await page.getByTestId("properties-add-variables").click();
+  await page.getByTestId("editor-variables-add").click();
   await page.getByTestId("editor-variables-manage").click();
   const variables = page.getByTestId("editor-variables-panel");
   await variables.getByRole("button", { name: "Add collection", exact: true }).click();

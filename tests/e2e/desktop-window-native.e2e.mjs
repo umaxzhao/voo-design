@@ -37,7 +37,8 @@ try {
   const page = await app.firstWindow();
   page.on("pageerror", error => proof.errors.push(String(error)));
   page.setDefaultTimeout(20_000);
-  const newDocument = page.getByTestId("editor-top-bar").getByRole("button", { name: /^(New|New File)$/ });
+  // The header action is visibly "New" but is named "New File" for screen readers.
+  const newDocument = page.getByTestId("editor-top-bar").getByRole("button", { name: "New File", exact: true });
   await newDocument.waitFor({ timeout: 90_000 });
   await newDocument.click();
   await page.waitForFunction(() => window.__vooEditor && document.querySelector('[data-open-guard="off"]'), null, { timeout: 90_000 });

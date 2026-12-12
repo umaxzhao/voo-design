@@ -1,8 +1,33 @@
 import { VOO_BRAND_MARK_PATH, VOO_BRAND_MARK_VIEW_BOX } from "../shared/voo_brand_mark.js";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
-const HOVER_OPEN_DELAY = 140;
+const HOVER_OPEN_DELAY = 0;
 const HOVER_CLOSE_DELAY = 500;
+const DOCK_MIN_VIEWPORT = 900;
+const DOCK_MAX_PANEL = 900;
+const DOCK_MAX_RESIZE = 1400;
+const DOCK_MIN_PANEL = 420;
+const DOCK_MIN_PAGE = 320;
+const DOCK_GUTTER = 0;
+const DOCK_WIDTH_KEY = "voo.panel.width";
+
+/** Editor width when the in-page panel is docked beside the chat page. */
+export function dockWidthFor(viewportWidth) {
+  return Math.min(
+    DOCK_MAX_PANEL,
+    Math.max(DOCK_MIN_PANEL, Math.round(viewportWidth * 0.55)),
+    viewportWidth - DOCK_GUTTER - 120,
+  );
+}
+
+/** A remembered drag width, kept below the viewport so the chat page survives. */
+export function clampDockWidth(width, viewportWidth) {
+  const max = Math.max(
+    DOCK_MIN_PANEL,
+    Math.min(DOCK_MAX_RESIZE, viewportWidth - DOCK_MIN_PAGE),
+  );
+  return Math.round(Math.min(max, Math.max(DOCK_MIN_PANEL, width)));
+}
 
 import { mediaUrlToDataUrl } from "./dom-utils.js";
 import { isReadyResultImage } from "./result_collection.js";
@@ -45,20 +70,43 @@ function attachStyles(shadow) {
     iframe {
       position: fixed;
       top: var(--panel-inset);
-      right: var(--launcher-gutter);
+      right: 0;
       box-sizing: border-box;
       width: var(--panel-width);
       height: calc(100% - 2 * var(--panel-inset));
-      border: 2px solid #b2ffd6;
-      border-radius: 16px;
+      border: 2px solid #a7ffd4;
+      border-right: 0;
+      border-radius: 16px 0 0 16px;
       background: #171717;
     }
+    .resize {
+      position: fixed;
+      top: var(--panel-inset);
+      bottom: var(--panel-inset);
+      right: var(--panel-width);
+      width: 8px;
+      cursor: ew-resize;
+      touch-action: none;
+    }
+    .resize[hidden] { display: none; }
+    .resize::after {
+      content: "";
+      position: absolute;
+      inset: 50% 3px auto;
+      height: 48px;
+      transform: translateY(-50%);
+      border-radius: 999px;
+      background: rgb(178 255 214 / 0.35);
+      opacity: 0;
+      transition: opacity 120ms ease;
+    }
+    .resize:hover::after { opacity: 1; }
     svg { animation: voo-loading-turn 1.8s linear infinite; }
     @keyframes voo-loading-turn { to { transform: rotate(360deg); } }
     @keyframes launcher-palette {
       0% { background-color: #b3ccff; }
       8.333%, 33.333% { background-color: #e5b2ff; }
-      41.666%, 66.666% { background-color: #b2ffd6; }
+      41.666%, 66.666% { background-color: #a7ffd4; }
       75%, 100% { background-color: #b3ccff; }
     }
     @media (prefers-reduced-motion: reduce) {
@@ -109,9 +157,18 @@ export function mountFloatingCanvas({ document, panelUrl, adapter }) {
   panel.title = "Voo Create";
   panel.hidden = true;
   let pinned = false;
+  let docked = false;
+  let savedBodyStyles = null;
   let showTimer;
   let hideTimer;
   const view = document.defaultView;
+  let rememberedWidth = null;
+  try {
+    const stored = Number(view.localStorage.getItem(DOCK_WIDTH_KEY));
+    if (Number.isFinite(stored) && stored > 0) rememberedWidth = stored;
+  } catch {
+    // Storage may be blocked on the chat origin; the default width still works.
+  }
   const extensionOrigin = panelUrl.split("/").slice(0, 3).join("/");
   let session;
   let delivered = new Set();
@@ -158,16 +215,73 @@ export function mountFloatingCanvas({ document, panelUrl, adapter }) {
     }
   });
   view.setInterval(() => { if (!panel.hidden && panel.isConnected) syncRoute(); }, 500);
+  const viewportWidth = () =>
+    document.documentElement.clientWidth || view.innerWidth;
+
+  function currentDockWidth() {
+    const viewport = viewportWidth();
+    const desired = rememberedWidth ?? dockWidthFor(viewport);
+    return clampDockWidth(desired, viewport);
+  }
+
+  function updateDockWidth() {
+    const width = currentDockWidth();
+    host.style.setProperty("--panel-width", `${width}px`);
+    // clientWidth excludes the host page scrollbar; 100vw would not, leaving
+    // the editor's right edge under it.
+    document.body.style.width = `${Math.max(0, viewportWidth() - width - DOCK_GUTTER)}px`;
+    document.body.style.maxWidth = "none";
+  }
+
+  function setDocked(next) {
+    const shouldDock = Boolean(next) && viewportWidth() >= DOCK_MIN_VIEWPORT;
+    if (shouldDock === docked) {
+      if (docked) updateDockWidth();
+      return;
+    }
+    docked = shouldDock;
+    resize.hidden = !docked;
+    if (docked) {
+      const body = document.body;
+      savedBodyStyles = {
+        width: body.style.width,
+        maxWidth: body.style.maxWidth,
+        overflowX: body.style.overflowX,
+        transform: body.style.transform,
+        transition: body.style.transition,
+      };
+      document.documentElement.dataset.vooDocked = "true";
+      body.style.transition = "width 160ms ease";
+      body.style.overflowX = "hidden";
+      // A transformed body becomes the containing block for the chat page's
+      // fixed chrome, so it reflows into the space left of the editor instead
+      // of staying pinned to the full viewport under it.
+      body.style.transform = "translateZ(0)";
+      updateDockWidth();
+      return;
+    }
+    delete document.documentElement.dataset.vooDocked;
+    host.style.removeProperty("--panel-width");
+    if (savedBodyStyles) {
+      Object.assign(document.body.style, savedBodyStyles);
+      savedBodyStyles = null;
+    }
+  }
+
   function setOpen(open) {
     clearTimeout(showTimer);
     clearTimeout(hideTimer);
     panel.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute("aria-pressed", String(pinned));
+    setDocked(open);
     if (open) {
       syncRoute();
       if (!panel.isConnected) shadow.append(panel);
     }
+    // A hover preview covers the launcher; a pinned panel keeps it so the
+    // user can click again to close.
+    toggle.style.visibility = open && !pinned ? "hidden" : "visible";
   }
 
   toggle.addEventListener("pointerenter", (event) => {
@@ -191,6 +305,44 @@ export function mountFloatingCanvas({ document, panelUrl, adapter }) {
     pinned = !pinned;
     setOpen(pinned);
   });
-  shadow.append(toggle);
-  document.body.append(host);
+  view.addEventListener("resize", () => {
+    if (!pinned || panel.hidden) return;
+    if (!docked && viewportWidth() >= DOCK_MIN_VIEWPORT) setDocked(true);
+    else if (docked && viewportWidth() < DOCK_MIN_VIEWPORT) setDocked(false);
+    else if (docked) updateDockWidth();
+  });
+  const resize = document.createElement("div");
+  resize.className = "resize";
+  resize.hidden = true;
+  resize.setAttribute("aria-hidden", "true");
+  resize.addEventListener("pointerdown", (event) => {
+    if (!docked) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = currentDockWidth();
+    const move = (moveEvent) => {
+      rememberedWidth = clampDockWidth(
+        startWidth + (startX - moveEvent.clientX),
+        view.innerWidth,
+      );
+      updateDockWidth();
+    };
+    const stop = () => {
+      view.removeEventListener("pointermove", move);
+      view.removeEventListener("pointerup", stop);
+      view.removeEventListener("pointercancel", stop);
+      try {
+        view.localStorage.setItem(DOCK_WIDTH_KEY, String(currentDockWidth()));
+      } catch {
+        // Width persistence is optional.
+      }
+    };
+    view.addEventListener("pointermove", move);
+    view.addEventListener("pointerup", stop);
+    view.addEventListener("pointercancel", stop);
+  });
+  shadow.append(toggle, resize);
+  // Outside body: a docked body is narrowed and transformed, and the editor
+  // must stay anchored to the real viewport on its right.
+  document.documentElement.append(host);
 }

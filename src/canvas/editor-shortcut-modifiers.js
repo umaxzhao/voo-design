@@ -2,9 +2,10 @@ import { TOOL } from './editor/editor_constants.js';
 import { getNodeWarpTool } from './editor/perspective_geometry.js';
 import { executeEditorCommand } from './editor/command_table.js';
 import { alignNodes } from './editor/align_ops.js';
+import { visibilityTogglePatch } from './editor/layer-visibility.js';
 /** Return true when this ordered shortcut stage owns the event. */
 export function handleModifierShortcut(event, context) {
-  const { engine, toolRef, targetNodeIdRef, onSaveAs, onSave, onApply, onOpen, onDuplicateCanvas, onZoomToHundred, onTool, onNew, onZoomStep, onZoomToFit, onToggleAgent } = context;
+  const { engine, toolRef, targetNodeIdRef, onSaveAs, onSave, onApply, onOpen, onDuplicateCanvas, onZoomToHundred, onTool, onNew, onZoomStep, onZoomToFit, onToggleAgent, onPlaceMedia, onCopyAsPng } = context;
   if (event.metaKey || event.ctrlKey) {
     switch (event.code) {
       case "KeyU":
@@ -97,12 +98,26 @@ export function handleModifierShortcut(event, context) {
         if (event.shiftKey) {
           event.preventDefault();
           const ids = engine.getSelectedIds?.() ?? (engine.getSelected?.() ? [engine.getSelected().id] : []);
-          for (const id of ids) {
-            engine.toggleLockNode?.(id);
-          }
+          if (engine.toggleLockNodes) engine.toggleLockNodes(ids);
+          else for (const id of ids) engine.toggleLockNode?.(id);
           return true;
         }
         break;
+      case "KeyH": {
+        if (!event.shiftKey) break;
+        event.preventDefault();
+        // ⇧⌘H hides the selection, or shows it again when anything is hidden.
+        // A selected Group/Frame toggles as one unit, like its layer row.
+        const group = engine.getSelectedGroup?.();
+        const nodes = group
+          ? [group]
+          : engine.getSelectedNodes?.() ?? (engine.getSelected() ? [engine.getSelected()] : []);
+        const patch = visibilityTogglePatch(nodes);
+        if (patch) {
+          engine.updateNodes?.(nodes.map((node) => ({ id: node.id, ...patch })));
+        }
+        return true;
+      }
       case "KeyA":
         event.preventDefault();
         engine.selectAll();
@@ -111,6 +126,13 @@ export function handleModifierShortcut(event, context) {
         if (event.altKey) {
           event.preventDefault();
           engine.copyStyle?.();
+          return true;
+        }
+        // Figma's ⇧⌘C copies the selection as a PNG instead of as layers.
+        // Hosts without a PNG writer keep the plain copy below.
+        if (event.shiftKey && onCopyAsPng) {
+          event.preventDefault();
+          onCopyAsPng();
           return true;
         }
         const hasTextSelection =
@@ -137,13 +159,23 @@ export function handleModifierShortcut(event, context) {
         if (engine.canPasteFromInternalClipboard?.()) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          engine.paste();
+          // ⇧⌘V keeps the copied coordinates (Figma's paste in place); plain
+          // ⌘V centres the copy on the destination.
+          if (event.shiftKey && engine.pasteInPlace) engine.pasteInPlace();
+          else engine.paste();
           return true;
         }
         // Otherwise the paste event carries system clipboard data for
         // external images, SVGs, or an application-owned layer copy.
         return true;
       }
+      case "KeyK":
+        if (event.shiftKey && !event.altKey && onPlaceMedia) {
+          event.preventDefault();
+          onPlaceMedia();
+          return true;
+        }
+        break;
       case "KeyJ":
         if (event.altKey) {
           event.preventDefault();
@@ -173,6 +205,18 @@ export function handleModifierShortcut(event, context) {
       case "BracketLeft":
         event.preventDefault();
         engine.sendToBack?.();
+        return true;
+      // ⌘/Ctrl+↑↓ step through the stack (Alt jumps to the extreme). The
+      // modifier stage must own these before the drawing stage nudges.
+      case "ArrowUp":
+        event.preventDefault();
+        if (event.altKey) engine.bringToFront?.();
+        else engine.bringForward?.();
+        return true;
+      case "ArrowDown":
+        event.preventDefault();
+        if (event.altKey) engine.sendToBack?.();
+        else engine.sendBackward?.();
         return true;
       case "Digit0":
         event.preventDefault();
@@ -222,13 +266,13 @@ export function handleModifierShortcut(event, context) {
         if (onZoomToFit) onZoomToFit();
         else engine.zoomToFit();
         return true;
-      case "Digit1":
+      // Cmd/Ctrl+1..7 switch tool sub-modes in the tool stage; only the
+      // numpad keeps its zoom bindings here.
       case "Numpad1":
         event.preventDefault();
         if (onZoomToHundred) onZoomToHundred();
         else engine.zoomToHundred();
         return true;
-      case "Digit2":
       case "Numpad2":
         event.preventDefault();
         engine.zoomToSelection?.();

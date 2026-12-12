@@ -1,3 +1,6 @@
+import { confirmAction } from "./canvas/components/confirm_action_service.js";
+import ConfirmActionHost from "./canvas/components/confirm_action_host.jsx";
+import { MOBILE_LAYOUT_QUERY } from "./shared/viewport_breakpoints.js";
 import React, { useEffect, useRef, useState, Suspense, lazy } from "react";
 import { Pencil } from "lucide-react";
 import ReleaseUI from "./release_ui.jsx";
@@ -14,13 +17,11 @@ import CrashRecoveryPrompt from "./canvas/components/crash_recovery_prompt.jsx";
 import LoadingModal from "./canvas/components/loading_modal.jsx";
 const CanvasAgentPanel = lazy(() => import("./canvas/components/canvas_agent_panel.jsx"));
 const BrowserDrawer = lazy(() => import("./canvas/components/browser_drawer/browser_drawer.jsx"));
-// First-run and guided onboarding are overlays shown once; their code loads
-// when they open instead of with the editor's first screen.
-const OnboardingGuide = lazy(() => import("./canvas/components/onboarding/OnboardingGuide.jsx"));import {
+import OnboardingLazyPage from "./canvas/components/onboarding/onboarding_lazy_page.jsx";
+import {
   markOnboardingSeen,
   shouldShowOnboarding,
 } from "./canvas/components/onboarding/onboarding_state.js";
-const FirstRunOnboarding = lazy(() => import("./canvas/components/first_run_onboarding.jsx"));
 import { shouldShowFirstRun } from "./canvas/components/first_run_state.js";
 import {
   isEmbedPage,
@@ -75,7 +76,7 @@ export default function App() {
   const setMobileToolsOpen = useDesignStore((s) => s.setMobileToolsOpen);
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia("(max-width: 768px)").matches
+      ? window.matchMedia(MOBILE_LAYOUT_QUERY).matches
       : false,
   );
   const [mobileCanvasPct, setMobileCanvasPct] = useState(64);
@@ -83,7 +84,7 @@ export default function App() {
   const splitDragRef = useRef(null);
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
-    const mq = window.matchMedia("(max-width: 768px)");
+    const mq = window.matchMedia(MOBILE_LAYOUT_QUERY);
     const sync = () => setIsMobileViewport(mq.matches);
     sync();
     mq.addEventListener?.("change", sync);
@@ -143,7 +144,7 @@ export default function App() {
   const { t } = useI18n();
   useEffect(() => {
     const desktop = window.vooDesktop;
-    if (!desktop?.takePendingVooFiles || desktop.platform !== "darwin") return undefined;
+    if (!desktop?.takePendingVooFiles) return undefined;
     let active = true;
     let draining = false;
     let requested = false;
@@ -164,7 +165,10 @@ export default function App() {
               setOnboardingOpen(false);
             } catch (error) {
               console.error("Failed to open VOO document from Finder", error);
-              window.alert(t("editor.openFailed"));
+              // Keep the localized summary, but surface why the file was refused.
+              const reason = error?.message && error.message !== "voo-document-open-failed"
+                ? `\n${error.message}` : "";
+              window.alert(`${t("editor.openFailed")}${reason}`);
             }
           }
         }
@@ -290,9 +294,17 @@ export default function App() {
           case "file:closeTab":
             closeActiveDocumentTab(
               useDesignStore,
-              () =>
-                isEditorAutoSaveEnabled() ||
-                window.confirm(t("editor.exit.confirmBody")),
+              () => {
+                if (isEditorAutoSaveEnabled()) return true;
+                void confirmAction({
+                  title: t("editor.exit.confirmTitle"),
+                  body: t("editor.exit.confirmBody"),
+                  testId: "confirm-close-tab",
+                }).then((confirmed) => {
+                  if (confirmed) closeActiveDocumentTab(useDesignStore, () => true);
+                });
+                return false;
+              },
             );
             break;
           case "edit:undo":
@@ -416,6 +428,25 @@ export default function App() {
             </div>
           </div>
         </div>
+        {/* Zero-height anchor at the canvas edge: the perch sits above the
+            split handle, so its DOM order matches its visual order. */}
+        {mobileBotSplit && (
+          <div className="relative h-0 shrink-0">
+            <button
+              type="button"
+              data-testid="mobile-bot-perch"
+              aria-label={t("agent.bot.switch")}
+              title={activeBot?.bot?.codename || "Voo"}
+              onClick={() => {
+                const trigger = workspaceRef.current?.querySelector('[data-testid="design-bot-trigger"]');
+                trigger?.click();
+              }}
+              className="mobile-bot-perch hidden"
+            >
+              <DesignBotAvatar bot={activeBot} size={52} animated />
+            </button>
+          </div>
+        )}
         {mobileSplit && (
           <button
             type="button"
@@ -446,21 +477,6 @@ export default function App() {
                   : "hidden"
               }
             >
-              {mobileBotSplit && (
-                <button
-                  type="button"
-                  data-testid="mobile-bot-perch"
-                  aria-label={t("agent.bot.switch")}
-                  title={activeBot?.bot?.codename || "Voo"}
-                  onClick={() => {
-                    const trigger = workspaceRef.current?.querySelector('[data-testid="design-bot-trigger"]');
-                    trigger?.click();
-                  }}
-                  className="mobile-bot-perch hidden"
-                >
-                  <DesignBotAvatar bot={activeBot} size={52} animated />
-                </button>
-              )}
               <Suspense fallback={null}>
                 <CanvasAgentPanel
                   onClose={() => {
@@ -498,27 +514,32 @@ export default function App() {
           <LoadingModal label={documentLoading} showLabel={false} />
         </div>
       ) : null}
-      <Suspense fallback={null}>
-        <FirstRunOnboarding
-          open={firstRunOpen}
-          reopened={firstRunReopened}
-          onClose={() => setFirstRunOpen(false)}
-          onStart={(template) => {
+      <OnboardingLazyPage
+        open={firstRunOpen}
+        pageId="first-run"
+        componentProps={{
+          open: firstRunOpen,
+          reopened: firstRunReopened,
+          onClose: () => setFirstRunOpen(false),
+          onStart: (template) => {
             const store = useDesignStore.getState();
             if (!template) store.newVooProject();
             else store.loadVooProject({
               vooData: { format: VOO_FILE_FORMAT, version: VOO_FILE_VERSION, kind: "design", document: template.createDoc(), assets: {} },
               fileName: `${template.title}.voo`,
             });
-          }}
-        />
-      </Suspense>
-      <Suspense fallback={null}>
-        <OnboardingGuide
-          open={onboardingOpen}
-          onClose={() => setOnboardingOpen(false)}
-        />
-      </Suspense>
+          },
+        }}
+      />
+      <OnboardingLazyPage
+        open={onboardingOpen}
+        pageId="guide"
+        componentProps={{
+          open: onboardingOpen,
+          onClose: () => setOnboardingOpen(false),
+        }}
+      />
+      <ConfirmActionHost />
     </main>
     </>
   );

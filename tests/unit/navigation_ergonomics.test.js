@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createViewport } from "../../src/canvas/editor/editor_viewport.js";
+import { nodeAABB } from "../../src/canvas/editor/scene_geometry_bounds.js";
 
 describe("Navigation Ergonomics (Figma & Photoshop Parity)", () => {
   it("zoomAt zooms centered around the cursor position", () => {
@@ -75,6 +76,44 @@ describe("Navigation Ergonomics (Figma & Photoshop Parity)", () => {
     vp.zoomToSelection(selectedNodes);
     expect(vp.getZoom()).toBeGreaterThan(1);
     expect(vp.getViewport().zoom).toBeLessThan(5);
+  });
+
+  it("zoomToSelection frames a rotated selection by its painted bounds", () => {
+    const stage = { clientWidth: 1000, clientHeight: 800, getBoundingClientRect: () => ({ left: 0, top: 0 }) };
+    const vp = createViewport({
+      stage,
+      getDoc: () => ({ width: 2000, height: 2000 }),
+      notify: () => {},
+      requestRender: () => {},
+    });
+
+    // 45deg rotation turns a 200 x 100 box into a ~212 x 212 diamond; its
+    // stored rect alone would zoom in far enough to cut off the corners.
+    const rotated = { id: "r1", kind: "rect", x: 400, y: 300, width: 200, height: 100, rotation: 45 };
+    vp.zoomToSelection([rotated]);
+    const camera = vp.getViewport();
+    const painted = nodeAABB(rotated);
+
+    expect(painted.height).toBeCloseTo(212.132, 2);
+    // Every painted pixel stays inside the 48px fit padding.
+    expect(painted.width * camera.zoom).toBeLessThanOrEqual(1000 - 96 + 1e-6);
+    expect(painted.height * camera.zoom).toBeLessThanOrEqual(800 - 96 + 1e-6);
+    // The height is the limiting axis: it fills the band, not a small patch.
+    expect(painted.height * camera.zoom).toBeCloseTo(800 - 96, 6);
+  });
+
+  it("zoomToSelection leaves the camera alone for an empty selection", () => {
+    const stage = { clientWidth: 1000, clientHeight: 800, getBoundingClientRect: () => ({ left: 0, top: 0 }) };
+    const vp = createViewport({
+      stage,
+      getDoc: () => ({ width: 2000, height: 2000 }),
+      notify: () => {},
+      requestRender: () => {},
+    });
+    vp.setViewport({ zoom: 0.75, panX: 12, panY: -34 });
+
+    vp.zoomToSelection([]);
+    expect(vp.getViewport()).toEqual({ zoom: 0.75, panX: 12, panY: -34 });
   });
 
   it("panEditorCamera supports both positional arguments (dx, dy) and object ({ dx, dy })", async () => {

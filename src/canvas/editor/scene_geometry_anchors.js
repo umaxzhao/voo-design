@@ -108,55 +108,6 @@ export function rotationFromPointer(center, point, snap = false) {
   });
 }
 
-/** Distance from the selection's top edge to the rotate grip, in screen px. */
-export const ROTATE_HANDLE_OFFSET = 20;
-
-/**
- * The rotate handle of a selected node: `base` is the top edge midpoint the
- * stem starts from, `grip` the draggable knob ROTATE_HANDLE_OFFSET screen
- * pixels above it along the node's local up. Both are in document space.
- *
- * drawSelection paints exactly this and pointer hit-testing grabs the same
- * points, so the grip is never drawn where it cannot be reached — the same
- * shared-computation rule as the resize handles.
- */
-export function rotationHandleGeometry(node, zoom) {
-  if (
-    !node ||
-    node.isFrame ||
-    node.frame ||
-    node.containerType === "frame" ||
-    node.kind === "frame"
-  ) {
-    return null;
-  }
-  if (
-    (Array.isArray(node.perspectiveQuad) &&
-      node.perspectiveQuad.length === 4) ||
-    (Array.isArray(node.perspectiveCorners) &&
-      node.perspectiveCorners.length === 4) ||
-    (node.warpMesh &&
-      Array.isArray(node.warpMesh.points) &&
-      node.warpMesh.points.length > 0)
-  ) {
-    const aabb = nodeAABB(node);
-    return {
-      base: { x: aabb.x + aabb.width / 2, y: aabb.y },
-      grip: {
-        x: aabb.x + aabb.width / 2,
-        y: aabb.y - ROTATE_HANDLE_OFFSET / (zoom || 1),
-      },
-    };
-  }
-  return {
-    base: fromNodeLocal(node, { x: node.width / 2, y: 0 }),
-    grip: fromNodeLocal(node, {
-      x: node.width / 2,
-      y: -ROTATE_HANDLE_OFFSET / (zoom || 1),
-    }),
-  };
-}
-
 /** Screen-space axis for each local resize handle. */
 const HANDLE_AXIS_DEG = {
   e: 0,

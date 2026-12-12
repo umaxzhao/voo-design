@@ -1,5 +1,13 @@
 import { getImageBlob } from "../store/db.js";
-import { parseGlbMesh, renderGlbMeshToCanvas } from "./glb_preview.js";
+import { parseGlbMesh, releaseGlbMeshBuffers, renderGlbMeshToCanvas, decodeGlbTextures } from "./glb_preview.js";
+import { loadEnvironmentSource } from "./environment_image.js";
+
+const requestFrame =
+  typeof requestAnimationFrame === "function"
+    ? requestAnimationFrame
+    : (callback) => setTimeout(callback, 16);
+const cancelFrame =
+  typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : clearTimeout;
 
 function renderSignature(node) {
   const m = node.model ?? {};
@@ -21,6 +29,9 @@ function renderSignature(node) {
     m.roughness ?? 0.68,
     m.exposure ?? 1,
     m.environment ?? "studio",
+    m.environmentAssetId ?? null,
+    m.environmentIntensity ?? 1,
+    JSON.stringify(m.materialGraph ?? null),
     Boolean(m.wireframe),
   ]);
 }
@@ -31,9 +42,24 @@ function renderSignature(node) {
  */
 export function createModel3dLayerRuntime(onChange, onError = () => {}) {
   const entries = new Map();
+  const pending = new Map();
+  let frameRequest = 0;
   let disposed = false;
 
   function rerenderEntry(entry, node) {
+    pending.set(entry, node);
+    if (frameRequest) return;
+    frameRequest = requestFrame(() => {
+      frameRequest = 0;
+      if (disposed) return;
+      for (const [pendingEntry, pendingNode] of pending) {
+        pending.delete(pendingEntry);
+        renderEntryNow(pendingEntry, pendingNode);
+      }
+    });
+  }
+
+  function renderEntryNow(entry, node) {
     if (!entry.mesh || typeof document === "undefined") return;
     const sig = renderSignature(node);
     if (entry.signature === sig && entry.canvas) return;
@@ -44,7 +70,10 @@ export function createModel3dLayerRuntime(onChange, onError = () => {}) {
     const targetW = Math.min(512, Math.max(128, Math.round(targetH * aspect)));
     entry.canvas.width = targetW;
     entry.canvas.height = targetH;
-    renderGlbMeshToCanvas(entry.mesh, entry.canvas, node.model ?? {});
+    renderGlbMeshToCanvas(entry.mesh, entry.canvas, {
+      ...(node.model ?? {}),
+      environmentSource: entry.environment ?? null,
+    });
     entry.ready = true;
   }
 
@@ -73,17 +102,31 @@ export function createModel3dLayerRuntime(onChange, onError = () => {}) {
       canvas: null,
       signature: "",
       ready: false,
+      environment: null,
+      environmentAssetId: null,
     };
     entries.set(node.id, entry);
 
     void loadBufferForNode(node)
-      .then((buffer) => {
+      .then(async (buffer) => {
         if (disposed || entries.get(node.id) !== entry) return;
         if (!buffer) {
           onError(node.id, new Error("3D model source is unavailable"));
           return;
         }
         entry.mesh = parseGlbMesh(buffer);
+        await decodeGlbTextures(entry.mesh);
+        if (node.model?.environmentAssetId) {
+          if (entry.environmentAssetId !== node.model.environmentAssetId) {
+            const blob = await getImageBlob(node.model.environmentAssetId).catch(() => null);
+            entry.environment = await loadEnvironmentSource(blob).catch(() => null);
+            entry.environmentAssetId = node.model.environmentAssetId;
+          }
+        } else {
+          entry.environment = null;
+          entry.environmentAssetId = null;
+        }
+        if (disposed || entries.get(node.id) !== entry) return;
         rerenderEntry(entry, node);
         onChange();
       })
@@ -104,13 +147,20 @@ export function createModel3dLayerRuntime(onChange, onError = () => {}) {
   }
 
   function prune(ids) {
-    for (const id of [...entries.keys()]) {
-      if (!ids.has(id)) entries.delete(id);
+    for (const [id, entry] of [...entries.entries()]) {
+      if (ids.has(id)) continue;
+      entries.delete(id);
+      pending.delete(entry);
+      releaseGlbMeshBuffers(entry.mesh);
     }
   }
 
   function dispose() {
     disposed = true;
+    if (frameRequest) cancelFrame(frameRequest);
+    frameRequest = 0;
+    pending.clear();
+    for (const entry of entries.values()) releaseGlbMeshBuffers(entry.mesh);
     entries.clear();
   }
 

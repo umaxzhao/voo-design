@@ -150,7 +150,9 @@ export function createEngineHistoryState({
     }
 
     if (!parsedDoc) return;
-    getTextTools?.()?.api?.endTextEdit?.(undefined);
+    const textApi = getTextTools?.()?.api;
+    if (textApi?.cancelTextEdit) textApi.cancelTextEdit();
+    else textApi?.endTextEdit?.(undefined);
     getMaskTools?.()?.onDocRestored?.();
     getPaintTools?.()?.onDocRestored?.();
     getPenTools?.()?.onDocRestored?.();

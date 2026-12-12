@@ -16,8 +16,8 @@ function installEditor(overrides = {}) {
       created.push(node);
       return node;
     },
-    addPenNode: ({ svgD, x, y, fill }) => {
-      const node = { id: `path-${created.length + 1}`, svgD, x, y, fill };
+    addPenNode: ({ svgD, x, y, fill, stroke, strokeWidth }) => {
+      const node = { id: `path-${created.length + 1}`, svgD, x, y, fill, stroke, strokeWidth };
       created.push(node);
       return { nodeId: node.id };
     },
@@ -113,6 +113,48 @@ describe("asset tools", () => {
       expect(result.layerIds.length).toBeGreaterThanOrEqual(1);
       expect(result.paths).toBeGreaterThanOrEqual(1);
       expect(created.some((node) => node.id.startsWith("path-"))).toBe(true);
+    });
+
+    it("traces stroke centerlines in line mode without fills", async () => {
+      const { created } = installEditor({
+        nodes: [{ id: "img", kind: "image", src: "data:image/png;base64,xx", x: 0, y: 0, width: 40, height: 25 }],
+      });
+      const data = new Uint8Array(40 * 25 * 4);
+      for (let y = 10; y < 13; y += 1) {
+        for (let x = 5; x < 26; x += 1) data.set([0, 0, 0, 255], (y * 40 + x) * 4);
+      }
+      const result = await vectorizeImage(
+        { layerId: "img", mode: "line", detail: 8, strokeWidth: 2 },
+        { decodeImage: async () => ({ data, width: 40, height: 25 }) },
+      );
+      expect(result).toMatchObject({ ok: true, mode: "line", paths: 1, width: 40, height: 25 });
+      expect(created).toHaveLength(1);
+      expect(created[0]).toMatchObject({ fill: undefined, stroke: "#000000", strokeWidth: 2 });
+      expect(created[0].svgD).toMatch(/^M[\d.]+,[\d.]+L[\d.]+,[\d.]+$/);
+    });
+
+    it("uses the per-path width estimate when no stroke width is requested", async () => {
+      const { created } = installEditor({
+        nodes: [{ id: "img", kind: "image", src: "data:image/png;base64,xx", x: 0, y: 0, width: 40, height: 25 }],
+      });
+      const data = new Uint8Array(40 * 25 * 4);
+      for (let y = 10; y < 13; y += 1) {
+        for (let x = 5; x < 26; x += 1) data.set([0, 0, 0, 255], (y * 40 + x) * 4);
+      }
+      await vectorizeImage(
+        { layerId: "img", mode: "line" },
+        { decodeImage: async () => ({ data, width: 40, height: 25 }) },
+      );
+      expect(created).toHaveLength(1);
+      expect(created[0].strokeWidth).toBeGreaterThan(1);
+      expect(created[0].fill).toBeUndefined();
+    });
+
+    it("rejects line mode for the rustorizer method", async () => {
+      installEditor({ nodes: [{ id: "img", kind: "image", src: "data:image/png;base64,xx", x: 0, y: 0, width: 8, height: 8 }] });
+      await expect(
+        vectorizeImage({ layerId: "img", method: "rustorizer", mode: "line" }, { decodeImage: async () => squareBitmap() }),
+      ).rejects.toMatchObject({ code: "agentInvalidArgs" });
     });
 
     it("requires a raster source", async () => {

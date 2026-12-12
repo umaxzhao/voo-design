@@ -358,8 +358,8 @@ describe("smart_spacing_snapping — Equidistant Gap Snapping & Visual Overlay G
   });
 
   describe("Tier 3: Overlay Drawing Pipeline Execution", () => {
-    it("exports SPACING_GUIDE_COLOR with compliant vibrant magenta token #e056fd", () => {
-      expect(SPACING_GUIDE_COLOR).toBe("#e056fd");
+    it("exports SPACING_GUIDE_COLOR as the product smart-guide purple", () => {
+      expect(SPACING_GUIDE_COLOR).toBe("#E5B2FF");
     });
 
     it("executes drawGuides with mock Canvas2D context without runtime errors", () => {

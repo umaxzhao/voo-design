@@ -99,8 +99,14 @@ export function handleToolShortcut(event, context) {
   const digitMatch = isDigit || isNumpad;
   if (digitMatch && !event.shiftKey) {
     const brushArmed = toolRef.current === TOOL.BRUSH;
-    const selected = engine.getSelected();
-    if (brushArmed || (selected && !selected.locked)) {
+    // Opacity is a layer property: apply it to the whole selection, not just
+    // the primary layer. Locked layers keep their opacity, as with every
+    // other edit.
+    const selectedNodes = (
+      engine.getSelectedNodes?.() ??
+      (engine.getSelected() ? [engine.getSelected()] : [])
+    ).filter((node) => node?.id && !node.locked);
+    if (brushArmed || selectedNodes.length > 0) {
       event.preventDefault();
       const digit = parseInt(digitMatch[1], 10);
       const now = Date.now();
@@ -116,8 +122,19 @@ export function handleToolShortcut(event, context) {
         opacityDigitTimerRef.current = { time: now, firstDigit: digit };
       }
       const nextOpacity = Math.max(0, Math.min(1, targetPct / 100));
-      if (brushArmed) engine.setBrushOpacity?.(nextOpacity);
-      else engine.updateNode(selected.id, { opacity: nextOpacity });
+      if (brushArmed) {
+        engine.setBrushOpacity?.(nextOpacity);
+      } else if (selectedNodes.length === 1) {
+        engine.updateNode(selectedNodes[0].id, { opacity: nextOpacity });
+      } else if (typeof engine.updateNodes === "function") {
+        engine.updateNodes(
+          selectedNodes.map((node) => ({ id: node.id, opacity: nextOpacity })),
+        );
+      } else {
+        for (const node of selectedNodes) {
+          engine.updateNode(node.id, { opacity: nextOpacity });
+        }
+      }
       return true;
     }
   }
@@ -139,6 +156,7 @@ export function handleToolShortcut(event, context) {
   // S arms clone stamp (2D canvas only)
   if (
     event.code === "KeyS" &&
+    !event.shiftKey &&
     !isTimelineTarget &&
     !isThreeD &&
     currentCanvasType !== "motion"

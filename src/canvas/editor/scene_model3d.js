@@ -1,4 +1,5 @@
 import { getBaseDefaults, newId, NODE_KIND } from "./scene_doc_factory.js";
+import { normalizeMaterialGraph } from "./material_graph.js";
 
 const finite = (value, fallback) => (Number.isFinite(value) ? value : fallback);
 
@@ -13,6 +14,7 @@ export const DEFAULT_MODEL3D_STATE = Object.freeze({
   exposure: 1,
   environment: "studio",
   wireframe: false,
+  materialGraph: null,
 });
 
 export function isModel3dNode(node) {
@@ -48,6 +50,12 @@ export function normalizeModel3dNode(node) {
       roughness: Math.max(0, Math.min(1, finite(model.roughness, DEFAULT_MODEL3D_STATE.roughness))),
       exposure: Math.max(0, Math.min(10, finite(model.exposure, DEFAULT_MODEL3D_STATE.exposure))),
       environment: model.environment === "neutral" ? "neutral" : "studio",
+      environmentAssetId:
+        typeof model.environmentAssetId === "string" && model.environmentAssetId
+          ? model.environmentAssetId
+          : null,
+      environmentIntensity: Math.max(0, Math.min(4, finite(model.environmentIntensity, 1))),
+      materialGraph: normalizeMaterialGraph(model.materialGraph),
       wireframe: Boolean(model.wireframe),
       ...(Number.isFinite(model.vertices) ? { vertices: Math.round(model.vertices) } : {}),
       ...(Number.isFinite(model.faces) ? { faces: Math.round(model.faces) } : {}),

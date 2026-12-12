@@ -34,7 +34,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import FirstRunOnboarding, { syncFirstRunDialog } from "../../src/canvas/components/first_run_onboarding.jsx";
 import StepModeSelect from "../../src/canvas/components/onboarding/step_mode_select.jsx";
-import { ONBOARDING_MODE, ONBOARDING_MODE_KEY } from "../../src/canvas/components/onboarding/onboarding_state.js";
+import StepLightweightConfig from "../../src/canvas/components/onboarding/step_lightweight_config.jsx";
+import {
+  LIGHTWEIGHT_WEB_PLATFORM,
+  LIGHTWEIGHT_WEB_PLATFORM_KEY,
+  ONBOARDING_MODE,
+  ONBOARDING_MODE_KEY,
+} from "../../src/canvas/components/onboarding/onboarding_state.js";
 import AgentCardGrid from "../../src/canvas/components/onboarding/agent_card_grid.jsx";
 import CustomProviderInline from "../../src/canvas/components/onboarding/custom_provider_inline.jsx";
 import DeepSeekConnectorInline from "../../src/canvas/components/onboarding/deepseek_connector_inline.jsx";
@@ -75,7 +81,7 @@ describe("commercial first run", () => {
     expect(app).toContain('case "help:onboarding":');
     expect(app).toContain('setFirstRunReopened(true); setFirstRunOpen(true)');
     expect(app).toContain('if (firstRunOpen) return;');
-    expect(app).toContain('reopened={firstRunReopened}');
+    expect(app).toContain('reopened: firstRunReopened,');
   });
   it("bypasses browser automation", () => {
     vi.stubGlobal("navigator", { webdriver: true });
@@ -171,7 +177,7 @@ describe("first-run interactions", () => {
   });
   afterEach(() => { hooks.active = false; setSetting(ONBOARDING_MODE_KEY, null); vi.unstubAllGlobals(); });
   it.each([
-    [null, ONBOARDING_MODE.LOCAL],
+    [null, ONBOARDING_MODE.LIGHTWEIGHT],
     [ONBOARDING_MODE.LIGHTWEIGHT, ONBOARDING_MODE.LIGHTWEIGHT],
   ])("selects the expected mode with saved preference %s", (saved, expected) => {
     setSetting(ONBOARDING_MODE_KEY, saved);
@@ -207,6 +213,31 @@ describe("first-run interactions", () => {
     expect(renderToStaticMarkup(tree)).toContain("Project directory");
     expect(renderToStaticMarkup(tree)).toContain('data-testid="first-run-workspace-choose"');
   });
+  it("blocks the browser-account path until the Chrome extension is connected", () => {
+    setSetting(ONBOARDING_MODE_KEY, ONBOARDING_MODE.LIGHTWEIGHT);
+    setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, LIGHTWEIGHT_WEB_PLATFORM.GEMINI);
+    hooks.values = [];
+    draw();
+    const config = () => elements(tree).find(el => el.type === StepLightweightConfig);
+    expect(config()).toBeTruthy();
+    click(el => el.props?.["data-testid"] === "first-run-next");
+    expect(step()).toBe("provider");
+    config().props.onExtensionStateChange(true);
+    draw();
+    click(el => el.props?.["data-testid"] === "first-run-next");
+    expect(step()).toBe("workspace");
+  });
+  it.each([LIGHTWEIGHT_WEB_PLATFORM.NONE, LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD])(
+    "allows %s without the Chrome extension",
+    (platform) => {
+      setSetting(ONBOARDING_MODE_KEY, ONBOARDING_MODE.LIGHTWEIGHT);
+      setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, platform);
+      hooks.values = [];
+      draw();
+      click(el => el.props?.["data-testid"] === "first-run-next");
+      expect(step()).toBe("workspace");
+    },
+  );
   it.each(["en", "zh"])("translates every step in %s", async locale => {
     await loadLocale(locale);
     draw();
@@ -285,7 +316,7 @@ describe("first-run interactions", () => {
       .not.toContain("Open Agent setup guide (CLI detection and connection test)");
   });
   it("persists an existing custom model through the Agent model setting", () => {
-    vi.stubGlobal("localStorage", { getItem: key => key === "voo.custom_providers" ? JSON.stringify([{ id: "custom:studio", name: "Studio", models: [{ id: "model-a", label: "Model A" }] }]) : null });
+    vi.stubGlobal("localStorage", { getItem: key => key === "voo.custom_providers" ? JSON.stringify([{ id: "custom:studio", name: "Studio", models: [{ id: "model-a", label: "Model A" }] }]) : null, setItem() {}, removeItem() {} });
     pick("custom");
     expect(inline().props.groups[0].models.map(model => model.id)).toEqual(["api:custom%3Astudio:model-a"]);
     inline().props.onSelectModel("api:custom%3Astudio:model-a");
@@ -320,7 +351,7 @@ describe("first-run interactions", () => {
   });
   it("re-reads the custom providers when the inline setup reports a stored provider", () => {
     const store = {};
-    vi.stubGlobal("localStorage", { getItem: key => store[key] ?? null });
+    vi.stubGlobal("localStorage", { getItem: key => store[key] ?? null, setItem: (key, value) => { store[key] = String(value); }, removeItem: (key) => { delete store[key]; } });
     pick("custom");
     expect(elements(tree).find(el => el.type === AgentCardGrid).props.customConfigured).toBe(false);
     store["voo.custom_providers"] = JSON.stringify([{ id: "custom:studio", name: "Studio", models: [{ id: "model-a", label: "Model A" }] }]);

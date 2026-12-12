@@ -150,10 +150,11 @@ describe("settings tab layout", () => {
 
     it("parses SKILL.md frontmatter and formats enabled skills for the agent prompt", () => {
       const parsed = parseSkillMarkdown("---\nname: Poster Grid\ndescription: Swiss grid rules\n---\nAlways use 12 columns.");
-      expect(parsed).toEqual({
+      expect(parsed).toMatchObject({
         name: "Poster Grid",
         description: "Swiss grid rules",
         content: "Always use 12 columns.",
+        version: 1,
       });
       const prompt = formatEnabledSkillsPrompt([
         { id: "s1", ...parsed, enabled: true },

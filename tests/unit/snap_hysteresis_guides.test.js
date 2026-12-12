@@ -140,6 +140,6 @@ describe("snap hysteresis and segment guides", () => {
       ["line", 100.5, 150],
     ]);
     // Alignment guides are purple where Figma uses red, not the selection mint.
-    expect(ctx.strokeStyle).toBe("#C084FC");
+    expect(ctx.strokeStyle).toBe("#E5B2FF");
   });
 });

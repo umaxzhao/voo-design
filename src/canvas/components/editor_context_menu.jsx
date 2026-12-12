@@ -1,6 +1,6 @@
 import PropTypes from "prop-types";
 import { createPortal } from "react-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useContextMenuBounds } from "./use_context_menu_bounds.js";
 import { useI18n } from "../use_i18n.js";
 import { generateCode } from "../codegen/index.js";
@@ -13,6 +13,7 @@ function tOr(t, key, fallback, params = null) {
   const value = t(key, params ?? undefined);
   return value === key ? fallback : value;
 }
+import { closeMenuOnEscape } from "./editor_menu_navigation.js";
 import { EditorContextMenuState } from "./editor_context_submenu.jsx";
 import EditorContextObjectItems from "./editor_context_object_items.jsx";
 import EditorContextPathItems from "./editor_context_path_items.jsx";
@@ -50,6 +51,8 @@ export default function EditorContextMenu({
   onDetachInstance = null,
   onImportMedia = null,
   onOpenShortcuts = null,
+  returnFocusTo = null,
+  suppressInitialClick = false,
 }) {
   const { t } = useI18n();
   const isMac = isMacPlatform();
@@ -57,18 +60,25 @@ export default function EditorContextMenu({
     engine?.getCanvasType?.() === "3d" ||
     engine?.getDocument?.()?.canvasType === "3d";
   const ref = useContextMenuBounds(x, y);
+  const invokerRef = useRef(null);
+  // A long-press opens the menu under the finger. Lifting it synthesises a
+  // click at that point, which must not activate whatever item is underneath.
+  // The flag clears on a real pointer/key press inside the menu, so the next
+  // intentional interaction is unaffected.
+  const suppressClickRef = useRef(suppressInitialClick);
   const submenuState = useState(null);
   const [codeDialogOpen, setCodeDialogOpen] = useState(false);
   const activeTargetNodeId =
     targetNodeId ?? engine?.sourceWorkflowNodeId ?? null;
 
-  // Focus the first menuitem when the menu mounts.
+  // Focus the menu itself so keyboard navigation starts at the top without
+  // painting a focus ring on the first item when the menu was opened by a
+  // right-click. Arrow keys then move into the items. Closing restores the
+  // surface that opened the menu.
   useEffect(() => {
-    const firstItem = ref.current?.querySelector(
-      "[role='menuitem']:not([disabled])",
-    );
-    firstItem?.focus();
-  }, []);
+    invokerRef.current = returnFocusTo ?? document.activeElement;
+    ref.current?.focus?.({ preventScroll: true });
+  }, [returnFocusTo]);
 
   useEffect(() => {
     const onPointerDown = (event) => {
@@ -81,10 +91,7 @@ export default function EditorContextMenu({
     const onKeyDown = (event) => {
       if (event.defaultPrevented) return;
       if (codeDialogOpen) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
+      if (closeMenuOnEscape(event, { onClose, returnFocusTo: invokerRef.current })) {
         return;
       }
       if (event.key === "Tab") {
@@ -198,6 +205,19 @@ export default function EditorContextMenu({
     <EditorContextMenuState.Provider value={submenuState}>
       <div
         ref={ref}
+        tabIndex={-1}
+        onPointerDownCapture={() => {
+          suppressClickRef.current = false;
+        }}
+        onKeyDownCapture={(event) => {
+          if (event.key === "Enter" || event.key === " ") suppressClickRef.current = false;
+        }}
+        onClickCapture={(event) => {
+          if (!suppressClickRef.current) return;
+          suppressClickRef.current = false;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
         onPointerOver={(event) => {
           const row = event.target.closest?.("[role=menuitem]");
           if (
@@ -232,7 +252,7 @@ export default function EditorContextMenu({
                 onClick={() => run(() => onDuplicateCanvas())}
               >
                 <span>{t("editor.pages.duplicateCanvas")}</span>
-                <span className="text-[9px] text-neutral-500">
+                <span className="text-[9px] text-neutral-400">
                   {formatShortcut("⌘D", isMac)}
                 </span>
               </button>
@@ -245,7 +265,7 @@ export default function EditorContextMenu({
                 onClick={() => run(() => onDeleteCanvas())}
               >
                 <span>{t("editor.pages.deleteCanvas")}</span>
-                <span className="text-[9px] text-neutral-500">⌫</span>
+                <span className="text-[9px] text-neutral-400">⌫</span>
               </button>
             ) : null}
             <div className="mx-1 my-0.5 h-px bg-white/10" />
@@ -254,7 +274,9 @@ export default function EditorContextMenu({
 
         {onImportMedia ? (
           <>
-            <div className="mx-1 my-0.5 h-px bg-white/10" />
+            {selectedCount === 0 && (onDuplicateCanvas || onDeleteCanvas) ? null : (
+              <div className="mx-1 my-0.5 h-px bg-white/10" />
+            )}
             <button
               type="button"
               role="menuitem"
@@ -276,7 +298,7 @@ export default function EditorContextMenu({
           onClick={() => run(() => engine.selectAll())}
         >
           <span>{t("editor.menu.selectAll")}</span>
-          <span className="text-[9px] text-neutral-500">
+          <span className="text-[9px] text-neutral-400">
             {formatShortcut("⌘A", isMac)}
           </span>
         </button>
@@ -309,7 +331,7 @@ export default function EditorContextMenu({
             onClick={() => run(onOpenShortcuts)}
           >
             <span>{t("editor.shortcuts.title")}</span>
-            <span className="text-[9px] text-neutral-500">
+            <span className="text-[9px] text-neutral-400">
               {formatShortcut("⌘/", isMac)}
             </span>
           </button>
@@ -349,4 +371,6 @@ EditorContextMenu.propTypes = {
   onDetachInstance: PropTypes.func,
   /** Opens the editor's file picker for clip or sound import. */
   onImportMedia: PropTypes.func,
+  /** Swallows the synthetic click that follows the long-press that opened it. */
+  suppressInitialClick: PropTypes.bool,
 };

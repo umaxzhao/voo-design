@@ -1,3 +1,4 @@
+import { MOBILE_LAYOUT_MAX_WIDTH } from "../../shared/viewport_breakpoints.js";
 import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { getSetting, setSetting } from "../../shared/settings.js";
@@ -46,7 +47,7 @@ export default function EditorLayersResize({ panelRef, swapped, t }) {
     const measure = () => {
       const root = panel.closest('[data-testid="design-editor"]');
       const bounds = parent.getBoundingClientRect();
-      const enabled = bounds.width > 640 && !root?.classList.contains("editor-narrow") && window.innerWidth > 640;
+      const enabled = bounds.width > MOBILE_LAYOUT_MAX_WIDTH && !root?.classList.contains("editor-narrow") && window.innerWidth > MOBILE_LAYOUT_MAX_WIDTH;
       const otherBounds = Array.from(parent.querySelectorAll('[data-testid="editor-properties-panel"], [data-testid="editor-history-panel"]'))
         .map(element => element.getBoundingClientRect()).find(rect => rect.width > 0 && rect.height > 0);
       const panelBounds = panel.getBoundingClientRect();

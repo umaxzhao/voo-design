@@ -8,6 +8,7 @@ import { Bolt, Bot, Download, FolderOpen, Globe, MoreHorizontal, SlidersHorizont
 import { useDesignStore } from "./store/design_store.js";
 import { useI18n } from "./canvas/use_i18n.js";
 import CollabAvatars from "./canvas/components/collab_avatars.jsx";
+import { CommentLauncherHost } from "./canvas/components/comment_launcher_host.jsx";
 import LazyModule from "./canvas/components/lazy_module.jsx";
 // The settings drawer (and every tab in it) loads the first time it opens.
 const loadSettingsDrawer = () => import("./canvas/components/settings_drawer.jsx");
@@ -162,11 +163,12 @@ export default function AppTitleBar() {
             </span>
           </button>
 
-          {
+          {/* Project tabs are an editor affordance; the welcome screen owns its own navigation. */}
+          {!welcomeOpen && (
             <div className="app-title-tabs flex min-w-0 flex-1 items-center pl-0.5">
               <CanvasTabBar />
             </div>
-          }
+          )}
         </div>
 
         <div
@@ -184,11 +186,13 @@ export default function AppTitleBar() {
                   aria-hidden="true"
                 />
               </div>
+              {!browserDrawerOpen ? <CommentLauncherHost /> : null}
             </>
           )}
           <button
             className="app-title-desktop-action disabled:cursor-wait disabled:opacity-40 inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap leading-none cursor-pointer rounded-lg px-2.5 py-1 text-neutral-400 transition-colors hover:bg-white/10 hover:text-neutral-200 font-medium"
             type="button"
+            data-testid="titlebar-import"
             disabled={welcomeActionsPending}
             onClick={handleImport}
             title={t("titlebar.openTitle")}
@@ -227,7 +231,7 @@ export default function AppTitleBar() {
             onClick={() => setBrowserDrawerOpen(!browserDrawerOpen)}
             className={`app-title-desktop-action flex size-7 cursor-pointer items-center justify-center rounded-lg transition-colors ${
               browserDrawerOpen
-                ? "bg-[#b2ffd6] text-black"
+                ? "bg-[#a7ffd4] text-black"
                 : "text-white/60 hover:bg-white/10 hover:text-white"
             }`}
             style={{ WebkitAppRegion: "no-drag" }}
@@ -275,8 +279,12 @@ export default function AppTitleBar() {
                 <button
                   type="button"
                   role="menuitem"
+                  data-testid="titlebar-export-menu-item"
                   onClick={() => {
                     setMoreOpen(false);
+                    // The menu item unmounts: focus the persistent trigger so
+                    // the Export dialog has somewhere to return focus to.
+                    moreRef.current?.querySelector("button")?.focus();
                     handleNewOrExport();
                   }}
                   className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-neutral-200 hover:bg-white/10"
@@ -329,10 +337,12 @@ export default function AppTitleBar() {
 
       {/* Settings Modal Drawer */}
       <LazyModule
-        load={loadSettingsDrawer}
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        initialTab={settingsTab}
+        loader={loadSettingsDrawer}
+        componentProps={{
+          open: settingsOpen,
+          onClose: () => setSettingsOpen(false),
+          initialTab: settingsTab,
+        }}
       />
     </>
   );

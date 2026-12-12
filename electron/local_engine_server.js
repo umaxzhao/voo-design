@@ -23,6 +23,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createHy3dSwiftManager } from "./hy3d_swift_manager.js";
+import {
+  llmShapeFromGgufMetadata,
+  readGgufMetadata,
+  validateGgufFile,
+} from "./gguf_metadata.js";
+import { createGpuLeaseScheduler } from "./gpu_lease.js";
+import { createGpuMemoryMonitor, gpuOutOfMemoryError, shouldWaitForGpuMemory } from "./gpu_memory.js";
 import { createRemoteServerManager } from "./remote_server_manager.js";
 import {
   HY3D_DEFAULT_SHAPE_SLOT,
@@ -30,6 +37,7 @@ import {
 } from "../src/shared/hy3d_swift_contract.js";
 import {
   VOO_ALL_CATALOG_MODELS,
+  VOO_COMPANION_LLM,
   VOO_HF_ALLOWED_ENDPOINTS,
   VOO_HF_HUB_ORIGIN,
   VOO_LIGHTWEIGHT_ASSETS,
@@ -41,7 +49,11 @@ import {
   VOO_LOCAL_ENGINE_SERVICE,
   VOO_LOCAL_ENGINE_VERSION,
   VOO_LOCAL_RUNTIMES,
+  LOCAL_LLM_CONTEXT_SIZE,
   classifyHardwareForLocalModels,
+  diskSpaceVerdict,
+  estimateKvCacheBytes,
+  estimateLocalLlmMemoryBytes,
   getCatalogModelById,
   getLocalRuntimeById,
   isAllowedEngineOrigin,
@@ -250,6 +262,60 @@ function findInstalledH3ModelDir(modelsRoot) {
   return null;
 }
 
+/** Installed Wan video weights (GGUF + VAE), when the model catalog has them. */
+function findInstalledWanVideoModelDir(modelsRoot) {
+  if (!modelsRoot) return null;
+  const videoRoot = path.join(modelsRoot, "video");
+  if (!isDirSafe(videoRoot)) return null;
+  for (const name of fs.readdirSync(videoRoot)) {
+    if (!/wan/i.test(name)) continue;
+    const dir = path.join(videoRoot, name);
+    if (!isDirSafe(dir)) continue;
+    const files = fs.readdirSync(dir);
+    const hasModel = files.some((f) => /\.gguf$/i.test(f) && /wan/i.test(f));
+    const hasVae = files.some((f) => /\.(safetensors|gguf)$/i.test(f) && /vae/i.test(f));
+    if (hasModel && hasVae) return dir;
+  }
+  return null;
+}
+
+/**
+ * Whether the installed video backend can actually run a job.
+ * An unsupported backend must fail before a job is queued.
+ */
+export function resolveVideoBackend(env = process.env, storageConfig = {}) {
+  const modelsRoot = storageConfig.modelsRoot || "";
+  const h3Binary = findH3NcnnBinary(env, storageConfig.h3NcnnBinaryPath, modelsRoot);
+  const h3ModelDir = findInstalledH3ModelDir(modelsRoot);
+  if (h3Binary && h3ModelDir) {
+    return { supported: true, runtime: "h3-ncnn-vulkan", binary: h3Binary, modelDir: h3ModelDir };
+  }
+  const wanModelDir = findInstalledWanVideoModelDir(modelsRoot);
+  if (wanModelDir) {
+    return {
+      supported: false,
+      runtime: "wan",
+      modelDir: wanModelDir,
+      code: "localEngine.videoRuntimeUnsupported",
+      message: `Wan video weights are installed (${path.basename(wanModelDir)}), but this video adapter only runs MiniMax H3 (h3-ncnn-vulkan). Install the H3 runtime and weights, or serve Wan from sd-server and set VOO_VIDEO_SERVER_ENDPOINT.`,
+    };
+  }
+  if (!h3Binary) {
+    return {
+      supported: false,
+      runtime: null,
+      code: "localEngine.runtimeNotInstalled",
+      message: "h3-ncnn-vulkan runtime is not installed. Call POST /runtimes/h3-ncnn-vulkan/install to provision it automatically.",
+    };
+  }
+  return {
+    supported: false,
+    runtime: null,
+    code: "localEngine.modelNotInstalled",
+    message: "MiniMax H3 ncnn weights are not installed in VOO Local Engine. Install minimax-h3-pruned-q4 in Local Models.",
+  };
+}
+
 function roundToMultipleOf32(value, fallback) {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return fallback;
@@ -393,6 +459,28 @@ export function sdServerSamplingArgsForModel(files) {
   return [];
 }
 
+/**
+ * Shared LoRA folder for every sd-server image model. Users drop their
+ * `.safetensors` / `.gguf` LoRA files here and sd-server loads the directory.
+ */
+export function sdServerLoraDir(modelsRoot) {
+  return modelsRoot ? path.join(modelsRoot, "sd-server", "loras") : "";
+}
+
+export function listSdServerLoras(modelsRoot) {
+  const dir = sdServerLoraDir(modelsRoot);
+  if (!dir) return [];
+  try {
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.(safetensors|gguf|ckpt|pt)$/i.test(entry.name))
+      .map((entry) => entry.name)
+      .sort((a, b) => a.localeCompare(b));
+  } catch {
+    return [];
+  }
+}
+
 function findInstalledSdModelFiles(modelsRoot, requestedModelId = "") {
   const imageModels = VOO_ALL_CATALOG_MODELS.filter((m) => m.runtime === "sd-server");
   const ordered = [];
@@ -458,29 +546,167 @@ function findInstalledSdModelFiles(modelsRoot, requestedModelId = "") {
   return null;
 }
 
-function findInstalledLlmModelFile(modelsRoot, requestedModelId = "") {
-  const llmModels = VOO_ALL_CATALOG_MODELS.filter((m) => m.runtime === "llama-server");
-  const ordered = [];
-  if (requestedModelId) {
-    const clean = String(requestedModelId).replace(/^local::/i, "");
-    const exact = llmModels.find(
-      (m) => m.id === clean || (Array.isArray(m.aliases) && m.aliases.includes(clean)),
-    );
-    if (exact) ordered.push(exact);
-  }
-  for (const m of llmModels) {
-    if (!ordered.includes(m)) ordered.push(m);
-  }
-  for (const entry of ordered) {
-    const dir = path.join(modelsRoot, entry.subdir || entry.id);
-    if (!isDirSafe(dir)) continue;
-    let files;
-    try {
-      files = fs.readdirSync(dir);
-    } catch {
-      continue;
+const LLAMA_SERVER_START_TIMEOUT_MS = 600_000;
+const LLAMA_SERVER_MIN_START_TIMEOUT_MS = 60_000;
+const LLAMA_SERVER_MAX_START_TIMEOUT_MS = 30 * 60_000;
+
+/** Startup deadline for llama-server; override with VOO_LLAMA_START_TIMEOUT_MS. */
+export function llamaServerStartTimeoutMs(env = process.env) {
+  const raw = Number(env?.VOO_LLAMA_START_TIMEOUT_MS);
+  if (!Number.isFinite(raw) || raw <= 0) return LLAMA_SERVER_START_TIMEOUT_MS;
+  return Math.min(
+    LLAMA_SERVER_MAX_START_TIMEOUT_MS,
+    Math.max(LLAMA_SERVER_MIN_START_TIMEOUT_MS, Math.round(raw)),
+  );
+}
+
+/** GGUF shape per model file, keyed by path + mtime/size. */
+const llmGgufShapeCache = new Map();
+
+function llmShapeForFile(filePath) {
+  try {
+    const stat = fs.statSync(filePath);
+    const cached = llmGgufShapeCache.get(filePath);
+    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+      return cached.shape;
     }
-    const ggufs = files.filter((f) => f.toLowerCase().endsWith(".gguf"));
+    const metadata = readGgufMetadata(filePath);
+    const shape = llmShapeFromGgufMetadata(metadata);
+    llmGgufShapeCache.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, shape });
+    return shape;
+  } catch {
+    return null;
+  }
+}
+
+/** Test hook: drop cached GGUF shapes. */
+export function clearLlmGgufShapeCache() {
+  llmGgufShapeCache.clear();
+}
+
+/**
+ * Picks the installed LLM to run. An explicit request wins only when it fits in
+ * memory; otherwise the smallest installed model that fits is used, so a 31 GB
+ * model on a 24 GB machine degrades to the 2.5 GB Qwen3-4B instead of timing out.
+ */
+export function selectInstalledLlmCandidate(
+  candidates = [],
+  { totalMemoryBytes = 0, requestedModelId = "" } = {},
+) {
+  const installed = (Array.isArray(candidates) ? candidates : []).filter(
+    (candidate) => candidate?.modelPath,
+  );
+  if (!installed.length) return null;
+  const sizeOf = (candidate) => Number(candidate.sizeBytes) || 0;
+  const bySize = [...installed].sort(
+    (left, right) =>
+      sizeOf(left) - sizeOf(right) ||
+      String(left.modelId).localeCompare(String(right.modelId)),
+  );
+  const budget = Number(totalMemoryBytes) || 0;
+  const requiredMemoryOf = (candidate) =>
+    estimateLocalLlmMemoryBytes(sizeOf(candidate), {
+      kvCacheBytes: candidate.kvCacheBytes,
+    });
+  const fits = (candidate) => !budget || requiredMemoryOf(candidate) <= budget;
+  const requested = requestedModelId
+    ? bySize.find((candidate) => candidate.modelId === requestedModelId)
+    : null;
+  if (requested && fits(requested)) return requested;
+  return bySize.find(fits) || bySize[0];
+}
+
+/** Readable replacement for the opaque 504 localEngine.runtimeTimeout payload. */
+export function llamaStartTimeoutMessage({
+  modelId = "local model",
+  modelBytes = 0,
+  totalMemoryBytes = 0,
+  timeoutMs = LLAMA_SERVER_START_TIMEOUT_MS,
+} = {}) {
+  const weightsGb = modelBytes ? (Number(modelBytes) / 1e9).toFixed(1) : "unknown";
+  // RAM is shown in GiB (the "24 GB" the product and hardware profile use);
+  // weights stay decimal GB, matching the download sizes.
+  const ramGb = totalMemoryBytes ? (Number(totalMemoryBytes) / 1024 ** 3).toFixed(0) : "unknown";
+  const seconds = Math.round((Number(timeoutMs) || 0) / 1000);
+  return `Local model ${modelId} did not start within ${seconds}s. It needs about ${weightsGb} GB of weights plus context, and this machine has ${ramGb} GB of memory; try a smaller model or close other apps.`;
+}
+
+/**
+ * Model-directory scans keyed by the directory's mtime. `/models/planned` is
+ * polled by the composer, and re-reading the same GGUF listing on every poll is
+ * pure syscall noise: an unchanged directory reuses its cached entries, a
+ * changed one is re-scanned once.
+ *
+ * The mtime alone is not a change signal: on a coarse-timestamp filesystem two
+ * changes can share one tick, so a hit also re-checks the listing it cached.
+ */
+const llmModelDirCache = new Map();
+
+/** True when `dir` still lists exactly the names the cached scan recorded. */
+function cachedListingIsCurrent(dir, record) {
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return false;
+  }
+  const ggufNames = names.filter((name) => name.toLowerCase().endsWith(".gguf"));
+  if (ggufNames.length !== record.entries.length) return false;
+  const cachedNames = new Set(record.entries.map((entry) => entry.name));
+  return ggufNames.every((name) => cachedNames.has(name));
+}
+
+/** Cached `{ mtimeMs, entries: [{ name, size }] }` for one model directory. */
+export function scanLlmModelDir(dir) {
+  let stat;
+  try {
+    stat = fs.statSync(dir);
+  } catch {
+    llmModelDirCache.delete(dir);
+    return null;
+  }
+  if (!stat.isDirectory()) {
+    llmModelDirCache.delete(dir);
+    return null;
+  }
+  const cached = llmModelDirCache.get(dir);
+  if (cached && cached.mtimeMs === stat.mtimeMs && cachedListingIsCurrent(dir, cached)) {
+    return cached;
+  }
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    llmModelDirCache.delete(dir);
+    return null;
+  }
+  const entries = [];
+  for (const name of names) {
+    if (!name.toLowerCase().endsWith(".gguf")) continue;
+    try {
+      entries.push({ name, size: fs.statSync(path.join(dir, name)).size });
+    } catch {
+      // A file removed mid-scan is simply absent from this snapshot.
+    }
+  }
+  const record = { mtimeMs: stat.mtimeMs, entries };
+  llmModelDirCache.set(dir, record);
+  return record;
+}
+
+/** Test hook: drop every cached directory scan. */
+export function clearLlmModelDirCache() {
+  llmModelDirCache.clear();
+}
+
+export function listInstalledLlmCandidates(modelsRoot) {
+  const llmModels = VOO_ALL_CATALOG_MODELS.filter((m) => m.runtime === "llama-server");
+  const candidates = [];
+  for (const entry of llmModels) {
+    const dir = path.join(modelsRoot, entry.subdir || entry.id);
+    const scan = scanLlmModelDir(dir);
+    if (!scan) continue;
+    const ggufs = scan.entries.map((item) => item.name);
     const mmproj = ggufs.find((f) => f.toLowerCase().includes("mmproj")) ?? null;
     const modelCandidates = ggufs.filter((f) => !f.toLowerCase().includes("mmproj"));
     const gguf =
@@ -488,23 +714,64 @@ function findInstalledLlmModelFile(modelsRoot, requestedModelId = "") {
       modelCandidates.find((f) => /-00001-of-\d+\.gguf$/i.test(f)) ||
       modelCandidates[0] ||
       null;
-    if (gguf) {
-      return {
-        modelId: entry.id,
-        modelPath: path.join(dir, gguf),
-        mmprojPath: mmproj ? path.join(dir, mmproj) : null,
-      };
-    }
+    if (!gguf) continue;
+    const modelPath = path.join(dir, gguf);
+    // Sum every shard (and the mmproj) so a multi-file model is not mistaken
+    // for its first shard when deciding whether it fits in memory.
+    const sizeBytes = scan.entries.reduce((sum, item) => sum + item.size, 0);
+    const shape = llmShapeForFile(modelPath);
+    candidates.push({
+      modelId: entry.id,
+      modelPath,
+      mmprojPath: mmproj ? path.join(dir, mmproj) : null,
+      sizeBytes,
+      kvCacheBytes: shape
+        ? estimateKvCacheBytes({ ...shape, contextLength: LOCAL_LLM_CONTEXT_SIZE })
+        : 0,
+    });
   }
-  // Fallback: check companion Qwen3-4B GGUF if installed with FLUX.2 Klein 4B
-  const qwenCompanion = path.join(modelsRoot, "sd-server", "flux2-klein-4b-q4", "Qwen3-4B-Q4_K_M.gguf");
-  if (isFileSafe(qwenCompanion)) {
-    return {
-      modelId: "qwen3-4b-q4",
+  // Companion Qwen3-4B shipped with FLUX.2 Klein: a real compact chat LLM.
+  const qwenCompanion = path.join(
+    modelsRoot,
+    VOO_COMPANION_LLM.subdir,
+    VOO_COMPANION_LLM.filename,
+  );
+  const companionScan = scanLlmModelDir(path.dirname(qwenCompanion));
+  const companionFile = companionScan?.entries.find(
+    (item) => item.name === path.basename(qwenCompanion),
+  );
+  if (companionFile) {
+    const companionShape = llmShapeForFile(qwenCompanion);
+    candidates.push({
+      modelId: VOO_COMPANION_LLM.id,
       modelPath: qwenCompanion,
-    };
+      mmprojPath: null,
+      sizeBytes: companionFile.size,
+      kvCacheBytes: companionShape
+        ? estimateKvCacheBytes({ ...companionShape, contextLength: LOCAL_LLM_CONTEXT_SIZE })
+        : 0,
+    });
   }
-  return null;
+  return candidates;
+}
+
+export function findInstalledLlmModelFile(
+  modelsRoot,
+  requestedModelId = "",
+  { totalMemoryBytes = os.totalmem(), candidates = null } = {},
+) {
+  const installed = candidates || listInstalledLlmCandidates(modelsRoot);
+  const cleanRequested = String(requestedModelId).replace(/^local::/i, "");
+  const selected = selectInstalledLlmCandidate(installed, {
+    totalMemoryBytes,
+    requestedModelId: cleanRequested,
+  });
+  if (!selected) return null;
+  return {
+    ...selected,
+    substitutedFrom:
+      cleanRequested && cleanRequested !== selected.modelId ? cleanRequested : null,
+  };
 }
 
 function pickEphemeralPort() {
@@ -544,6 +811,25 @@ function directorySizeBytes(dirPath, maxDepth = 2) {
   return total;
 }
 
+/**
+ * Free and total bytes on the filesystem holding `dirPath`, or null when the
+ * platform cannot report it. Uses statfs so a network/external models disk is
+ * measured where the download will actually land.
+ */
+export function diskSpaceSnapshot(dirPath) {
+  try {
+    fs.mkdirSync(dirPath, { recursive: true });
+    const stat = fs.statfsSync(dirPath);
+    const blockSize = Number(stat.bsize) || 0;
+    return {
+      freeBytes: Number(stat.bavail) * blockSize,
+      totalBytes: Number(stat.blocks) * blockSize,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function hasAnyModelFile(dirPath, extensions = [".gguf", ".safetensors", ".onnx", ".bin"]) {
   if (!isDirSafe(dirPath)) return false;
   try {
@@ -553,6 +839,21 @@ function hasAnyModelFile(dirPath, extensions = [".gguf", ".safetensors", ".onnx"
   } catch {
     return false;
   }
+}
+
+/**
+ * Error body for the loopback API. Keeps the machine-readable `error` code
+ * (clients branch on it) and adds the human-readable `message` so a startup
+ * timeout is no longer just `504 localEngine.runtimeTimeout`.
+ */
+export function localEngineErrorPayload(error) {
+  const code = error?.code || null;
+  const message = error?.message || null;
+  return {
+    ok: false,
+    error: code || message || "internal_error",
+    ...(code && message ? { message } : {}),
+  };
 }
 
 /**
@@ -577,9 +878,11 @@ export function createLocalEngineServer({
   spawnImpl = spawn,
   hy3dManager: injectedHy3dManager = null,
   jobHandlers = {},
+  jobTimeoutMs = 0,
   idleUnloadMs,
   idleCheckIntervalMs = DEFAULT_IDLE_CHECK_MS,
   allowCustomSourceUrls = false,
+  availableDiskBytes: availableDiskBytesImpl = null,
 } = {}) {
   const effectiveHost =
     host ?? env.VOO_LOCAL_ENGINE_HOST ?? VOO_LOCAL_ENGINE_DEFAULT_HOST;
@@ -888,6 +1191,7 @@ export function createLocalEngineServer({
       resumedFromBytes: state.resumedFromBytes,
       currentFile: state.currentFile ?? null,
       error: state.error ?? null,
+      retryable: state.retryable === true,
       startedAt: state.startedAt,
       updatedAt: state.updatedAt,
       completedAt: state.completedAt ?? null,
@@ -902,9 +1206,21 @@ export function createLocalEngineServer({
     onProgress,
     baseDownloaded = 0,
     overallTotal = 0,
+    restartOnInvalidPart = true,
   }) {
     fs.mkdirSync(path.dirname(destPath), { recursive: true });
     const partPath = `${destPath}.part`;
+    const retryFromScratch = () =>
+      downloadSingleFileWithResume({
+        url,
+        destPath,
+        expectedSha256,
+        signal,
+        onProgress,
+        baseDownloaded,
+        overallTotal,
+        restartOnInvalidPart: false,
+      });
 
     let existingBytes = 0;
     if (isFileSafe(partPath)) {
@@ -923,20 +1239,22 @@ export function createLocalEngineServer({
     });
 
     if (response.status === 416 && existingBytes > 0) {
-      // File may already be completely downloaded in .part
+      // The server says the .part is already at/over the end of the file.
       if (expectedSha256) {
         const digest = await computeFileSha256(partPath);
-        if (digest !== expectedSha256.toLowerCase()) {
-          fs.rmSync(partPath, { force: true });
-          throw Object.assign(new Error("checksum_mismatch"), {
-            code: "checksum_mismatch",
-            expected: expectedSha256,
-            actual: digest,
-          });
+        if (digest === expectedSha256.toLowerCase()) {
+          fs.renameSync(partPath, destPath);
+          return { bytes: existingBytes, resumedFromBytes: existingBytes };
         }
       }
-      fs.renameSync(partPath, destPath);
-      return { bytes: existingBytes, resumedFromBytes: existingBytes };
+      // No hash to trust, or it does not match: never promote a corrupt .part.
+      fs.rmSync(partPath, { force: true });
+      if (restartOnInvalidPart) return retryFromScratch();
+      throw Object.assign(new Error("checksum_mismatch"), {
+        code: "checksum_mismatch",
+        expected: expectedSha256 ?? null,
+        actual: null,
+      });
     }
 
     if (!response.ok && response.status !== 206) {
@@ -947,6 +1265,18 @@ export function createLocalEngineServer({
     }
 
     const isPartial = response.status === 206 && existingBytes > 0;
+    if (isPartial) {
+      // A .part longer than the real file cannot be a valid prefix.
+      const rangeTotal =
+        Number(/\/(\d+)\s*$/.exec(response.headers.get("content-range") || "")?.[1]) || 0;
+      if (rangeTotal && existingBytes > rangeTotal) {
+        fs.rmSync(partPath, { force: true });
+        if (restartOnInvalidPart) return retryFromScratch();
+        throw Object.assign(new Error("download_part_invalid"), {
+          code: "download_part_invalid",
+        });
+      }
+    }
     const resumedFrom = isPartial ? existingBytes : 0;
     const contentLength = Number(response.headers.get("content-length")) || 0;
     const fileTotal = isPartial ? existingBytes + contentLength : contentLength;
@@ -992,7 +1322,36 @@ export function createLocalEngineServer({
       });
     } catch (error) {
       writeStream.destroy();
+      // A user cancel keeps the .part so a later Download resumes from it;
+      // only a truncated upstream response is discarded.
+      if (!signal?.aborted && fileTotal > 0 && fileDownloaded < fileTotal) {
+        fs.rmSync(partPath, { force: true });
+        fs.rmSync(destPath, { force: true });
+        throw Object.assign(
+          new Error(
+            `download_incomplete: expected ${fileTotal} bytes for ${path.basename(destPath)}, received ${fileDownloaded}. The partial file was removed; retry the download.`,
+          ),
+          {
+            code: "download_incomplete",
+            expectedBytes: fileTotal,
+            actualBytes: fileDownloaded,
+          },
+        );
+      }
       throw error;
+    }
+
+    // A response that ends cleanly but short of its declared length is just as
+    // truncated as one that errors mid-stream.
+    if (fileTotal > 0 && fileDownloaded < fileTotal) {
+      fs.rmSync(partPath, { force: true });
+      fs.rmSync(destPath, { force: true });
+      throw Object.assign(
+        new Error(
+          `download_incomplete: expected ${fileTotal} bytes for ${path.basename(destPath)}, received ${fileDownloaded}. The partial file was removed; retry the download.`,
+        ),
+        { code: "download_incomplete", expectedBytes: fileTotal, actualBytes: fileDownloaded },
+      );
     }
 
     if (expectedSha256) {
@@ -1084,6 +1443,11 @@ export function createLocalEngineServer({
     return null;
   }
 
+  const readAvailableDiskBytes = () =>
+    availableDiskBytesImpl
+      ? availableDiskBytesImpl(storageConfig.modelsRoot)
+      : (diskSpaceSnapshot(storageConfig.modelsRoot)?.freeBytes ?? null);
+
   function startModelInstall(modelId, options = {}) {
     const model = getCatalogModelById(modelId);
     if (!model) {
@@ -1102,6 +1466,24 @@ export function createLocalEngineServer({
         statusCode: 400,
         error: "source_url_not_configured",
         detail: `Model ${modelId} requires a configured download source or manual placement under ${path.join(storageConfig.modelsRoot, model.subdir || model.id)}.`,
+      };
+    }
+
+    // Refuse before writing anything when the models disk cannot hold the
+    // download plus its margin. Unknown free space is allowed (best effort).
+    const requiredBytes = Number(model.expectedBytes) || 0;
+    const freeBytes = readAvailableDiskBytes();
+    const space = diskSpaceVerdict({ freeBytes, requiredBytes });
+    if (!space.ok) {
+      const gb = (bytes) => `${(Number(bytes) / 1e9).toFixed(1)} GB`;
+      return {
+        ok: false,
+        statusCode: 507,
+        error: "insufficient_disk_space",
+        detail: `Downloading ${model.name || modelId} needs about ${gb(space.neededBytes)} free, but only ${gb(space.freeBytes)} is available on the models disk. Free space or pick a smaller model.`,
+        requiredBytes,
+        freeBytes: space.freeBytes,
+        neededBytes: space.neededBytes,
       };
     }
 
@@ -1135,6 +1517,9 @@ export function createLocalEngineServer({
       updatedAt: Date.now(),
       completedAt: null,
       controller,
+      partPaths: plan.map((step) => `${step.destPath}.part`),
+      pauseRequested: false,
+      discardPart: false,
     };
     downloads.set(modelId, state);
     notifyDownloadListeners(modelId, state);
@@ -1169,6 +1554,21 @@ export function createLocalEngineServer({
           });
           baseDownloaded += res.bytes;
         }
+        // A GGUF can be the right length and still be corrupt: read the header
+        // and tensor table before calling the model installed.
+        for (const step of plan) {
+          if (!step.destPath.toLowerCase().endsWith(".gguf")) continue;
+          const integrity = validateGgufFile(step.destPath);
+          if (!integrity.ok) {
+            fs.rmSync(step.destPath, { force: true });
+            throw Object.assign(
+              new Error(
+                `download_corrupt: ${path.basename(step.destPath)} failed GGUF integrity check (${integrity.message}). The file was removed; retry the download.`,
+              ),
+              { code: "download_corrupt", retryable: true },
+            );
+          }
+        }
         state.status = "completed";
         state.percent = 100;
         state.downloadedBytes = baseDownloaded;
@@ -1178,11 +1578,20 @@ export function createLocalEngineServer({
         notifyDownloadListeners(modelId, state);
       } catch (error) {
         if (controller.signal.aborted || error?.message === "cancelled") {
-          state.status = "cancelled";
-          state.error = "cancelled";
+          state.status = state.pauseRequested ? "paused" : "cancelled";
+          state.error = state.pauseRequested ? null : "cancelled";
+          if (state.discardPart) {
+            for (const partPath of state.partPaths || []) {
+              fs.rmSync(partPath, { force: true });
+            }
+          }
         } else {
           state.status = "failed";
-          state.error = error?.code || error?.message || "download_failed";
+          state.error =
+            ["download_incomplete", "download_corrupt"].includes(error?.code)
+              ? error.message
+              : error?.code || error?.message || "download_failed";
+          state.retryable = true;
         }
         state.updatedAt = Date.now();
         notifyDownloadListeners(modelId, state);
@@ -1197,9 +1606,22 @@ export function createLocalEngineServer({
     if (!state || state.status !== "downloading") {
       return { ok: false, error: "no_active_download" };
     }
+    state.discardPart = true;
     state.controller.abort();
     state.status = "cancelled";
     state.error = "cancelled";
+    state.updatedAt = Date.now();
+    notifyDownloadListeners(modelId, state);
+    return { ok: true, download: publicDownloadState(state) };
+  }
+
+  function pauseModelInstall(modelId) {
+    const state = downloads.get(modelId);
+    if (!state || state.status !== "downloading") {
+      return { ok: false, error: "no_active_download" };
+    }
+    state.pauseRequested = true;
+    state.controller.abort();
     state.updatedAt = Date.now();
     notifyDownloadListeners(modelId, state);
     return { ok: true, download: publicDownloadState(state) };
@@ -1244,6 +1666,54 @@ export function createLocalEngineServer({
   const jobQueue = [];
   let activeJob = null;
   let completedJobsCount = 0;
+
+  // One heavy GPU task at a time across LLM chat, image, vector and queued jobs.
+  const gpuLease = createGpuLeaseScheduler({
+    log: (entry) => console.info(JSON.stringify(entry)),
+  });
+
+  // Never start heavy work on a nearly full card: wait for room and let
+  // /queue explain why, instead of an OOM that can take the engine down.
+  const gpuMemory = createGpuMemoryMonitor({
+    execFileImpl: execFile,
+    reserveMiB: Number(process.env.VOO_GPU_RESERVE_MIB) || undefined,
+    lowMiB: Number(process.env.VOO_GPU_LOW_MIB) || undefined,
+  });
+
+  function gpuCancelled() {
+    return Object.assign(new Error("gpuLeaseCancelled"), { code: "gpuLeaseCancelled" });
+  }
+
+  async function waitForGpuMemory(signal, kind) {
+    let waiting = false;
+    for (;;) {
+      if (signal?.aborted) throw signal.reason ?? gpuCancelled();
+      const reading = await gpuMemory.read();
+      if (!shouldWaitForGpuMemory(reading)) {
+        if (waiting) {
+          console.info(JSON.stringify({ event: "gpu_memory_resumed", kind, freeMiB: reading.freeMiB ?? null }));
+        }
+        return reading;
+      }
+      if (!waiting) {
+        waiting = true;
+        console.info(JSON.stringify({ event: "gpu_memory_wait", kind, freeMiB: reading.freeMiB, reserveMiB: reading.reserveMiB }));
+      }
+      await new Promise((resolve, reject) => {
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(signal.reason ?? gpuCancelled());
+        };
+        const timer = setTimeout(() => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve();
+        }, 2000);
+        signal?.addEventListener("abort", onAbort, { once: true });
+      });
+      gpuMemory.invalidate();
+    }
+  }
+
 
   // Tracks active/warm models in memory for LRU eviction & idle unload
   const loadedModels = new Map(); // key -> { modelId, capability, estimatedBytes, loadedAt, lastUsedAt, unload }
@@ -1557,6 +2027,15 @@ export function createLocalEngineServer({
         args.push("-m", files.mainPath, "--vae-tiling");
       }
       args.push(...sdServerSamplingArgsForModel(files));
+      const loraDir = sdServerLoraDir(storageConfig.modelsRoot);
+      if (loraDir) {
+        try {
+          fs.mkdirSync(loraDir, { recursive: true });
+          args.push("--lora-model-dir", loraDir);
+        } catch {
+          // A read-only or unavailable models folder just means no LoRAs.
+        }
+      }
 
       const child = spawn(sdBinary, args, {
         stdio: "ignore",
@@ -1629,6 +2108,11 @@ export function createLocalEngineServer({
     if (external) return external.replace(/\/+$/, "");
 
     const found = findInstalledLlmModelFile(storageConfig.modelsRoot, requestedModelId);
+    if (found?.substitutedFrom) {
+      console.warn(
+        `[voo-local-engine] ${found.substitutedFrom} does not fit in memory; using ${found.modelId} (${(found.sizeBytes / 1e9).toFixed(1)} GB).`,
+      );
+    }
     if (!found) {
       const err = new Error("No local LLM GGUF weights are installed in VOO Local Engine.");
       err.statusCode = 503;
@@ -1690,7 +2174,7 @@ export function createLocalEngineServer({
         "--fit",
         "on",
         "--ctx-size",
-        "32768",
+        String(LOCAL_LLM_CONTEXT_SIZE),
         "--flash-attn",
         "on",
         "--cache-type-k",
@@ -1715,7 +2199,8 @@ export function createLocalEngineServer({
         }
       });
 
-      const deadline = Date.now() + 120_000;
+      const startTimeoutMs = llamaServerStartTimeoutMs(env);
+      const deadline = Date.now() + startTimeoutMs;
       while (Date.now() < deadline) {
         if (child.exitCode !== null || child.killed) {
           const err = new Error("llama-server exited before becoming ready.");
@@ -1739,8 +2224,15 @@ export function createLocalEngineServer({
       }
 
       await stopLlamaLlmRuntime();
-      const err = new Error("Timed out waiting for llama-server to start.");
-      err.statusCode = 504;
+      const err = new Error(
+        llamaStartTimeoutMessage({
+          modelId: found.modelId,
+          modelBytes: found.sizeBytes,
+          totalMemoryBytes: os.totalmem(),
+          timeoutMs: startTimeoutMs,
+        }),
+      );
+      err.statusCode = 503;
       err.code = "localEngine.runtimeTimeout";
       throw err;
     })();
@@ -1809,7 +2301,7 @@ export function createLocalEngineServer({
         "-ngl",
         "99",
         "--ctx-size",
-        "32768",
+        String(LOCAL_LLM_CONTEXT_SIZE),
       ];
       if (files.mmprojPath) {
         args.push("--mmproj", files.mmprojPath);
@@ -2064,34 +2556,16 @@ export function createLocalEngineServer({
     }
 
     if (job.capability === VOO_LOCAL_CAPABILITY_ID.VIDEO) {
-      const h3Binary = findH3NcnnBinary(
-        env,
-        storageConfig.h3NcnnBinaryPath,
-        storageConfig.modelsRoot,
-      );
-      if (!h3Binary) {
+      const backend = resolveVideoBackend(env, storageConfig);
+      if (!backend.supported) {
         job.status = "failed";
         job.phase = "failed";
-        job.error = {
-          code: "localEngine.runtimeNotInstalled",
-          message:
-            "h3-ncnn-vulkan runtime is not installed. Call POST /runtimes/h3-ncnn-vulkan/install to provision it automatically.",
-        };
+        job.error = { code: backend.code, message: backend.message };
         job.completedAt = Date.now();
         return;
       }
-      const h3ModelDir = findInstalledH3ModelDir(storageConfig.modelsRoot);
-      if (!h3ModelDir) {
-        job.status = "failed";
-        job.phase = "failed";
-        job.error = {
-          code: "localEngine.modelNotInstalled",
-          message:
-            "MiniMax H3 ncnn weights are not installed in VOO Local Engine. Install minimax-h3-pruned-q4 in Local Models.",
-        };
-        job.completedAt = Date.now();
-        return;
-      }
+      const h3Binary = backend.binary;
+      const h3ModelDir = backend.modelDir;
 
       await touchLoadedModel({
         modelId: job.model || "minimax-h3-pruned-q4",
@@ -2291,23 +2765,60 @@ export function createLocalEngineServer({
       return;
     }
     activeJob = next;
+    const timeout =
+      next.timeoutMs > 0
+        ? setTimeout(() => {
+            next.abortController.abort(
+              Object.assign(new Error("jobTimeout"), {
+                code: "localEngine.jobTimeout",
+              }),
+            );
+          }, next.timeoutMs)
+        : null;
     Promise.resolve()
-      .then(() => runJob(next))
+      .then(async () => {
+        await waitForGpuMemory(next.abortController.signal, `job:${next.capability}`);
+        const release = await gpuLease.acquire(`job:${next.capability}`, next.abortController.signal);
+        try {
+          await runJob(next);
+        } finally {
+          release();
+        }
+      })
+      .then(() => {
+        if (next.abortController.signal.aborted) {
+          throw next.abortController.signal.reason;
+        }
+      })
       .catch((error) => {
         if (next.abortController.signal.aborted) {
-          next.status = "cancelled";
-          next.phase = "cancelled";
+          const reason = next.abortController.signal.reason;
+          if (reason?.code === "localEngine.jobTimeout") {
+            next.status = "failed";
+            next.phase = "failed";
+            next.error = {
+              code: "localEngine.jobTimeout",
+              message: "Job timed out",
+            };
+          } else {
+            next.status = "cancelled";
+            next.phase = "cancelled";
+          }
         } else {
+          const oom = gpuOutOfMemoryError(error?.message || error);
           next.status = "failed";
           next.phase = "failed";
-          next.error = {
-            code: error?.code || "localEngine.jobFailed",
-            message: String(error?.message || error),
-          };
+          next.error = oom
+            ? { code: oom.code, message: oom.message, hint: "Close other GPU apps or unload a local model, then retry." }
+            : {
+                code: error?.code || "localEngine.jobFailed",
+                message: String(error?.message || error),
+              };
         }
         next.completedAt = Date.now();
       })
       .finally(() => {
+        if (timeout) clearTimeout(timeout);
         const key = `${next.capability}:${next.model || next.capability}`;
         const loaded = loadedModels.get(key);
         if (loaded) loaded.lastUsedAt = Date.now();
@@ -2333,6 +2844,7 @@ export function createLocalEngineServer({
       result: null,
       error: null,
       abortController: new AbortController(),
+      timeoutMs: Number.isFinite(jobTimeoutMs) && jobTimeoutMs > 0 ? jobTimeoutMs : 0,
     };
     jobs.set(id, job);
     jobQueue.push(job);
@@ -2408,8 +2920,12 @@ export function createLocalEngineServer({
         source = installed ? "managed" : null;
       } else if (entry.runtime === "sd-server" || entry.runtime === "llama-server" || entry.runtime === "video-server") {
         const dir = path.join(storageConfig.modelsRoot, entry.subdir || entry.id);
-        installed = hasAnyModelFile(dir, [".gguf", ".safetensors"]);
-        sizeBytes = installed ? directorySizeBytes(dir) : 0;
+        const hasFile = hasAnyModelFile(dir, [".gguf", ".safetensors"]);
+        sizeBytes = hasFile ? directorySizeBytes(dir) : 0;
+        // A truncated download must not be reported as installed. Catalog
+        // sizes are estimates, so only clearly short directories are rejected.
+        const expectedBytes = Number(entry.expectedBytes) || 0;
+        installed = hasFile && (!expectedBytes || sizeBytes >= expectedBytes * 0.9);
         resolvedPath = dir;
         source = installed ? "managed" : null;
       } else if (entry.runtime === "unlimited-svg") {
@@ -2482,6 +2998,7 @@ export function createLocalEngineServer({
     return {
       ok: true,
       modelsRoot: storageConfig.modelsRoot,
+      storage: diskSpaceSnapshot(storageConfig.modelsRoot),
       storageConfig: { ...storageConfig },
       models,
     };
@@ -2831,6 +3348,78 @@ export function createLocalEngineServer({
         return;
       }
 
+      if (method === "GET" && pathname === "/models/llm-candidates") {
+        const totalMemoryBytes = os.totalmem();
+        const installed = listInstalledLlmCandidates(storageConfig.modelsRoot);
+        const installedIds = new Set(installed.map((candidate) => candidate.modelId));
+        const planned = selectInstalledLlmCandidate(installed, { totalMemoryBytes });
+        // The picker also lists catalog LLMs that are not installed yet, so
+        // every visible row can show its size and fit verdict.
+        const catalogOnly = VOO_ALL_CATALOG_MODELS.filter(
+          (entry) => entry.runtime === "llama-server" && !installedIds.has(entry.id),
+        ).map((entry) => ({
+          modelId: entry.id,
+          sizeBytes: Number(entry.expectedBytes) || 0,
+          installed: false,
+          sizeEstimated: true,
+        }));
+        sendJson(res, 200, {
+          ok: true,
+          totalMemoryBytes,
+          plannedModelId: planned?.modelId ?? null,
+          candidates: [
+            ...installed.map((candidate) => ({ ...candidate, installed: true })),
+            ...catalogOnly,
+          ].map((candidate) => {
+            const requiredBytes = estimateLocalLlmMemoryBytes(candidate.sizeBytes, {
+              kvCacheBytes: candidate.kvCacheBytes,
+            });
+            return {
+              modelId: candidate.modelId,
+              sizeBytes: candidate.sizeBytes,
+              kvCacheBytes: candidate.kvCacheBytes ?? 0,
+              requiredBytes,
+              installed: candidate.installed,
+              sizeEstimated: Boolean(candidate.sizeEstimated),
+              fits: !totalMemoryBytes || !candidate.sizeBytes || requiredBytes <= totalMemoryBytes,
+            };
+          }),
+        });
+        return;
+      }
+
+      if (method === "GET" && pathname === "/models/planned") {
+        const requested = String(urlObj.searchParams.get("requested") || "");
+        const planned = findInstalledLlmModelFile(storageConfig.modelsRoot, requested);
+        sendJson(res, 200, {
+          ok: true,
+          requestedModelId: requested || null,
+          modelId: planned?.modelId ?? null,
+          sizeBytes: planned?.sizeBytes ?? 0,
+          substitutedFrom: planned?.substitutedFrom ?? null,
+        });
+        return;
+      }
+
+      if (method === "GET" && pathname === "/loras") {
+        sendJson(res, 200, {
+          ok: true,
+          dir: sdServerLoraDir(storageConfig.modelsRoot),
+          files: listSdServerLoras(storageConfig.modelsRoot),
+        });
+        return;
+      }
+
+      if (method === "GET" && pathname === "/queue") {
+        sendJson(res, 200, {
+          ok: true,
+          ...gpuLease.snapshot(),
+          memory: await gpuMemory.read(),
+          jobs: { active: activeJob?.id ?? null, queued: jobQueue.length },
+        });
+        return;
+      }
+
       // 4. Storage configuration (protected)
       if (method === "POST" && pathname === "/models/storage") {
         if (!isAuthorizedToken(req)) {
@@ -2901,6 +3490,17 @@ export function createLocalEngineServer({
         const body = await readJsonBody(req);
         const result = startModelInstall(modelId, body);
         sendJson(res, result.ok ? 202 : result.statusCode || 400, result);
+        return;
+      }
+
+      const pauseInstallMatch = /^\/models\/([^/]+)\/pause$/.exec(pathname);
+      if (method === "POST" && pauseInstallMatch) {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const result = pauseModelInstall(decodeURIComponent(pauseInstallMatch[1]));
+        sendJson(res, result.ok ? 200 : 404, result);
         return;
       }
 
@@ -3012,6 +3612,13 @@ export function createLocalEngineServer({
           sendJson(res, 400, { ok: false, error: "capability_required" });
           return;
         }
+        if (body.capability === VOO_LOCAL_CAPABILITY_ID.VIDEO) {
+          const backend = resolveVideoBackend(env, storageConfig);
+          if (!backend.supported) {
+            sendJson(res, 409, { ok: false, code: backend.code, error: backend.message });
+            return;
+          }
+        }
         const job = enqueueJob({
           capability: body.capability,
           model: body.model ?? null,
@@ -3097,6 +3704,11 @@ export function createLocalEngineServer({
           return;
         }
         const body = await readJsonBody(req);
+        const backend = resolveVideoBackend(env, storageConfig);
+        if (!backend.supported) {
+          sendJson(res, 409, { ok: false, code: backend.code, error: backend.message });
+          return;
+        }
         const job = enqueueJob({
           capability: VOO_LOCAL_CAPABILITY_ID.VIDEO,
           model: body?.model ?? "minimax-h3-pruned-q4",
@@ -3180,14 +3792,36 @@ export function createLocalEngineServer({
         res.on("close", () => {
           if (!res.writableEnded) abortController.abort();
         });
-        let upstreamResp = await fetchImpl(targetUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(upstreamBody),
-          signal: abortController.signal,
-        });
+        let releaseChat;
+        try {
+          await waitForGpuMemory(abortController.signal, "chat");
+          releaseChat = await gpuLease.acquire("chat", abortController.signal);
+        } catch {
+          res.statusCode = 499;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify({ ok: false, error: "cancelled" }));
+          return;
+        }
+        try {
+        let upstreamResp;
+        try {
+          upstreamResp = await fetchImpl(targetUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(upstreamBody),
+            signal: abortController.signal,
+          });
+        } catch (error) {
+          const oom = gpuOutOfMemoryError(error?.message);
+          if (!oom) throw error;
+          res.statusCode = 503;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify({ ok: false, code: oom.code, error: oom.message }));
+          return;
+        }
         if (upstreamResp.status === 500) {
           const errText = await upstreamResp.text();
+          const oom = gpuOutOfMemoryError(errText);
           if (/Failed to parse tool call arguments as JSON/i.test(errText)) {
             upstreamResp = await fetchImpl(targetUrl, {
               method: "POST",
@@ -3195,6 +3829,11 @@ export function createLocalEngineServer({
               body: JSON.stringify({ ...upstreamBody, temperature: 0.1 }),
               signal: abortController.signal,
             });
+          } else if (oom) {
+            res.statusCode = 503;
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.end(JSON.stringify({ ok: false, code: oom.code, error: oom.message }));
+            return;
           } else {
             res.statusCode = 500;
             res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -3222,6 +3861,9 @@ export function createLocalEngineServer({
           reader.releaseLock();
           res.end();
         }
+        } finally {
+          releaseChat();
+        }
         return;
       }
 
@@ -3237,18 +3879,50 @@ export function createLocalEngineServer({
         res.on("close", () => {
           if (!res.writableEnded) abortController.abort();
         });
-        const upstreamResp = await fetchImpl(targetUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-          signal: abortController.signal,
-        });
+        let releaseImage;
+        try {
+          await waitForGpuMemory(abortController.signal, "image");
+          releaseImage = await gpuLease.acquire("image", abortController.signal);
+        } catch {
+          res.statusCode = 499;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify({ ok: false, error: "cancelled" }));
+          return;
+        }
+        try {
+        let upstreamResp;
+        try {
+          upstreamResp = await fetchImpl(targetUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+            signal: abortController.signal,
+          });
+        } catch (error) {
+          const oom = gpuOutOfMemoryError(error?.message);
+          if (!oom) throw error;
+          res.statusCode = 503;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify({ ok: false, code: oom.code, error: oom.message }));
+          return;
+        }
+        const text = await upstreamResp.text();
+        const oom = upstreamResp.status >= 500 ? gpuOutOfMemoryError(text) : null;
+        if (oom) {
+          res.statusCode = 503;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify({ ok: false, code: oom.code, error: oom.message }));
+          return;
+        }
         const contentType =
           upstreamResp.headers.get("content-type") || "application/json; charset=utf-8";
         res.statusCode = upstreamResp.status;
         res.setHeader("Content-Type", contentType);
         res.setHeader("Cache-Control", "no-cache");
-        res.end(await upstreamResp.text());
+        res.end(text);
+        } finally {
+          releaseImage();
+        }
         return;
       }
 
@@ -3347,10 +4021,7 @@ export function createLocalEngineServer({
 
       sendJson(res, 404, { ok: false, error: "not_found", path: pathname });
     } catch (error) {
-      sendJson(res, error?.statusCode || 500, {
-        ok: false,
-        error: error?.code || error?.message || "internal_error",
-      });
+      sendJson(res, error?.statusCode || 500, localEngineErrorPayload(error));
     }
   });
 

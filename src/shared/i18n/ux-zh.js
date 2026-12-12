@@ -18,6 +18,8 @@ export default {
   "agent.canvas.drawingPath": "绘制矢量",
   "agent.canvas.placingImage": "放置图片",
   "agent.canvas.placingModel3d": "放置 3D 模型",
+  "agent.canvas.editingModel3d": "编辑 3D 模型",
+  "agent.canvas.editingStoryboard": "编辑分镜",
   "agent.canvas.generatingImage": "生成图片…",
   "agent.canvas.updatingLayout": "调整布局",
   "agent.canvas.updatingStyle": "调整样式",

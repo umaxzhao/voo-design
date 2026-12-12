@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { createEditorGestureTransaction } from "../../../shared/editor-gesture-transaction.js";
+import { applyAutoKeyframes } from "./motion_auto_key.js";
 
 /**
  * One history snapshot per editing burst, not per keystroke/slider tick.
@@ -24,10 +25,12 @@ const PROPERTY_GESTURE_KEY = "editor-property";
  * identity across renders — the panel re-renders on every engine notification,
  * and new function identities would defeat memoisation in the sections.
  */
-export function usePropertyCommit({ onMutate, onCommit }) {
+export function usePropertyCommit({ onMutate, onCommit, motionTarget = null }) {
   const commitTimerRef = useRef(null);
   const onMutateRef = useRef(onMutate);
   const onCommitRef = useRef(onCommit);
+  const motionTargetRef = useRef(motionTarget);
+  motionTargetRef.current = motionTarget;
   const transactionRef = useRef(null);
 
   if (!transactionRef.current) {
@@ -68,7 +71,10 @@ export function usePropertyCommit({ onMutate, onCommit }) {
   /** Live edit now, one history snapshot once the burst settles. */
   const edit = useCallback((patch) => {
     transactionRef.current.begin(PROPERTY_GESTURE_KEY);
-    onMutateRef.current?.(patch);
+    const target = motionTargetRef.current;
+    onMutateRef.current?.(
+      target ? applyAutoKeyframes(target.engine, target.nodeId, patch) : patch,
+    );
     transactionRef.current.setChanged(PROPERTY_GESTURE_KEY);
     if (commitTimerRef.current) {
       clearTimeout(commitTimerRef.current);
@@ -87,7 +93,10 @@ export function usePropertyCommit({ onMutate, onCommit }) {
     }
     transactionRef.current.commit(PROPERTY_GESTURE_KEY);
     transactionRef.current.begin(PROPERTY_GESTURE_KEY);
-    onMutateRef.current?.(patch);
+    const target = motionTargetRef.current;
+    onMutateRef.current?.(
+      target ? applyAutoKeyframes(target.engine, target.nodeId, patch) : patch,
+    );
     transactionRef.current.setChanged(PROPERTY_GESTURE_KEY);
     transactionRef.current.commit(PROPERTY_GESTURE_KEY);
   }, []);

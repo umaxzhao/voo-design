@@ -368,10 +368,13 @@ export default function EditorLayerThumb({ object, getBitmap = null }) {
         object.fill && object.fill !== "transparent"
           ? object.fill
           : object.stroke;
+      // A plain rectangle has no silhouette worth redrawing inside the tile:
+      // the colour is the identity, so let it fill the whole swatch.
       return (
-        <div className={`${tile} bg-neutral-800`}>
-          <div className="h-3.5 w-5 rounded-md" style={{ background: color ?? "#262626", opacity: object.opacity ?? 1 }} />
-        </div>
+        <div
+          className={`${tile} bg-neutral-800 ring-1 ring-inset ring-white/10`}
+          style={{ background: color ?? "#262626", opacity: object.opacity ?? 1 }}
+        />
       );
     }
     case NODE_KIND.ELLIPSE: {

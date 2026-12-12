@@ -40,10 +40,11 @@ await withEditorBrowser(async ({ page, tool }) => {
   assert.equal([...requests].some(url => pattern.test(url)), false);
   await page.getByTestId("editor-comments-toggle").waitFor();
   const launcher = await page.getByTestId("editor-comments-toggle").boundingBox();
-  const bar = await page.getByTestId("editor-toolbar").boundingBox();
-  assert.ok(launcher.x >= bar.x && Math.abs(launcher.y + launcher.height / 2 - bar.y - bar.height / 2) < 8,
-    "Comments must sit in the top toolbar");
-  checks.push("an empty editor exposes its comment launcher on the top toolbar without downloading the comments surface");
+  const actions = await page.getByTestId("editor-top-bar-actions").boundingBox();
+  assert.ok(launcher.x >= actions.x && launcher.x + launcher.width <= actions.x + actions.width &&
+    Math.abs(launcher.y + launcher.height / 2 - actions.y - actions.height / 2) < 2,
+    "Comments must sit in the top-right title actions, beside Share");
+  checks.push("an empty editor exposes its comment launcher beside page navigation without downloading the comments surface");
 
   await page.evaluate(() => {
     const e = window.__vooEditor;

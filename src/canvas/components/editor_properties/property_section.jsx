@@ -153,7 +153,7 @@ export function CollapsibleSection({
   const compact = !open || isEmpty;
   return (
     <div data-inspector-section className={compact ? emptySectionRhythmClass : sectionRhythmClass} data-testid={testId}>
-      <div className={compact ? emptySectionHeaderClass : sectionHeaderClass}>
+      <div className={`${compact ? emptySectionHeaderClass : sectionHeaderClass} sticky top-0 z-10 bg-neutral-950/95 backdrop-blur-sm`}>
         {isEmpty ? (
           <span className={`flex min-w-0 items-center ${sectionTitleClass}`}>
             <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{title}</span>
@@ -168,7 +168,7 @@ export function CollapsibleSection({
           >
             <IconChevronDown
               size={12}
-              className={`shrink-0 transition-transform duration-200 ${open ? "" : "-rotate-90 text-neutral-500"}`}
+              className={`shrink-0 transition-transform duration-200 ${open ? "" : "-rotate-90 text-neutral-400"}`}
             />
             <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{title}</span>
           </button>

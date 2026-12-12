@@ -6,9 +6,16 @@ import { PROVIDER_ID } from "../shared/providers.js";
 const CODE_TO_KEY = {
   agentStepLimit: "agent.error.agentStepLimit",
   agentNotConfigured: "agent.error.agentNotConfigured",
+  localModelUnavailable: "agent.error.localModelUnavailable",
   notSignedIn: "user.error.notSignedIn",
   "agent.connection.desktopOnly": "agent.connection.desktopOnly",
   agentNoCanvasContent: "agent.error.agentNoCanvasContent",
+  mattingRunFailed: "editor.matting.runFailed",
+  upscaleRunFailed: "editor.upscale.runFailed",
+  networkInterrupted: "agent.error.networkInterrupted",
+  streamInterrupted: "agent.error.streamInterrupted",
+  agentStreamStalled: "agent.error.agentStreamStalled",
+  agentNetworkError: "agent.error.agentNetworkError",
   noPlatform: "error.noPlatform",
   // A Batch node whose input has no runnable node wired into it.
   batchNoMembers: "node.batch.error.noMembers",
@@ -268,6 +275,25 @@ function resolveError(error) {
         ? "error.providerNotConfiguredDashScope"
         : (CODE_TO_KEY[code] ?? localBackendSentenceKey(code));
   return { code, message, key };
+}
+
+/** Every machine code this module has copy for (the guest hints mirror it). */
+export function knownErrorCodes() {
+  return Object.keys(CODE_TO_KEY);
+}
+
+/**
+ * The code a failure finally means, after raw provider messages are promoted.
+ *
+ * A surface that reacts to the code (the guest hint) must read the same code
+ * the copy was written for: `agentHttpError: 429 - ...` is shown as a quota
+ * failure, so it must not hand the visitor a "service unavailable" next step.
+ *
+ * @param {unknown} error
+ * @returns {string|undefined}
+ */
+export function resolvedErrorCode(error) {
+  return resolveError(error).code;
 }
 
 export function errorText(error, { timeoutMs } = {}) {

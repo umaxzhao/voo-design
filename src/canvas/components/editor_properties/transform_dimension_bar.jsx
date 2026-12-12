@@ -1,10 +1,11 @@
-/** Unified full-width dimension bar: W | [Link/Unlink] | H. */
+/** Unified full-width dimension bar: W | H | [Link/Unlink] | keyframes. */
 
 import PropTypes from "prop-types";
 import ScrubField from "../scrub_field.jsx";
 import MixedField from "./mixed_field.jsx";
 import { IconLink, IconUnlink } from "../../icons.jsx";
 import EditorTooltip from "../editor_tooltip.jsx";
+import MotionKeyframeButton from "./motion_keyframe_button.jsx";
 
 const COORD_LIMIT = 99999;
 
@@ -16,6 +17,7 @@ export default function TransformDimensionBar({
   resizeTo,
   edit,
   commitNow,
+  motionKey = null,
   t,
 }) {
   return (
@@ -43,33 +45,6 @@ export default function TransformDimensionBar({
           bare
         />
       )}
-      <EditorTooltip
-        title={
-          lockRatio
-            ? t("editor.props.unlockRatio")
-            : t("editor.props.lockRatio")
-        }
-        side="top"
-      >
-        <button
-          type="button"
-          onClick={() => {
-            const nextLock = !lockRatio;
-            setLockRatio(nextLock);
-            edit({ lockRatio: nextLock });
-            commitNow?.();
-          }}
-          aria-pressed={lockRatio}
-          aria-label={t("editor.props.lockRatio")}
-          className={`flex h-7 w-6 shrink-0 items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 rounded-md ${
-            lockRatio
-              ? "text-neutral-200 hover:text-white"
-              : "text-neutral-500 hover:text-neutral-300"
-          }`}
-        >
-          {lockRatio ? <IconLink size={12} /> : <IconUnlink size={12} />}
-        </button>
-      </EditorTooltip>
       {commonH.mixed ? (
         <MixedField
           label="H"
@@ -93,6 +68,35 @@ export default function TransformDimensionBar({
           bare
         />
       )}
+      <EditorTooltip
+        title={
+          lockRatio
+            ? t("editor.props.unlockRatio")
+            : t("editor.props.lockRatio")
+        }
+        side="top"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            const nextLock = !lockRatio;
+            setLockRatio(nextLock);
+            edit({ lockRatio: nextLock });
+            commitNow?.();
+          }}
+          aria-pressed={lockRatio}
+          aria-label={t("editor.props.lockRatio")}
+          className={`flex h-7 w-6 shrink-0 items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 rounded-md ${
+            lockRatio
+              ? "text-neutral-200 hover:text-white"
+              : "text-neutral-400 hover:text-neutral-300"
+          }`}
+        >
+          {lockRatio ? <IconLink size={12} /> : <IconUnlink size={12} />}
+        </button>
+      </EditorTooltip>
+      <MotionKeyframeButton motionKey={motionKey} property="width" />
+      <MotionKeyframeButton motionKey={motionKey} property="height" />
     </div>
   );
 }
@@ -111,5 +115,9 @@ TransformDimensionBar.propTypes = {
   resizeTo: PropTypes.func.isRequired,
   edit: PropTypes.func.isRequired,
   commitNow: PropTypes.func,
+  motionKey: PropTypes.shape({
+    engine: PropTypes.object,
+    node: PropTypes.object,
+  }),
   t: PropTypes.func.isRequired,
 };

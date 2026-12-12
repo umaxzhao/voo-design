@@ -5,6 +5,7 @@ dist-electron
 extension/dist
 .DS_Store
 *.log
+!deliverables/windows-storyboard-acceptance/reports/r7/accept-console.log
 coverage
 public/canvaskit.js
 public/canvaskit.wasm
@@ -17,6 +18,9 @@ public/LICENSE
 public/EULA.md
 
 analysis/
+
+# Generated visual-regression HTML report (see tests/visual-baselines/README.md)
+/visual-report/
 
 /native/voo-engine/target/
 /native/gpui-canvas/target/

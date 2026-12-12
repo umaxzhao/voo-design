@@ -73,7 +73,7 @@ function highlightCssValue(rawValue) {
     } else if (/^-?\d/.test(token)) {
       cls = "text-[#fcd34d]";
     } else if (token.startsWith('"')) {
-      cls = "text-[#fda4af]";
+      cls = "text-rose-300";
     } else if (rawValue[match.index + token.length] === "(") {
       cls = "text-[#a7ffd4]";
     }
@@ -198,6 +198,19 @@ export default function InspectPanel({
     typeof fill === "string" && fill !== "transparent"
       ? stripMetadata(fill)
       : "—";
+  const mcpConfig = [
+    "# Keep this editor open while the other app reads it.",
+    "# Web editor: run `npm run bridge` first.",
+    "[mcp_servers.voo]",
+    'command = "node"',
+    'args = ["/ABS/PATH/voo-design/scripts/mcp-server.mjs"]',
+    "",
+    "# Read-only canvas resources:",
+    "# voo://canvas/tree",
+    "# voo://canvas/selection",
+    "# voo://canvas/preview.png",
+    "# voo://canvas/status",
+  ].join("\n");
 
   return (
     <div className="flex flex-col gap-2.5 pt-1">
@@ -349,6 +362,25 @@ export default function InspectPanel({
             {copied === "tailwind" ? t("editor.inspect.copied") : t("editor.inspect.copyTailwind")}
           </button>
         </div>
+      </Group>
+
+      <Group title={t("editor.inspect.mcp")}>
+        <p className="px-0.5 text-[10px] leading-4 text-neutral-400">
+          {t("editor.inspect.mcpHint")}
+        </p>
+        <pre
+          data-testid="inspect-mcp-code"
+          className="max-h-48 overflow-auto rounded-xl bg-neutral-900/90 p-2.5 font-mono text-[11px] leading-5 text-neutral-300"
+        >
+          <code>{mcpConfig}</code>
+        </pre>
+        <button
+          type="button"
+          onClick={() => copy("mcp", mcpConfig)}
+          className="flex min-h-7 w-full items-center justify-center rounded-lg bg-white/[0.06] text-[10px] font-mono text-neutral-200 transition-colors hover:bg-white/[0.12]"
+        >
+          {copied === "mcp" ? t("editor.inspect.copied") : t("editor.inspect.copyMcp")}
+        </button>
       </Group>
     </div>
   );

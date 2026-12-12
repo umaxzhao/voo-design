@@ -15,9 +15,13 @@ export default function PropertiesPanelShell({
   swapSide = false,
   bottomInset = 0,
   onToggleSide = null,
+  onClosePanels = null,
   mobileExpanded = false,
   onMobileToggleExpanded = null,
   testId = undefined,
+  railStatic = false,
+  onPointerEnter = undefined,
+  onPointerLeave = undefined,
   children = null,
 }) {
   const { t } = useI18n();
@@ -41,16 +45,20 @@ export default function PropertiesPanelShell({
   return (
     <aside
       data-testid={testId}
+      data-rail-static={railStatic ? "true" : undefined}
       tabIndex={0}
       {...rail.railProps}
       data-rail-label={ariaLabel ?? t("editor.properties")}
       aria-label={ariaLabel ?? t("editor.properties")}
       className={panelClass}
       style={panelStyle}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
     >
       {showHeader ? (
         <PropertiesPanelHeader
         onToggleSide={onToggleSide}
+        onClosePanels={onClosePanels}
         mobileExpanded={mobileExpanded}
         onMobileToggleExpanded={onMobileToggleExpanded}
         t={t}
@@ -67,8 +75,12 @@ PropertiesPanelShell.propTypes = {
   swapSide: PropTypes.bool,
   bottomInset: PropTypes.number,
   onToggleSide: PropTypes.func,
+  onClosePanels: PropTypes.func,
   mobileExpanded: PropTypes.bool,
   onMobileToggleExpanded: PropTypes.func,
   testId: PropTypes.string,
+  railStatic: PropTypes.bool,
+  onPointerEnter: PropTypes.func,
+  onPointerLeave: PropTypes.func,
   children: PropTypes.node,
 };

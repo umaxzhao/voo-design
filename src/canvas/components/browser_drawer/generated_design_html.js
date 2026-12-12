@@ -1,9 +1,9 @@
 import { importHtmlSnippetToCanvas } from "./browser_import_helpers.js";
 
 const SAFE_TAGS = new Set(
-  "style main header nav section article aside footer div span p h1 h2 h3 h4 h5 h6 ul ol li dl dt dd figure figcaption strong b em i small mark blockquote br hr button a table thead tbody tr th td svg g path rect circle ellipse line polyline polygon defs lineargradient radialgradient stop clippath".split(" "),
+  "style main header nav section article aside footer div span p h1 h2 h3 h4 h5 h6 ul ol li dl dt dd figure figcaption strong b em i small mark blockquote br hr button a table thead tbody tr th td svg g path rect circle ellipse line polyline polygon defs lineargradient radialgradient stop clippath mask text tspan use img".split(" "),
 );
-const SAFE_ATTRIBUTE = /^(?:class|id|style|role|aria-[a-z-]+|viewbox|preserveaspectratio|width|height|d|points|x|x1|x2|y|y1|y2|rx|ry|cx|cy|r|fill|fill-rule|fill-opacity|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-opacity|opacity|transform|offset|stop-color|stop-opacity|gradientunits|gradienttransform|clip-path)$/i;
+const SAFE_ATTRIBUTE = /^(?:class|id|style|role|aria-[a-z-]+|alt|viewbox|preserveaspectratio|width|height|d|points|x|x1|x2|y|y1|y2|rx|ry|cx|cy|r|fill|fill-rule|fill-opacity|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-opacity|opacity|transform|offset|stop-color|stop-opacity|gradientunits|gradienttransform|clip-path|mask|font-size|font-weight|font-family|text-anchor|dominant-baseline)$/i;
 const RESOURCE_VALUE = /\\|\/\*|url\s*\(|(?:-webkit-)?image-set\s*\(|https?:|(?:^|[\s"'])\/\//i;
 
 /** Keep the generated document inert and self-contained before measuring it. */
@@ -20,8 +20,13 @@ export function sanitizeGeneratedDesignHtml(html) {
       continue;
     }
     for (const attribute of [...element.attributes]) {
-      if (!SAFE_ATTRIBUTE.test(attribute.name) || RESOURCE_VALUE.test(attribute.value)) {
-        element.removeAttribute(attribute.name);
+      const name = attribute.name;
+      const value = attribute.value;
+      const safeDataSrc = name === "src" && /^data:image\//i.test(value);
+      const safeFragmentHref = name === "href" && value.startsWith("#");
+      if (safeDataSrc || safeFragmentHref) continue;
+      if (!SAFE_ATTRIBUTE.test(name) || RESOURCE_VALUE.test(value)) {
+        element.removeAttribute(name);
       }
     }
     if (tag === "style" && (RESOURCE_VALUE.test(element.textContent) || /@(?:import|font-face)\b/i.test(element.textContent))) {

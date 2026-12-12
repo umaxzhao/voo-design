@@ -49,8 +49,8 @@ export function mapEngineError(error, context = "") {
   });
 }
 
-export function requireEditor() {
-  const editor = typeof window !== "undefined" ? window.__vooEditor : null;
+export function requireEditor(context = {}) {
+  const editor = context?.editor ?? (typeof window !== "undefined" ? window.__vooEditor : null);
   if (!editor) throw Object.assign(new Error(TOOL_ERROR.NO_EDITOR), { code: TOOL_ERROR.NO_EDITOR });
   return editor;
 }

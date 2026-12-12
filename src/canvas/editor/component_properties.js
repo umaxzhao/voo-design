@@ -149,9 +149,17 @@ export function applyComponentProperties(sourceDoc, componentProperties) {
       if (typeof value === "string" && value !== node.text) patch.text = value;
     }
     if (refs.visible && defs[refs.visible]?.type === COMPONENT_PROP_TYPES.BOOLEAN) {
-      const value = propertyValue(defs, values, refs.visible);
-      const visible = value !== false && value !== "false";
-      if (visible !== (node.visible !== false)) patch.visible = visible;
+      // The instance override wins, then the definition's default. With
+      // neither, the layer keeps the visibility it was authored with: a
+      // variant that hides a layer must not draw it on every instance.
+      const override = values[refs.visible];
+      const value = override !== undefined
+        ? override
+        : defs[refs.visible].defaultValue;
+      if (value !== undefined) {
+        const visible = value !== false && value !== "false";
+        if (visible !== (node.visible !== false)) patch.visible = visible;
+      }
     }
     if (refs.instance && defs[refs.instance]?.type === COMPONENT_PROP_TYPES.INSTANCE_SWAP && node.kind === "canvasInstance") {
       const value = propertyValue(defs, values, refs.instance);

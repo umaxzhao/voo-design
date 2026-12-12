@@ -475,13 +475,18 @@ describe("Adversarial Storage Engine Empirical Challenge", () => {
       const trash = await driver.scanFiles({ trashOnly: true });
       expect(trash.length).toBe(1);
 
-      // 6. Restoring from trash overwrites active file in virtual IDB driver
+      // 6. Restoring must never silently destroy the recreated active file.
       const restoreRes = await driver.restoreFromTrash("Colliding.voo");
-      expect(restoreRes.ok).toBe(true);
+      expect(restoreRes.ok).toBe(false);
+      expect(restoreRes.error).toMatch(/already exists/i);
+      expect(await driver.readFileBytes("Colliding.voo")).toEqual(new Uint8Array([2]));
+      expect((await driver.scanFiles({ trashOnly: true })).length).toBe(1);
 
-      // Empirical check: verify that restored file payload [1] is now active
-      const restoredBytes = await driver.readFileBytes("Colliding.voo");
-      expect(restoredBytes).toEqual(new Uint8Array([1]));
+      // 7. Once the name is free, the trashed copy restores with payload [1].
+      await driver.renameFile("Colliding.voo", "Recreated.voo");
+      expect((await driver.restoreFromTrash("Colliding.voo")).ok).toBe(true);
+      expect(await driver.readFileBytes("Colliding.voo")).toEqual(new Uint8Array([1]));
+      expect(await driver.readFileBytes("Recreated.voo")).toEqual(new Uint8Array([2]));
     });
   });
 

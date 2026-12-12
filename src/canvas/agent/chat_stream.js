@@ -1,6 +1,14 @@
 import { abortable } from "./abortable.js";
+import { preflightChatRequest, reasoningEffortForTools } from "./agent_request_preflight.js";
 import { supportsVision } from "../../shared/providers.js";
-import { creditsBalanceFromResponse } from "../../shared/providers/provider_credentials.js";
+import { creditsBalanceFromPayload, creditsBalanceFromResponse, providerErrorCode } from "../../shared/providers/provider_credentials.js";
+import {
+  classifyLlmTurn,
+  isLoopbackBaseUrl,
+  logLlmTurn,
+  redactHost,
+} from "./llm_turn_diagnostics.js";
+import { buildStallDiagnostic, reportStall } from "./stall_diagnostics.js";
 
 /**
  * Streams one OpenAI-compatible chat completion and folds it into the reply
@@ -9,6 +17,20 @@ import { creditsBalanceFromResponse } from "../../shared/providers/provider_cred
  */
 
 const DATA_PREFIX = "data:";
+
+/** Default quiet time before a local model stream is treated as stalled. */
+const envStreamIdleTimeout = Number(import.meta.env?.VITE_STREAM_IDLE_TIMEOUT_MS);
+export const DEFAULT_STREAM_IDLE_TIMEOUT_MS =
+  Number.isFinite(envStreamIdleTimeout) && envStreamIdleTimeout > 0
+    ? envStreamIdleTimeout
+    : 180000;
+
+/**
+ * Default time to wait for response headers. The idle timeout only covers a
+ * stream that has already started; a model service that accepts the socket
+ * and never answers would otherwise leave the run spinning forever.
+ */
+export const DEFAULT_CONNECT_TIMEOUT_MS = 120000;
 
 /**
  * Anthropic refuses browser-origin requests unless the caller opts in with this
@@ -34,8 +56,8 @@ export const CHAT_ERROR = Object.freeze({
   HTTP: "agentHttpError",
 });
 
-/** Reads an SSE body, yielding each parsed JSON event. */
-export async function* readSseJson(body, signal) {
+/** Reads an SSE body, yielding each parsed JSON event. Calls onActivity after every byte chunk. */
+export async function* readSseJson(body, signal, onActivity) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -50,6 +72,7 @@ export async function* readSseJson(body, signal) {
       signal?.throwIfAborted();
       const { value, done } = await abortable(() => reader.read(), signal);
       signal?.throwIfAborted();
+      onActivity?.();
       finished = done;
       buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
       // Some compatible endpoints close immediately after their last JSON event.
@@ -156,27 +179,67 @@ export function sanitizeMessagesForModel(messages, model) {
  * @returns {Promise<{ text: string, toolCalls: {id:string,name:string,arguments:string}[] }>}
  */
 export async function streamChatTurn({ config, messages, tools, signal, onText }) {
+  return streamChatTurnAttempt({ config, messages, tools, signal, onText, attempt: 1 });
+}
+
+async function streamChatTurnAttempt({ config, messages, tools, signal, onText, attempt }) {
   if (!config?.apiKey || !config?.baseUrl || !config?.model) {
     throw Object.assign(new Error(CHAT_ERROR.NOT_CONFIGURED), {
       code: CHAT_ERROR.NOT_CONFIGURED,
     });
   }
   signal?.throwIfAborted();
+  const startedAt = Date.now();
   const sanitizedMessages = sanitizeMessagesForModel(messages, config.model);
   const endpointBase = config.baseUrl.replace(/\/+$/, "");
+  const reasoningEffort = reasoningEffortForTools(config.model, tools, config.reasoningEffort);
+  const preflight = preflightChatRequest({
+    model: config.model,
+    tools,
+    reasoningEffort: config.reasoningEffort,
+  });
+  if (!preflight.ok) {
+    const first = preflight.issues.find((issue) => issue.severity === "error");
+    throw Object.assign(new Error(first.message), {
+      code: first.code,
+      issues: preflight.issues,
+    });
+  }
   const payload = JSON.stringify({
     model: config.model,
     messages: sanitizedMessages,
     tools,
     stream: true,
+    ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
+  });
+  const requestChars = payload.length;
+  const host = redactHost(endpointBase);
+  const logTurn = (fields = {}) => logLlmTurn({
+    model: config.model,
+    host,
+    attempt,
+    requestChars,
+    durationMs: Date.now() - startedAt,
+    contextLimit: config.contextWindow ?? config.maxTokens ?? null,
+    ...fields,
   });
   let response;
+  const connectTimeoutMs =
+    Number(config.connectTimeoutMs) > 0
+      ? Number(config.connectTimeoutMs)
+      : DEFAULT_CONNECT_TIMEOUT_MS;
+  const connectController = new AbortController();
+  const connectTimer = setTimeout(() => connectController.abort(), connectTimeoutMs);
+  const requestSignal =
+    typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function"
+      ? AbortSignal.any([signal, connectController.signal].filter(Boolean))
+      : (signal ?? connectController.signal);
   try {
     response = await fetch(`${endpointBase}/chat/completions`, {
       method: "POST",
       headers: buildChatHeaders(config),
       body: payload,
-      signal,
+      signal: requestSignal,
     });
     // If the local VOO engine restarted and invalidated its in-memory session token,
     // transparently re-handshake once and retry instead of surfacing a 401 failure.
@@ -195,17 +258,35 @@ export async function streamChatTurn({ config, messages, tools, signal, onText }
           method: "POST",
           headers: buildChatHeaders(refreshedConfig),
           body: payload,
-          signal,
+          signal: requestSignal,
         });
       }
     }
   } catch (error) {
+    if (connectController.signal.aborted && !signal?.aborted) {
+      reportStall(
+        buildStallDiagnostic({
+          transport: isLoopbackBaseUrl(endpointBase) ? "local-engine" : "openai-chat",
+          model: config.model,
+          timeoutMs: connectTimeoutMs,
+          startedAt,
+          lastEvent: null,
+          extra: { phase: "connect", host, endpoint: endpointBase },
+        }),
+      );
+      throw Object.assign(new Error("agentStreamStalled"), {
+        code: "agentStreamStalled",
+        details: { connectTimeoutMs },
+      });
+    }
     if (signal?.aborted) throw error;
     const detail = error?.message || String(error);
     throw Object.assign(
       new Error(`Network error calling ${config.model} at ${config.baseUrl}: ${detail}`),
       { code: "agentNetworkError", cause: error, originalMessage: detail },
     );
+  } finally {
+    clearTimeout(connectTimer);
   }
   const nextBalance = creditsBalanceFromResponse(response);
   if (nextBalance !== null && typeof window !== "undefined") {
@@ -222,13 +303,51 @@ export async function streamChatTurn({ config, messages, tools, signal, onText }
     try {
       parsedError = errorDetail ? JSON.parse(errorDetail) : null;
     } catch {}
+    // Carry the server's wait hint so the panel can say how long to back off.
+    const retrySeconds = Number(response.headers?.get?.("retry-after"));
+    const retryAfterMs =
+      Number.isFinite(retrySeconds) && retrySeconds > 0
+        ? retrySeconds * 1000
+        : undefined;
+    // 402 is "no credits left", 403 is "this model has no price": both mean
+    // the account or trial cannot pay for this request, and both answer with
+    // `{ balance, required }`. The provider layer already maps them that way
+    // (provider_credentials.providerErrorCode), and the hint table and error
+    // copy treat modelNotPriced as a credits failure too; only this stream
+    // recognised 402, so an unpriced model read as a generic HTTP error with
+    // no next step and the balance was never cached.
+    const creditsCode = providerErrorCode(parsedError, response.status, true);
     if (
       response.status === 402 ||
+      response.status === 403 ||
       parsedError?.error === "insufficientCredits" ||
-      parsedError?.code === "insufficientCredits"
+      parsedError?.code === "insufficientCredits" ||
+      parsedError?.error === "modelNotPriced" ||
+      parsedError?.code === "modelNotPriced"
     ) {
-      throw Object.assign(new Error("insufficientCredits"), {
-        code: "insufficientCredits",
+      // Keep the server's own answer when it names one of the two credits
+      // codes; anything else on this status falls back to the status meaning.
+      const code =
+        creditsCode === "modelNotPriced" || creditsCode === "insufficientCredits"
+          ? creditsCode
+          : response.status === 403
+            ? "modelNotPriced"
+            : "insufficientCredits";
+      // The body's balance is as authoritative as the header: without it the
+      // balance line keeps claiming credits remain after the server said none
+      // do. The header, when present, has already been reported above.
+      const bodyBalance = creditsBalanceFromPayload(parsedError);
+      if (
+        nextBalance === null &&
+        bodyBalance !== null &&
+        typeof window !== "undefined"
+      ) {
+        window.dispatchEvent(
+          new CustomEvent("voo-credits-balance", { detail: { balance: bodyBalance } }),
+        );
+      }
+      throw Object.assign(new Error(code), {
+        code,
         status: response.status,
         balance: Number.isFinite(Number(parsedError?.balance))
           ? Number(parsedError.balance)
@@ -236,29 +355,118 @@ export async function streamChatTurn({ config, messages, tools, signal, onText }
         required: Number.isFinite(Number(parsedError?.required))
           ? Number(parsedError.required)
           : undefined,
+        retryAfterMs,
       });
     }
     const message = errorDetail
       ? `${CHAT_ERROR.HTTP}: ${response.status} - ${errorDetail}`
       : `${CHAT_ERROR.HTTP}: ${response.status}`;
+    logTurn({ httpStatus: response.status });
     throw Object.assign(new Error(message), {
       code: CHAT_ERROR.HTTP,
       status: response.status,
       details: errorDetail,
+      retryAfterMs,
     });
   }
   let text = "";
   const toolCalls = [];
-  for await (const event of readSseJson(response.body, signal)) {
-    signal?.throwIfAborted();
-    const delta = event.choices?.[0]?.delta;
-    if (!delta) continue;
-    if (typeof delta.content === "string" && delta.content) {
-      text += delta.content;
-      onText?.(text);
+  let finishReason = null;
+  let usage = null;
+  const idleTimeoutMs = Number(config.idleTimeoutMs) > 0 ? Number(config.idleTimeoutMs) : DEFAULT_STREAM_IDLE_TIMEOUT_MS;
+  const idleController = new AbortController();
+  let idleTimer = null;
+  const armIdle = () => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => idleController.abort(), idleTimeoutMs);
+  };
+  const combinedSignal =
+    typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function"
+      ? AbortSignal.any([signal, idleController.signal].filter(Boolean))
+      : signal;
+  let lastEvent = null;
+  armIdle();
+  try {
+    for await (const event of readSseJson(response.body, combinedSignal, armIdle)) {
+      signal?.throwIfAborted();
+      // The proxy reports a dropped stream in-band. Treating it as a normal
+      // end would silently keep truncated text.
+      if (event.error) {
+        throw Object.assign(new Error(String(event.error)), {
+          code: "streamInterrupted",
+        });
+      }
+      const choice = event.choices?.[0];
+      if (choice?.finish_reason) finishReason = choice.finish_reason;
+      if (event.usage) usage = event.usage;
+      const delta = choice?.delta;
+      if (!delta) continue;
+      if (typeof delta.content === "string" && delta.content) {
+        text += delta.content;
+        onText?.(text);
+      }
+      if (Array.isArray(delta.tool_calls)) mergeToolCalls(toolCalls, delta.tool_calls);
+      lastEvent = { type: text.length > 0 ? "text" : "event", at: Date.now() };
     }
-    if (Array.isArray(delta.tool_calls)) mergeToolCalls(toolCalls, delta.tool_calls);
+  } catch (error) {
+    const stalled = idleController.signal.aborted && !signal?.aborted;
+    logTurn({
+      textChars: text.length,
+      toolCallCount: toolCalls.filter(Boolean).length,
+      finishReason,
+      promptTokens: usage?.prompt_tokens ?? null,
+      completionTokens: usage?.completion_tokens ?? null,
+      parseError: stalled ? "agentStreamStalled" : error?.message || String(error),
+      aborted: Boolean(signal?.aborted),
+    });
+    if (stalled) {
+      reportStall(
+        buildStallDiagnostic({
+          transport: isLoopbackBaseUrl(endpointBase) ? "local-engine" : "openai-chat",
+          model: config.model,
+          timeoutMs: idleTimeoutMs,
+          startedAt,
+          lastEvent: lastEvent ?? { type: text.length > 0 ? "text" : "none", at: Date.now() },
+          extra: { phase: "stream", host, endpoint: endpointBase, finishReason, textChars: text.length, toolCallCount: toolCalls.filter(Boolean).length },
+        }),
+      );
+      throw Object.assign(new Error("agentStreamStalled"), {
+        code: "agentStreamStalled",
+        details: { idleTimeoutMs, finishReason },
+      });
+    }
+    if (signal?.aborted) throw error;
+    if (error?.code === "streamInterrupted") throw error;
+    // A dropped connection is a stable condition, not a raw socket message.
+    throw Object.assign(new Error("networkInterrupted"), {
+      code: "networkInterrupted",
+      cause: error,
+    });
+  } finally {
+    if (idleTimer) clearTimeout(idleTimer);
   }
   signal?.throwIfAborted();
+  const turn = {
+    textChars: text.length,
+    toolCallCount: toolCalls.filter(Boolean).length,
+    finishReason,
+    promptTokens: usage?.prompt_tokens ?? null,
+    completionTokens: usage?.completion_tokens ?? null,
+  };
+  const record = logTurn(turn);
+  if (record.outcome === "context_overflow") {
+    throw Object.assign(new Error("agentContextOverflow"), {
+      code: "agentContextOverflow",
+      details: record,
+    });
+  }
+  const retryable =
+    record.outcome === "empty_output" ||
+    // A text-only stream that never finished is a truncated authoring reply:
+    // retry once so the model can emit the tool call that commits the design.
+    (record.outcome === "incomplete_stream" && Array.isArray(tools) && tools.length > 0);
+  if (retryable && attempt === 1 && isLoopbackBaseUrl(endpointBase)) {
+    return streamChatTurnAttempt({ config, messages, tools, signal, onText, attempt: 2 });
+  }
   return { text, toolCalls: toolCalls.filter(Boolean) };
 }

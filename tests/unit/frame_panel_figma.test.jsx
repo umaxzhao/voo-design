@@ -44,6 +44,17 @@ describe("Figma-style frame panel", () => {
     expect(html).toContain('width="16" height="16"');
     expect(html).toContain('viewBox="0 0 24 24"');
     expect(html).toContain('stroke-width="1.5"');
+    // Horizontal and vertical keep just the two boxes; no connector arrow.
+    if (mode === "vertical" || mode === "horizontal") {
+      expect(html.match(/M/g)).toHaveLength(2);
+      // The two bars together must occupy a square silhouette.
+      const rects = [...html.matchAll(/M([\d.]+) ([\d.]+)H([\d.]+)V([\d.]+)H([\d.]+)V([\d.]+)/g)]
+        .map((match) => match.slice(1).map(Number));
+      expect(rects).toHaveLength(2);
+      const width = Math.max(...rects.map(([, , right]) => right)) - Math.min(...rects.map(([left]) => left));
+      const height = Math.max(...rects.map(([, , , bottom]) => bottom)) - Math.min(...rects.map(([, top]) => top));
+      expect(Math.abs(width - height)).toBeLessThan(0.01);
+    }
   });
 
   it("shows one editable W/H pair with Transform before Layout", () => {

@@ -5,6 +5,7 @@ import {
   resolveCornerRadii,
 } from "../editor/scene_model_core.js";
 import { bundledFamilyOf } from "../editor/font_loader.js";
+import { applyTextTransform } from "../editor/text_fidelity.js";
 const DRAWING_NS = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const PRESENTATION_NS =
   "http://schemas.openxmlformats.org/presentationml/2006/main";
@@ -82,9 +83,25 @@ function textBoldWeight(node) {
   return Number.isFinite(numeric) && numeric >= 550 ? 1 : 0;
 }
 
+/** Native group shape: hierarchy, rotation and absolute child coordinates. */
+export function groupXml(id, node, scale, children) {
+  const degrees = Number(node.rotation) || 0;
+  const normalized = ((degrees % 360) + 360) % 360;
+  const rot = normalized ? ` rot="${Math.round(normalized * 60000)}"` : "";
+  const x = Math.round(node.x * scale);
+  const y = Math.round(node.y * scale);
+  const width = Math.round(node.width * scale);
+  const height = Math.round(node.height * scale);
+  return `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="${id}" name="${xmlText(node.name ?? "Group")}"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm${rot}><a:off x="${x}" y="${y}"/><a:ext cx="${width}" cy="${height}"/><a:chOff x="${x}" y="${y}"/><a:chExt cx="${width}" cy="${height}"/></a:xfrm></p:grpSpPr>${children}</p:grpSp>`;
+}
+
 function transform(node, scale) {
-  const rotation = node.rotation
-    ? ` rot="${Math.round(node.rotation * 60000)}"`
+  // DrawingML `rot` is clockwise in 60000ths of a degree, like the canvas
+  // rotation, but only accepts the normalised 0..360 range.
+  const degrees = Number(node.rotation) || 0;
+  const normalized = ((degrees % 360) + 360) % 360;
+  const rotation = normalized
+    ? ` rot="${Math.round(normalized * 60000)}"`
     : "";
   const isImage = node?.kind === "image";
   const flipH = !isImage && (node.flipH || node.flipX) ? ' flipH="1"' : "";
@@ -383,7 +400,10 @@ export function lineXml(node, scale, isShape = true) {
   const cap = strokeCapAttr(node);
   const align = resolveStrokeAlign(node);
   const algnAttr = ` algn="${align === "inside" ? "in" : "ctr"}"`;
-  const fill = solidFill(node.stroke, node.opacity ?? 1);
+  const fill = solidFill(
+    node.stroke,
+    (node.opacity ?? 1) * (node.strokeOpacity ?? 1),
+  );
   const dash = strokeDashXml(node.strokeDash);
   const join = strokeJoinXml(node);
   const arrows = arrowEndsXml(node);
@@ -492,10 +512,58 @@ export function shapeGeometryXml(node, scale) {
   return rectGeometryXml(node, scale);
 }
 
+/** Linear and radial gradients map onto DrawingML; conic has no equivalent. */
+function gradientXml(node) {
+  const gradient = node.gradient;
+  if (!gradient || !Array.isArray(gradient.stops) || !gradient.stops.length) {
+    return null;
+  }
+  if (gradient.type !== "linear" && gradient.type !== "radial") return null;
+  const alpha = (node.opacity ?? 1) * (node.fillOpacity ?? 1);
+  const stops = [];
+  for (const stop of gradient.stops) {
+    const color = parseColor(stop.color);
+    if (!color) return null;
+    const a = color.alpha * ((stop.opacity ?? 100) / 100) * alpha;
+    const alphaXml = a < 1 ? `<a:alpha val="${Math.round(a * 100000)}"/>` : "";
+    const pos = Math.round(Math.max(0, Math.min(100, stop.position ?? 0)) * 1000);
+    stops.push(`<a:gs pos="${pos}"><a:srgbClr val="${color.hex}">${alphaXml}</a:srgbClr></a:gs>`);
+  }
+  const list = `<a:gsLst>${stops.join("")}</a:gsLst>`;
+  if (gradient.type === "linear") {
+    // CSS 0deg points up; DrawingML 0 points right, both clockwise.
+    const degrees = (((Number(gradient.angle ?? 180) - 90) % 360) + 360) % 360;
+    return `<a:gradFill rotWithShape="1">${list}<a:lin ang="${Math.round(degrees * 60000)}" scaled="0"/></a:gradFill>`;
+  }
+  const geometry = gradient.geometry ?? {};
+  const cx = Math.max(0, Math.min(100, geometry.centerX ?? 50));
+  const cy = Math.max(0, Math.min(100, geometry.centerY ?? 50));
+  return `<a:gradFill rotWithShape="1">${list}<a:path path="circle"><a:fillToRect l="${Math.round(cx * 1000)}" t="${Math.round(cy * 1000)}" r="${Math.round((100 - cx) * 1000)}" b="${Math.round((100 - cy) * 1000)}"/></a:path></a:gradFill>`;
+}
+
 export function shapeXml(id, node, scale) {
   const geometryXml = shapeGeometryXml(node, scale);
   const stroke = lineXml(node, scale, true);
-  return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${xmlText(node.name ?? node.kind)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${transform(node, scale)}${geometryXml}${solidFill(node.fill, node.opacity ?? 1)}${stroke}</p:spPr></p:sp>`;
+  const shadow = effectListXml(node.shadow ?? node.effects?.shadow, scale);
+  const fill =
+    gradientXml(node) ??
+    solidFill(node.fill, (node.opacity ?? 1) * (node.fillOpacity ?? 1));
+  return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${xmlText(node.name ?? node.kind)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${transform(node, scale)}${geometryXml}${fill}${stroke}${shadow}</p:spPr></p:sp>`;
+}
+
+/** Drop shadow as native DrawingML; distance and direction come from the offset. */
+function effectListXml(shadow, scale) {
+  if (!shadow?.enabled) return "";
+  const color = parseColor(shadow.color) ?? { hex: "000000", alpha: 1 };
+  const alpha = color.alpha * ((shadow.opacity ?? 100) / 100);
+  const dx = Number(shadow.offsetX) || 0;
+  const dy = Number(shadow.offsetY) || 0;
+  const dist = Math.round(Math.hypot(dx, dy) * scale);
+  const degrees = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+  const dir = Math.round(degrees * 60000);
+  const blur = Math.round((Number(shadow.blur) || 0) * scale);
+  const colorXml = `<a:srgbClr val="${color.hex}">${alpha < 1 ? `<a:alpha val="${Math.round(alpha * 100000)}"/>` : ""}</a:srgbClr>`;
+  return `<a:effectLst><a:outerShdw blurRad="${blur}" dist="${dist}" dir="${dir}" rotWithShape="0">${colorXml}</a:outerShdw></a:effectLst>`;
 }
 
 export function resolvePptxTypeface(fontStack) {
@@ -514,7 +582,12 @@ export function resolvePptxTypeface(fontStack) {
 }
 
 export function textXml(id, node, scale) {
-  const color = solidFill(node.fill, node.opacity ?? 1);
+  const color =
+    gradientXml(node) ??
+    solidFill(
+      node.fill,
+      (node.opacity ?? 1) * (node.fillOpacity ?? 1),
+    );
   const fontSize = Math.max(
     100,
     Math.round(((node.fontSize * scale) / 12700) * 100),
@@ -529,15 +602,30 @@ export function textXml(id, node, scale) {
     node.letterSpacing != null && node.letterSpacing !== 0
       ? ` spc="${Math.round(((node.letterSpacing * scale) / 12700) * 100)}"`
       : "";
-  const runProperties = `<a:rPr sz="${fontSize}" b="${textBoldWeight(node)}" i="${node.italic ? 1 : 0}"${node.underline ? ' u="sng"' : ""}${spacing} dirty="0">${color}<a:latin typeface="${face}"/><a:ea typeface="${face}"/></a:rPr>`;
-  const paragraphs = String(node.text ?? "")
+  const baseline =
+    Number.isFinite(node.baselineShift) && node.baselineShift !== 0 && node.fontSize > 0
+      ? ` baseline="${Math.round((node.baselineShift / node.fontSize) * 100000)}"`
+      : "";
+  const highlight =
+    node.highlight && parseColor(node.highlight)
+      ? `<a:highlight><a:srgbClr val="${parseColor(node.highlight).hex}"/></a:highlight>`
+      : "";
+  const textStroke =
+    node.stroke && node.strokeWidth > 0 && parseColor(node.stroke)
+      ? `<a:ln w="${Math.round(node.strokeWidth * scale)}">${solidFill(node.stroke, node.strokeOpacity ?? 1)}</a:ln>`
+      : "";
+  const runProperties = `<a:rPr sz="${fontSize}" b="${textBoldWeight(node)}" i="${node.italic ? 1 : 0}"${node.underline ? ' u="sng"' : ""}${baseline}${spacing} dirty="0">${color}${highlight}${textStroke}${effectListXml(node.shadow, scale)}<a:latin typeface="${face}"/><a:ea typeface="${face}"/></a:rPr>`;
+  const paragraphs = applyTextTransform(
+    String(node.text ?? ""),
+    node.textTransform,
+  )
     .split(/\r\n|\r|\n/)
     .map(
       (line) =>
         `<a:p><a:pPr algn="${align}"><a:lnSpc><a:spcPct val="${linePercent}"/></a:lnSpc></a:pPr><a:r>${runProperties}<a:t xml:space="preserve">${xmlText(line)}</a:t></a:r><a:endParaRPr sz="${fontSize}"/></a:p>`,
     )
     .join("");
-  return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${xmlText(node.name ?? node.text)}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${transform(node, scale)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="${node.boxWidth > 0 ? "square" : "none"}" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"/><a:lstStyle/>${paragraphs}</p:txBody></p:sp>`;
+  return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${xmlText(node.name ?? node.text)}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${transform(node, scale)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="${node.boxWidth > 0 ? "square" : "none"}"${node.direction === "vertical" ? ' vert="eaVert"' : ""} lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"/><a:lstStyle/>${paragraphs}</p:txBody></p:sp>`;
 }
 
 export function pictureXml(id, node, relationshipId, scale, sourceRect = null) {
@@ -554,7 +642,8 @@ export function pictureXml(id, node, relationshipId, scale, sourceRect = null) {
       ? solidFill(node.fill, node.opacity ?? 1)
       : "";
   const strokeXml = lineXml(node, scale, false);
-  return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${xmlText(node.name ?? "Image")}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${relationshipId}">${alpha}</a:blip>${cropXml}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${transform(node, scale)}${geometryXml}${fillXml}${strokeXml}</p:spPr></p:pic>`;
+  const shadowXml = effectListXml(node.shadow ?? node.effects?.shadow, scale);
+  return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${xmlText(node.name ?? "Image")}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${relationshipId}">${alpha}</a:blip>${cropXml}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${transform(node, scale)}${geometryXml}${fillXml}${strokeXml}${shadowXml}</p:spPr></p:pic>`;
 }
 
 export function slideXml(shapes, background) {

@@ -70,6 +70,38 @@ describe("auto layout alignment controls", () => {
       expect(child.y).toBe(90);
     },
   );
+
+  it.each(["horizontal", "vertical"])(
+    "centers every line of the selected %s alignment glyph",
+    (direction) => {
+      const frame = {
+        id: "frame",
+        kind: "group",
+        isFrame: true,
+        x: 0,
+        y: 0,
+        width: 200,
+        height: 100,
+        autoLayout: {
+          direction,
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 0,
+          padding: 0,
+          widthMode: "fixed",
+          heightMode: "fixed",
+        },
+      };
+      const tree = AutoLayoutFields({ object: frame, editAndCommit: vi.fn(), hideDirection: true, hideSizing: true });
+      const path = descendants(tree).find((element) => element.type === "path");
+      expect(path).toBeDefined();
+      const segments = direction === "horizontal"
+        ? [...path.props.d.matchAll(/M\d+ (\d+)v(\d+)/g)].map((match) => Number(match[1]) + Number(match[2]) / 2)
+        : [...path.props.d.matchAll(/M(\d+) \d+h(\d+)/g)].map((match) => Number(match[1]) + Number(match[2]) / 2);
+      expect(segments).toHaveLength(3);
+      expect(new Set(segments)).toEqual(new Set([8]));
+    },
+  );
 });
 
 it("keeps an absolute child in place and rejoins flow on the next click", () => {

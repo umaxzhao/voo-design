@@ -16,6 +16,8 @@
  */
 
 import { base64ToBytes, bytesToBase64 } from "../../shared/base64.js";
+import { NEUTRAL_ADJUSTMENTS } from "../editor/scene_doc_factory.js";
+import { isDefaultAdjustments } from "../editor/scene_model_core.js";
 
 export const VOO_BINARY_MAGIC = "VOOBIN01";
 const MAGIC_BYTES = new TextEncoder().encode(VOO_BINARY_MAGIC);
@@ -53,9 +55,168 @@ function assetBytes(id, value) {
   throw new Error(`voo-asset-unsupported:${id}`);
 }
 
+/**
+ * The focused page is spread into the document root, so its node array is
+ * serialized twice in the header. Write it once (at the root); decode restores
+ * the page reference. Only an identical array is dropped, never equal content.
+ */
+function withoutDuplicatedPageNodes(envelope) {
+  const document = envelope?.document;
+  if (!Array.isArray(document?.pages) || !Array.isArray(document.nodes)) return envelope;
+  let changed = false;
+  const pages = document.pages.map((page) => {
+    if (!page?.sceneDoc || page.sceneDoc.nodes !== document.nodes) return page;
+    const { nodes, ...sceneDoc } = page.sceneDoc;
+    changed = true;
+    return { ...page, sceneDoc };
+  });
+  // Version 3 marks a header whose focused page shares the root node array.
+  // A decoder that only knows versions 1-2 rejects it instead of opening an
+  // empty focused page; this decoder restores the reference below.
+  return changed
+    ? { ...envelope, version: Math.max(Number(envelope.version) || 0, 3), document: { ...document, pages } }
+    : envelope;
+}
+
+/**
+ * Restores a page whose node array was deduplicated at write time. Files that
+ * carry their own page nodes (all older files) are untouched.
+ */
+function withRestoredPageNodes(envelope) {
+  const document = envelope?.document;
+  if (!Array.isArray(document?.pages) || !Array.isArray(document.nodes)) return envelope;
+  let changed = false;
+  const pages = document.pages.map((page) => {
+    const sceneDoc = page?.sceneDoc;
+    if (!sceneDoc || typeof sceneDoc !== "object" || Object.hasOwn(sceneDoc, "nodes")) return page;
+    changed = true;
+    return { ...page, sceneDoc: { ...sceneDoc, nodes: document.nodes } };
+  });
+  return changed ? { ...envelope, document: { ...document, pages } } : envelope;
+}
+
 /** The asset map of an envelope: `assets` for v2, `images` for v1. */
 function assetMapOf(vooFile) {
   return vooFile.version === 1 ? vooFile.images ?? {} : vooFile.assets ?? {};
+}
+
+const isNeutralAdjustments = (value) =>
+  value === NEUTRAL_ADJUSTMENTS || isDefaultAdjustments(value);
+
+/** Bound on the per-document exception list; beyond it the list stays as-is. */
+const MAX_ABSENT_NODES = 512;
+
+/**
+ * Strips neutral adjustment trees from one node list. Nodes that never had an
+ * adjustments field are recorded as exceptions so decode can leave them
+ * exactly as they were; the marker is the list of their indices.
+ */
+function stripNodeList(nodes, cache) {
+  if (cache.has(nodes)) return cache.get(nodes);
+  let omitted = 0;
+  const absent = [];
+  const next = nodes.map((node, index) => {
+    if (!node || node.adjustments === undefined) {
+      absent.push(index);
+      return node;
+    }
+    if (!isNeutralAdjustments(node.adjustments)) return node;
+    const { adjustments, ...rest } = node;
+    omitted += 1;
+    return rest;
+  });
+  const result =
+    omitted > 0 && absent.length <= MAX_ABSENT_NODES
+      ? { nodes: next, absent }
+      : { nodes, absent: null };
+  cache.set(nodes, result);
+  return result;
+}
+
+function restoreNodeList(nodes, absent, cache) {
+  if (cache.has(nodes)) return cache.get(nodes);
+  const keepAbsent = new Set(absent);
+  let restored = false;
+  const next = nodes.map((node, index) => {
+    if (!node || keepAbsent.has(index) || node.adjustments !== undefined) return node;
+    restored = true;
+    const out = {};
+    let inserted = false;
+    for (const key of Object.keys(node)) {
+      out[key] = node[key];
+      if (key === "clipTo") {
+        out.adjustments = NEUTRAL_ADJUSTMENTS;
+        inserted = true;
+      }
+    }
+    if (!inserted) out.adjustments = NEUTRAL_ADJUSTMENTS;
+    return out;
+  });
+  const result = restored ? next : nodes;
+  cache.set(nodes, result);
+  return result;
+}
+
+/**
+ * Drops neutral adjustment trees from the nodes before writing. They are the
+ * bulk of a large document's JSON and carry no signal; `deserialiseDocument`
+ * (and decodeVooBinary below) restores the default for a missing field. Each
+ * changed document records the nodes it did not touch, so decode restores
+ * exactly what was written, and page scene copies (draft snapshots) are
+ * walked as well.
+ */
+function withoutNeutralAdjustments(document) {
+  const cache = new Map();
+  const strip = (value) => {
+    if (!value || typeof value !== "object") return value;
+    let next = value;
+    if (Array.isArray(value.nodes)) {
+      const { nodes, absent } = stripNodeList(value.nodes, cache);
+      if (absent) next = { ...next, nodes, adjustmentsOmitted: absent };
+    }
+    if (Array.isArray(value.pages)) {
+      const pages = value.pages.map(strip);
+      if (pages.some((page, index) => page !== value.pages[index])) next = { ...next, pages };
+    }
+    // A page carries its scene as `sceneDoc` (or an older `document` key).
+    for (const key of ["sceneDoc", "document"]) {
+      if (value[key] && typeof value[key] === "object") {
+        const mapped = strip(value[key]);
+        if (mapped !== value[key]) next = { ...next, [key]: mapped };
+      }
+    }
+    return next;
+  };
+  return strip(document);
+}
+
+/**
+ * Puts the neutral adjustment tree back on documents written without it and
+ * removes the marker. The key is inserted where the node factories put it
+ * (after `clipTo`) so the decoded document serialises to the same bytes.
+ */
+function withNeutralAdjustments(document) {
+  const cache = new Map();
+  const restore = (value) => {
+    if (!value || typeof value !== "object") return value;
+    let next = value;
+    if (Array.isArray(value.adjustmentsOmitted) && Array.isArray(value.nodes)) {
+      const { adjustmentsOmitted, ...rest } = value;
+      next = { ...rest, nodes: restoreNodeList(value.nodes, adjustmentsOmitted, cache) };
+    }
+    if (Array.isArray(next.pages)) {
+      const pages = next.pages.map(restore);
+      if (pages.some((page, index) => page !== next.pages[index])) next = { ...next, pages };
+    }
+    for (const key of ["sceneDoc", "document"]) {
+      if (next[key] && typeof next[key] === "object") {
+        const mapped = restore(next[key]);
+        if (mapped !== next[key]) next = { ...next, [key]: mapped };
+      }
+    }
+    return next;
+  };
+  return restore(document);
 }
 
 /**
@@ -65,7 +226,7 @@ function assetMapOf(vooFile) {
  * @returns {Uint8Array}
  */
 export function encodeVooBinary(vooFile) {
-  const envelope = { ...vooFile };
+  const envelope = { ...withoutDuplicatedPageNodes(vooFile) };
   const { preview } = envelope;
   delete envelope.assets;
   delete envelope.images;
@@ -84,7 +245,11 @@ export function encodeVooBinary(vooFile) {
   }
 
   const header = new TextEncoder().encode(
-    JSON.stringify({ ...envelope, assetIndex: index }),
+    JSON.stringify({
+      ...envelope,
+      document: withoutNeutralAdjustments(envelope.document),
+      assetIndex: index,
+    }),
   );
   const out = new Uint8Array(PAYLOAD_PREFIX_BYTES + header.length + payloadBytes);
   out.set(MAGIC_BYTES, 0);
@@ -110,7 +275,14 @@ export function decodeVooBinary(bytes) {
   );
   const payloadStart = PAYLOAD_PREFIX_BYTES + headerLength;
   const header = JSON.parse(new TextDecoder().decode(bytes.subarray(PAYLOAD_PREFIX_BYTES, payloadStart)));
-  const { assetIndex, ...envelope } = header;
+  const { assetIndex, ...stored } = header;
+  // Restore the omitted adjustment trees before a deduplicated page is
+  // re-pointed at the root node array: the page must reference the restored
+  // nodes, not the stripped ones.
+  const envelope = withRestoredPageNodes({
+    ...stored,
+    document: withNeutralAdjustments(stored.document),
+  });
 
   const assets = {};
   let preview = null;
@@ -124,5 +296,10 @@ export function decodeVooBinary(bytes) {
   }
 
   const assetKey = envelope.version === 1 ? "images" : "assets";
-  return { ...envelope, [assetKey]: assets, ...(preview ? { preview } : {}) };
+  return {
+    ...envelope,
+    document: envelope.document,
+    [assetKey]: assets,
+    ...(preview ? { preview } : {}),
+  };
 }

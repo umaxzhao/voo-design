@@ -5,7 +5,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createLocalEngineServer } from "../../electron/local_engine_server.js";
+import { createLocalEngineServer, listSdServerLoras, sdServerLoraDir } from "../../electron/local_engine_server.js";
 import {
   createLocalEngineManager,
   registerLocalEngineIpc,
@@ -35,6 +35,12 @@ async function startRangeFileServer(payloadBuffer) {
     if (range && /^bytes=(\d+)-(\d*)$/.test(range)) {
       const [, startStr, endStr] = /^bytes=(\d+)-(\d*)$/.exec(range);
       const start = Number(startStr);
+      if (start >= payloadBuffer.length) {
+        res.statusCode = 416;
+        res.setHeader("Content-Range", `bytes */${payloadBuffer.length}`);
+        res.end();
+        return;
+      }
       const end = endStr ? Math.min(payloadBuffer.length - 1, Number(endStr)) : payloadBuffer.length - 1;
       const slice = payloadBuffer.subarray(start, end + 1);
       res.statusCode = 206;
@@ -53,6 +59,54 @@ async function startRangeFileServer(payloadBuffer) {
   return { url: `http://127.0.0.1:${port}/model.bin`, requests };
 }
 
+async function startSlowRangeFileServer(payloadBuffer, holdMs = 400) {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    requests.push({ range: req.headers.range ?? null });
+    const range = req.headers.range;
+    const match = range && /^bytes=(\d+)-/.exec(range);
+    const start = match ? Number(match[1]) : 0;
+    if (start >= payloadBuffer.length) {
+      res.statusCode = 416;
+      res.setHeader("Content-Range", `bytes */${payloadBuffer.length}`);
+      res.end();
+      return;
+    }
+    const slice = payloadBuffer.subarray(start);
+    res.statusCode = range ? 206 : 200;
+    if (range) {
+      res.setHeader("Content-Range", `bytes ${start}-${payloadBuffer.length - 1}/${payloadBuffer.length}`);
+    }
+    res.setHeader("Content-Length", slice.length);
+    const first = slice.subarray(0, Math.min(200, slice.length));
+    res.write(first);
+    setTimeout(() => {
+      try {
+        res.end(slice.subarray(first.length));
+      } catch {
+        // client cancelled
+      }
+    }, holdMs);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  cleanups.push(() => new Promise((resolve) => server.close(() => resolve())));
+  return { url: `http://127.0.0.1:${port}/model.bin`, requests };
+}
+
+async function startTruncatedFileServer(payloadBuffer) {
+  const server = http.createServer((req, res) => {
+    res.statusCode = 200;
+    res.setHeader("Content-Length", payloadBuffer.length);
+    res.write(payloadBuffer.subarray(0, Math.floor(payloadBuffer.length / 2)));
+    setTimeout(() => res.destroy(), 10);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  cleanups.push(() => new Promise((resolve) => server.close(() => resolve())));
+  return { url: `http://127.0.0.1:${port}/model.bin` };
+}
+
 afterEach(async () => {
   while (cleanups.length > 0) {
     const fn = cleanups.pop();
@@ -61,6 +115,18 @@ afterEach(async () => {
 });
 
 describe("VOO Local Engine unified daemon", () => {
+  it("discovers LoRA files in the shared sd-server folder", () => {
+    const root = makeTempDir();
+    const dir = sdServerLoraDir(root);
+    expect(dir).toBe(path.join(root, "sd-server", "loras"));
+    expect(listSdServerLoras(root)).toEqual([]);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "zeta.safetensors"), "");
+    fs.writeFileSync(path.join(dir, "alpha.gguf"), "");
+    fs.writeFileSync(path.join(dir, "notes.txt"), "");
+    fs.mkdirSync(path.join(dir, "nested.pt"));
+    expect(listSdServerLoras(root)).toEqual(["alpha.gguf", "zeta.safetensors"]);
+  });
   it("prioritizes case-accurate /Volumes/TD/env/Hunyuan3D-Swift/bin/hy3d while keeping lowercase fallback", () => {
     expect(HY3D_DEFAULT_BINARY_CANDIDATES[0]).toBe("/Volumes/TD/env/Hunyuan3D-Swift/bin/hy3d");
     expect(HY3D_DEFAULT_BINARY_CANDIDATES).toContain("/Volumes/TD/env/hunyuan3d-swift/bin/hy3d");
@@ -296,12 +362,436 @@ describe("VOO Local Engine unified daemon", () => {
     expect(fs.existsSync(partPath)).toBe(false);
   });
 
+  it("rejects a truncated download, removes it, and allows a retry", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const payload = Buffer.from("VOO-TRUNCATED-DOWNLOAD-PAYLOAD-0123456789".repeat(32));
+    const expectedSha = crypto.createHash("sha256").update(payload).digest("hex");
+    const truncated = await startTruncatedFileServer(payload);
+
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+
+    const installRes = await fetch(`${started.endpoint}/models/rustorizer/install`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.token}`,
+      },
+      body: JSON.stringify({ sourceUrl: truncated.url, expectedSha256: expectedSha }),
+    });
+    expect(installRes.status).toBe(202);
+
+    let progress;
+    for (let i = 0; i < 200; i += 1) {
+      const pRes = await fetch(`${started.endpoint}/models/rustorizer/progress`);
+      progress = (await pRes.json()).progress;
+      if (progress.status !== "downloading") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(progress.status).toBe("failed");
+    expect(progress.error).toContain("download_incomplete");
+    expect(progress.error).toContain("retry");
+    expect(progress.retryable).toBe(true);
+
+    const finalPath = path.join(modelsRoot, "assets", "rustorizer.wasm");
+    expect(fs.existsSync(finalPath)).toBe(false);
+    expect(fs.existsSync(`${finalPath}.part`)).toBe(false);
+
+    // Retry against a complete source succeeds.
+    const complete = await startRangeFileServer(payload);
+    const retryRes = await fetch(`${started.endpoint}/models/rustorizer/install`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.token}`,
+      },
+      body: JSON.stringify({ sourceUrl: complete.url, expectedSha256: expectedSha }),
+    });
+    expect(retryRes.status).toBe(202);
+    let retryProgress;
+    for (let i = 0; i < 60; i += 1) {
+      const pRes = await fetch(`${started.endpoint}/models/rustorizer/progress`);
+      retryProgress = (await pRes.json()).progress;
+      if (retryProgress.status !== "downloading") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(retryProgress.status).toBe("completed");
+    expect(fs.readFileSync(finalPath).equals(payload)).toBe(true);
+  });
+
+  it("rejects a corrupted GGUF with a valid length, removes it, and allows a retry", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const ggufHeader = (tensorCount) => {
+      const header = Buffer.alloc(24);
+      header.write("GGUF", 0, "ascii");
+      header.writeUInt32LE(3, 4);
+      header.writeBigUInt64LE(BigInt(tensorCount), 8);
+      header.writeBigUInt64LE(0n, 16);
+      return header;
+    };
+    const corrupt = ggufHeader(1); // claims a tensor table the file lacks
+    const valid = ggufHeader(0);
+    const corruptSource = await startRangeFileServer(corrupt);
+
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    const modelId = "qwen4-35b-a3b-iq4xs";
+    const dest = path.join(
+      modelsRoot,
+      "llama-server",
+      modelId,
+      "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+    );
+    const install = (sourceUrl) =>
+      fetch(`${started.endpoint}/models/${modelId}/install`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${started.token}`,
+        },
+        body: JSON.stringify({ sourceUrl, autoInstallRuntime: false }),
+      });
+    const waitProgress = async () => {
+      let progress;
+      for (let i = 0; i < 200; i += 1) {
+        const res = await fetch(`${started.endpoint}/models/${modelId}/progress`);
+        progress = (await res.json()).progress;
+        if (progress.status !== "downloading") break;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      return progress;
+    };
+
+    expect((await install(corruptSource.url)).status).toBe(202);
+    const failed = await waitProgress();
+    expect(failed.status).toBe("failed");
+    expect(failed.error).toContain("download_corrupt");
+    expect(failed.retryable).toBe(true);
+    expect(fs.existsSync(dest)).toBe(false);
+
+    // The retry with a valid GGUF header succeeds and keeps the file.
+    const validSource = await startRangeFileServer(valid);
+    expect((await install(validSource.url)).status).toBe(202);
+    const retried = await waitProgress();
+    expect(retried.status).toBe("completed");
+    expect(fs.existsSync(dest)).toBe(true);
+    expect(fs.readFileSync(dest).equals(valid)).toBe(true);
+  });
+
+  it("resumes a partial .part from disk in a fresh engine instance", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const payload = Buffer.from("RESTART-RESUME-PAYLOAD-".repeat(64));
+    const expectedSha = crypto.createHash("sha256").update(payload).digest("hex");
+    const half = Math.floor(payload.length / 2);
+    const assetsDir = path.join(modelsRoot, "assets");
+    fs.mkdirSync(assetsDir, { recursive: true });
+    // A previous process died after writing half the file.
+    fs.writeFileSync(path.join(assetsDir, "rustorizer.wasm.part"), payload.subarray(0, half));
+
+    const source = await startRangeFileServer(payload);
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    const installRes = await fetch(`${started.endpoint}/models/rustorizer/install`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.token}`,
+      },
+      body: JSON.stringify({ sourceUrl: source.url, expectedSha256: expectedSha }),
+    });
+    expect(installRes.status).toBe(202);
+    let progress;
+    for (let i = 0; i < 200; i += 1) {
+      progress = (await (await fetch(`${started.endpoint}/models/rustorizer/progress`)).json()).progress;
+      if (progress.status !== "downloading") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(progress.status).toBe("completed");
+    expect(progress.resumedFromBytes).toBe(half);
+    expect(source.requests[0].range).toBe(`bytes=${half}-`);
+    expect(fs.readFileSync(path.join(assetsDir, "rustorizer.wasm")).equals(payload)).toBe(true);
+  });
+
+  it("discards a corrupt .part instead of promoting it", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const payload = Buffer.from("CORRUPT-PART-PAYLOAD-".repeat(64));
+    const expectedSha = crypto.createHash("sha256").update(payload).digest("hex");
+    const half = Math.floor(payload.length / 2);
+    const assetsDir = path.join(modelsRoot, "assets");
+    fs.mkdirSync(assetsDir, { recursive: true });
+    fs.writeFileSync(path.join(assetsDir, "rustorizer.wasm.part"), Buffer.alloc(half, 7));
+
+    const source = await startRangeFileServer(payload);
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    await fetch(`${started.endpoint}/models/rustorizer/install`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.token}`,
+      },
+      body: JSON.stringify({ sourceUrl: source.url, expectedSha256: expectedSha }),
+    });
+    let progress;
+    for (let i = 0; i < 200; i += 1) {
+      progress = (await (await fetch(`${started.endpoint}/models/rustorizer/progress`)).json()).progress;
+      if (progress.status !== "downloading") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(progress.status).toBe("failed");
+    expect(progress.error).toBe("checksum_mismatch");
+    expect(fs.existsSync(path.join(assetsDir, "rustorizer.wasm"))).toBe(false);
+    expect(fs.existsSync(path.join(assetsDir, "rustorizer.wasm.part"))).toBe(false);
+  });
+
+  it("redownloads when a .part is longer than the source file", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const payload = Buffer.from("OVERSIZED-PART-PAYLOAD-".repeat(64));
+    const assetsDir = path.join(modelsRoot, "assets");
+    fs.mkdirSync(assetsDir, { recursive: true });
+    fs.writeFileSync(path.join(assetsDir, "rustorizer.wasm.part"), Buffer.alloc(payload.length + 16, 9));
+    const expectedSha = crypto.createHash("sha256").update(payload).digest("hex");
+
+    const source = await startRangeFileServer(payload);
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    await fetch(`${started.endpoint}/models/rustorizer/install`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.token}`,
+      },
+      body: JSON.stringify({ sourceUrl: source.url, expectedSha256: expectedSha }),
+    });
+    let progress;
+    for (let i = 0; i < 200; i += 1) {
+      progress = (await (await fetch(`${started.endpoint}/models/rustorizer/progress`)).json()).progress;
+      if (progress.status !== "downloading") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(progress.error).toBe(null);
+    expect(progress.status).toBe("completed");
+    expect(source.requests[0].range).toBe(`bytes=${payload.length + 16}-`);
+    expect(source.requests.at(-1).range).toBeNull();
+    expect(fs.readFileSync(path.join(assetsDir, "rustorizer.wasm")).equals(payload)).toBe(true);
+  });
+
+  it("keeps the .part on pause and resumes from it on the next download", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const payload = Buffer.from("CANCEL-RESUME-PAYLOAD-".repeat(200));
+    const expectedSha = crypto.createHash("sha256").update(payload).digest("hex");
+    const slow = await startSlowRangeFileServer(payload);
+
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    const auth = { "Content-Type": "application/json", Authorization: `Bearer ${started.token}` };
+    const install = (sourceUrl) =>
+      fetch(`${started.endpoint}/models/rustorizer/install`, {
+        method: "POST",
+        headers: auth,
+        body: JSON.stringify({ sourceUrl, expectedSha256: expectedSha }),
+      });
+    const progress = async () =>
+      (await (await fetch(`${started.endpoint}/models/rustorizer/progress`)).json()).progress;
+
+    expect((await install(slow.url)).status).toBe(202);
+    const partPath = path.join(modelsRoot, "assets", "rustorizer.wasm.part");
+    for (let i = 0; i < 200 && !(fs.existsSync(partPath) && fs.statSync(partPath).size > 0); i += 1) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(fs.statSync(partPath).size).toBeGreaterThan(0);
+
+    const pauseRes = await fetch(`${started.endpoint}/models/rustorizer/pause`, {
+      method: "POST",
+      headers: auth,
+    });
+    expect(pauseRes.status).toBe(200);
+    for (let i = 0; i < 100 && (await progress()).status === "downloading"; i += 1) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect((await progress()).status).toBe("paused");
+    const keptBytes = fs.statSync(partPath).size;
+    expect(keptBytes).toBeGreaterThan(0);
+
+    // The next install resumes at the kept offset instead of starting over.
+    const complete = await startRangeFileServer(payload);
+    expect((await install(complete.url)).status).toBe(202);
+    let finalProgress;
+    for (let i = 0; i < 200; i += 1) {
+      finalProgress = await progress();
+      if (finalProgress.status !== "downloading") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(finalProgress.status).toBe("completed");
+    expect(complete.requests[0].range).toBe(`bytes=${keptBytes}-`);
+    expect(fs.readFileSync(path.join(modelsRoot, "assets", "rustorizer.wasm")).equals(payload)).toBe(true);
+  });
+
+  it("discards the .part on cancel", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const payload = Buffer.from("CANCEL-DISCARD-PAYLOAD-".repeat(200));
+    const slow = await startSlowRangeFileServer(payload);
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    const auth = { "Content-Type": "application/json", Authorization: `Bearer ${started.token}` };
+    const partPath = path.join(modelsRoot, "assets", "rustorizer.wasm.part");
+    await fetch(`${started.endpoint}/models/rustorizer/install`, {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ sourceUrl: slow.url }),
+    });
+    for (let i = 0; i < 200 && !(fs.existsSync(partPath) && fs.statSync(partPath).size > 0); i += 1) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(fs.statSync(partPath).size).toBeGreaterThan(0);
+    await fetch(`${started.endpoint}/models/rustorizer/cancel`, { method: "POST", headers: auth });
+    for (let i = 0; i < 100 && fs.existsSync(partPath); i += 1) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(fs.existsSync(partPath)).toBe(false);
+    expect(fs.existsSync(path.join(modelsRoot, "assets", "rustorizer.wasm"))).toBe(false);
+  });
+
+  it("reports a deleted model as not installed so it can be downloaded again", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const dir = path.join(modelsRoot, "llama-server", "qwen4-35b-a3b-iq4xs");
+    fs.mkdirSync(dir, { recursive: true });
+    const shard = path.join(dir, "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf");
+    fs.writeFileSync(shard, "");
+    fs.truncateSync(shard, 100 * 1024 ** 3);
+    const server = createLocalEngineServer({ port: 0, stateDir, modelsRoot });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    const readModel = async () => {
+      const body = await (await fetch(`${started.endpoint}/models`)).json();
+      return body.models.find((model) => model.id === "qwen4-35b-a3b-iq4xs");
+    };
+    expect((await readModel()).installed).toBe(true);
+    const del = await fetch(`${started.endpoint}/models/qwen4-35b-a3b-iq4xs`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${started.token}` },
+    });
+    expect(del.status).toBe(200);
+    const after = await readModel();
+    expect(after.installed).toBe(false);
+    expect(after.status).toBe("downloadable");
+    // The row is downloadable again (the actual re-download path is covered above).
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(shard, "");
+    fs.truncateSync(shard, 100 * 1024 ** 3);
+    expect((await readModel()).installed).toBe(true);
+  });
+
+  it("refuses a download that cannot fit on the models disk, with a readable message", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const payload = Buffer.from("DISK-GUARD-PAYLOAD-".repeat(32));
+    const source = await startRangeFileServer(payload);
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+      availableDiskBytes: () => 1024,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+
+    const res = await fetch(`${started.endpoint}/models/rustorizer/install`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.token}`,
+      },
+      body: JSON.stringify({ sourceUrl: source.url }),
+    });
+    expect(res.status).toBe(507);
+    const body = await res.json();
+    expect(body.error).toBe("insufficient_disk_space");
+    expect(body.freeBytes).toBe(1024);
+    expect(body.neededBytes).toBeGreaterThan(1024);
+    expect(body.detail).toContain("needs about");
+    expect(body.detail).toContain("available on the models disk");
+    expect(fs.existsSync(path.join(modelsRoot, "assets", "rustorizer.wasm.part"))).toBe(false);
+    expect(source.requests).toHaveLength(0);
+  });
+
+  it("reports free disk space with the model snapshot", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    fs.mkdirSync(modelsRoot, { recursive: true });
+    const server = createLocalEngineServer({ port: 0, stateDir, modelsRoot });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    const body = await (await fetch(`${started.endpoint}/models`)).json();
+    expect(body.storage).toMatchObject({
+      freeBytes: expect.any(Number),
+      totalBytes: expect.any(Number),
+    });
+    expect(body.storage.freeBytes).toBeGreaterThan(0);
+    expect(body.storage.totalBytes).toBeGreaterThanOrEqual(body.storage.freeBytes);
+  });
+
   it("serializes jobs in a single FIFO queue, supports cancellation, and unloads idle models", async () => {
     const stateDir = makeTempDir();
     const executionOrder = [];
     let releaseFirst;
     const firstGate = new Promise((resolve) => {
       releaseFirst = resolve;
+    });
+    let signalFirstStarted;
+    const firstStarted = new Promise((resolve) => {
+      signalFirstStarted = resolve;
     });
 
     const server = createLocalEngineServer({
@@ -313,7 +803,10 @@ describe("VOO Local Engine unified daemon", () => {
       jobHandlers: {
         image: async (input, { jobId }) => {
           executionOrder.push(`start:${input.tag}`);
-          if (input.tag === "first") await firstGate;
+          if (input.tag === "first") {
+            signalFirstStarted();
+            await firstGate;
+          }
           executionOrder.push(`end:${input.tag}`);
           return { ok: true, jobId, tag: input.tag };
         },
@@ -346,7 +839,9 @@ describe("VOO Local Engine unified daemon", () => {
     expect(cancelRes.status).toBe(200);
     expect((await cancelRes.json()).job.status).toBe("cancelled");
 
-    // Only j1 should have started so far
+    // Only j1 should have started so far; wait for the queue to actually start it
+    // instead of assuming it has run by the time the HTTP calls return.
+    await firstStarted;
     expect(executionOrder).toEqual(["start:first"]);
     releaseFirst();
 
@@ -368,6 +863,70 @@ describe("VOO Local Engine unified daemon", () => {
     const unloaded = server.sweepIdleModels(Date.now() + 1000);
     expect(unloaded).toBe(1);
     expect(server.getLoadedModelsCount()).toBe(0);
+  });
+
+  it("times out a running async job, cancels another, and keeps the queue usable", async () => {
+    const stateDir = makeTempDir();
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot: path.join(stateDir, "models"),
+      jobTimeoutMs: 40,
+      jobHandlers: {
+        image: async (input, { signal }) => {
+          if (input.tag === "fast") return { ok: true };
+          await new Promise((resolve, reject) => {
+            const timer = setTimeout(resolve, 500);
+            signal.addEventListener("abort", () => {
+              clearTimeout(timer);
+              reject(signal.reason);
+            }, { once: true });
+          });
+          return { ok: true };
+        },
+      },
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    const headers = { Authorization: `Bearer ${started.token}` };
+    const post = async (tag) => {
+      const res = await fetch(`${started.endpoint}/jobs`, {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ capability: "image", model: "qwen", input: { tag } }),
+      });
+      return (await res.json()).job;
+    };
+    const read = async (id) => {
+      const res = await fetch(`${started.endpoint}/jobs/${id}`, { headers });
+      return (await res.json()).job;
+    };
+    const waitFor = async (id, status) => {
+      let job;
+      for (let i = 0; i < 80; i += 1) {
+        job = await read(id);
+        if (job.status === status) return job;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      return job;
+    };
+
+    const timedOut = await post("slow");
+    expect(["queued", "processing"]).toContain((await read(timedOut.id)).status);
+    const failed = await waitFor(timedOut.id, "failed");
+    expect(failed.error.code).toBe("localEngine.jobTimeout");
+
+    const cancelled = await post("slow");
+    await waitFor(cancelled.id, "processing");
+    const cancelRes = await fetch(`${started.endpoint}/jobs/${cancelled.id}`, {
+      method: "DELETE",
+      headers,
+    });
+    expect(cancelRes.status).toBe(200);
+    expect((await read(cancelled.id)).status).toBe("cancelled");
+
+    const fast = await post("fast");
+    expect((await waitFor(fast.id, "completed")).status).toBe("completed");
   });
 
   it("reuses an already running daemon in Electron manager and enforces IPC authorization", async () => {
@@ -603,5 +1162,95 @@ describe("VOO Local Engine unified daemon", () => {
     expect(spawnedCalls[0].args).toContain(h3Dir);
     expect(spawnedCalls[0].args).toContain("--rough-mode");
     expect(spawnedCalls[0].args).toContain("2");
+  });
+
+  it("resolves the planned LLM before the first request so the UI knows the real capability", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const bigDir = path.join(modelsRoot, "llama-server", "qwen4-35b-a3b-iq4xs");
+    fs.mkdirSync(bigDir, { recursive: true });
+    // Sparse 100 GB shard: larger than any test host's memory, no disk cost.
+    const bigShard = path.join(bigDir, "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf");
+    fs.writeFileSync(bigShard, "");
+    fs.truncateSync(bigShard, 100 * 1024 ** 3);
+    const companion = path.join(modelsRoot, "sd-server", "flux2-klein-4b-q4");
+    fs.mkdirSync(companion, { recursive: true });
+    fs.writeFileSync(path.join(companion, "Qwen3-4B-Q4_K_M.gguf"), Buffer.alloc(2_048));
+
+    const server = createLocalEngineServer({ port: 0, stateDir, modelsRoot });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+
+    const plannedRes = await fetch(
+      `${started.endpoint}/models/planned?requested=qwen4-35b-a3b-iq4xs`,
+    );
+    expect(plannedRes.status).toBe(200);
+    expect(await plannedRes.json()).toEqual({
+      ok: true,
+      requestedModelId: "qwen4-35b-a3b-iq4xs",
+      modelId: "qwen3-4b-q4",
+      sizeBytes: 2_048,
+      substitutedFrom: "qwen4-35b-a3b-iq4xs",
+    });
+
+    const explicitRes = await fetch(`${started.endpoint}/models/planned?requested=qwen3-4b-q4`);
+    expect(await explicitRes.json()).toMatchObject({
+      modelId: "qwen3-4b-q4",
+      substitutedFrom: null,
+    });
+
+    const defaultRes = await fetch(`${started.endpoint}/models/planned`);
+    expect(await defaultRes.json()).toMatchObject({ requestedModelId: null, modelId: "qwen3-4b-q4" });
+  });
+
+  it("does not report a clearly truncated model directory as installed", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const dir = path.join(modelsRoot, "llama-server", "qwen4-35b-a3b-iq4xs");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"),
+      Buffer.alloc(1024),
+    );
+    const server = createLocalEngineServer({ port: 0, stateDir, modelsRoot });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    const body = await (await fetch(`${started.endpoint}/models`)).json();
+    const entry = body.models.find((model) => model.id === "qwen4-35b-a3b-iq4xs");
+    expect(entry.installed).toBe(false);
+    expect(entry.status).toBe("downloadable");
+  });
+
+  it("lists local LLM candidates with size and memory fit for the picker", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const bigDir = path.join(modelsRoot, "llama-server", "qwen4-35b-a3b-iq4xs");
+    fs.mkdirSync(bigDir, { recursive: true });
+    const bigShard = path.join(bigDir, "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf");
+    fs.writeFileSync(bigShard, "");
+    fs.truncateSync(bigShard, 100 * 1024 ** 3);
+    const companion = path.join(modelsRoot, "sd-server", "flux2-klein-4b-q4");
+    fs.mkdirSync(companion, { recursive: true });
+    fs.writeFileSync(path.join(companion, "Qwen3-4B-Q4_K_M.gguf"), Buffer.alloc(2_048));
+
+    const server = createLocalEngineServer({ port: 0, stateDir, modelsRoot });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+
+    const res = await fetch(`${started.endpoint}/models/llm-candidates`);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.ok).toBe(true);
+    expect(body.totalMemoryBytes).toBeGreaterThan(0);
+    expect(body.plannedModelId).toBe("qwen3-4b-q4");
+    const byId = Object.fromEntries(body.candidates.map((item) => [item.modelId, item]));
+    expect(byId["qwen3-4b-q4"]).toMatchObject({ sizeBytes: 2_048, fits: true });
+    expect(byId["qwen4-35b-a3b-iq4xs"].fits).toBe(false);
+    expect(byId["qwen4-35b-a3b-iq4xs"].requiredBytes).toBeGreaterThan(body.totalMemoryBytes);
+    expect(byId["qwen4-35b-a3b-q4km"]).toMatchObject({
+      installed: false,
+      sizeEstimated: true,
+      sizeBytes: 36_083_870_000,
+    });
   });
 });

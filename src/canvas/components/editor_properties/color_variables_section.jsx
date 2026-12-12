@@ -14,6 +14,7 @@ import {
   variablesFromLegacyColorVariables,
 } from "../../editor/scene_variables.js";
 import CustomSelect from "../custom_select.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 export default function ColorVariablesSection({
   object,
@@ -37,6 +38,8 @@ export default function ColorVariablesSection({
   variableActions = null,
   /** Show the section while the layer is unbound (set by the panel's add menu). */
   revealed = false,
+  /** Reveals the section for an unbound layer without restoring the old add menu. */
+  onReveal = null,
 }) {
   const { t } = useI18n();
   const [managerOpen, setManagerOpen] = useState(false);
@@ -126,8 +129,27 @@ export default function ColorVariablesSection({
     if (nameInputRef.current) nameInputRef.current.value = activeName;
   }, [documentId, activeId, activeName]);
 
-  // An unbound layer has no variables section until the add menu reveals it.
-  if (!active && !revealed) return null;
+  // Unbound layers get one compact entry; the full section stays collapsed
+  // until the user asks for it.
+  if (!active && !revealed) {
+    return (
+      <div className="flex items-center justify-between gap-2 py-1" data-testid="editor-variables-entry">
+        <span className="text-[10px] font-mono uppercase tracking-tight text-neutral-400">
+          {t("editor.variables.title")}
+        </span>
+        <button
+          type="button"
+          data-testid="editor-variables-add"
+          onClick={() => onReveal?.()}
+          aria-label={t("editor.variables.panel.manage")}
+          title={t("editor.variables.panel.manage")}
+          className="flex h-6 w-6 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+        >
+          ＋
+        </button>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -141,22 +163,24 @@ export default function ColorVariablesSection({
               type="button"
               onClick={onCreate}
               title={t("editor.variables.create")}
-              className="flex h-5 w-5 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white transition-colors text-xs font-mono"
+              className="flex h-6 w-6 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white transition-colors text-xs font-mono focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
             >
               ＋
             </button>
           ) : null}
-          <button
-            type="button"
-            data-testid="editor-variables-manage"
-            onClick={() => setManagerOpen(true)}
-            title={t("editor.variables.panel.manage")}
-            aria-label={t("editor.variables.panel.manage")}
-            aria-haspopup="dialog"
-            className="flex h-5 w-5 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white transition-colors"
-          >
-            <IconSliders size={12} strokeWidth={1.5} />
-          </button>
+          <EditorTooltip title={t("editor.variables.panel.manage")}>
+            <button
+              type="button"
+              data-testid="editor-variables-manage"
+              onClick={() => setManagerOpen(true)}
+              title={t("editor.variables.panel.manage")}
+              aria-label={t("editor.variables.panel.manage")}
+              aria-haspopup="dialog"
+              className="flex h-6 w-6 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            >
+              <IconSliders size={12} strokeWidth={1.5} />
+            </button>
+          </EditorTooltip>
         </div>
       }
     >
@@ -229,29 +253,33 @@ export default function ColorVariablesSection({
                 }
               }}
             />
-            <button
-              type="button"
-              onClick={() => bindVariable(null)}
-              title={t("editor.variables.unlinked")}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white transition-colors"
-            >
-              <IconMinus size={12} />
-            </button>
-            {onDelete ? (
+            <EditorTooltip title={t("editor.variables.unlinked")} className="shrink-0">
               <button
                 type="button"
-                data-testid="editor-color-variable-delete"
-                onClick={() =>
-                  liveModel && variableActions?.deleteVariable
-                    ? variableActions.deleteVariable(active.id)
-                    : onDelete(active.id)
-                }
-                title={t("editor.variables.delete")}
-                aria-label={t("editor.variables.delete")}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-rose-500/10 hover:text-rose-400 transition-colors"
+                onClick={() => bindVariable(null)}
+                title={t("editor.variables.unlinked")}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white transition-colors"
               >
-                <IconTrash className="text-neutral-400" size={12} strokeWidth={1.5} />
+                <IconMinus size={12} />
               </button>
+            </EditorTooltip>
+            {onDelete ? (
+              <EditorTooltip title={t("editor.variables.delete")} className="shrink-0">
+                <button
+                  type="button"
+                  data-testid="editor-color-variable-delete"
+                  onClick={() =>
+                    liveModel && variableActions?.deleteVariable
+                      ? variableActions.deleteVariable(active.id)
+                      : onDelete(active.id)
+                  }
+                  title={t("editor.variables.delete")}
+                  aria-label={t("editor.variables.delete")}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-rose-500/10 hover:text-rose-400 transition-colors"
+                >
+                  <IconTrash className="text-neutral-400" size={12} strokeWidth={1.5} />
+                </button>
+              </EditorTooltip>
             ) : null}
           </div>
         ) : null}
@@ -296,4 +324,5 @@ ColorVariablesSection.propTypes = {
   }),
   variableActions: PropTypes.object,
   revealed: PropTypes.bool,
+  onReveal: PropTypes.func,
 };

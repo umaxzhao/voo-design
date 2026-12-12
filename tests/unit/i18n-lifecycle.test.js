@@ -19,31 +19,21 @@ afterEach(() => {
 });
 
 describe("locale lifecycle and asynchronous ordering", () => {
-  it("keeps the current translated language until the critical replacement arrives", async () => {
-    const core = deferred();
-    vi.doMock("../../src/shared/i18n/core-zh.js", () => core.promise);
+  it("applies the bundled critical slice without a network wait", async () => {
     const locale = await freshLocale();
-    const loading = locale.loadCriticalLocale("zh");
-    expect(locale.getLocale()).toBe("en");
-    expect(locale.t("editor.props.transform")).toBe("Transform");
-    core.resolve({ default: { "editor.props.transform": "变换" } });
-    await loading;
+    await locale.loadCriticalLocale("zh");
     expect(locale.getLocale()).toBe("zh");
     expect(locale.t("editor.props.transform")).toBe("变换");
   });
 
-  it("never lets a delayed critical slice replace the already loaded full dictionary", async () => {
-    const core = deferred();
-    vi.doMock("../../src/shared/i18n/core-zh.js", () => core.promise);
+  it("never lets the critical slice replace the already loaded full dictionary", async () => {
     vi.doMock("../../src/shared/i18n/zh.js", () => ({ default: {
-      "editor.props.transform": "变换", "editor.constraints.title": "约束",
+      "editor.props.transform": "完整词典", "editor.constraints.title": "约束",
     } }));
     const locale = await freshLocale();
-    const loading = locale.loadCriticalLocale("zh");
     await locale.loadLocale("zh");
     const expected = locale.t("editor.props.transform");
-    core.resolve({ default: { "editor.props.transform": "obsolete critical label" } });
-    await loading;
+    await locale.loadCriticalLocale("zh");
     expect(locale.t("editor.props.transform")).toBe(expected);
     expect(locale.t("editor.constraints.title")).toBe("约束");
   });

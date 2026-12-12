@@ -10,14 +10,15 @@ import {
   handlePoints,
   nodeAABB,
   nodeCorners,
+  nodeStrokeOutset,
   rectCornerRadiusHandles,
-  rotationHandleGeometry,
   selectionHandlePoints,
 } from "./scene_geometry.js";
 import { parseGradient } from "../color_picker/gradient_fill.js";
 import { gradientLineGeometry, nodeGradientFill, rotatePointAround } from "./editor_pointer_gradient.js";
 import { absolutePathEndpoints, isEndpointEditable } from "./shape_geometry.js";
 import { HANDLE_SIZE, SELECTION_COLOR } from "./render_nodes.js";
+import { MIN_HANDLE_SPAN } from "./selection_handle_metrics.js";
 import { getBotSelectionAccent } from "./chrome-agent-feedback.js";
 import { docToScreenPoint, docToScreenRect } from "./chrome_coords.js";
 import {
@@ -28,16 +29,16 @@ import {
 
 /** Selection chrome stays one CSS pixel wide at every canvas zoom. */
 const FRAME_WIDTH = 1;
-const HANDLE_RING_WIDTH = 1;
+const HANDLE_RING_WIDTH = 2;
 /**
  * The 1px selection stroke. Centre it on the visible stroke, not the node's
  * geometric edge: a centred stroke hangs half its width outside the box, an
  * inside stroke hangs inward, and an outside stroke hangs outward. Corner
  * squares then sit on that same line.
  */
-function strokeBox(x, y, width, height, align = "center", strokeWidth = 0) {
+function strokeBox(x, y, width, height, align = "center", strokeWidth = 0, includesStroke = false) {
   const half = align === "center" ? 0 : Math.max(0, Number(strokeWidth) || 0) / 2;
-  const outward = align === "outside" ? half : align === "inside" ? -half : 0;
+  const outward = includesStroke ? 0 : align === "outside" ? half : align === "inside" ? -half : 0;
   // A 1px stroke is crisp only when its centre sits on a half pixel, and the
   // selection frame hugs the node from the inside: the stroke's outer edge
   // lands on the integer boundary. Snap a centreline that landed on an
@@ -71,14 +72,14 @@ function selectionStroke(node) {
   return { align, width };
 }
 
-function strokeCrispRect(ctx, x, y, width, height, stroke) {
-  const box = strokeBox(x, y, width, height, stroke?.align, stroke?.width);
+function strokeCrispRect(ctx, x, y, width, height, stroke, includesStroke = false) {
+  const box = strokeBox(x, y, width, height, stroke?.align, stroke?.width, includesStroke);
   ctx.strokeRect(box.left, box.top, box.width, box.height);
 }
 
 /** Put a handle on the same centreline as the stroked selection frame. */
-function frameCentre(point, screen, stroke) {
-  const box = strokeBox(screen.x, screen.y, screen.width, screen.height, stroke?.align, stroke?.width);
+function frameCentre(point, screen, stroke, includesStroke = false) {
+  const box = strokeBox(screen.x, screen.y, screen.width, screen.height, stroke?.align, stroke?.width, includesStroke);
   const onLeft = point.x <= screen.x + 0.01;
   const onRight = point.x >= screen.x + screen.width - 0.01;
   const onTop = point.y <= screen.y + 0.01;
@@ -120,6 +121,7 @@ export function drawSelection(
   gradientAdjusting = false,
   selectedPuppetPin = null,
   paintOutline = false,
+  gradientEditorActive = false,
 ) {
   // A boxless layer (audio) has nothing to outline and no handles to grab.
   const isRegion = node?.kind === NODE_KIND.REGION;
@@ -175,6 +177,7 @@ export function drawSelection(
 
   let screenHandles;
   let screenCorners;
+  let rawSpan = Infinity;
   if (rotated) {
     ctx.beginPath();
     screenCorners = nodeCorners(node).map(corner => docToScreenPoint(corner, viewport));
@@ -191,39 +194,30 @@ export function drawSelection(
     );
   } else {
     const screen = docToScreenRect(rect, viewport);
+    rawSpan = Math.max(screen.width, screen.height);
     const stroke = selectionStroke(node);
-    strokeCrispRect(ctx, screen.x, screen.y, screen.width, screen.height, stroke);
+    // `rect` is already the painted AABB, so the stroke overhang is only
+    // applied when the box is still the bare geometry (inside strokes).
+    const includesStroke = Boolean(node && nodeStrokeOutset(node) > 0);
+    strokeCrispRect(ctx, screen.x, screen.y, screen.width, screen.height, stroke, includesStroke);
     // Same centreline the frame was stroked on, including the far edges.
-    screenHandles = handlePoints(screen).map((point) => frameCentre(point, screen, stroke));
+    screenHandles = handlePoints(screen).map((point) => frameCentre(point, screen, stroke, includesStroke));
   }
 
-  if (withHandles) {
+  // Figma hides the resize handles once the selection is too small on screen to
+  // grab one without hitting its neighbours. The outline and size label stay.
+  // The 36px rule is about the on-screen object span, not the inset handle
+  // centres, so an exactly-36px object still shows them.
+  const handleSpan = rotated
+    ? screenHandles?.length
+      ? Math.max(
+          Math.max(...screenHandles.map((point) => point.x)) - Math.min(...screenHandles.map((point) => point.x)),
+          Math.max(...screenHandles.map((point) => point.y)) - Math.min(...screenHandles.map((point) => point.y)),
+        )
+      : Infinity
+    : rawSpan;
+  if (withHandles && handleSpan >= MIN_HANDLE_SPAN) {
     screenHandles.forEach((point) => paintHandle(ctx, point, strokeColor));
-
-    // Render rotation handle stem and grip knob matching rotationHandleGeometry (never on a Frame)
-    if (node && !node.isFrame && !node.frame && node.kind !== "frame") {
-      const geom = rotationHandleGeometry(node, viewport.zoom);
-      if (geom?.base && geom?.grip) {
-        const baseScreen = docToScreenPoint(geom.base, viewport);
-        const gripScreen = docToScreenPoint(geom.grip, viewport);
-        ctx.beginPath();
-        ctx.moveTo(baseScreen.x, baseScreen.y);
-        ctx.lineTo(gripScreen.x, gripScreen.y);
-        ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = FRAME_WIDTH;
-        ctx.stroke();
-
-        ctx.beginPath();
-        if (typeof ctx.arc === "function") {
-          ctx.arc(gripScreen.x, gripScreen.y, 4, 0, Math.PI * 2);
-        }
-        ctx.fillStyle = "#ffffff";
-        ctx.fill();
-        ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = FRAME_WIDTH;
-        ctx.stroke();
-      }
-    }
 
     // Render Figma-style inner corner radius dot handles for RECT nodes when hovered
     if (node && node.kind === NODE_KIND.RECT && showCornerRadius) {
@@ -273,10 +267,10 @@ export function drawSelection(
     drawPuppetWarpChrome(ctx, node, viewport, selectedPuppetPin);
   }
 
-  // Draw gradient control vector line and stop points if node fill is a gradient
-  // (reached via the early return above — this guard keeps the overlay off
-  // nodes whose fill is not a gradient, e.g. when drawSelection is reused).
-  if (node && nodeGradientFill(node)) {
+  // Gradient controls are an editing surface, not selection chrome: they
+  // appear only while the fill editor is open (or a control is being dragged,
+  // handled by the early return above), never on hover or plain selection.
+  if (node && nodeGradientFill(node) && (gradientEditorActive || gradientAdjusting)) {
     drawGradientOverlay(ctx, node, viewport);
   }
   ctx.restore();
@@ -332,6 +326,28 @@ export function drawGradientOverlay(ctx, node, viewport) {
     // White outline
     ctx.lineWidth = 2;
     ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+  }
+
+  // The midpoint is the position handle: a diamond on the line centre. It is
+  // skipped when a stop already sits there, so the two targets never overlap.
+  const hasMidStop = (parsed.stops ?? []).some(
+    (stop) => Math.abs((stop.position ?? 0) - 50) < 1,
+  );
+  if (!hasMidStop) {
+    const mx = (pStart.x + pEnd.x) / 2;
+    const my = (pStart.y + pEnd.y) / 2;
+    const size = 5;
+    ctx.beginPath();
+    ctx.moveTo(mx, my - size);
+    ctx.lineTo(mx + size, my);
+    ctx.lineTo(mx, my + size);
+    ctx.lineTo(mx - size, my);
+    ctx.closePath();
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#a7ffd4";
     ctx.stroke();
   }
 

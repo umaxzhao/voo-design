@@ -18,6 +18,8 @@ export default {
   "agent.canvas.drawingPath": "Drawing vector",
   "agent.canvas.placingImage": "Placing image",
   "agent.canvas.placingModel3d": "Placing 3D model",
+  "agent.canvas.editingModel3d": "Editing 3D model",
+  "agent.canvas.editingStoryboard": "Editing storyboard",
   "agent.canvas.generatingImage": "Generating image…",
   "agent.canvas.updatingLayout": "Adjusting layout",
   "agent.canvas.updatingStyle": "Styling layer",

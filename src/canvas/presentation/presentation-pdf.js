@@ -112,14 +112,38 @@ export async function buildPresentationPdf(
     append(`${id} 0 obj\n`, ...parts, "\nendobj\n");
   };
 
+  // Render first: one failed page must not discard the pages that succeeded.
+  const renderedPages = [];
+  const warnings = [];
+  for (const page of deck.pages) {
+    throwIfAborted(signal);
+    try {
+      const rendered = await renderPage(page);
+      throwIfAborted(signal);
+      renderedPages.push({ page, rendered });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      warnings.push({
+        pageId: page.id,
+        reason: String(error?.message ?? error),
+        message: String(error?.message ?? error),
+      });
+    }
+  }
+  if (renderedPages.length === 0) {
+    const error = new Error("EXPORT_ALL_PAGES_FAILED");
+    error.warnings = warnings;
+    throw error;
+  }
+
   // Pre-allocate object IDs:
   // 1: Catalog
   // 2: Pages
-  // For each page index i (0..N-1):
+  // For each rendered page index i:
   //   pageObjId: 3 + i * 3
   //   contentObjId: 3 + i * 3 + 1
   //   imageObjId: 3 + i * 3 + 2
-  const pageCount = deck.pages.length;
+  const pageCount = renderedPages.length;
   const pageObjIds = [];
   for (let i = 0; i < pageCount; i += 1) {
     pageObjIds.push(3 + i * 3);
@@ -131,13 +155,8 @@ export async function buildPresentationPdf(
     `<< /Type /Pages /Kids [${pageObjIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageCount} >>`,
   );
 
-  const warnings = [];
-
   for (let i = 0; i < pageCount; i += 1) {
-    throwIfAborted(signal);
-    const page = deck.pages[i];
-    const rendered = await renderPage(page);
-    throwIfAborted(signal);
+    const { rendered } = renderedPages[i];
 
     const pageObjId = 3 + i * 3;
     const contentObjId = 3 + i * 3 + 1;

@@ -4,6 +4,7 @@ import { effectivePage } from "./scene_model.js";
 import { SELECTION_COLOR } from "./render_nodes.js";
 import { docToScreenRect } from "./chrome_coords.js";
 import { drawSelection } from "./chrome_selection.js";
+import { handlePoints } from "./scene_geometry.js";
 
 /** Dims everything outside the crop rectangle and outlines it. */
 export function drawCrop(ctx, cropRect, doc, viewport) {
@@ -21,7 +22,7 @@ export function drawCrop(ctx, cropRect, doc, viewport) {
 
   ctx.save();
   // A thin solid rule just inside the crop edge; the outside stays flat dim.
-  ctx.strokeStyle = "#b2ffd6";
+  ctx.strokeStyle = "#a7ffd4";
   ctx.lineWidth = 1;
   ctx.strokeRect(screen.x + 0.5, screen.y + 0.5, screen.width - 1, screen.height - 1);
   ctx.restore();
@@ -72,8 +73,8 @@ export function drawTextDraftRect(ctx, rect, viewport) {
 }
 
 /**
- * The transform-selection chrome: a dashed box for the dragged target rect,
- * four corner resize handles, and a rotation grip above the top edge.
+ * The transform-selection chrome: a dashed box for the dragged target rect and
+ * four corner resize handles. Rotation lives on those corner rings.
  */
 export function drawSelectionTransformBox(ctx, box, viewport) {
   const { rotation = 0, rect = box } = box ?? {};
@@ -122,29 +123,13 @@ export function drawSelectionTransformBox(ctx, box, viewport) {
   ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
   ctx.setLineDash([]);
 
-  // Rotation grip: a small line above the top edge with a dot.
-  const gripY = rect.y - 24 / viewport.zoom;
-  ctx.beginPath();
-  ctx.moveTo(cx, rect.y);
-  ctx.lineTo(cx, gripY);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(cx, gripY - 6 / viewport.zoom, 5 / viewport.zoom, 0, Math.PI * 2);
-  ctx.fillStyle = SELECTION_COLOR;
-  ctx.fill();
-
   // Four corner handles, matching object-selection chrome.
   const size = 7 / viewport.zoom;
   ctx.fillStyle = "#ffffff";
   ctx.strokeStyle = SELECTION_COLOR;
   ctx.lineWidth = 1 / viewport.zoom;
-  const points = [
-    [rect.x, rect.y],
-    [rect.x + rect.width, rect.y],
-    [rect.x + rect.width, rect.y + rect.height],
-    [rect.x, rect.y + rect.height],
-  ];
-  for (const [hx, hy] of points) {
+  const points = handlePoints(rect);
+  for (const { x: hx, y: hy } of points) {
     ctx.fillRect(hx - size / 2, hy - size / 2, size, size);
     ctx.strokeRect(hx - size / 2, hy - size / 2, size, size);
   }
@@ -152,9 +137,10 @@ export function drawSelectionTransformBox(ctx, box, viewport) {
 }
 
 /** Alignment guides use purple where Figma uses red, kept off the selection mint. */
-export const ALIGNMENT_GUIDE_COLOR = "#C084FC";
+export const SMART_GUIDE_COLOR = "#E5B2FF";
+export const ALIGNMENT_GUIDE_COLOR = SMART_GUIDE_COLOR;
 
-export const SPACING_GUIDE_COLOR = "#e056fd";
+export const SPACING_GUIDE_COLOR = SMART_GUIDE_COLOR;
 export const GAP_GUIDE_COLOR = SPACING_GUIDE_COLOR;
 
 /**
@@ -392,7 +378,7 @@ export function drawGuides(ctx, guides, viewport, dpr = 1) {
     ctx.restore();
   }
 
-  // 2. Draw smart spacing gap guides (magenta hairline + ticks + pill badge)
+  // 2. Draw smart spacing gap guides (purple hairline + ticks + pill badge)
   if (gapGuides.length > 0) {
     drawGapGuides(ctx, gapGuides, viewport);
   }

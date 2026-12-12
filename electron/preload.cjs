@@ -73,6 +73,16 @@ contextBridge.exposeInMainWorld("vooDesktop", {
   localBackend: {
     request: (request) => ipcRenderer.invoke("voo:local-engine-request", request),
   },
+  mcpGateway: {
+    status: () => ipcRenderer.invoke("mcpGateway:status"),
+    setEnabled: (enabled) => ipcRenderer.invoke("mcpGateway:setEnabled", enabled),
+    setPort: (port) => ipcRenderer.invoke("mcpGateway:setPort", port),
+    rotateToken: () => ipcRenderer.invoke("mcpGateway:rotateToken"),
+    setScope: (scope) => ipcRenderer.invoke("mcpGateway:setScope", scope),
+    clearAudit: () => ipcRenderer.invoke("mcpGateway:clearAudit"),
+    exportAudit: () => ipcRenderer.invoke("mcpGateway:exportAudit"),
+    checkCanvas: () => ipcRenderer.invoke("mcpGateway:checkCanvas"),
+  },
   remoteServer: {
     status: () => ipcRenderer.invoke("voo:remote-server-status"),
     detectTransports: () => ipcRenderer.invoke("voo:remote-server-detect-transports"),
@@ -127,6 +137,22 @@ contextBridge.exposeInMainWorld("electronAPI", {
   readFileBytes: (filePath) => ipcRenderer.invoke("fs:readBinary", filePath),
   writeFile: (filePath, content) => ipcRenderer.invoke("fs:writeFile", filePath, content),
   writeFileBytes: (filePath, bytes) => ipcRenderer.invoke("fs:writeBinary", filePath, bytes),
+  statFile: (filePath) => ipcRenderer.invoke("fs:stat", filePath),
+  renameFile: (fromPath, toPath) => ipcRenderer.invoke("fs:rename", fromPath, toPath),
+  deleteFile: (filePath) => ipcRenderer.invoke("fs:unlink", filePath),
+  readdir: (dirPath) => ipcRenderer.invoke("fs:readdir", dirPath),
+  watchFile: (filePath, handler) => {
+    const listener = (_event, payload) => {
+      if (payload?.filePath === filePath) handler(payload);
+    };
+    ipcRenderer.on("fs:watched", listener);
+    void ipcRenderer.invoke("fs:watch", filePath);
+    return () => {
+      ipcRenderer.removeListener("fs:watched", listener);
+      void ipcRenderer.invoke("fs:unwatch", filePath);
+    };
+  },
+  confirmSaveConflict: (options) => ipcRenderer.invoke("dialog:saveConflict", options),
   isModelBundled: (modelName) => ipcRenderer.invoke("model:isBundled", modelName),
   loadModelBytes: (modelName) => ipcRenderer.invoke("model:loadBytes", modelName),
   onMenuAction: (callback) => {

@@ -32,7 +32,11 @@ function drillOneLevel(api, hit) {
   const selectedGroupId = api.getSelectedGroup?.()?.id ?? api.getSelectedGroupId?.() ?? null;
   const decision = canvasDrillTarget(doc, hit, { selectedIds, selectedGroupId });
   if (!decision || decision.action !== "select") return false;
-  api.setIsolationGroupId?.(decision.node.parentId ?? null);
+  // `setIsolationGroupId` is engine-internal (it is stripped from the public
+  // API); `enterGroup` is the public door and also selects the target child.
+  if (!api.enterGroup?.(decision.node.id)) {
+    api.setIsolationGroupId?.(decision.node.parentId ?? null);
+  }
   api.select(decision.node.id);
   return true;
 }
@@ -170,7 +174,7 @@ export function createPointerDownDispatcher({
   return { dispatchDown };
 }
 
-export function handleEditorDoubleClick(event, { api, nodeHandleUnder } = {}) {
+export function handleEditorDoubleClick(event, { api, nodeHandleUnder, selectionBeforeSequence } = {}) {
   if (api.getTool() === TOOL.CROP && api.getCropRect?.()) {
     const point = api.toDocPoint(event.clientX, event.clientY);
     const rect = api.getCropRect();
@@ -214,7 +218,41 @@ export function handleEditorDoubleClick(event, { api, nodeHandleUnder } = {}) {
   }
   const point = api.toDocPoint(event.clientX, event.clientY);
   const hit = api.nodeAtPoint(point);
-  if (hit && currentTool === TOOL.SELECT && drillOneLevel(api, hit)) return;
+  // With a Frame/Group already selected, double-click first drills into it;
+  // the leaf editor owns the next double-click.
+  const selected = api.getSelected?.() ?? api.getSelectedNodes?.()?.[0] ?? null;
+  // A group selection lists every member, so the primary selected node can be
+  // the leaf while the group is still the unit that owns the selection.
+  const selectedGroup = api.getSelectedGroup?.() ?? null;
+  // A text layer or an open path is edited in place even when its group owns
+  // the selection: drilling out to the parent would hide the very leaf the
+  // pointer is on. Shapes still drill into their group first.
+  const directEditHit = Boolean(
+    hit &&
+      (hit.kind === NODE_KIND.TEXT ||
+        (hit.kind === NODE_KIND.PATH && hit.pen === true)),
+  );
+  // The first click of a double-click promotes a leaf to its group unit, so a
+  // container can own the selection without the user having chosen it. Only
+  // drill when something was already selected before this click sequence;
+  // otherwise the leaf under the pointer is what was aimed at.
+  const selectionPreexisted =
+    selectionBeforeSequence == null || selectionBeforeSequence.length > 0;
+  const selectedIsContainer = Boolean(
+    selectionPreexisted &&
+      (selectedGroup ||
+        (selected && (isFrameSelectionBoundary(selected) || selected.kind === NODE_KIND.GROUP))),
+  );
+  if (hit && selectedIsContainer && !directEditHit && currentTool === TOOL.SELECT && drillOneLevel(api, hit)) return;
+  // With nothing selected, a directly editable leaf wins: text edits in place
+  // and shapes enter anchor editing even when nested.
+  const editableHit = Boolean(
+    hit &&
+      (hit.kind === NODE_KIND.TEXT ||
+        (hit.kind === NODE_KIND.PATH && hit.pen === true) ||
+        (currentTool === TOOL.SELECT && canConvertToPath(hit))),
+  );
+  if (hit && !editableHit && currentTool === TOOL.SELECT && drillOneLevel(api, hit)) return;
   if (hit) {
     if (hit.kind === NODE_KIND.TEXT) {
       api.endMaskEdit?.();

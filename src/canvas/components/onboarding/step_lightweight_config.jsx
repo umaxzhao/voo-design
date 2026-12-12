@@ -1,5 +1,5 @@
 import PropTypes from "prop-types";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, FaceSlightlyFrowning } from "lucide-react";
 import { IconCheck } from "../../icons.jsx";
 import { useI18n } from "../../use_i18n.js";
@@ -22,7 +22,8 @@ const VOO_CLOUD_OPTION = {
   descKey: "onboardingGuide.lightweight.vooCloudDesc",
 };
 
-const OTHER_PLATFORM_OPTIONS = [
+// Gemini is first: it is the recommended zero-config path.
+const BROWSER_PLATFORM_OPTIONS = [
   {
     id: LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
     brand: "gemini",
@@ -35,13 +36,14 @@ const OTHER_PLATFORM_OPTIONS = [
     titleKey: "onboardingGuide.lightweight.chatgpt",
     descKey: "onboardingGuide.lightweight.chatgptDesc",
   },
-  {
-    id: LIGHTWEIGHT_WEB_PLATFORM.NONE,
-    brand: null,
-    titleKey: "onboardingGuide.lightweight.none",
-    descKey: "onboardingGuide.lightweight.noneDesc",
-  },
 ];
+
+const NONE_OPTION = {
+  id: LIGHTWEIGHT_WEB_PLATFORM.NONE,
+  brand: null,
+  titleKey: "onboardingGuide.lightweight.none",
+  descKey: "onboardingGuide.lightweight.noneDesc",
+};
 
 export function normalizeLightweightPlatforms(value) {
   if (Array.isArray(value)) {
@@ -52,6 +54,15 @@ export function normalizeLightweightPlatforms(value) {
     return [LIGHTWEIGHT_WEB_PLATFORM.NONE];
   }
   return [String(value)];
+}
+
+/** Browser-backed platforms need the Chrome extension before continuing. */
+export function lightweightNeedsExtension(platform) {
+  return normalizeLightweightPlatforms(platform).some(
+    (item) =>
+      item === LIGHTWEIGHT_WEB_PLATFORM.GEMINI ||
+      item === LIGHTWEIGHT_WEB_PLATFORM.CHATGPT,
+  );
 }
 
 export function toggleLightweightPlatform(current, targetId) {
@@ -73,31 +84,45 @@ export function toggleLightweightPlatform(current, targetId) {
   return list.length === 1 ? list[0] : list;
 }
 
-export default function StepLightweightConfig({ platform, onSelectPlatform }) {
+export default function StepLightweightConfig({
+  platform,
+  onSelectPlatform,
+  onExtensionStateChange = undefined,
+}) {
   const { t } = useI18n();
   const [extensionConnected, setExtensionConnected] = useState(false);
+  const onExtensionStateChangeRef = useRef(onExtensionStateChange);
+  onExtensionStateChangeRef.current = onExtensionStateChange;
 
   useEffect(() => {
     let active = true;
     detectHostedWebImageBridge()
       .then((bridge) => {
-        if (active) setExtensionConnected(Boolean(bridge?.webImageGenerate));
+        if (!active) return;
+        const connected = Boolean(bridge?.webImageGenerate);
+        setExtensionConnected(connected);
+        onExtensionStateChangeRef.current?.(connected);
       })
       .catch(() => {
-        if (active) setExtensionConnected(false);
+        if (!active) return;
+        setExtensionConnected(false);
+        onExtensionStateChangeRef.current?.(false);
       });
     return () => {
       active = false;
     };
   }, []);
 
+  const recheckExtension = async () => {
+    const bridge = await detectHostedWebImageBridge().catch(() => null);
+    const connected = Boolean(bridge?.webImageGenerate);
+    setExtensionConnected(connected);
+    onExtensionStateChangeRef.current?.(connected);
+  };
+
   const selectedList = normalizeLightweightPlatforms(platform);
   const vooCloudSelected = selectedList.includes(LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD);
-  const needsExtension = selectedList.some(
-    (item) =>
-      item === LIGHTWEIGHT_WEB_PLATFORM.GEMINI ||
-      item === LIGHTWEIGHT_WEB_PLATFORM.CHATGPT,
-  );
+  const needsExtension = lightweightNeedsExtension(platform);
 
   const renderPlatformOption = (option) => {
     const active = selectedList.includes(option.id);
@@ -163,23 +188,33 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
         aria-label={t("onboardingGuide.lightweight.platformLabel")}
         className="flex flex-col gap-3"
       >
+        {/* Zero-config browser accounts first; Gemini is the recommended one. */}
         <div
-          data-testid="onboarding-voo-cloud-card"
-          className="overflow-hidden rounded-2xl bg-white/[0.04]"
+          data-testid="onboarding-browser-platform-group"
+          className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-white/[0.04]"
         >
-          {renderPlatformOption(VOO_CLOUD_OPTION)}
-          {vooCloudSelected ? (
-            <div className="border-t border-white/[0.06]">
-              <VooCloudLoginInline
-                embedded
-                onSignedIn={() => void applyAccountCloudDefaults({ force: true }).catch(() => {})}
-              />
-            </div>
-          ) : null}
+          {BROWSER_PLATFORM_OPTIONS.map(renderPlatformOption)}
         </div>
 
-        <div className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-white/[0.04]">
-          {OTHER_PLATFORM_OPTIONS.map(renderPlatformOption)}
+        {/* Sign-in cloud and canvas-only stay together below the browser path. */}
+        <div
+          data-testid="onboarding-fallback-platform-group"
+          className="overflow-hidden rounded-2xl bg-white/[0.04]"
+        >
+          <div data-testid="onboarding-voo-cloud-card">
+            {renderPlatformOption(VOO_CLOUD_OPTION)}
+            {vooCloudSelected ? (
+              <div className="border-t border-white/[0.06]">
+                <VooCloudLoginInline
+                  embedded
+                  onSignedIn={() => void applyAccountCloudDefaults({ force: true }).catch(() => {})}
+                />
+              </div>
+            ) : null}
+          </div>
+          <div className="border-t border-white/[0.06]">
+            {renderPlatformOption(NONE_OPTION)}
+          </div>
         </div>
       </div>
 
@@ -208,15 +243,27 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
             </div>
           </div>
 
-          <a
-            href={assetUrl("downloads/voo-chrome-extension.zip")}
-            download="voo-chrome-extension.zip"
-            data-testid="onboarding-download-chrome-ext"
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.08] px-3 text-[11px] font-medium text-neutral-100 transition-colors hover:bg-white/[0.14]"
-          >
-            <Download size={13} strokeWidth={1.5} aria-hidden="true" />
-            <span>{t("onboardingGuide.lightweight.extDownload")}</span>
-          </a>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {!extensionConnected ? (
+              <button
+                type="button"
+                data-testid="onboarding-recheck-chrome-ext"
+                onClick={() => void recheckExtension()}
+                className={`inline-flex h-8 items-center rounded-lg px-2.5 text-[11px] font-medium text-neutral-300 transition-colors hover:bg-white/[0.08] hover:text-neutral-100 ${FOCUS_CLASS}`}
+              >
+                {t("onboardingGuide.lightweight.extRecheck")}
+              </button>
+            ) : null}
+            <a
+              href={assetUrl("downloads/voo-chrome-extension.zip")}
+              download="voo-chrome-extension.zip"
+              data-testid="onboarding-download-chrome-ext"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.08] px-3 text-[11px] font-medium text-neutral-100 transition-colors hover:bg-white/[0.14]"
+            >
+              <Download size={13} strokeWidth={1.5} aria-hidden="true" />
+              <span>{t("onboardingGuide.lightweight.extDownload")}</span>
+            </a>
+          </div>
         </div>
       ) : null}
     </div>
@@ -229,4 +276,5 @@ StepLightweightConfig.propTypes = {
     PropTypes.arrayOf(PropTypes.string),
   ]).isRequired,
   onSelectPlatform: PropTypes.func.isRequired,
+  onExtensionStateChange: PropTypes.func,
 };

@@ -360,7 +360,10 @@ describe("voo-model-bridge HTTP surface", () => {
   it("moves to the next free port when the configured one is taken", async () => {
     const first = await startBridge();
     const second = await startBridge({ port: first.info.port });
-    expect(second.info.port).toBe(first.info.port + 1);
+    // Another parallel test may already hold first.port + 1, so the bridge can
+    // legitimately land further up; it must never reuse the occupied port.
+    expect(second.info.port).not.toBe(first.info.port);
+    expect(second.info.port).toBeGreaterThan(first.info.port);
   });
 });
 

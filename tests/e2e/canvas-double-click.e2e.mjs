@@ -64,6 +64,12 @@ await withEditorBrowser(async ({ page }) => {
     const before = await painted(title.id);
     assert.ok(before.count > 0, "The test must edit visible text, not an empty box");
     await doubleClick({ x: 130, y: 100 });
+    if (parent === "folder") {
+      // A group is a selection unit (as in Figma): the first double-click
+      // enters it and selects the text, the second one edits the text.
+      assert.deepEqual(await page.evaluate(() => window.__vooEditor.getSelectedIds()), [title.id]);
+      await doubleClick({ x: 130, y: 100 });
+    }
     const input = page.locator('textarea[aria-label="title"]');
     await input.waitFor({ state: "visible" });
     assert.equal(await input.evaluate(el => document.activeElement === el), true);
@@ -109,6 +115,9 @@ await withEditorBrowser(async ({ page }) => {
       await reset([frame, ...(parent === "folder" ? [folder] : []), { ...shape, parentId: parent }]);
       const original = await node(shape.id);
       await doubleClick({ x: 160, y: 220 });
+      // A group is a selection unit (as in Figma): the first double-click
+      // enters it, the next one edits the leaf.
+      if (parent === "folder") await doubleClick({ x: 160, y: 220 });
       assert.equal(await editId(), shape.id, `${shape.kind} in ${parent} must enter anchor editing`);
       if (shape.kind === "rect" && parent === "folder") await screenshot("path-editing");
       const editable = await node(shape.id);
@@ -131,13 +140,14 @@ await withEditorBrowser(async ({ page }) => {
         const data = canvas.getContext("2d").getImageData(
           Math.round((point.x - rect.left) * scale) - 3,
           Math.round((point.y - rect.top) * scale) - 3, 7, 7).data;
-        let mint = 0;
+        // Active pen anchors paint PEN_OVERLAY_COLOR (#c084fc), not mint.
+        let anchor = 0;
         for (let i = 0; i < data.length; i += 4) {
-          if (data[i + 3] > 100 && data[i + 1] > 180 && data[i + 1] > data[i] * 1.15) mint++;
+          if (data[i + 3] > 100 && Math.abs(data[i] - 192) < 40 && Math.abs(data[i + 1] - 132) < 40 && Math.abs(data[i + 2] - 252) < 40) anchor++;
         }
-        return mint;
+        return anchor;
       }, a);
-      assert.ok(anchorPixels > 10, "The active anchor must actually paint mint pixels on the shared chrome surface");
+      assert.ok(anchorPixels > 10, `The active anchor must paint on the shared chrome surface: ${anchorPixels}px`);
       await page.mouse.move(a.x, a.y); await page.mouse.down();
       await page.mouse.move(a.x + 20, a.y + 15, { steps: 6 }); await page.mouse.up(); await settle();
       assert.notDeepEqual((await node(shape.id)).points, editable.points, "Dragging an anchor must change real vector geometry");

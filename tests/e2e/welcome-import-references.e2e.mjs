@@ -70,12 +70,18 @@ await withEditorBrowser(async ({ page, origin }) => {
   await agent.locator("li img").waitFor();
   let capture;
   const requestSeen = new Promise(resolve => { capture = resolve; });
+  const requests = [];
   await page.route("**/reference-test-api/**", async route => {
-    capture(route.request().postDataJSON());
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    // The pipeline makes several calls; the reference pixels may ride on a
+    // later one than the direction plan, so resolve on the first request that
+    // actually carries them.
+    if (JSON.stringify(body).includes("data:image/png;base64,")) capture(body);
     await route.fulfill({ status: 503, contentType: "application/json", body: '{"error":{"message":"fixture stopped generation"}}' });
   });
   await agent.getByRole("button", { name: /Send/ }).click();
-  const request = await Promise.race([requestSeen, new Promise((_, reject) => setTimeout(() => reject(new Error("Reference request was not sent")), 15000))]);
+  const request = await Promise.race([requestSeen, new Promise((_, reject) => setTimeout(() => reject(new Error(`Reference image was not sent in ${requests.length} request(s)`)), 15000))]);
   assert.match(JSON.stringify(request), /data:image\/png;base64,/);
   assert.equal(await agent.locator("li img").count(), 0);
   await page.screenshot({ path: editorArtifactPath("voo-agent-reference-paste.png") });

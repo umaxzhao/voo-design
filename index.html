@@ -6,6 +6,9 @@
     <title>VOO Create</title>
     <link rel="icon" type="image/png" sizes="512x512" href="./voo-app-icon.png" />
     <link rel="apple-touch-icon" sizes="512x512" href="./voo-app-icon.png" />
+    <!-- The welcome H1 is the LCP element; start its font with the HTML instead
+         of waiting for the stylesheet and the module graph to discover it. -->
+    <link rel="preload" href="/fonts/intel-one-mono-medium.woff2" as="font" type="font/woff2" crossorigin />
     <style>
       html, body, #root {
         margin: 0;

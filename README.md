@@ -171,6 +171,7 @@ Build the web app, or package the desktop app:
 
 ```bash
 npm run build
+npm run build:offline   # web build with the opt-in offline app shell
 npm run electron:build
 ```
 
@@ -187,6 +188,7 @@ npm run electron:build
 | `npm run dev` | Vite dev server for the web editor (port 5173) |
 | `npm run electron:dev` | Vite + Electron together (`concurrently` + `wait-on`) |
 | `npm run build` / `npm run preview` | Production web build / serve it |
+| `npm run build:offline` | Web build with the opt-in offline app shell (`VOO_OFFLINE_SHELL=1`); see [docs/offline-app-shell.md](docs/offline-app-shell.md) |
 | `npm run electron:build` | Production build plus `electron-builder --dir` (output in `release/`) |
 | `npm test` | Unit tests (vitest, run once) |
 | `npm run test:watch` | Unit tests in watch mode |

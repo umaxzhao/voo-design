@@ -1,3 +1,4 @@
+import ConfirmDialog from "./confirm_dialog.jsx";
 import React, { useRef } from "react";
 import { X } from "lucide-react";
 import { SHORTCUTS_LIST } from "./welcome_constants.js";
@@ -128,31 +129,16 @@ export function WelcomeEmptyTrashModal({
   setConfirmEmptyTrashOpen,
   handleEmptyTrash,
 }) {
-  const dialogRef = useRef(null);
-  useModalFocus({ open: confirmEmptyTrashOpen, dialogRef, onClose: () => setConfirmEmptyTrashOpen(false) });
-  if (!confirmEmptyTrashOpen) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t("welcome.actions.emptyTrash")} tabIndex={-1} className="w-full max-w-sm rounded-3xl bg-neutral-900 shadow-panel p-5 space-y-4">
-        <h3 className="text-xs font-semibold text-white">{t("welcome.actions.emptyTrash")}</h3>
-        <p className="text-xs text-neutral-400">{t("welcome.dialog.emptyTrashConfirm")}</p>
-        <div className="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={() => setConfirmEmptyTrashOpen(false)}
-            className="rounded-xl px-3 py-1.5 text-xs text-neutral-400 hover:bg-neutral-800 hover:text-white cursor-pointer"
-          >
-            {t("welcome.dialog.cancel")}
-          </button>
-          <button
-            type="button"
-            onClick={handleEmptyTrash}
-            className="rounded-xl bg-neutral-800 px-3.5 py-1.5 text-xs font-semibold text-neutral-200 hover:bg-neutral-700 cursor-pointer"
-          >
-            {t("welcome.dialog.confirm")}
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      open={confirmEmptyTrashOpen}
+      title={t("welcome.actions.emptyTrash")}
+      body={t("welcome.dialog.emptyTrashConfirm")}
+      confirmLabel={t("welcome.dialog.confirm")}
+      cancelLabel={t("welcome.dialog.cancel")}
+      onCancel={() => setConfirmEmptyTrashOpen(false)}
+      onConfirm={handleEmptyTrash}
+      testId="empty-trash-dialog"
+    />
   );
 }

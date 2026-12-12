@@ -8,9 +8,9 @@ import { svgContainerBlend } from "./svg-container-opacity.js";
 /** Collect every paint before writing markup, including layered fill paints. */
 export function svgStrokeDefinitionNodes(nodes) {
   return nodes.flatMap((node) => [
-    { fill: node.stroke },
+    { width: node.width, height: node.height, fill: node.stroke },
     ...(Array.isArray(node.fills) ? node.fills.map((paint) => ({ ...node, fill: paint?.fill })) : []),
-    ...(Array.isArray(node.strokes) ? node.strokes.map((stroke) => ({ fill: stroke?.stroke })) : []),
+    ...(Array.isArray(node.strokes) ? node.strokes.map((stroke) => ({ width: node.width, height: node.height, fill: stroke?.stroke })) : []),
   ]);
 }
 
@@ -60,7 +60,10 @@ export function svgStrokeMarkup(node, render, defs) {
     // alpha/visibility, while the node's strokes are emitted exactly once.
     const layers = node.fills.filter((paint) => paint.visible !== false).flatMap((paint) => {
       const painted = { ...node, fills: undefined, strokes: undefined,
-        fill: paint.fill, fillOpacity: paint.opacity ?? 1, fillHidden: false,
+        fill: paint.imageId ? `image:${paint.imageId}` : paint.fill,
+        ...(paint.imageId ? { imageId: paint.imageId } : {}),
+        imageScaleMode: paint.imageScaleMode ?? node.imageScaleMode,
+        fillOpacity: paint.opacity ?? 1, fillHidden: false,
         strokeWidth: 0, strokeHidden: true };
       const markup = svgStrokeMarkup(painted, render, defs);
       const blend = svgContainerBlend({ blendMode: paint.blendMode });

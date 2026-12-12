@@ -6,8 +6,10 @@
  *
  */
 import { useCallback, useEffect, useRef } from "react";
+import { useI18n } from "../../use_i18n.js";
 import { useDesignStore } from "../../../store/design_store.js";
 import { buildVooFile, exportSnapshotPackage, saveVooProject, openVooProject } from "../../store/project_io.js";
+import { classifySaveError, saveRecovery } from "../../store/save_error.js";
 import { useEditorExport } from "./use_editor_export.js";
 import { t } from "../../../shared/i18n.js";
 export { assertExportableDocument } from "./export_editor_image.js";
@@ -75,6 +77,7 @@ export function useEditorApply({
   onExportWarnings,
   setExportProgress,
 }) {
+  const { t } = useI18n();
   /** Pages with unsaved work, live or evicted. */
   const dirtyIds = nodeIds.filter((id) => {
     const live = enginesRef.current.get(id);
@@ -301,7 +304,26 @@ export function useEditorApply({
         return "cancelled";
       } catch (err) {
         console.error("save .voo failed", err);
-        setApplyError("editor.saveFailed");
+        const recovery = saveRecovery(err);
+        setApplyError(recovery.key);
+        if (recovery.retrySaveAs && window.confirm(t("editor.saveReadOnlyPrompt"))) {
+          try {
+            const retry = await saveVooProject({
+              store: useDesignStore.getState(),
+              enginesRef,
+              snapshotsRef,
+              saveAs: true,
+              pageTitle,
+            });
+            if (retry?.success) {
+              setSavedNotice(retry.fileName || true);
+              return "ok";
+            }
+          } catch (retryErr) {
+            console.error("save .voo as failed", retryErr);
+            setApplyError(classifySaveError(retryErr));
+          }
+        }
         return "failed";
       } finally {
         setBusy(false);
@@ -386,9 +408,17 @@ export function useEditorApply({
    * document open instead of offering routine discard/save decisions.
    */
   const requestExit = useCallback(() => {
+    // Unsaved work gets the explicit Save / Don't save / Cancel choice.
+    const hasUnsaved = dirtyIds.length > 0 ||
+      Boolean(engine?.isDirty?.()) ||
+      Boolean(useDesignStore.getState().isDirty);
+    if (hasUnsaved) {
+      setExitPrompt(true);
+      return undefined;
+    }
     setExitPrompt(false);
     return handleSaveAndExit();
-  }, [handleSaveAndExit, setExitPrompt]);
+  }, [dirtyIds.length, engine, handleSaveAndExit, setExitPrompt]);
 
   // Sync editor bridge events for TopBar / Menus / Shortcuts
   useEffect(() => {
@@ -398,12 +428,6 @@ export function useEditorApply({
     const onTriggerOpen = (e) => void openVooDocument(e?.detail?.file);
     const onTriggerNew = () => newVooDocument();
     const onTriggerHistory = () => setHistoryOpen((open) => !open);
-    const onTriggerExport = (event) => {
-      const format = event?.detail?.format;
-      if (event?.detail?.range === "selection") setExportRange?.(selectedIds.length ? "selection" : "frame");
-      if (typeof format === "string" && format) setExportFormat?.(format);
-      setExportOpen(true);
-    };
     const onTriggerSnapshot = () => {
       void exportSnapshotPackage({
         store: useDesignStore.getState(),
@@ -419,7 +443,6 @@ export function useEditorApply({
     window.addEventListener("voo:file-new", onTriggerNew);
     window.addEventListener("voo:editor-apply", onTriggerApply);
     window.addEventListener("voo:editor-toggle-history", onTriggerHistory);
-    window.addEventListener("voo:editor-export", onTriggerExport);
     window.addEventListener("voo:file-export-snapshot", onTriggerSnapshot);
     window.addEventListener("voo:editor-close", onTriggerClose);
     window.addEventListener("voo:editor-save-voo", onTriggerSaveVoo);
@@ -450,7 +473,6 @@ export function useEditorApply({
       window.removeEventListener("voo:file-new", onTriggerNew);
       window.removeEventListener("voo:editor-apply", onTriggerApply);
       window.removeEventListener("voo:editor-toggle-history", onTriggerHistory);
-      window.removeEventListener("voo:editor-export", onTriggerExport);
       window.removeEventListener("voo:file-export-snapshot", onTriggerSnapshot);
       window.removeEventListener("voo:editor-close", onTriggerClose);
       window.removeEventListener("voo:editor-save-voo", onTriggerSaveVoo);
@@ -474,6 +496,19 @@ export function useEditorApply({
     maskBusy,
     streamingPreview,
   ]);
+
+  // Stable export subscription: independent of the churning bridge effect,
+  // whose cleanup could remove the only listener right when Export was clicked.
+  useEffect(() => {
+    const onTriggerExport = (event) => {
+      const format = event?.detail?.format;
+      if (event?.detail?.range === "selection") setExportRange?.(selectedIds.length ? "selection" : "frame");
+      if (typeof format === "string" && format) setExportFormat?.(format);
+      setExportOpen(true);
+    };
+    window.addEventListener("voo:editor-export", onTriggerExport);
+    return () => window.removeEventListener("voo:editor-export", onTriggerExport);
+  }, [setExportOpen, setExportFormat, setExportRange, selectedIds.length]);
 
   return {
     apply: () => saveVooDocument({ saveAs: false }),

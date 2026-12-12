@@ -18,6 +18,7 @@ import {
   createVersionRecord,
   deleteVersion,
 } from "../store/version_store.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 function formatTime(timestamp) {
   if (!timestamp) return "";
@@ -127,27 +128,31 @@ export default function EditorHistoryPanel({
           </h2>
         </div>
         {onMobileToggleExpanded ? (
-          <button
-            type="button"
-            onClick={onMobileToggleExpanded}
-            aria-expanded={mobileExpanded}
-            aria-label={t(mobileExpanded ? "editor.mobile.panels.collapseProperties" : "editor.mobile.panels.expandProperties")}
-            title={t(mobileExpanded ? "editor.mobile.panels.collapseProperties" : "editor.mobile.panels.expandProperties")}
-            className="editor-mobile-panel-toggle hidden h-10 w-10 items-center justify-center rounded-full text-neutral-300 hover:bg-white/10"
-          >
-            <IconChevronDown size={16} className={mobileExpanded ? "" : "rotate-180"} />
-          </button>
+          <EditorTooltip title={t(mobileExpanded ? "editor.mobile.panels.collapseProperties" : "editor.mobile.panels.expandProperties")}>
+            <button
+              type="button"
+              onClick={onMobileToggleExpanded}
+              aria-expanded={mobileExpanded}
+              aria-label={t(mobileExpanded ? "editor.mobile.panels.collapseProperties" : "editor.mobile.panels.expandProperties")}
+              title={t(mobileExpanded ? "editor.mobile.panels.collapseProperties" : "editor.mobile.panels.expandProperties")}
+              className="editor-mobile-panel-toggle hidden h-10 w-10 items-center justify-center rounded-full text-neutral-300 hover:bg-white/10"
+            >
+              <IconChevronDown size={16} className={mobileExpanded ? "" : "rotate-180"} />
+            </button>
+          </EditorTooltip>
         ) : null}
         {onToggleSide ? (
-          <button
-            type="button"
-            onClick={onToggleSide}
-            aria-label={t("editor.pages.toggleAxis")}
-            title={t("editor.pages.toggleAxis")}
-            className="editor-panel-side-swap flex h-7 w-7 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-[#262626] hover:text-white"
-          >
-            <IconSwap size={13} />
-          </button>
+          <EditorTooltip title={t("editor.pages.toggleAxis")}>
+            <button
+              type="button"
+              onClick={onToggleSide}
+              aria-label={t("editor.pages.toggleAxis")}
+              title={t("editor.pages.toggleAxis")}
+              className="editor-panel-side-swap flex h-7 w-7 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-[#262626] hover:text-white"
+            >
+              <IconSwap size={13} />
+            </button>
+          </EditorTooltip>
         ) : null}
       </div>
 
@@ -324,7 +329,8 @@ export default function EditorHistoryPanel({
                       type="button"
                       onClick={(e) => handleDelete(ver.id, e)}
                       title={t("editor.history.deleteVersion")}
-                      className="opacity-0 group-hover:opacity-100 text-neutral-500 hover:text-rose-400 p-0.5 transition-opacity"
+                      aria-label={t("editor.history.deleteVersion")}
+                      className="-mx-1 -my-1.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-500 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 hover:bg-white/10 hover:text-rose-400 [@media(hover:none)]:opacity-100"
                     >
                       ✕
                     </button>

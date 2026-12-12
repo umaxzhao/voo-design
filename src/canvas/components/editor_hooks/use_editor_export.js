@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { t } from "../../../shared/i18n.js";
 import { exportEditorImage } from "./export_editor_image.js";
+import { clampExportProgress } from "./export_progress.js";
 
 /** Export attempts belong to one page and cannot outlive its dialog/session. */
 export function useEditorExport({
@@ -67,12 +68,15 @@ export function useEditorExport({
           transparent: options.transparent,
           format: exportFormat,
           quality: exportQuality,
+          audioTrack: options.audioTrack ?? 0,
           scale: exportScale,
           name: pageTitle(),
           title: t("editor.export"),
           signal: attempt.controller.signal,
           onProgress: (progress) => {
-            if (attemptRef.current === attempt) setExportProgress?.(progress);
+            if (attemptRef.current === attempt) {
+              setExportProgress?.((previous) => clampExportProgress(previous, progress));
+            }
           },
           range: exportRange,
           selectedIds,

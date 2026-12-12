@@ -1,113 +1,17 @@
 @import "./welcome_compact_controls.css";
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .welcome-dashboard {
     border-radius: 0;
   }
-  .welcome-sidebar {
+  /* The narrow sidebar is the desktop sidebar floating over the page: one
+     component and one content tree, only its containing block changes. */
+  .welcome-sidebar-drawer > .welcome-sidebar {
+    height: 100%;
     max-height: none;
-    overflow: visible;
+    overflow-y: auto;
     justify-content: flex-start;
-    gap: 0.5rem;
-    padding: 0.5rem 0.75rem 0;
-    border-radius: 0;
-  }
-  .welcome-sidebar-content {
-    display: grid;
-    gap: 0.5rem;
-  }
-  .welcome-sidebar-content > * + * {
-    margin-top: 0;
-  }
-  .welcome-sidebar-content.space-y-4 > :not([hidden]) ~ :not([hidden]) {
-    margin-top: 0;
-  }
-
-  .welcome-sidebar-search input {
-    height: 2.5rem;
-    font-size: 0.8125rem;
-  }
-
-  .welcome-sidebar-primary-nav {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.25rem;
-  }
-
-  .welcome-sidebar-primary-nav > button {
-    min-width: 0;
-    min-height: 2.5rem;
-    justify-content: center;
-    gap: 0.375rem;
-    padding: 0.375rem 0.25rem;
-    font-size: 0.6875rem;
-  }
-
-  .welcome-sidebar-primary-nav.space-y-0\.5 > :not([hidden]) ~ :not([hidden]) {
-    margin-top: 0;
-  }
-
-  .welcome-sidebar-folders {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-  }
-
-  .welcome-sidebar-folders::-webkit-scrollbar {
-    display: none;
-  }
-
-  .welcome-sidebar-folders > * {
-    flex: 0 0 auto;
-    margin-top: 0;
-  }
-
-  .welcome-sidebar-folders.space-y-0\.5 > :not([hidden]) ~ :not([hidden]) {
-    margin-top: 0;
-  }
-
-  .welcome-sidebar-folders > div:first-child {
-    padding: 0 0.25rem;
-  }
-
-  .welcome-sidebar-folders > [data-testid="sidebar-folder"] {
-    max-width: 9rem;
-    background: rgb(255 255 255 / 4%);
-  }
-
-  .welcome-sidebar-folders
-    > [data-testid="sidebar-folder"]
-    > button:first-child {
-    min-height: 2.5rem;
-    padding-inline: 0.625rem;
-  }
-
-  .welcome-sidebar-library {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.25rem;
-  }
-
-  .welcome-sidebar-library > div:first-child {
-    display: none;
-  }
-
-  .welcome-sidebar-library > button {
-    min-height: 2.5rem;
-    justify-content: center;
-    gap: 0.375rem;
-    padding: 0.375rem;
-    font-size: 0.6875rem;
-  }
-
-  .welcome-sidebar-library.space-y-0\.5 > :not([hidden]) ~ :not([hidden]) {
-    margin-top: 0;
-  }
-
-  .welcome-sidebar-footer {
-    display: none;
+    border-radius: 0 1rem 1rem 0;
+    border-right: 1px solid rgb(255 255 255 / 6%);
   }
 
   .welcome-dashboard > main {
@@ -165,7 +69,7 @@
     .prompt-composer {
     margin-top: 0.5rem;
     padding: 0.75rem;
-    border-radius: 1.25rem;
+    border-radius: 16px;
   }
 
   .welcome-dashboard[data-active-tab="recents"]
@@ -307,13 +211,13 @@
     background: rgb(255 255 255 / 5%);
     padding: 0.625rem 2.5rem;
     color: #f5f5f5;
-    font-size: 0.875rem;
+    font-size: 12px;
   }
 
   .welcome-prompt-root .prompt-composer {
     margin-top: 0;
     padding: 0.875rem;
-    border-radius: 1.25rem;
+    border-radius: 16px;
   }
 
   .welcome-prompt-root .prompt-composer textarea {

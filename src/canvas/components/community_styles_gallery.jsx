@@ -6,7 +6,18 @@ import { loadStringersCardMd } from "../editor/stringers_card_loader.js";
 import { STRINGERS_APP_TYPES } from "../stringers_styles_index.js";
 import { STRINGERS_BRAND_TYPES } from "../stringers_brands_index.js";
 import { filterDesignSystems } from "./settings_design_systems.jsx";
-import EmptyState from "./ui/empty_state.jsx";
+import {
+  COMMUNITY_STYLE_KINDS,
+  classifyCommunityStyle,
+  countCommunityStylesByKind,
+  filterCommunityStylesByKind,
+  nextCommunityStyleKind,
+  readCommunityStyleKind,
+  readCommunityStyleSort,
+  sortCommunityStyles,
+  syncCommunityStyleFiltersToUrl,
+} from "../community_style_taxonomy.js";
+import CommunityCoverImage, { RetryableImage, coverImageProps } from "./community_cover_image.jsx";
 
 const PAGE_SIZE = 24;
 const CHIP_BASE =
@@ -192,8 +203,8 @@ function PhoneStage({ style, tall = false, shots = false }) {
           </div>
 
           {style.coverImage && !failed && (
-            <img
-              src={style.coverImage}
+            <CommunityCoverImage
+              style={style}
               alt=""
               loading="lazy"
               decoding="async"
@@ -295,9 +306,10 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
       }}
       aria-labelledby="style-dialog-title"
+      aria-modal="true"
       data-testid="community-style-dialog"
       onClick={(event) => { if (event.target === event.currentTarget) closeDialog(); }}
-      className="m-auto w-[calc(100%-2rem)] max-w-4xl max-h-[86vh] overflow-y-auto rounded-2xl bg-neutral-900 p-0 text-white shadow-panel backdrop:bg-black/75"
+      className="m-auto w-[calc(100%-2rem)] max-w-4xl max-h-[86vh] overflow-y-auto overscroll-contain rounded-2xl bg-neutral-900 p-0 text-white shadow-panel backdrop:bg-black/75"
     >
       <div className="flex items-center justify-between px-5 py-4">
         <div className="flex min-w-0 items-center gap-2">
@@ -363,7 +375,9 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
             </div>
             <pre
               data-testid="design-style-prompt-content"
-              className="max-h-[420px] overflow-y-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-neutral-200"
+              tabIndex={0}
+              aria-label={t("welcome.community.promptSection")}
+              className="max-h-[420px] overflow-y-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-neutral-200 outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
             >
               {loadingPrompt && !promptText ? t("common.loading") : promptText}
             </pre>
@@ -384,10 +398,16 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
   );
 }
 
-export default function CommunityStylesGallery({ searchQuery = "", onSelectDesignStyle }) {
+export default function CommunityStylesGallery({
+  searchQuery = "",
+  onClearSearch,
+  onSelectDesignStyle,
+}) {
   const { t, locale } = useI18n();
   const [category, setCategory] = useState("all");
   const [mode, setMode] = useState("all");
+  const [kind, setKind] = useState(() => readCommunityStyleKind(globalThis.location?.search));
+  const [sort, setSort] = useState(() => readCommunityStyleSort(globalThis.location?.search));
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [activeStyle, setActiveStyle] = useState(null);
   const [query, setQuery] = useState(searchQuery);
@@ -397,23 +417,139 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
     setQuery(searchQuery);
   }, [searchQuery]);
 
-  const filtered = useMemo(
+  const dialogTriggerRef = useRef(null);
+  const kindButtonsRef = useRef([]);
+  const gridRef = useRef(null);
+  const cardRefs = useRef(new Map());
+  const [activeCardId, setActiveCardId] = useState(null);
+
+  const openStyleDialog = (style, event) => {
+    dialogTriggerRef.current = event.currentTarget;
+    setActiveStyle(style);
+  };
+
+  // Escape, the close button and the backdrop all return focus to the card
+  // that opened the dialog; "Use" navigates away instead.
+  const closeStyleDialog = () => {
+    setActiveStyle(null);
+    const trigger = dialogTriggerRef.current;
+    dialogTriggerRef.current = null;
+    requestAnimationFrame(() => {
+      if (trigger?.isConnected) trigger.focus();
+    });
+  };
+
+  const facetStyles = useMemo(
     () => filterDesignSystems(COMMUNITY_STYLE_PRESETS, { category, mode, query, t }),
     [category, mode, query, t],
+  );
+  const filtered = useMemo(
+    () => filterCommunityStylesByKind(facetStyles, kind),
+    [facetStyles, kind],
   );
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [category, mode, query]);
+  }, [category, mode, kind, sort, query]);
 
-  const visible = filtered.slice(0, visibleCount);
+  // A reload restores the kind and sort filters from the query string.
+  useEffect(() => {
+    syncCommunityStyleFiltersToUrl({ kind, sort });
+  }, [kind, sort]);
+
+  const sortedStyles = useMemo(
+    () => sortCommunityStyles(filtered, sort, locale),
+    [filtered, sort, locale],
+  );
+  const visible = sortedStyles.slice(0, visibleCount);
+  const visibleIds = useMemo(() => visible.map((style) => style.id), [visible]);
+  // Roving tab stop: keep the remembered card while it is visible, otherwise
+  // fall back to the first card after a filter change.
+  const activeVisibleCardId = visibleIds.includes(activeCardId)
+    ? activeCardId
+    : (visibleIds[0] ?? null);
+
+  useEffect(() => {
+    if (activeCardId !== activeVisibleCardId) setActiveCardId(activeVisibleCardId);
+  }, [activeCardId, activeVisibleCardId]);
+
+  const focusCard = (index) => {
+    const next = visible[index];
+    if (!next) return;
+    setActiveCardId(next.id);
+    cardRefs.current.get(next.id)?.focus();
+  };
+
+  const handleCardKeyDown = (event, index) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const columns = gridRef.current
+      ? getComputedStyle(gridRef.current).gridTemplateColumns.split(" ").filter(Boolean).length
+      : 1;
+    let next = null;
+    if (event.key === "ArrowRight") next = index + 1;
+    else if (event.key === "ArrowLeft") next = index - 1;
+    else if (event.key === "ArrowDown") next = index + columns;
+    else if (event.key === "ArrowUp") next = index - columns;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = visible.length - 1;
+    else return;
+    event.preventDefault();
+    focusCard(next);
+  };
   const modeOptions = [
     { id: "all", label: t("designSystems.modeAll") },
     { id: "light", label: t("designSystems.modeLight") },
     { id: "dark", label: t("designSystems.modeDark") },
   ];
+  const kindCounts = useMemo(
+    () => countCommunityStylesByKind(facetStyles),
+    [facetStyles],
+  );
+  const sortOptions = [
+    { id: "newest", label: t("welcome.community.sortNewest") },
+    { id: "name-asc", label: t("welcome.community.sortNameAsc") },
+  ];
+  const kindOptions = [
+    { id: "all", label: t("welcome.community.styleKindAll"), count: kindCounts.all },
+    {
+      id: COMMUNITY_STYLE_KINDS.DESIGN_STYLE,
+      label: t("welcome.community.styleKindDesignStyle"),
+      count: kindCounts[COMMUNITY_STYLE_KINDS.DESIGN_STYLE],
+    },
+    {
+      id: COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM,
+      label: t("welcome.community.styleKindDesignSystem"),
+      count: kindCounts[COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM],
+    },
+  ];
+  const emptyStateKey =
+    kind === COMMUNITY_STYLE_KINDS.DESIGN_SYSTEM
+      ? "welcome.community.noDesignSystems"
+      : kind === COMMUNITY_STYLE_KINDS.DESIGN_STYLE
+        ? "welcome.community.noDesignStyles"
+        : "designSystems.noMatch";
+
+  const handleKindKeyDown = (event) => {
+    const ids = kindOptions.map((opt) => opt.id);
+    const nextKind = nextCommunityStyleKind(kind, event.key, ids);
+    if (nextKind === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setKind(nextKind);
+    kindButtonsRef.current[ids.indexOf(nextKind)]?.focus();
+  };
 
   const [applyError, setApplyError] = useState(false);
+
+  const clearFilters = () => {
+    onClearSearch?.();
+    setQuery("");
+    setCategory("all");
+    setMode("all");
+    setKind("all");
+    setSort("newest");
+    searchInputRef.current?.focus();
+  };
 
   const handleUse = async (style) => {
     setActiveStyle(null);
@@ -502,7 +638,49 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="flex items-center gap-1 rounded-xl bg-white/[0.04] p-0.5"
+            role="group"
+            aria-label={t("welcome.community.sort")}
+          >
+            {sortOptions.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={sort === opt.id}
+                data-testid={`community-style-sort-${opt.id}`}
+                onClick={() => setSort(opt.id)}
+                className={sort === opt.id ? CHIP_ACTIVE : CHIP_IDLE}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <div
+            className="flex items-center gap-1 rounded-xl bg-white/[0.04] p-0.5"
+            role="group"
+            aria-label={t("welcome.community.styleKinds")}
+          >
+            {kindOptions.map((opt, index) => (
+              <button
+                key={opt.id}
+                ref={(node) => {
+                  kindButtonsRef.current[index] = node;
+                }}
+                type="button"
+                aria-pressed={kind === opt.id}
+                tabIndex={kind === opt.id ? 0 : -1}
+                data-testid={`community-style-kind-${opt.id}`}
+                data-count={opt.count}
+                onClick={() => setKind(opt.id)}
+                onKeyDown={handleKindKeyDown}
+                className={kind === opt.id ? CHIP_ACTIVE : CHIP_IDLE}
+              >
+                {opt.label} ({opt.count})
+              </button>
+            ))}
+          </div>
           <div className="flex items-center gap-1 rounded-xl bg-white/[0.04] p-0.5" role="group">
             {modeOptions.map((opt) => (
               <button
@@ -517,7 +695,13 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
               </button>
             ))}
           </div>
-          <span className="text-[11px] font-mono text-neutral-400" data-testid="community-styles-count">
+          <span
+            className="text-[11px] font-mono text-neutral-400"
+            data-testid="community-styles-count"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
             {filtered.length} / {COMMUNITY_STYLE_PRESETS.length}
           </span>
         </div>
@@ -529,43 +713,48 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
         </p>
       ) : null}
       {filtered.length === 0 ? (
-        <EmptyState
-          testId="community-style-empty"
-          className="gap-3 rounded-xl bg-neutral-900 px-6 py-12 text-xs text-neutral-400"
-          message={<span role="status">{t("designSystems.noMatch")}</span>}
-          action={query || category !== "all" || mode !== "all" ? (
-            <button
-              type="button"
-              data-testid="community-style-clear-filters"
-              onClick={() => {
-                setQuery("");
-                setCategory("all");
-                setMode("all");
-                searchInputRef.current?.focus();
-              }}
-              className="h-9 rounded-lg bg-white/10 px-3 text-xs text-neutral-100 transition-colors hover:bg-white/[0.16] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-            >
-              {t("welcome.community.clearFilters")}
-            </button>
-          ) : null}
-        />
+        <div
+          data-testid="community-styles-empty"
+          className="flex flex-col items-center gap-3 rounded-xl bg-neutral-900 px-6 py-12 text-center text-xs text-neutral-400"
+        >
+          <p role="status">{t(emptyStateKey)}</p>
+          <button
+            type="button"
+            data-testid="community-styles-clear-filters"
+            onClick={clearFilters}
+            className="rounded-lg bg-white/10 px-3 py-1.5 text-xs text-neutral-100 transition-colors hover:bg-white/20 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+          >
+            {t("welcome.community.reset")}
+          </button>
+          <span hidden data-testid="community-style-clear-filters" />
+        </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-x-5 gap-y-6 md:grid-cols-3 xl:grid-cols-4">
-            {visible.map((style) => {
+          <div
+            ref={gridRef}
+            className="grid grid-cols-2 gap-x-5 gap-y-6 md:grid-cols-3 xl:grid-cols-4"
+          >
+            {visible.map((style, index) => {
               const title = displayName(style, locale);
               const subtitle = locale === "zh" ? style.taglineZh || style.tagline : style.tagline || style.taglineZh;
               return (
                 <article
                   key={style.id}
+                  data-style-kind={classifyCommunityStyle(style)}
                   className="group flex flex-col gap-2.5 text-left"
                 >
                   <button
                     type="button"
+                    ref={(node) => {
+                      if (node) cardRefs.current.set(style.id, node);
+                      else cardRefs.current.delete(style.id);
+                    }}
+                    tabIndex={style.id === activeVisibleCardId ? 0 : -1}
                     data-testid={`community-style-card-${style.id}`}
                     aria-label={title}
-                    onClick={() => setActiveStyle(style)}
-                    onKeyDown={handleCardKeyDown}
+                    onFocus={() => setActiveCardId(style.id)}
+                    onClick={(event) => openStyleDialog(style, event)}
+                    onKeyDown={(event) => handleCardKeyDown(event, index)}
                     className="block w-full rounded-2xl text-left outline-none transition-shadow hover:ring-1 hover:ring-white/15 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
                   >
                     <PhoneStage style={style} />
@@ -613,7 +802,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
           style={activeStyle}
           locale={locale}
           t={t}
-          onClose={() => setActiveStyle(null)}
+          onClose={closeStyleDialog}
           onUse={handleUse}
         />
       )}

@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use tauri::ipc::{InvokeResponseBody, IpcResponse};
 use std::collections::HashMap;
 use std::env;
 use std::fs;
@@ -789,8 +790,23 @@ pub fn workspace_move_to_folder(file_path: String, folder_name: Option<String>) 
     })
 }
 
+/// JSON errors keep the old shape; successful reads use raw IPC bytes.
+pub enum WorkspaceRead {
+    Error(Value),
+    Bytes(Vec<u8>),
+}
+
+impl IpcResponse for WorkspaceRead {
+    fn body(self) -> tauri::Result<InvokeResponseBody> {
+        match self {
+            WorkspaceRead::Error(value) => Ok(serde_json::to_string(&value)?.into()),
+            WorkspaceRead::Bytes(bytes) => Ok(bytes.into()),
+        }
+    }
+}
+
 #[tauri::command]
-pub fn workspace_read_file_bytes(file_path: String) -> Value {
+pub fn workspace_read_file_bytes(file_path: String) -> WorkspaceRead {
     let (root, _, _) = resolve_workspace_root();
     let candidate = PathBuf::from(file_path.trim());
     let target = if candidate.is_absolute() {
@@ -799,14 +815,14 @@ pub fn workspace_read_file_bytes(file_path: String) -> Value {
         root.join(candidate)
     };
     if !target.is_file() {
-        return json!({ "ok": false, "error": "file_not_found" });
+        return WorkspaceRead::Error(json!({ "ok": false, "error": "file_not_found" }));
     }
     if !is_within_dir(&root, &target) {
-        return json!({ "ok": false, "error": "outside_workspace" });
+        return WorkspaceRead::Error(json!({ "ok": false, "error": "outside_workspace" }));
     }
     match fs::read(&target) {
-        Ok(bytes) => json!({ "ok": true, "bytes": bytes }),
-        Err(err) => json!({ "ok": false, "error": err.to_string() }),
+        Ok(bytes) => WorkspaceRead::Bytes(bytes),
+        Err(err) => WorkspaceRead::Error(json!({ "ok": false, "error": err.to_string() })),
     }
 }
 

@@ -2,6 +2,7 @@ import { createEditorPanelActions } from "./editor-panel-actions.js";
 import { WORKSPACE_BACKGROUND } from "../canvas/editor/render_canvas_base.js";
 import { forgetPageCamera, pageCameraCache } from "../canvas/page_camera.js";
 import { createCameraRafBatcher } from "../canvas/camera_raf.js";
+import { markCameraMotion } from "../canvas/editor/camera_motion.js";
 import { create } from "zustand";
 import { createDocument, CANVAS_TYPE } from "../canvas/editor/scene_doc_factory.js";
 import { promoteFixedPageToFrame } from "../canvas/editor/page_to_canvas_root.js";
@@ -37,8 +38,8 @@ function createDefaultPage(id = DEFAULT_PAGE_ID, label = "Design 1", canvasType 
 const DOCUMENT_FIELDS = [
   "nodes", "edges", "images", "editingNodeId", "editingNodeIds", "editingGroupId",
   "editorCamera", "editorArtboardLayouts", "editorPageCameras", "editorPageSession",
-  "pendingArtboardFitId", "filePath", "fileHandle", "fileName", "figSource", "psdSource",
-  "isDirty", "canvasBackgroundColor", "editingPresentationId",
+  "pendingArtboardFitId", "filePath", "fileHandle", "fileName", "fileFingerprint",
+  "fileStamp", "figSource", "psdSource", "isDirty", "canvasBackgroundColor", "editingPresentationId",
   "undoStack", "redoStack",
 ];
 let documentCounter = 0;
@@ -53,10 +54,17 @@ function documentSnapshot(state) {
 
 let pageCounter = 0;
 
+import { validatePresentationMetadata } from "../canvas/presentation/presentation-document.js";
+
 export const useDesignStore = create((set, get) => {
   const cameraBatcher = createCameraRafBatcher({
     getCamera: () => get().editorCamera,
-    setCamera: (editorCamera) => set({ editorCamera }),
+    // Every continuous pan goes through the batcher, so this is the one place
+    // that sees a gesture's camera writes before they reach subscribers.
+    setCamera: (editorCamera) => {
+      markCameraMotion();
+      set({ editorCamera });
+    },
     requestAnimationFrame: (callback) => typeof globalThis.requestAnimationFrame === 'function' ? globalThis.requestAnimationFrame(callback) : callback(),
   });
   return {
@@ -77,7 +85,8 @@ export const useDesignStore = create((set, get) => {
     const id = `document-${++documentCounter}`;
     set(state => ({ activeDocumentId: id, openDocuments: [...state.openDocuments, { id }],
       edges: [], images: {}, figSource: null, psdSource: null, canvasBackgroundColor: WORKSPACE_BACKGROUND,
-      pendingEditorCameraRestore: false,
+      editorBridges: {},
+      fileFingerprint: null, fileStamp: null, pendingEditorCameraRestore: false,
       streamingPreview: null, streamingPreviewNodeId: null, undoStack: [], redoStack: [] }));
   },
   switchDocument: (id) => {
@@ -86,6 +95,8 @@ export const useDesignStore = create((set, get) => {
     get().suspendDocument();
     const doc = get().openDocuments.find(doc => doc.id === id);
     set({ ...Object.fromEntries(DOCUMENT_FIELDS.map(key => [key, doc[key]])), activeDocumentId: id, welcomeOpen: false,
+      // Bridges belong to engines of the tab being left; the next tab registers its own.
+      editorBridges: {},
       // The camera below belongs to the tab being opened. The canvas must
       // apply it instead of running its first-open "fit all" pass, which used
       // to overwrite every restored pan/zoom on the next tab switch.
@@ -102,6 +113,7 @@ export const useDesignStore = create((set, get) => {
         activeDocumentId: null,
         welcomeOpen: true,
         openDocuments: [],
+        editingPresentationId: null,
         nodes: [],
         edges: [],
         images: {},
@@ -113,9 +125,12 @@ export const useDesignStore = create((set, get) => {
         editingNodeId: null,
         editingNodeIds: [],
         editingGroupId: null,
+        editorBridges: {},
         fileName: null,
         filePath: null,
         fileHandle: null,
+        fileFingerprint: null,
+        fileStamp: null,
         isDirty: false,
         pendingEditorCameraRestore: false,
         undoStack: [],
@@ -124,7 +139,10 @@ export const useDesignStore = create((set, get) => {
       return true;
     }
     if (id === state.activeDocumentId) {
-      get().switchDocument(next[next.length - 1].id);
+      // Fall to the page that took the closed tab's place, else the previous one.
+      const closingIndex = state.openDocuments.findIndex((doc) => doc.id === id);
+      const neighbour = next[Math.min(closingIndex, next.length - 1)];
+      get().switchDocument(neighbour.id);
     }
     set({ openDocuments: next });
     return true;
@@ -156,6 +174,10 @@ export const useDesignStore = create((set, get) => {
   filePath: null,
   fileHandle: null,
   fileName: "Untitled.voo",
+  /** Content fingerprint of the bytes last loaded from / written to disk. */
+  fileFingerprint: null,
+  /** Cheap mtime+size pre-check for `fileFingerprint`; null when unavailable. */
+  fileStamp: null,
   canvasBackgroundColor: WORKSPACE_BACKGROUND,
   setCanvasBackgroundColor: (color) => set({ canvasBackgroundColor: color, isDirty: true }),
   /** The Figma envelope a `.fig` was opened from; saving writes back in the same schema. */
@@ -175,6 +197,26 @@ export const useDesignStore = create((set, get) => {
   editorPageCameras: {},
   pendingArtboardFitId: null,
   editorPageSession: 0,
+  // Runtime-only page id -> editor command bridge. Engines register on mount
+  // and unregister on dispose; never part of a tab snapshot.
+  editorBridges: {},
+  registerEditorBridge: (nodeId, bridge) => {
+    if (!nodeId || !bridge) return;
+    set((state) => {
+      if (state.editorBridges[nodeId] === bridge) return state;
+      return { editorBridges: { ...state.editorBridges, [nodeId]: bridge } };
+    });
+  },
+  unregisterEditorBridge: (nodeId, bridge) => {
+    if (!nodeId) return;
+    set((state) => {
+      const current = state.editorBridges[nodeId];
+      // A late cleanup from a replaced engine must not remove its successor.
+      if (!current || (bridge && current !== bridge)) return state;
+      const { [nodeId]: _removed, ...editorBridges } = state.editorBridges;
+      return { editorBridges };
+    });
+  },
 
   // Page / Artboard actions
   focusEditorPage: (id, { rememberCamera = true, exclusive = false, preserveCamera = false } = {}) => {
@@ -186,20 +228,35 @@ export const useDesignStore = create((set, get) => {
       }
       return;
     }
+    // A presentation page brings its owner into presentation mode; nothing
+    // else ever set editingPresentationId, so imported decks were unreachable.
+    const page = current.nodes.find((node) => node.id === id);
+    const ownerId = page?.data?.presentationOwnerId ?? (page?.data?.presentation ? id : null);
+    const owner = ownerId ? current.nodes.find((node) => node.id === ownerId) : null;
+    const editingPresentationId = owner?.data?.presentation ? ownerId : null;
     cameraBatcher.flush();
-    set((state) => ({
-      // A canvas click focuses what is already on screen. Restoring a page
-      // camera or fitting an unseen page there would move the artboard out
-      // from under the pointer between the press and the engine hit test.
-      editorPageCameras: preserveCamera
-        ? state.editorPageCameras
-        : { ...state.editorPageCameras, ...(rememberCamera && state.editingNodeId ? { [state.editingNodeId]: { ...state.editorCamera } } : {}) },
-      editorCamera: preserveCamera ? state.editorCamera : (state.editorPageCameras[id] || state.editorCamera),
-      pendingArtboardFitId: preserveCamera ? null : (state.editorPageCameras[id] ? null : id),
-      editingNodeId: id,
-      // A page the canvas does not show yet replaces what is on it, so the switcher brings it in.
-      editingNodeIds: exclusive ? [id] : state.editingNodeIds.includes(id) ? state.editingNodeIds : [id],
-    }));
+    set((state) => {
+      // A tab that already has a camera keeps it; the fresh-canvas fit effect
+      // must not overwrite that restore on its next pass.
+      const restoredCamera =
+        !preserveCamera && Boolean(state.editorPageCameras[id]);
+      return {
+        // A canvas click focuses what is already on screen. Restoring a page
+        // camera or fitting an unseen page there would move the artboard out
+        // from under the pointer between the press and the engine hit test.
+        editorPageCameras: preserveCamera
+          ? state.editorPageCameras
+          : { ...state.editorPageCameras, ...(rememberCamera && state.editingNodeId ? { [state.editingNodeId]: { ...state.editorCamera } } : {}) },
+        editorCamera: preserveCamera ? state.editorCamera : (state.editorPageCameras[id] || state.editorCamera),
+        pendingArtboardFitId: preserveCamera ? null : (restoredCamera ? null : id),
+        pendingEditorCameraRestore:
+          restoredCamera || state.pendingEditorCameraRestore,
+        editingNodeId: id,
+        editingPresentationId,
+        // A page the canvas does not show yet replaces what is on it, so the switcher brings it in.
+        editingNodeIds: exclusive ? [id] : state.editingNodeIds.includes(id) ? state.editingNodeIds : [id],
+      };
+    });
   },
 
   openExistingEditorPage: (id) => {
@@ -243,12 +300,21 @@ export const useDesignStore = create((set, get) => {
     cameraBatcher.flush();
     forgetPageCamera(pageCameraCache(get().editorPageSession), id);
     set((state) => {
+      const before = {
+        nodes: state.nodes,
+        editingNodeIds: state.editingNodeIds,
+        editingNodeId: state.editingNodeId,
+        editorPageCameras: state.editorPageCameras,
+        editorArtboardLayouts: state.editorArtboardLayouts,
+        editorCamera: state.editorCamera,
+        pendingArtboardFitId: state.pendingArtboardFitId,
+      };
       const nextIds = state.editingNodeIds.filter((pId) => pId !== id);
       const nextNodes = state.nodes.filter((n) => n.id !== id);
       const nextFocused = state.editingNodeId === id ? (nextIds[0] || nextNodes[0]?.id || null) : state.editingNodeId;
       const { [id]: removedCamera, ...editorPageCameras } = state.editorPageCameras;
       const { [id]: removedLayout, ...editorArtboardLayouts } = state.editorArtboardLayouts;
-      return {
+      const next = {
         editingNodeIds: nextIds.length ? nextIds : (nextFocused ? [nextFocused] : []),
         editorPageCameras,
         editorArtboardLayouts,
@@ -257,6 +323,15 @@ export const useDesignStore = create((set, get) => {
         nodes: nextNodes,
         editingNodeId: nextFocused,
         isDirty: true,
+      };
+      return {
+        ...next,
+        redoStack: [],
+        undoStack: [...(state.undoStack || []), {
+          actionId: "page.delete",
+          undo: () => set(before),
+          redo: () => set(next),
+        }],
       };
     });
   },
@@ -290,12 +365,22 @@ export const useDesignStore = create((set, get) => {
   renameEditorPage: (id, name) => {
     name = String(name ?? "").trim();
     if (!name || !get().nodes.some((node) => node.id === id && node.data?.label !== name)) return;
-    set((state) => ({
-      nodes: state.nodes.map((n) =>
+    set((state) => {
+      const beforeNodes = state.nodes;
+      const nextNodes = state.nodes.map((n) =>
         n.id === id ? { ...n, data: { ...n.data, label: name } } : n
-      ),
-      isDirty: true,
-    }));
+      );
+      return {
+        nodes: nextNodes,
+        isDirty: true,
+        redoStack: [],
+        undoStack: [...(state.undoStack || []), {
+          actionId: "page.rename",
+          undo: () => set({ nodes: beforeNodes }),
+          redo: () => set({ nodes: nextNodes }),
+        }],
+      };
+    });
   },
 
   reorderEditorPage: (id, direction) => {
@@ -303,9 +388,19 @@ export const useDesignStore = create((set, get) => {
       const index = state.nodes.findIndex((node) => node.id === id);
       const target = index + direction;
       if (index < 0 || ![-1, 1].includes(direction) || target < 0 || target >= state.nodes.length) return state;
+      const beforeNodes = state.nodes;
       const nodes = [...state.nodes];
       [nodes[index], nodes[target]] = [nodes[target], nodes[index]];
-      return { nodes, isDirty: true };
+      return {
+        nodes,
+        isDirty: true,
+        redoStack: [],
+        undoStack: [...(state.undoStack || []), {
+          actionId: "page.reorder",
+          undo: () => set({ nodes: beforeNodes }),
+          redo: () => set({ nodes }),
+        }],
+      };
     });
   },
 
@@ -559,6 +654,7 @@ export const useDesignStore = create((set, get) => {
   // Viewport / Camera actions
   setEditorCamera: (camera) => {
     cameraBatcher.flush();
+    markCameraMotion();
     set((state) => ({
       editorCamera: {
         ...state.editorCamera,
@@ -576,6 +672,7 @@ export const useDesignStore = create((set, get) => {
   },
 
   setEditorViewport: ({ panX, panY, zoom }) => {
+    markCameraMotion();
     set((state) => ({
       editorCamera: {
         panX: panX !== undefined ? panX : state.editorCamera.panX,
@@ -627,7 +724,10 @@ export const useDesignStore = create((set, get) => {
   },
 
   getGroupCamera: () => get().editorCamera,
-  saveGroupCamera: (_, camera) => set({ editorCamera: camera }),
+  saveGroupCamera: (_, camera) => {
+    markCameraMotion();
+    set({ editorCamera: camera });
+  },
 
   // Image storage in memory state
   putImageState: (id, dataUrl) => {
@@ -640,6 +740,8 @@ export const useDesignStore = create((set, get) => {
   setFileName: (fileName) => set({ fileName }),
   setFilePath: (filePath) => set({ filePath }),
   setFileHandle: (fileHandle) => set({ fileHandle }),
+  setFileFingerprint: (fileFingerprint) => set({ fileFingerprint }),
+  setFileStamp: (fileStamp) => set({ fileStamp }),
   setIsDirty: (isDirty) => set({ isDirty }),
   // With no open document there is no canvas to go back to, so the welcome page stays.
   setWelcomeOpen: (welcomeOpen) => set(state => (!welcomeOpen && !state.activeDocumentId ? {} : { welcomeOpen })),
@@ -701,7 +803,7 @@ export const useDesignStore = create((set, get) => {
     });
   },
 
-  loadVooProject: ({ vooData, filePath = null, fileName = "Untitled.voo", fileHandle = null, figSource = null, psdSource = null }) => {
+  loadVooProject: ({ vooData, filePath = null, fileName = "Untitled.voo", fileHandle = null, fileFingerprint = null, fileStamp = null, figSource = null, psdSource = null }) => {
     const doc = vooData?.document;
     if (!doc) return;
     const incomingImages = {
@@ -732,21 +834,54 @@ export const useDesignStore = create((set, get) => {
           editorDoc: promoteFixedPageToFrame(
             page.sceneDoc || page.document || createDocument(DEFAULT_WIDTH, DEFAULT_HEIGHT, "transparent"),
           ),
+          ...(page.presentationOwnerId
+            ? { presentationOwnerId: page.presentationOwnerId }
+            : {}),
+          ...(page.presentation ? { presentation: page.presentation } : {}),
+          ...(page.presentationNotes
+            ? { presentationNotes: page.presentationNotes }
+            : {}),
         },
       }));
       const nextIds = nextNodes.map((n) => n.id);
       const nextFocused = doc.editingNodeId && nextIds.includes(doc.editingNodeId) ? doc.editingNodeId : nextIds[0];
+      // Reopen straight into presentation mode when the focused page belongs
+      // to an owner that actually carries presentation data.
+      const focusedNode = nextNodes.find((node) => node.id === nextFocused);
+      const focusedOwner = focusedNode?.data?.presentationOwnerId
+        ? nextNodes.find((node) => node.id === focusedNode.data.presentationOwnerId)
+        : focusedNode?.data?.presentation
+          ? focusedNode
+          : null;
+      // Invalid metadata must not enter presentation mode and fail later at
+      // export; an older valid deck without a version is migrated on open.
+      let editingPresentationId = null;
+      if (focusedOwner?.data?.presentation) {
+        const raw = focusedOwner.data.presentation;
+        const presentation = raw.version == null ? { ...raw, version: 1 } : raw;
+        focusedOwner.data.presentation = presentation;
+        try {
+          validatePresentationMetadata(presentation);
+          const pages = nextNodes.filter((node) => presentation.pageIds.includes(node.id));
+          if (pages.length === presentation.pageIds.length) editingPresentationId = focusedOwner.id;
+        } catch {
+          editingPresentationId = null;
+        }
+      }
       set({
         nodes: nextNodes,
         // Pages are separate workspaces; only the current page is on stage.
         editingNodeIds: [nextFocused],
         editingNodeId: nextFocused,
+        editingPresentationId,
         pendingArtboardFitId: nextFocused,
         editorArtboardLayouts: doc.editorArtboardLayouts || {},
         editorCamera: doc.editorCamera || { panX: 0, panY: 0, zoom: 1 },
         filePath,
         fileName,
         fileHandle,
+        fileFingerprint,
+        fileStamp,
         isDirty: false,
         welcomeOpen: false,
       });
@@ -774,6 +909,8 @@ export const useDesignStore = create((set, get) => {
         filePath,
         fileName,
         fileHandle,
+        fileFingerprint,
+        fileStamp,
         isDirty: false,
         welcomeOpen: false,
       });
@@ -830,6 +967,8 @@ export const useDesignStore = create((set, get) => {
       },
       filePath: null,
       fileHandle: null,
+      fileFingerprint: null,
+      fileStamp: null,
       fileName,
       isDirty: false,
       welcomeOpen: false,
@@ -880,6 +1019,19 @@ export const useDesignStore = create((set, get) => {
 
   ...createEditorPanelActions(set),
   };
+});
+
+// Editor bridges point at live engines. Whenever the node set changes (page
+// delete, undo/redo, tab switch, document load) drop bridges for pages that no
+// longer exist, so agent targeting can never reach a disposed engine.
+useDesignStore.subscribe((state, previous) => {
+  if (state.nodes === previous.nodes) return;
+  const liveNodeIds = new Set(state.nodes.map((node) => node.id));
+  const staleIds = Object.keys(state.editorBridges).filter((id) => !liveNodeIds.has(id));
+  if (!staleIds.length) return;
+  const editorBridges = { ...state.editorBridges };
+  for (const id of staleIds) delete editorBridges[id];
+  useDesignStore.setState({ editorBridges });
 });
 
 export default useDesignStore;

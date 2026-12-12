@@ -38,6 +38,12 @@ function outermostOf(doc, node, chain) {
 }
 
 /**
+ * A click selects what is actually painted under the pointer: the visible
+ * child (or its ordinary group unit) before the Frame that contains it. A
+ * Frame is selected only when the pointer lands on its empty surface or its
+ * border, where hit testing returns the Frame itself. Double-click still
+ * walks outward/inward through `canvasDrillTarget`.
+ *
  * Sections are organizational containers, not click barriers: when a Frame
  * sits under the pointer inside a Section, a plain click targets that Frame
  * directly instead of making the user select the Section first.
@@ -52,22 +58,31 @@ function clickUnit(doc, node, chain, fromIndex = 0) {
  * outermost frame; a click inside the current selection keeps it; a click in
  * a sibling branch selects that sibling. Deeper layers are a double-click.
  */
-export function canvasClickTarget(doc, node, { selectedIds = [], selectedGroupId = null } = {}) {
+export function canvasClickTarget(doc, node, { selectedIds = [], selectedGroupId = null, isolationGroupId = null } = {}) {
   if (!node) return null;
   const chain = ancestorChain(doc, node);
+  if (isolationGroupId) {
+    // Inside an isolated group the clickable unit is the direct child, not
+    // the group again: otherwise every click selects the whole group.
+    const isolated = chain.findIndex(item => item.id === isolationGroupId);
+    if (isolated >= 0 && chain[isolated + 1]) return chain[isolated + 1];
+  }
   if (selectedGroupId && chain.some(item => item.id === selectedGroupId)) {
     return chain.find(item => item.id === selectedGroupId);
   }
   const selected = new Set(selectedIds);
-  let deepest = -1;
-  chain.forEach((item, index) => { if (selected.has(item.id)) deepest = index; });
-  if (deepest >= 0) {
-    const selectedItem = chain[deepest];
-    if (isSectionNode(selectedItem)) {
-      const inner = clickUnit(doc, node, chain, deepest + 1);
-      if (inner && inner.id !== selectedItem.id) return inner;
+  // Keep the selected unit stable for drags, but let a Section click drill in.
+  const selectedIndexes = [];
+  chain.forEach((item, index) => { if (selected.has(item.id)) selectedIndexes.push(index); });
+  if (selectedIndexes.length) {
+    const deepestIndex = selectedIndexes.at(-1);
+    const deepest = chain[deepestIndex];
+    if (isSectionNode(deepest)) {
+      const inner = clickUnit(doc, node, chain, deepestIndex + 1);
+      if (inner && inner.id !== deepest.id) return inner;
+      return deepest;
     }
-    return selectedItem;
+    return chain[selectedIndexes[0]];
   }
 
   const byId = indexedNodes(doc?.nodes ?? []);
@@ -83,7 +98,7 @@ export function canvasClickTarget(doc, node, { selectedIds = [], selectedGroupId
       current = current.parentId ? byId.get(current.parentId) : null;
     }
   }
-  return clickUnit(doc, node, chain);
+  return chain.some(isSectionNode) ? clickUnit(doc, node, chain) : frameSelectionUnit(doc, node);
 }
 
 /** One double-click moves one step from the current selection toward `node`. */

@@ -44,7 +44,9 @@ export function duplicateComponentMaster(source, {
 /** Canonical document entries always win over resolver snapshots. */
 export function componentVariants(host, source) {
   if (!source) return [];
-  const entries = { [source.canvasId]: source, ...(source.components ?? {}), ...(host.components ?? {}) };
+  // The canonical source must win over resolver snapshots: a host may still
+  // hold an older copy under the same id (createVariantDocument stores one).
+  const entries = { ...(host.components ?? {}), ...(source.components ?? {}), [source.canvasId]: source };
   if (host.canvasId === source.canvasId) entries[host.canvasId] = host;
   const current = entries[source.canvasId];
   return Object.values(entries).filter(doc => doc?.nodes &&

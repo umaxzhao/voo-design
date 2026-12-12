@@ -11,9 +11,7 @@ await withEditorBrowser(async ({ page }) => {
     editor.selectExactly([node.id]);
     return node.id;
   });
-  const more = page.getByTestId("editor-more-menu-trigger");
-  await more.click();
-  await page.getByTestId("editor-toggle-motion").click({ timeout: 4000 });
+  await page.evaluate(() => window.dispatchEvent(new Event("voo:toggle-motion-timeline")));
   await timeline.waitFor();
   await page.getByTestId("motion-keyframe").click();
   const seek = async (seconds) => {

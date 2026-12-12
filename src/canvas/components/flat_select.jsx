@@ -54,6 +54,11 @@ export default function FlatSelect({
     return result;
   }, [normalized]);
   const selected = normalized.find((opt) => opt.value === value);
+  // A select is named by its field label, but its current value is the visible
+  // text: keep both in the accessible name so they never disagree (a11y
+  // label-content-name-mismatch).
+  const selectedText = selected ? selected.label : (placeholder ?? "");
+  const triggerLabel = selectedText ? `${label}: ${selectedText}` : label;
   const [open, setOpen] = useState(false);
   const [openUpwards, setOpenUpwards] = useState(false);
   const rootRef = useRef(null);
@@ -141,6 +146,11 @@ export default function FlatSelect({
 
   const handleKeyDown = (event) => {
     if (closeOnMenuEscape(event)) return;
+    if (event.key === "Tab" && open) {
+      setOpen(false);
+      triggerRef.current?.focus();
+      return;
+    }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
     if (!open) {
@@ -182,7 +192,7 @@ export default function FlatSelect({
         ) : opt.statusDot ? (
           <span
             className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-              typeof opt.statusDot === "string" ? opt.statusDot : "bg-[#b2ffd6]"
+              typeof opt.statusDot === "string" ? opt.statusDot : "bg-[#a7ffd4]"
             }`}
           />
         ) : null}
@@ -210,7 +220,14 @@ export default function FlatSelect({
       data-popover-scope={popoverScope ?? undefined}
       aria-label={label}
       onKeyDown={(event) => {
-        if (closeOnMenuEscape(event)) triggerRef.current?.focus();
+        if (closeOnMenuEscape(event)) {
+          triggerRef.current?.focus();
+          return;
+        }
+        if (event.key === "Tab") {
+          setOpen(false);
+          triggerRef.current?.focus();
+        }
       }}
       className={`${PANEL_CLASS} ui-scroll ${portal ? "" : widthClass} ${
         portal ? "" : openUpwards ? "bottom-full mb-1.5" : "top-full mt-1.5"
@@ -238,7 +255,7 @@ export default function FlatSelect({
         ref={triggerRef}
         type="button"
         {...triggerProps}
-        aria-label={label}
+        aria-label={triggerLabel}
         data-inspector-control="select"
         aria-haspopup="listbox"
         aria-controls={open ? panelId : undefined}
@@ -261,7 +278,7 @@ export default function FlatSelect({
             className={`h-1.5 w-1.5 shrink-0 rounded-full ${
               typeof selected.statusDot === "string"
                 ? selected.statusDot
-                : "bg-[#b2ffd6]"
+                : "bg-[#a7ffd4]"
             }`}
           />
         ) : null}

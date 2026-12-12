@@ -16,6 +16,7 @@ export {
   boundsOfPoints,
   combinedBounds,
   nodeAABB,
+  nodeStrokeOutset,
   nodesBounds,
   normaliseRect,
   rectsIntersect,
@@ -42,10 +43,8 @@ export {
 export {
   ANCHOR_FRACTIONS,
   ANCHOR_KEYS,
-  ROTATE_HANDLE_OFFSET,
   anchorDocPoint,
   cursorForHandle,
   resizeWithAnchor,
   rotationFromPointer,
-  rotationHandleGeometry,
 } from "./scene_geometry_anchors.js";

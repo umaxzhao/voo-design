@@ -129,12 +129,21 @@ export default function ScrubField({
   bare = false,
   disabled = false,
   showRange = false,
+  fieldClassName = "",
   rangeTestId,
+  trailing = null,
   className = undefined,
 }) {
   const inputRef = useRef(null);
+  // A malformed document can hand us NaN/Infinity; fields display a finite
+  // fallback instead of the literal text.
+  const safeValue = Number.isFinite(value)
+    ? value
+    : Number.isFinite(min) && min > 0
+      ? min
+      : 0;
   const scrub = useScrubDrag({
-    value,
+    value: safeValue,
     step,
     min,
     max,
@@ -152,10 +161,10 @@ export default function ScrubField({
   });
 
   const fieldClass = showRange
-    ? "flex h-7 w-[60px] shrink-0 items-center rounded-lg bg-neutral-800 focus-within:bg-neutral-700"
+    ? `group/field flex h-7 w-[60px] shrink-0 items-center rounded-lg bg-neutral-800 focus-within:bg-neutral-700 ${fieldClassName}`
     : bare
-    ? `flex flex-1 min-w-0 items-center bg-transparent ${disabled ? "opacity-40 pointer-events-none" : ""} ${className ?? ""}`
-    : `flex h-7 min-w-0 items-center rounded-xl bg-neutral-800 transition-colors hover:bg-neutral-800/80 focus-within:bg-neutral-700 ${disabled ? "opacity-40 pointer-events-none" : ""} ${className ?? ""}`;
+    ? `group/field flex flex-1 min-w-0 items-center bg-transparent ${disabled ? "opacity-40 pointer-events-none" : ""} ${className ?? ""}`
+    : `group/field flex h-7 min-w-0 items-center rounded-xl bg-neutral-800 transition-colors hover:bg-neutral-800/80 focus-within:bg-neutral-700 ${disabled ? "opacity-40 pointer-events-none" : ""} ${className ?? ""}`;
 
   const field = (
     <div
@@ -186,7 +195,7 @@ export default function ScrubField({
         max={max}
         step={step}
         precision={precision}
-        value={value}
+        value={safeValue}
         placeholder={placeholder}
         onValueChange={onValueChange}
         onCommit={onCommit}
@@ -209,6 +218,11 @@ export default function ScrubField({
           {suffix}
         </span>
       ) : null}
+      {trailing ? (
+        <span data-inspector-part="motion" className="flex shrink-0 items-center pr-1.5">
+          {trailing}
+        </span>
+      ) : null}
     </div>
   );
   if (!showRange) return field;
@@ -221,7 +235,7 @@ export default function ScrubField({
           {prefix}
         </span>
       )}
-      <ParameterRange testId={rangeTestId} {...{ value, min, max, step, ariaLabel, disabled, onValueChange, onCommit, onScrubStart, onScrubEnd }} />
+      <ParameterRange testId={rangeTestId} {...{ value: safeValue, min, max, step, ariaLabel, disabled, onValueChange, onCommit, onScrubStart, onScrubEnd }} />
       {field}
     </div>
   );
@@ -246,6 +260,9 @@ ScrubField.propTypes = {
   bare: PropTypes.bool,
   disabled: PropTypes.bool,
   showRange: PropTypes.bool,
+  fieldClassName: PropTypes.string,
   rangeTestId: PropTypes.string,
+  /** Optional control rendered inside the field, after the unit suffix. */
+  trailing: PropTypes.node,
   className: PropTypes.string,
 };

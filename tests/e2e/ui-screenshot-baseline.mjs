@@ -81,7 +81,7 @@ export function encodePng({ width, height, pixels }) {
 }
 
 /** Red marks every pixel that differs; the baseline is dimmed underneath. */
-function diffImage(expected, actual) {
+export function diffImage(expected, actual) {
   const pixels = new Uint8Array(expected.pixels.length);
   for (let i = 0; i < pixels.length; i += 4) {
     const same = expected.pixels[i] === actual.pixels[i] && expected.pixels[i + 1] === actual.pixels[i + 1]
@@ -93,16 +93,27 @@ function diffImage(expected, actual) {
 }
 
 /**
- * Compare a screenshot to `<baselineDir>/<name>.png`. A missing baseline (or
- * UPDATE_UI_BASELINES=1) writes one and reports `created`, never `passed`,
- * because nothing was compared.
+ * Compare a screenshot to `<baselineDir>/<name>.png`. `UPDATE_UI_BASELINES=1`
+ * writes one and reports `created`, never `passed`, because nothing was
+ * compared. Without it a missing baseline is a hard `missing` result with the
+ * platform and the update command in the reason: baselines are captured per
+ * platform, so a Linux CI run must never silently create its own set from a
+ * macOS-authored tree.
  */
-export async function compareScreenshot(screenshot, { name, baselineDir, outputDir }) {
+export async function compareScreenshot(screenshot, { name, baselineDir, outputDir, platform = process.platform }) {
   const baselinePath = join(baselineDir, `${name}.png`);
-  if (process.env.UPDATE_UI_BASELINES === "1" || !existsSync(baselinePath)) {
+  if (process.env.UPDATE_UI_BASELINES === "1") {
     await mkdir(dirname(baselinePath), { recursive: true });
     await writeFile(baselinePath, screenshot);
     return { name, status: "created", baselinePath };
+  }
+  if (!existsSync(baselinePath)) {
+    return {
+      name,
+      status: "missing",
+      baselinePath,
+      reason: `no ${platform} baseline at ${baselinePath}; run UPDATE_UI_BASELINES=1 on ${platform} and review the result`,
+    };
   }
   const expected = decodePng(await readFile(baselinePath));
   const actual = decodePng(screenshot);

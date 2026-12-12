@@ -66,6 +66,28 @@ describe("RemoteCursors component", () => {
     expect(html).toContain('fill="#a7ffd4"');
   });
 
+  it("keeps pan out of cursor coordinates so the transform layer can own it", () => {
+    const state = {
+      status: STATUS.ACTIVE,
+      peers: [
+        {
+          peerId: "peer-remote-pan",
+          name: "Dana",
+          colour: "#ffffff",
+          self: false,
+          cursor: { x: 100, y: 200 },
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <RemoteCursors state={state} zoom={2} />,
+    );
+    // Only zoom scales the pin; the pan layer translates it with the camera.
+    expect(html).toContain("left:200px");
+    expect(html).toContain("top:400px");
+    expect(html).toContain("will-change-transform");
+  });
+
   it("falls back to guest label when name is not provided", () => {
     const state = {
       status: STATUS.ACTIVE,

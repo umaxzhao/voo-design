@@ -1,24 +1,42 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { lazy, Suspense, useEffect, useState, useRef } from "react";
 import { Trash2 } from "lucide-react";
 import { useDesignStore } from "../../store/design_store.js";
 import { useI18n } from "../use_i18n.js";
-import { getSetting, onSettingChange, setSetting } from "../../shared/settings.js";
-import { DEFAULT_AGENT_MODEL } from "../../shared/agent-defaults.js";
+import { getSetting, onSettingChange } from "../../shared/settings.js";
 import { AGENT_SETTING } from "../agent/agent-settings.js";
+import { getActiveBotModel, setActiveBotModel } from "../agent/agent-model-selection.js";
+import { useUserStore } from "../store/user_store.js";
+import { welcomeDefaultModel } from "./welcome_dashboard/welcome_default_model.js";
 import { openAgentModelSettings } from "./agent-panel/model-settings.js";
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
 import {
   DEFAULT_DESIGN_SYSTEM_ID,
   DEFAULT_STYLE_ID,
 } from "./welcome_dashboard/generation-options.js";
-import {
-  DEFAULT_DESIGN_SYSTEM_SETTING,
-  saveDefaultDesignSystemId,
-} from "../editor/design_system_registry.js";
-import CommunityTemplatesView from "./community_templates_view.jsx";
+/** Kept local so the welcome screen does not pull the design-system registry (and catalog) on first paint. */
+const DEFAULT_DESIGN_SYSTEM_SETTING = "voo.designSystems.default";
+const saveDefaultDesignSystemId = (id) =>
+  import("../editor/design_system_registry.js").then((module) => module.saveDefaultDesignSystemId(id));
+
+/** The welcome screen only assumes the free trial where its gateway is served. */
+function welcomeIsHosted() {
+  const origin = typeof window !== "undefined" ? window.location?.origin ?? "" : "";
+  return origin === "https://voo.run" || origin === "https://www.voo.run";
+}
+
+/** The model the composer starts on, and the one a settings change re-syncs to. */
+function initialWelcomeModel() {
+  return welcomeDefaultModel({
+    storedModel: getActiveBotModel(),
+    signedIn: Boolean(useUserStore.getState().user?.isLoggedIn),
+    hosted: welcomeIsHosted(),
+  });
+}
+const CommunityTemplatesView = lazy(() => import("./community_templates_view.jsx"));
 import { AI_GEN_TYPES, CATEGORY_PILLS } from "./welcome_dashboard/welcome_constants.js";
 import { useWelcomeMenuDismiss } from "./welcome_dashboard/use_welcome_menu_dismiss.js";
 import { useWelcomeFiles } from "./welcome_dashboard/use_welcome_files.js";
+import ConfirmDialog from "./welcome_dashboard/confirm_dialog.jsx";
 import { useWelcomeFolders } from "./welcome_dashboard/use_welcome_folders.js";
 import { useWelcomeCreate } from "./welcome_dashboard/use_welcome_create.js";
 import { useWelcomeOpen } from "./welcome_dashboard/use_welcome_open.js";
@@ -32,6 +50,7 @@ import { WelcomeCollapsibleSidebar } from "./welcome_dashboard/welcome_collapsib
 import { WelcomeHiddenInputs } from "./welcome_dashboard/welcome_hidden_inputs.jsx";
 import { WelcomeRecentsTab } from "./welcome_dashboard/welcome_recents_tab.jsx";
 import { WelcomeOpenNotice } from "./welcome_dashboard/welcome_open_notice.jsx";
+import { useImportWarnings, WelcomeImportNotice } from "./welcome_dashboard/welcome_import_notice.jsx";
 import { WelcomeFileCollection } from "./welcome_dashboard/welcome_file_collection.jsx";
 import {
   WelcomeDropOverlay,
@@ -47,6 +66,7 @@ export { AI_GEN_TYPES, CATEGORY_PILLS };
 
 export default function WelcomeDashboard() {
   const { t, locale } = useI18n();
+  const importWarnings = useImportWarnings();
   const modelGroups = useModelGroups();
 
   const [activeTab, setActiveTab] = useState("recents");
@@ -61,7 +81,7 @@ export default function WelcomeDashboard() {
   const sidebarToggleRef = useRef(null);
 
   const [promptText, setPromptText] = useState("");
-  const [modelId, setModelId] = useState(() => getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL);
+  const [modelId, setModelId] = useState(initialWelcomeModel);
   const [styleId, setStyleId] = useState(DEFAULT_STYLE_ID);
   const [designSystemId, setDesignSystemId] = useState(
     () => getSetting(DEFAULT_DESIGN_SYSTEM_SETTING) || DEFAULT_DESIGN_SYSTEM_ID,
@@ -77,7 +97,7 @@ export default function WelcomeDashboard() {
   const { attachments, attachmentError, addFiles: handleAttachmentsSelected } = references;
   const [candidates, setCandidates] = useState(1);
   const [submitting, setSubmitting] = useState(false);
-  const [configNotice, setConfigNotice] = useState("");
+  const [configNotice, setConfigNotice] = useState(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [activeMenuId, setActiveMenuId] = useState(null);
 
@@ -107,6 +127,9 @@ export default function WelcomeDashboard() {
     setFolderError,
     handleCreateFolder,
     handleDeleteFolder,
+    pendingDeleteFolder,
+    confirmDeleteFolder,
+    cancelDeleteFolder,
   } = useWelcomeFolders({ t, activeFolder, setActiveFolder, setActiveTab });
 
   const { handleCreateNew, handleUseTemplate } = useWelcomeCreate({
@@ -131,9 +154,14 @@ export default function WelcomeDashboard() {
   }, [mobileSearchOpen]);
 
   useEffect(() => {
-    return onSettingChange(AGENT_SETTING.MODEL, () => {
-      setModelId(getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL);
-    });
+    const sync = () => setModelId(initialWelcomeModel());
+    sync();
+    const offModel = onSettingChange(AGENT_SETTING.MODEL, sync);
+    const offByBot = onSettingChange(AGENT_SETTING.MODEL_BY_BOT, sync);
+    return () => {
+      offModel();
+      offByBot();
+    };
   }, []);
 
   useEffect(() => {
@@ -153,14 +181,14 @@ export default function WelcomeDashboard() {
 
   const handleSelectDesignSystem = (nextId) => {
     setDesignSystemId(nextId);
-    void saveDefaultDesignSystemId(nextId);
+    void saveDefaultDesignSystemId(nextId).catch(() => {});
     if (nextId !== DEFAULT_DESIGN_SYSTEM_ID) setStyleId(DEFAULT_STYLE_ID);
   };
 
   const handleSelectModel = (nextModelId) => {
     setModelId(nextModelId);
-    setSetting(AGENT_SETTING.MODEL, nextModelId);
-    setConfigNotice("");
+    void setActiveBotModel(nextModelId);
+    setConfigNotice(null);
   };
 
   const openAgentSettings = openAgentModelSettings;
@@ -312,6 +340,7 @@ export default function WelcomeDashboard() {
         )}
 
         <WelcomeOpenNotice t={t} notice={openNotice} onDismiss={dismissOpenNotice} />
+        <WelcomeImportNotice t={t} notice={importWarnings} />
 
         {/* =================== TAB 1: RECENTS =================== */}
         {activeTab === "recents" && (
@@ -382,14 +411,16 @@ export default function WelcomeDashboard() {
         {/* =================== TAB 5: COMMUNITY TEMPLATES & DESIGN SYSTEMS =================== */}
         {activeTab === "design-systems" && (
           <div className="flex-1 p-8 max-w-6xl w-full mx-auto space-y-6">
-            <CommunityTemplatesView
-              onUseTemplate={handleSelectOnlineTemplate}
-              onSelectDesignStyle={(style) => {
-                handleSelectDesignSystem(style.id);
-                void saveDefaultDesignSystemId(style.id);
-                setActiveTab("recents");
-              }}
-            />
+            <Suspense fallback={<p role="status" className="py-12 text-center text-xs text-neutral-400">{t("common.loading")}</p>}>
+              <CommunityTemplatesView
+                onUseTemplate={handleSelectOnlineTemplate}
+                onSelectDesignStyle={(style) => {
+                  handleSelectDesignSystem(style.id);
+                  void saveDefaultDesignSystemId(style.id).catch(() => {});
+                  setActiveTab("recents");
+                }}
+              />
+            </Suspense>
           </div>
         )}
 
@@ -404,6 +435,16 @@ export default function WelcomeDashboard() {
         handleConfirmRename={handleConfirmRename}
       />
 
+      <ConfirmDialog
+        open={Boolean(pendingDeleteFolder)}
+        title={t("welcome.folders.deleteConfirm", { name: pendingDeleteFolder?.name ?? "" })}
+        body=""
+        confirmLabel={t("welcome.dialog.confirm")}
+        cancelLabel={t("welcome.dialog.cancel")}
+        onCancel={cancelDeleteFolder}
+        onConfirm={confirmDeleteFolder}
+        testId="delete-folder-dialog"
+      />
       <WelcomeEmptyTrashModal
         t={t}
         confirmEmptyTrashOpen={confirmEmptyTrashOpen}

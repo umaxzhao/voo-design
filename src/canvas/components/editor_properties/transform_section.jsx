@@ -24,6 +24,7 @@ import EditorTooltip from "../editor_tooltip.jsx";
 import AnchorPointGrid from "./transform_anchor_grid.jsx";
 import TransformDimensionBar from "./transform_dimension_bar.jsx";
 import TransformRadiusControls from "./transform_radius_controls.jsx";
+import MotionKeyframeButton from "./motion_keyframe_button.jsx";
 import { dimensionFieldPatch, positionFieldPatchInFrame, positionPointInFrame } from "./transform-field-patches.js";
 export { AnchorPointGrid, TransformDimensionBar, TransformRadiusControls };
 /** Largest value the position/size fields accept — comfortably past any doc. */
@@ -92,6 +93,7 @@ export default function TransformSection({
   parentIsFrame = false,
   onRotate90 = null,
   positionAction = null,
+  motionKey = null,
 }) {
   const { t } = useI18n();
   const [lockRatioState, setLockRatioState] = useState({
@@ -172,7 +174,30 @@ export default function TransformSection({
   };
   return (
     <>
-      <StaticSection title={t("editor.props.transform")} storageKey="transform" extra={positionAction}>
+      <StaticSection
+        title={t("editor.props.transform")}
+        storageKey="transform"
+        extra={
+          <>
+            {positionAction}
+            {object?.id ? (
+              <button
+                type="button"
+                data-testid="transform-reset"
+                aria-label={t("editor.props.reset")}
+                title={t("editor.props.reset")}
+                onClick={() => {
+                  edit({ x: 0, y: 0, rotation: 0, shear: 0, flipH: false, flipV: false });
+                  commitNow?.();
+                }}
+                className="rounded-lg px-1.5 py-0.5 text-[10px] font-mono text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+              >
+                {t("editor.props.reset")}
+              </button>
+            ) : null}
+          </>
+        }
+      >
         <div data-transform-position className="flex items-start gap-2">
           {isRegion ? null : (
             <AnchorPointGrid
@@ -220,6 +245,12 @@ export default function TransformSection({
                 />
               )}
             </div>
+            {!commonX.mixed && !commonY.mixed ? (
+              <div data-transform-keyframes className="flex items-center justify-end gap-1">
+                <MotionKeyframeButton motionKey={motionKey} property="x" />
+                <MotionKeyframeButton motionKey={motionKey} property="y" />
+              </div>
+            ) : null}
             {/* Keep editable W/H beside position for every transformable object. */}
             {showDimensions ? (
               <TransformDimensionBar
@@ -230,6 +261,7 @@ export default function TransformSection({
                 resizeTo={resizeTo}
                 edit={edit}
                 commitNow={commitNow}
+                motionKey={motionKey}
                 t={t}
               />
             ) : null}
@@ -274,6 +306,11 @@ export default function TransformSection({
                 />
               )}
             </div>
+            {!commonR.mixed && !commonS.mixed ? (
+              <div data-transform-rotation-keyframes className="flex items-center justify-end gap-1">
+                <MotionKeyframeButton motionKey={motionKey} property="rotation" />
+              </div>
+            ) : null}
             <div data-transform-actions className="flex items-center gap-1 shrink-0">
               <EditorTooltip title={t("editor.props.rotate90")} side="top">
                 <button
@@ -406,6 +443,7 @@ TransformSection.propTypes = {
   parentIsFrame: PropTypes.bool,
   transformActions: PropTypes.shape({ pending: PropTypes.bool, onTransform: PropTypes.func }),
   onMode: PropTypes.func,
+  motionKey: PropTypes.shape({ engine: PropTypes.object, node: PropTypes.object }),
   maskActions: PropTypes.shape({
     busy: PropTypes.bool,
     supported: PropTypes.bool,

@@ -12,6 +12,7 @@ import PropTypes from "prop-types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "../../use_i18n.js";
+import { documentToHtml } from "../../editor/editor_html_export.js";
 import {
   frameSubtreeIds,
   hotspotRect,
@@ -19,6 +20,7 @@ import {
   prototypeFrames,
 } from "../../editor/prototype_model.js";
 import { IconClose, IconChevronLeft, IconRefresh } from "../../icons.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 const BAR_CLASS = "flex items-center gap-2 px-3 py-2";
 const OVERLAY_WIDTH = 0.62;
@@ -31,6 +33,55 @@ function frameImage(engine, doc, frameId) {
     transparent: false,
   });
   return typeof result === "string" ? result : result?.dataUrl ?? null;
+}
+
+/**
+ * Live HTML for a frame: CSS animations run, muted videos autoplay and canvas
+ * instances resolve to their source documents. Null falls back to the raster.
+ */
+function frameHtml(engine, doc, frameId, resolveCanvas) {
+  if (!frameId) return null;
+  try {
+    const ids = frameSubtreeIds(doc, frameId);
+    const fontFaces = [];
+    if (typeof document !== "undefined") {
+      for (const sheet of document.styleSheets) {
+        try {
+          for (const rule of sheet.cssRules) {
+            if (rule.type === 5) fontFaces.push(rule.cssText);
+          }
+        } catch {
+          // Cross-origin stylesheets cannot be read; their fonts are not ours.
+        }
+      }
+    }
+    const html = documentToHtml(doc, {
+      selectedIds: ids,
+      imageSourceOf: (node) => engine?.getNodeBitmap?.(node)?.src ?? node.src,
+      imageSizeOf: (node) => {
+        const bitmap = engine?.getNodeBitmap?.(node);
+        const width = bitmap?.naturalWidth || bitmap?.width;
+        const height = bitmap?.naturalHeight || bitmap?.height;
+        return width > 0 && height > 0 ? { width, height } : null;
+      },
+      videoSourceOf: (node) => node.src,
+      resolveCanvas,
+      scope: `preview-${String(frameId).replace(/[^a-z\d-]/gi, "")}`,
+    });
+    return `<!doctype html><html><head><meta charset="utf-8"><style>${fontFaces.join("\n")}html,body{margin:0;padding:0;background:transparent;overflow:hidden}video{display:block}</style></head><body>${html}</body></html>`;
+  } catch {
+    return null;
+  }
+}
+
+/** Fit a frame into the preview area; small frames grow to use the space. */
+export function frameDisplayScale(frame, viewport) {
+  const maxWidth = Math.max(320, viewport.width * 0.92);
+  const maxHeight = Math.max(240, viewport.height * 0.8);
+  return Math.min(
+    maxWidth / Math.max(1, frame.width),
+    maxHeight / Math.max(1, frame.height),
+  );
 }
 
 function enterTransform(transition) {
@@ -48,6 +99,44 @@ function enterTransform(transition) {
   }
 }
 
+function FrameSurface({ preview, name, style, emptyLabel }) {
+  if (preview?.html) {
+    return (
+      <iframe
+        title={name || ""}
+        srcDoc={preview.html}
+        sandbox="allow-same-origin"
+        allow="autoplay"
+        className="pointer-events-none h-full w-full border-0 bg-transparent"
+        style={style}
+      />
+    );
+  }
+  if (preview?.image) {
+    return (
+      <img
+        src={preview.image}
+        alt={name || ""}
+        className="h-full w-full select-none object-contain"
+        draggable={false}
+        style={style}
+      />
+    );
+  }
+  return (
+    <div className="flex h-full w-full items-center justify-center bg-neutral-900 text-[11px] font-mono text-neutral-400">
+      {emptyLabel}
+    </div>
+  );
+}
+
+FrameSurface.propTypes = {
+  preview: PropTypes.object,
+  name: PropTypes.string,
+  style: PropTypes.object,
+  emptyLabel: PropTypes.string,
+};
+
 function Hotspots({ doc, frameId, onAction }) {
   const { t } = useI18n();
   const interactions = interactionsInFrame(doc, frameId)
@@ -60,24 +149,30 @@ function Hotspots({ doc, frameId, onAction }) {
     return aFrame - bFrame;
   });
   return interactions.map(({ interaction, rect }) => (
-    <button
-      key={interaction.id}
-      type="button"
-      onClick={() => onAction(interaction)}
-      title={t(
+    <EditorTooltip title={t(
         interaction.action === "back"
           ? "editor.prototype.runner.back"
           : "editor.prototype.runner.go",
-      )}
-      aria-label={t("editor.prototype.runner.hotspot")}
-      className="absolute cursor-pointer rounded-lg bg-transparent transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a7ffd4]"
-      style={{
-        left: `${rect.x * 100}%`,
-        top: `${rect.y * 100}%`,
-        width: `${rect.width * 100}%`,
-        height: `${rect.height * 100}%`,
-      }}
-    />
+      )} key={interaction.id}>
+  <button
+        key={interaction.id}
+        type="button"
+        onClick={() => onAction(interaction)}
+        title={t(
+          interaction.action === "back"
+            ? "editor.prototype.runner.back"
+            : "editor.prototype.runner.go",
+        )}
+        aria-label={t("editor.prototype.runner.hotspot")}
+        className="absolute cursor-pointer rounded-lg bg-transparent transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a7ffd4]"
+        style={{
+          left: `${rect.x * 100}%`,
+          top: `${rect.y * 100}%`,
+          width: `${rect.width * 100}%`,
+          height: `${rect.height * 100}%`,
+        }}
+      />
+    </EditorTooltip>
   ));
 }
 
@@ -87,7 +182,7 @@ Hotspots.propTypes = {
   onAction: PropTypes.func.isRequired,
 };
 
-export default function PrototypeRunner({ doc, engine, startFrameId, onClose }) {
+export default function PrototypeRunner({ doc, engine, startFrameId, onClose, inline = false, resolveCanvas = null }) {
   const { t } = useI18n();
   const frames = useMemo(() => prototypeFrames(doc), [doc]);
   const initial =
@@ -103,6 +198,7 @@ export default function PrototypeRunner({ doc, engine, startFrameId, onClose }) 
   const [transition, setTransition] = useState(null);
   const [transitionKey, setTransitionKey] = useState(0);
   const [entering, setEntering] = useState(false);
+  const containerRef = useRef(null);
   const [viewport, setViewport] = useState(() => ({
     width: globalThis.window?.innerWidth ?? 1280,
     height: globalThis.window?.innerHeight ?? 800,
@@ -110,20 +206,38 @@ export default function PrototypeRunner({ doc, engine, startFrameId, onClose }) 
   const rafRef = useRef(0);
 
   useEffect(() => {
-    const onResize = () =>
-      setViewport({ width: window.innerWidth, height: window.innerHeight });
-    window.addEventListener?.("resize", onResize);
-    return () => window.removeEventListener?.("resize", onResize);
-  }, []);
+    const measure = () => {
+      const element = containerRef.current;
+      if (inline && element) {
+        setViewport({ width: element.clientWidth, height: element.clientHeight });
+      } else {
+        setViewport({ width: window.innerWidth, height: window.innerHeight });
+      }
+    };
+    measure();
+    const element = inline ? containerRef.current : null;
+    const observer =
+      element && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(measure)
+        : null;
+    if (element) observer?.observe(element);
+    window.addEventListener?.("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener?.("resize", measure);
+    };
+  }, [inline]);
 
   const frame = frames.find((entry) => entry.id === currentId) ?? null;
-  const images = useMemo(() => {
+  const previews = useMemo(() => {
     const map = new Map();
     for (const id of [currentId, ...overlays.map((overlay) => overlay.frameId)]) {
-      if (id && !map.has(id)) map.set(id, frameImage(engine, doc, id));
+      if (!id || map.has(id)) continue;
+      const html = frameHtml(engine, doc, id, resolveCanvas);
+      map.set(id, { html, image: html ? null : frameImage(engine, doc, id) });
     }
     return map;
-  }, [currentId, doc, engine, overlays]);
+  }, [currentId, doc, engine, overlays, resolveCanvas]);
 
   const goBack = useCallback(() => {
     setHistory((stack) => {
@@ -199,13 +313,7 @@ export default function PrototypeRunner({ doc, engine, startFrameId, onClose }) 
 
   if (!frame) return null;
 
-  const maxWidth = Math.max(320, viewport.width * 0.9);
-  const maxHeight = Math.max(240, viewport.height * 0.78);
-  const scale = Math.min(
-    maxWidth / Math.max(1, frame.width),
-    maxHeight / Math.max(1, frame.height),
-    1,
-  );
+  const scale = frameDisplayScale(frame, viewport);
   const displayWidth = Math.round(frame.width * scale);
   const displayHeight = Math.round(frame.height * scale);
   const duration = transition?.duration ?? 0;
@@ -220,8 +328,12 @@ export default function PrototypeRunner({ doc, engine, startFrameId, onClose }) 
         }
       : undefined;
 
-  return createPortal(
-    <div className="fixed inset-0 z-[9999] flex flex-col bg-black/90 backdrop-blur-sm">
+  const runner = (
+    <div
+      ref={containerRef}
+      data-testid="frame-preview"
+      className={`${inline ? "absolute inset-0 z-[80]" : "fixed inset-0 z-[9999]"} flex flex-col bg-neutral-950`}
+    >
       <div className="flex items-center justify-between text-neutral-200">
         <div className={BAR_CLASS}>
           <span className="text-[11px] font-mono uppercase tracking-wide text-neutral-400">
@@ -272,21 +384,24 @@ export default function PrototypeRunner({ doc, engine, startFrameId, onClose }) 
           className="relative shrink-0 overflow-hidden rounded-md"
           style={{ width: displayWidth, height: displayHeight }}
         >
-          {images.get(currentId) ? (
-            <img
+          <div
+            className="relative"
+            style={{
+              width: frame.width,
+              height: frame.height,
+              transform: `scale(${scale})`,
+              transformOrigin: "top left",
+            }}
+          >
+            <FrameSurface
               key={`${currentId}-${transitionKey}`}
-              src={images.get(currentId)}
-              alt={frame.name || ""}
-              className="h-full w-full select-none object-contain"
-              draggable={false}
+              preview={previews.get(currentId)}
+              name={frame.name}
               style={pageStyle}
+              emptyLabel={t("editor.prototype.runner.empty")}
             />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center bg-neutral-900 text-[11px] font-mono text-neutral-400">
-              {t("editor.prototype.runner.empty")}
-            </div>
-          )}
-          <Hotspots doc={doc} frameId={currentId} onAction={act} />
+            <Hotspots doc={doc} frameId={currentId} onAction={act} />
+          </div>
         </div>
 
         {overlays.map((overlay, index) => {
@@ -296,6 +411,7 @@ export default function PrototypeRunner({ doc, engine, startFrameId, onClose }) 
           const overlayHeight = Math.round(
             (overlayFrame.height / Math.max(1, overlayFrame.width)) * overlayWidth,
           );
+          const overlayScale = overlayWidth / Math.max(1, overlayFrame.width);
           return (
             <div
               key={`${overlay.frameId}-${index}`}
@@ -309,15 +425,24 @@ export default function PrototypeRunner({ doc, engine, startFrameId, onClose }) 
                 style={{ width: overlayWidth, height: overlayHeight }}
                 onClick={(event) => event.stopPropagation()}
               >
-                {images.get(overlay.frameId) ? (
-                  <img
-                    src={images.get(overlay.frameId)}
-                    alt={overlayFrame.name || ""}
-                    className="h-full w-full select-none object-contain"
-                    draggable={false}
-                  />
-                ) : null}
-                <Hotspots doc={doc} frameId={overlay.frameId} onAction={act} />
+                <div
+                  className="relative"
+                  style={{
+                    width: overlayFrame.width,
+                    height: overlayFrame.height,
+                    transform: `scale(${overlayScale})`,
+                    transformOrigin: "top left",
+                  }}
+                >
+                  {previews.get(overlay.frameId) ? (
+                    <FrameSurface
+                      preview={previews.get(overlay.frameId)}
+                      name={overlayFrame.name}
+                      emptyLabel={t("editor.prototype.runner.empty")}
+                    />
+                  ) : null}
+                  <Hotspots doc={doc} frameId={overlay.frameId} onAction={act} />
+                </div>
                 <button
                   type="button"
                   aria-label={t("editor.prototype.action.closeOverlay")}
@@ -334,9 +459,9 @@ export default function PrototypeRunner({ doc, engine, startFrameId, onClose }) 
       <div className="flex items-center justify-center py-2 text-[10px] font-mono text-neutral-500">
         {t("editor.prototype.runner.hint")}
       </div>
-    </div>,
-    document.body,
+    </div>
   );
+  return inline ? runner : createPortal(runner, document.body);
 }
 
 PrototypeRunner.propTypes = {
@@ -344,4 +469,6 @@ PrototypeRunner.propTypes = {
   engine: PropTypes.object,
   startFrameId: PropTypes.string,
   onClose: PropTypes.func,
+  inline: PropTypes.bool,
+  resolveCanvas: PropTypes.func,
 };

@@ -1,3 +1,8 @@
+import criticalEn from "./i18n/core-en.js";
+import criticalZh from "./i18n/core-zh.js";
+import welcomeEn from "./i18n/welcome-en.js";
+import welcomeZh from "./i18n/welcome-zh.js";
+
 /**
  * Runtime i18n — English and Simplified Chinese.
  *
@@ -31,6 +36,16 @@ export function resolveInitialLocale({ stored, languages, automated } = {}) {
   }
   return "en";
 }
+
+// The critical slice is tiny next to a round trip, and bootstrap must not wait
+// on the network before the first React render. Both shipped locales are
+// bundled so the decision stays synchronous.
+// The welcome screen is the first paint; without its strings the type pills
+// reflow when the full dictionary lands, which is a visible layout shift.
+const CRITICAL_DICTIONARIES = {
+  en: { ...criticalEn, ...welcomeEn },
+  zh: { ...criticalZh, ...welcomeZh },
+};
 
 // Vite can replace this module while mounted React components still hold its
 // exports. Share the complete state with the replacement, including subscribers
@@ -88,20 +103,10 @@ function ensureFullLocale(locale) {
 
 function ensureCriticalLocale(locale) {
   if (state.dictionaries[locale]) return Promise.resolve(state.dictionaries[locale]);
-  if (state.pendingCore.has(locale)) return state.pendingCore.get(locale);
-  const generation = state.generation;
-  const pending = import(`./i18n/core-${locale}.js`).then((module) => {
-    // A late critical slice must never overwrite the full dictionary.
-    if (generation !== state.generation || state.fullLoaded[locale]) return state.dictionaries[locale];
-    return mergeDictionary(locale, module.default);
-  }).catch((error) => {
-    console.warn(`[i18n] Critical dictionary failed for "${locale}"; loading the full dictionary.`, error);
-    return ensureFullLocale(locale);
-  }).finally(() => {
-    if (state.pendingCore.get(locale) === pending) state.pendingCore.delete(locale);
-  });
-  state.pendingCore.set(locale, pending);
-  return pending;
+  // The full dictionary may already have landed while the critical one was
+  // being requested; never let the small slice overwrite it.
+  if (state.fullLoaded[locale]) return Promise.resolve(state.dictionaries[locale]);
+  return Promise.resolve(mergeDictionary(locale, CRITICAL_DICTIONARIES[locale]));
 }
 
 function activateLocale(locale, requestId) {

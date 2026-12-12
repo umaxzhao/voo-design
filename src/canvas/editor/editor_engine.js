@@ -100,6 +100,7 @@ export function createEditor({
   canvas,
   stage,
   onChange,
+  onDirty = null,
   cameraMode = "page",
   sourceWorkflowNodeId = null,
   host = null,
@@ -119,6 +120,9 @@ export function createEditor({
   let marqueeRect = null;
   let textDraftRect = null;
   let gradientAdjusting = null;
+  // The node whose fill editor is open in the properties panel. Gradient
+  // handles are an editing surface, so they only paint while this is set.
+  let gradientEditorNodeId = null;
   let bypassAdjustments = false;
   let frame = 0;
   let notifyFrame = 0;
@@ -301,6 +305,10 @@ export function createEditor({
             null,
         ),
       );
+      // Committed edits mark the host document dirty synchronously. The
+      // regular onChange notification is frame-batched, and a tab close that
+      // arrives before that frame must still see unsaved work.
+      onDirty?.();
     }
     historyState.refreshBitmapCachePins();
     requestRender();
@@ -437,6 +445,7 @@ export function createEditor({
       marqueeRect,
       textDraftRect,
       gradientAdjusting,
+      gradientEditorActive: gradientEditorNodeId != null && gradientEditorNodeId === selection.getId(),
       crop: ctrl.crop,
       annotations: ctrl.annotations,
       maskTools: ctrl.maskTools,
@@ -647,7 +656,9 @@ export function createEditor({
         ctrl.historyApi.commit?.("editor.tool.update");
       }, 250);
     },
-    getNode: (id) => getDoc()?.nodes?.find((n) => n.id === id) ?? null,
+    // Shares findNode's per-node-array id index; a linear scan here ran once
+    // per layer while scrolling a large document.
+    getNode: (id) => findNode(getDoc(), id),
     getDoc: () => getDoc(),
     // Selection state lives in the nodes controller; the selection controller
     // only owns pixel selections, so it must not shadow these readers.
@@ -868,7 +879,13 @@ export function createEditor({
     // Viewport & overlay controls
     zoomToFit: viewportTools.zoomToFit,
     zoomToSelection: (nodes) =>
-      viewportTools.zoomToSelection(nodes ?? selection.getSelectedNodes()),
+      viewportTools.zoomToSelection(
+        nodes ??
+          selection
+            .getIds()
+            .map((id) => findNode(doc, id))
+            .filter(Boolean),
+      ),
     zoomAt: viewportTools.zoomAt,
     zoomStep: viewportTools.zoomStep,
     zoomToHundred: viewportTools.zoomToHundred,
@@ -924,6 +941,9 @@ export function createEditor({
         maskTools: ctrl.maskTools,
         glAdjustments,
         bypassAdjustments,
+        // The workspace compositor paints through this pass; without the
+        // index it submits every layer to CanvasKit on the first frame.
+        spatialIndex: getSpatialIndex(currentDoc),
         docVersion: motionTime === null ? docVersion : `${docVersion}:${motionTime}`,
         renderVersion,
       });
@@ -954,6 +974,12 @@ export function createEditor({
       gradientAdjusting = Boolean(val);
       requestRender();
     },
+    setGradientEditorNode(nodeId) {
+      const next = nodeId ?? null;
+      if (next === gradientEditorNodeId) return;
+      gradientEditorNodeId = next;
+      requestRender();
+    },
     getSelectedPuppetPin: () => selectedPuppetPinId,
     setSelectedPuppetPin(next) {
       selectedPuppetPinId = next ?? null;
@@ -964,6 +990,7 @@ export function createEditor({
       hoveredNodeId = id;
       requestRender();
     },
+    getHoveredNodeId: () => hoveredNodeId,
 
     // Node reads
     getEffectiveNode,

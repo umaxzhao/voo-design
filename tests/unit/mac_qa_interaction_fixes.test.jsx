@@ -8,7 +8,6 @@ import PropertiesPanelSections from "../../src/canvas/components/editor_properti
 import { WelcomeFileCollection } from "../../src/canvas/components/welcome_dashboard/welcome_file_collection.jsx";
 import { CustomFontPicker } from "../../src/canvas/components/font_picker.jsx";
 import { createPointerHitTester, hasHandleUnder } from "../../src/canvas/editor/editor_pointer_hit_test.js";
-import { rotationHandleGeometry } from "../../src/canvas/editor/scene_geometry_anchors.js";
 import { attachPointerHandlers } from "../../src/canvas/editor/editor_pointer.js";
 
 if (typeof globalThis.window === "undefined") {
@@ -173,7 +172,7 @@ describe("Mac QA interaction defect regression tests", () => {
   });
 
   describe("hasHandleUnder hit testing and routing", () => {
-    it("detects single selection top rotation grip and corner rotation rings", () => {
+    it("detects corner rotation rings without a top grip", () => {
       const node = { id: "box-1", kind: "rect", x: 100, y: 100, width: 200, height: 100, locked: false };
       const doc = { nodes: [node] };
       const api = {
@@ -189,9 +188,9 @@ describe("Mac QA interaction defect regression tests", () => {
       const screenPoint = (e) => ({ x: e.clientX, y: e.clientY });
       const hitTester = createPointerHitTester({ api, stage: null, screenPoint });
 
-      // 1. Top grip is at center X (200), Y is 100 - (20 + 7) = 73
+      // 1. No top rotation grip; rotation lives on the corner rings.
       const topGripHit = hitTester.hasHandleUnder({ clientX: 200, clientY: 73 });
-      expect(topGripHit).toBe(true);
+      expect(topGripHit).toBe(false);
 
       // 2. Corner rotation proximity at NW corner (100, 100) -> (88, 88)
       const cornerRotHit = hitTester.hasHandleUnder({ clientX: 88, clientY: 88 });
@@ -206,10 +205,10 @@ describe("Mac QA interaction defect regression tests", () => {
       expect(farHit).toBe(false);
 
       // 5. Standalone exported hasHandleUnder works as well
-      expect(hasHandleUnder({ clientX: 200, clientY: 73 }, hitTester)).toBe(true);
+      expect(hasHandleUnder({ clientX: 88, clientY: 88 }, hitTester)).toBe(true);
     });
 
-    it("never shows or detects top rotation grip for Frame nodes", () => {
+    it("never exposes a top rotation grip for Frame nodes", () => {
       const frameNode = { id: "frame-1", isFrame: true, kind: "group", x: 100, y: 100, width: 200, height: 100, locked: false };
       const doc = { nodes: [frameNode] };
       const api = {
@@ -225,10 +224,8 @@ describe("Mac QA interaction defect regression tests", () => {
       const screenPoint = (e) => ({ x: e.clientX, y: e.clientY });
       const hitTester = createPointerHitTester({ api, stage: null, screenPoint });
 
-      // Top grip position should not be hit on a frame
-      const topGripHit = hitTester.hasHandleUnder({ clientX: 200, clientY: 73 });
-      expect(topGripHit).toBe(false);
-      expect(rotationHandleGeometry(frameNode, 1)).toBeNull();
+      // Frames have no top grip at all.
+      expect(hitTester.rotateHandleUnder(frameNode, { clientX: 200, clientY: 73 })).toBeNull();
     });
 
     it("detects multi-selection multiHandle and corner rotation proximity", () => {

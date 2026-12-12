@@ -4,6 +4,7 @@ import { createDiscoverDesignSystems } from "./design_systems_discover.js";
 import { GETDESIGN_MD_SYSTEMS } from "./getdesign_md_index.js";
 import { STRINGERS_STYLES } from "./stringers_styles_index.js";
 import { STRINGERS_BRANDS } from "./stringers_brands_index.js";
+import { BRAND_REFERENCE_SETS } from "./brand_reference_sets.js";
 import { SCREENBENCH_STYLES } from "./screenbench_styles_index.js";
 
 /** Artifact design systems. These tokens style generated canvases, not VOO chrome. */
@@ -173,33 +174,13 @@ export function buildCatalogDesignSystems(styles, defaultSourceName) {
 export const GETDESIGN_MD_DESIGN_SYSTEMS = Object.freeze(
   buildCatalogDesignSystems(GETDESIGN_MD_SYSTEMS, "getdesign.md"),
 );
-export const STRINGERS_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(STRINGERS_STYLES, "Stringers"));
-const BRAND_REFERENCE_SETS = Object.freeze({
-  figma: {
-    coverImage: "community/brand-references/figma-desktop.png",
-    cardPreview: "community/brand-references/previews/figma-desktop-640.png",
-    previews: [
-      { label: "Desktop", src: "community/brand-references/figma-desktop.png" },
-      { label: "Phones", src: "community/brand-references/figma-mobile.png" },
-      { label: "Kit", src: "community/brands/figma/kit.png" },
-    ],
-  },
-  linear: {
-    coverImage: "community/brand-references/linear-desktop.png",
-    cardPreview: "community/brand-references/previews/linear-desktop-640.png",
-    previews: [
-      { label: "Desktop", src: "community/brand-references/linear-desktop.png" },
-      { label: "Phones", src: "community/brand-references/linear-mobile.png" },
-      { label: "Kit", src: "community/brands/linear/kit.png" },
-    ],
-  },
-});
-
+/** Attach the generated cover/preview set to a brand catalog entry. */
 function brandWithReferences(style) {
   const extra = BRAND_REFERENCE_SETS[style.slug];
   return extra ? { ...style, coverImage: extra.coverImage, cardPreview: extra.cardPreview, previews: extra.previews } : style;
 }
 
+export const STRINGERS_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(STRINGERS_STYLES, "Stringers"));
 export const STRINGERS_BRAND_DESIGN_SYSTEMS = Object.freeze(
   buildCatalogDesignSystems(STRINGERS_BRANDS.map(brandWithReferences), "Stringers"),
 );
@@ -226,6 +207,7 @@ export const CN_DESIGN_SYSTEMS = Object.freeze(
 export const SCREENBENCH_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(SCREENBENCH_STYLES, "ScreenBench"));
 export const CATALOG_DESIGN_SYSTEMS = Object.freeze({
   ...STRINGERS_DESIGN_SYSTEMS,
+  ...STRINGERS_BRAND_DESIGN_SYSTEMS,
   ...SCREENBENCH_DESIGN_SYSTEMS,
   ...STRINGERS_BRAND_DESIGN_SYSTEMS,
   ...CN_DESIGN_SYSTEMS,

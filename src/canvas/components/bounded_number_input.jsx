@@ -48,7 +48,11 @@ export default function BoundedNumberInput({
   precision = 0,
   scrubbable = true,
 }) {
-  const [draft, setDraft] = useState(String(value));
+  // Geometry can arrive as NaN/Infinity from a malformed document; never
+  // paint that into a field.
+  const safeValue = Number.isFinite(value) ? value : 0;
+  const [draft, setDraft] = useState(String(safeValue));
+  const [invalid, setInvalid] = useState(false);
   const localInputRef = useRef(null);
   const setInputRef = (node) => {
     localInputRef.current = node;
@@ -58,10 +62,10 @@ export default function BoundedNumberInput({
       inputRef.current = node;
     }
   };
-  const draftRef = useRef(String(value));
+  const draftRef = useRef(String(safeValue));
   const focusedRef = useRef(false);
-  const committedValueRef = useRef(value);
-  const emittedValueRef = useRef(value);
+  const committedValueRef = useRef(safeValue);
+  const emittedValueRef = useRef(safeValue);
   const onCommitRef = useRef(onCommit);
   const transactionRef = useRef(null);
   const scrubStart = useRef(null);
@@ -75,9 +79,9 @@ export default function BoundedNumberInput({
 
   useEffect(() => {
     if (!focusedRef.current && scrubStart.current === null) {
-      const nextDraft = String(value);
-      committedValueRef.current = value;
-      emittedValueRef.current = value;
+      const nextDraft = String(safeValue);
+      committedValueRef.current = safeValue;
+      emittedValueRef.current = safeValue;
       if (draftRef.current !== nextDraft) {
         draftRef.current = nextDraft;
         setDraft(nextDraft);
@@ -97,8 +101,8 @@ export default function BoundedNumberInput({
 
   const normalize = (rawValue) => {
     const parsed = evaluateMathExpression(String(rawValue), committedValueRef.current);
-    const safeValue = Number.isFinite(parsed) ? parsed : value;
-    return Math.min(max, Math.max(min, roundToPrecision(safeValue)));
+    const nextValue = Number.isFinite(parsed) ? parsed : safeValue;
+    return Math.min(max, Math.max(min, roundToPrecision(nextValue)));
   };
 
   const emitValue = (nextValue) => {
@@ -172,11 +176,13 @@ export default function BoundedNumberInput({
       placeholder={placeholder}
       ref={setInputRef}
       aria-label={ariaLabel}
+      aria-invalid={invalid || undefined}
       title={ariaLabel}
       disabled={disabled}
-      className={className}
+      className={`${className} ${invalid ? "ring-1 ring-rose-500/70" : ""}`}
       onFocus={(event) => {
         focusedRef.current = true;
+        setInvalid(false);
         transactionRef.current.begin(NUMBER_INPUT_GESTURE_KEY);
         // Select all text on focus so that typing replaces the existing value
         // rather than appending to it (e.g. clicking a field showing "0" then
@@ -197,6 +203,7 @@ export default function BoundedNumberInput({
         draftRef.current = nextDraft;
         setDraft(nextDraft);
         const parsed = evaluateMathExpression(nextDraft);
+        setInvalid(nextDraft.trim() !== "" && !Number.isFinite(parsed));
         if (
           nextDraft !== "" &&
           Number.isFinite(parsed) &&
@@ -228,6 +235,7 @@ export default function BoundedNumberInput({
         }
         if (event.key === "Escape") {
           event.preventDefault();
+          setInvalid(false);
           // Typing previews geometry live. Cancel must restore the value at
           // the last committed boundary before blur can commit the draft.
           const previousValue = committedValueRef.current;

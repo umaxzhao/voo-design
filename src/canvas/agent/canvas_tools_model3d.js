@@ -6,12 +6,14 @@
 
 import { useDesignStore } from "../../store/design_store.js";
 import { importEditorModel3dFile, mediaImportTarget } from "../components/editor_media_import.js";
+import { normalizeModel3dNode } from "../editor/scene_model3d.js";
+import { changeMotionKeyframe, getMotionTimeline, MOTION_PATHS, MOTION_PROPERTIES } from "../editor/scene-motion.js";
 import { TOOL_ERROR } from "./canvas_tools_geometry.js";
 
-function requireEditor() {
-  let editor = typeof window !== "undefined"
+function requireEditor(context = {}) {
+  let editor = context?.editor ?? (typeof window !== "undefined"
     ? window.__vooEditor || Object.values(window.__vooEditors || {})[0] || null
-    : null;
+    : null);
   if (!editor && typeof window !== "undefined") {
     try {
       const store = useDesignStore.getState();
@@ -125,10 +127,60 @@ export const MODEL3D_TOOL_SCHEMAS = Object.freeze([
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "edit_model3d",
+      description:
+        "Edit a native model3d layer: rotation, camera, material, colour, exposure, environment, wireframe or scale. Pass keyframe to write one animatable property at a time instead of changing the base model.",
+      parameters: {
+        type: "object",
+        properties: {
+          nodeId: { type: "string", description: "Existing model3d layer id." },
+          rotation: {
+            type: "object",
+            properties: { x: { type: "number" }, y: { type: "number" }, z: { type: "number" } },
+          },
+          camera: {
+            type: "object",
+            properties: {
+              azimuth: { type: "number" },
+              elevation: { type: "number" },
+              distance: { type: "number" },
+              fov: { type: "number" },
+            },
+          },
+          color: { type: "string", description: "#rrggbb" },
+          metalness: { type: "number", description: "0..1" },
+          roughness: { type: "number", description: "0..1" },
+          exposure: { type: "number" },
+          environment: { type: "string", enum: ["studio", "neutral"] },
+          wireframe: { type: "boolean" },
+          scale: { type: "number" },
+          materialGraph: {
+            type: "object",
+            description:
+              "Full material graph { nodes: [{ id, type, value?, op?, inputs? }], output }. Types: color, texture, metalness, roughness, exposure, environment, math (add|multiply|mix|clamp).",
+          },
+          keyframe: {
+            type: "object",
+            description: "Optional Motion keyframe instead of a base-model edit.",
+            properties: {
+              property: { type: "string", description: "e.g. modelRotationY, cameraAzimuth, cameraFov, metalness" },
+              time: { type: "number", description: "Seconds on the document timeline." },
+              value: { type: "number", description: "Defaults to the current model value for model properties." },
+            },
+            required: ["property", "time"],
+          },
+        },
+        required: ["nodeId"],
+      },
+    },
+  },
 ]);
 
-export async function placeModel3d(args = {}) {
-  const editor = requireEditor();
+export async function placeModel3d(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const { filePath, glbBase64, url, replaceLayerId, formaScript, generator, parentId, name } = args;
   const hasSource =
     (typeof filePath === "string" && filePath.trim() !== "") ||
@@ -228,6 +280,62 @@ export async function placeModel3d(args = {}) {
   };
 }
 
+function readPath(value, path) {
+  return (path ?? []).reduce((current, key) => current?.[key], value);
+}
+
+/** Update model3d material/camera/rotation or write one Motion keyframe. */
+export async function editModel3d(args = {}, context = {}) {
+  const editor = requireEditor(context);
+  if (typeof args.nodeId !== "string" || !args.nodeId.trim()) {
+    invalidArgs('"nodeId" is required');
+  }
+  const doc = editor.getDocument?.() ?? editor.getDoc?.();
+  const node = editor.getNode?.(args.nodeId) ?? doc?.nodes?.find((item) => item.id === args.nodeId);
+  if (!node) nodeNotFound();
+  if (node.kind !== "model3d") invalidArgs(`"nodeId" must point at a model3d layer`);
+
+  if (args.keyframe) {
+    const { property, time, value } = args.keyframe;
+    if (!MOTION_PROPERTIES.includes(property)) invalidArgs(`Unsupported motion property: ${JSON.stringify(property)}`);
+    if (!Number.isFinite(time) || time < 0) invalidArgs('"keyframe.time" must be a non-negative number');
+    const path = MOTION_PATHS[property];
+    const resolved = Number.isFinite(value)
+      ? value
+      : path
+        ? readPath(node.model ?? {}, path)
+        : undefined;
+    if (!Number.isFinite(resolved)) invalidArgs('"keyframe.value" is required for this property');
+    const live = editor.getDocument?.() ?? doc;
+    const next = changeMotionKeyframe(
+      { ...live, timeline: getMotionTimeline(live) },
+      node.id,
+      property,
+      Math.round(time * 1000) / 1000,
+      resolved,
+    );
+    editor.setDoc(next, { name: "AI: Keyframe 3D model" });
+    return { ok: true, layerId: node.id, keyframe: { property, time, value: resolved } };
+  }
+
+  const model = { ...(node.model ?? {}) };
+  if (args.rotation && typeof args.rotation === "object") {
+    model.rotation = { ...(model.rotation ?? {}), ...args.rotation };
+  }
+  if (args.camera && typeof args.camera === "object") {
+    model.camera = { ...(model.camera ?? {}), ...args.camera };
+  }
+  for (const key of ["color", "metalness", "roughness", "exposure", "environment", "wireframe", "scale"]) {
+    if (args[key] !== undefined) model[key] = args[key];
+  }
+  if (args.materialGraph !== undefined) model.materialGraph = args.materialGraph;
+  const normalized = normalizeModel3dNode({ ...node, model }).model;
+  editor.updateNode(node.id, { model: normalized });
+  editor.commitEditorDocument?.({ message: "AI: Edit 3D model" });
+  return { ok: true, layerId: node.id, model: normalized };
+}
+
 export const MODEL3D_TOOL_EXECUTORS = Object.freeze({
   place_model3d: placeModel3d,
+  edit_model3d: editModel3d,
 });

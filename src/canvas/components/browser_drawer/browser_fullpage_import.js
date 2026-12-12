@@ -5,19 +5,19 @@ import { createRectNode } from "../../editor/scene_model_node_builders.js";
 import { createTextNode } from "../../editor/scene_model_text_effects.js";
 
 /** Script to measure and extract DOM elements and text ranges in source coordinates */
-export const WYSIWYG_EXTRACTION_SCRIPT = `
-(function extractWYSIWYGData(doc = document) {
+export function extractWYSIWYGData(doc) {
+  const win = doc.defaultView || (typeof window !== "undefined" ? window : null);
   const body = doc.body;
   const html = doc.documentElement;
   const scrollH = Math.max(
     body ? body.scrollHeight : 0,
     html ? html.scrollHeight : 0,
-    window.innerHeight || 0
+    win?.innerHeight || 0,
   );
-  const vw = window.innerWidth || html.clientWidth || 1200;
+  const vw = win?.innerWidth || html?.clientWidth || 1200;
   const title = doc.title || "Web Page";
-  const bodyBg = window.getComputedStyle(body).backgroundColor;
-  const docBg = window.getComputedStyle(html).backgroundColor;
+  const bodyBg = body ? win.getComputedStyle(body).backgroundColor : "transparent";
+  const docBg = html ? win.getComputedStyle(html).backgroundColor : "transparent";
   const resolvedBg =
     bodyBg && bodyBg !== "rgba(0, 0, 0, 0)" && bodyBg !== "transparent"
       ? bodyBg
@@ -31,7 +31,7 @@ export const WYSIWYG_EXTRACTION_SCRIPT = `
   function walk(el) {
     if (!el || el.nodeType !== 1) return;
     if (["SCRIPT", "STYLE", "NOSCRIPT", "IFRAME"].includes(el.tagName)) return;
-    const cs = window.getComputedStyle(el);
+    const cs = win.getComputedStyle(el);
     if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0") return;
 
     const r = el.getBoundingClientRect();
@@ -56,7 +56,7 @@ export const WYSIWYG_EXTRACTION_SCRIPT = `
         id: el.id || undefined,
         tag: el.tagName.toLowerCase(),
         x: Math.round(r.left),
-        y: Math.round(r.top + window.scrollY),
+        y: Math.round(r.top + win.scrollY),
         width: Math.round(r.width),
         height: Math.round(r.height),
         fill: hasBgImg ? cs.backgroundImage : hasVisibleBg ? cs.backgroundColor : undefined,
@@ -77,12 +77,12 @@ export const WYSIWYG_EXTRACTION_SCRIPT = `
             textNodes.push({
               text,
               x: Math.round(tr.left),
-              y: Math.round(tr.top + window.scrollY),
+              y: Math.round(tr.top + win.scrollY),
               width: Math.round(tr.width),
               height: Math.round(tr.height),
               color: cs.color,
               fontSize: Math.round(parseFloat(cs.fontSize)) || 16,
-              fontFamily: cs.fontFamily.split(",")[0].trim().replace(/^[\\"\\x27]|[\\"\\x27]$/g, ""),
+              fontFamily: cs.fontFamily.split(",")[0].trim().replace(/^[\"\x27]|[\"\x27]$/g, ""),
               fontWeight: cs.fontWeight,
             });
           }
@@ -95,8 +95,104 @@ export const WYSIWYG_EXTRACTION_SCRIPT = `
 
   walk(body);
   return { title, width: vw, height: scrollH, backgroundColor: resolvedBg, elements, textNodes };
-})(document);
-`;
+}
+
+export const WYSIWYG_EXTRACTION_SCRIPT = `(${extractWYSIWYGData.toString()})(document);`;
+
+const IMPORT_LOAD_TIMEOUT_MS = 10000;
+
+function escapeHtmlAttribute(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/**
+ * Fetched HTML becomes a same-origin srcdoc document so its layout can be
+ * measured even when the live iframe is cross-origin. Scripts are stripped and
+ * the frame is sandboxed without script execution; the base URL keeps the
+ * page's own CSS, fonts and images resolving.
+ */
+export function buildImportSrcdoc(html, url) {
+  let source = String(html ?? "")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "")
+    .replace(/<script\b[^>]*\/?>/gi, "")
+    .replace(/<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/gi, "");
+  const base = `<base href="${escapeHtmlAttribute(url)}">`;
+  if (/<head\b[^>]*>/i.test(source)) {
+    source = source.replace(/<head\b[^>]*>/i, (match) => `${match}${base}`);
+  } else {
+    source = `${base}${source}`;
+  }
+  return source;
+}
+
+function loadSrcdocDocument(srcdoc, { width = 1280, height = 800, timeoutMs = IMPORT_LOAD_TIMEOUT_MS } = {}) {
+  return new Promise((resolve, reject) => {
+    if (typeof document === "undefined") {
+      reject(new Error("No document available for import"));
+      return;
+    }
+    const frame = document.createElement("iframe");
+    frame.setAttribute("aria-hidden", "true");
+    frame.setAttribute("tabindex", "-1");
+    // Same-origin access for measurement, but no script execution from the
+    // fetched page. CSS, fonts and images still load normally.
+    frame.setAttribute("sandbox", "allow-same-origin");
+    frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${Math.max(320, Math.round(width))}px;height:${Math.max(240, Math.round(height))}px;visibility:hidden;border:0;`;
+    let settled = false;
+    const cleanup = () => frame.remove();
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) {
+        cleanup();
+        reject(error);
+      } else {
+        resolve({ ...value, cleanup });
+      }
+    };
+    const timer = setTimeout(() => finish(new Error("Import document timed out")), timeoutMs);
+    frame.onload = async () => {
+      try {
+        const doc = frame.contentDocument;
+        if (!doc?.body) throw new Error("Import document has no body");
+        const fontsReady = doc.fonts?.ready ?? Promise.resolve();
+        await Promise.race([
+          fontsReady,
+          new Promise((done) => setTimeout(done, 1500)),
+        ]);
+        finish(null, { doc });
+      } catch (error) {
+        finish(error);
+      }
+    };
+    frame.onerror = () => finish(new Error("Import document failed to load"));
+    frame.srcdoc = srcdoc;
+    document.body.appendChild(frame);
+  });
+}
+
+async function extractFetchedPage(url, { width, height } = {}) {
+  if (!url) return null;
+  let response;
+  try {
+    response = await fetch(url, { mode: "cors", credentials: "omit" });
+  } catch {
+    return null;
+  }
+  if (!response.ok) return null;
+  const html = await response.text();
+  const loaded = await loadSrcdocDocument(buildImportSrcdoc(html, url), { width, height });
+  try {
+    return extractWYSIWYGData(loaded.doc);
+  } finally {
+    loaded.cleanup();
+  }
+}
 
 /**
  * Executes a full page import using real getBoundingClientRect measurements from source document.
@@ -118,10 +214,23 @@ export async function executeFullPageImport({
     try {
       const doc = iframeRef.current.contentDocument;
       if (doc && doc.body) {
-        pageData = iframeRef.current.contentWindow.eval(WYSIWYG_EXTRACTION_SCRIPT);
+        pageData = extractWYSIWYGData(doc);
       }
     } catch {
       pageData = null;
+    }
+    // A cross-origin iframe hides its DOM, but a CORS-enabled page can still
+    // be fetched and laid out in a same-origin srcdoc frame for measurement.
+    if (!pageData) {
+      const rect = iframeRef.current.getBoundingClientRect?.();
+      try {
+        pageData = await extractFetchedPage(url, {
+          width: rect?.width ?? 1280,
+          height: rect?.height ?? 800,
+        });
+      } catch {
+        pageData = null;
+      }
     }
   }
 

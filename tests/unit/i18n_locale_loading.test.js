@@ -18,6 +18,11 @@ describe("locale loading safety", () => {
     expect(t("editor.props.appearance")).toBe("外观");
   });
 
+  it("has the welcome strings before the full dictionary lands", async () => {
+    await loadCriticalLocale("en");
+    expect(t("welcome.prompt.heading")).not.toBe("welcome.prompt.heading");
+  });
+
   it("rejects unsupported locales without changing the active locale", async () => {
     await loadLocale("zh");
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});

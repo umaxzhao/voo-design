@@ -20,6 +20,9 @@ import {
 } from "lucide-react";
 import { CollapsibleSection, fieldClass } from "./property_section.jsx";
 import CustomSelect from "../custom_select.jsx";
+import MotionKeyframeButton from "./motion_keyframe_button.jsx";
+import { putImage } from "../../store/db.js";
+import MaterialGraphEditor from "./material_graph_editor.jsx";
 
 const NUMBER_FIELDS = {
   video: [
@@ -27,6 +30,8 @@ const NUMBER_FIELDS = {
     ["outPoint", "editor.media.trimOut", 0, 86400, 0.01],
     ["speed", "editor.media.speed", MIN_VIDEO_SPEED, MAX_VIDEO_SPEED, "any"],
     ["volume", "editor.media.volume", 0, 1, 0.01],
+    ["fadeIn", "editor.media.fadeIn", 0, 600, 0.1],
+    ["fadeOut", "editor.media.fadeOut", 0, 600, 0.1],
   ],
   audio: [
     ["inPoint", "editor.media.trimIn", 0, 86400, 0.01],
@@ -61,6 +66,7 @@ function NumberField({
   nullable,
   onChange,
   onCommit,
+  trailing = null,
   t,
 }) {
   const displayValue = value;
@@ -121,6 +127,7 @@ function NumberField({
           if (event.key === "Enter") event.currentTarget.blur();
         }}
       />
+      {trailing}
     </div>
   );
 }
@@ -134,6 +141,7 @@ NumberField.propTypes = {
   nullable: PropTypes.bool,
   onChange: PropTypes.func.isRequired,
   onCommit: PropTypes.func,
+  trailing: PropTypes.node,
   t: PropTypes.func.isRequired,
 };
 
@@ -144,7 +152,16 @@ function MediaFields({
   onCommit,
   t,
   nullableField = null,
+  motionKey = null,
+  motionGroup = null,
 }) {
+  const motionProperty = (key) => {
+    if (!motionKey || !motionGroup) return null;
+    if (motionGroup === "rotation") return `modelRotation${key[0].toUpperCase()}${key.slice(1)}`;
+    if (motionGroup === "camera") return `camera${key[0].toUpperCase()}${key.slice(1)}`;
+    if (motionGroup === "material" && (key === "metalness" || key === "roughness")) return key;
+    return null;
+  };
   return fields.map(([key, label, min, max, step]) => (
     <NumberField
       key={key}
@@ -156,6 +173,11 @@ function MediaFields({
       nullable={key === nullableField}
       onChange={(value) => onChange(key, value)}
       onCommit={onCommit}
+      trailing={
+        motionProperty(key) ? (
+          <MotionKeyframeButton motionKey={motionKey} property={motionProperty(key)} />
+        ) : null
+      }
       t={t}
     />
   ));
@@ -168,6 +190,8 @@ MediaFields.propTypes = {
   onCommit: PropTypes.func,
   t: PropTypes.func.isRequired,
   nullableField: PropTypes.string,
+  motionKey: PropTypes.shape({ engine: PropTypes.object, node: PropTypes.object }),
+  motionGroup: PropTypes.oneOf(["rotation", "camera", "material"]),
 };
 
 export default function MediaSection({
@@ -176,6 +200,7 @@ export default function MediaSection({
   edit,
   editAndCommit,
   commitNow,
+  motionKey = null,
   t,
   error,
 }) {
@@ -325,6 +350,12 @@ export default function MediaSection({
                 onCommit={commitNow}
                 ariaLabel={t(labelKey)}
                 scrubHint={t(labelKey)}
+                trailing={
+                  <MotionKeyframeButton
+                    motionKey={motionKey}
+                    property={`modelRotation${axis.toUpperCase()}`}
+                  />
+                }
               />
             ))}
           </div>
@@ -371,6 +402,7 @@ export default function MediaSection({
               onCommit={commitNow}
               ariaLabel={t("editor.media.azimuth")}
               scrubHint={t("editor.media.azimuth")}
+              trailing={<MotionKeyframeButton motionKey={motionKey} property="cameraAzimuth" />}
             />
             <ScrubField
               prefix={<MoveVertical size={11} strokeWidth={1.5} />}
@@ -383,6 +415,7 @@ export default function MediaSection({
               onCommit={commitNow}
               ariaLabel={t("editor.media.elevation")}
               scrubHint={t("editor.media.elevation")}
+              trailing={<MotionKeyframeButton motionKey={motionKey} property="cameraElevation" />}
             />
             <ScrubField
               prefix={<ZoomIn size={11} strokeWidth={1.5} />}
@@ -395,6 +428,7 @@ export default function MediaSection({
               onCommit={commitNow}
               ariaLabel={t("editor.media.distance")}
               scrubHint={t("editor.media.distance")}
+              trailing={<MotionKeyframeButton motionKey={motionKey} property="cameraDistance" />}
             />
             <ScrubField
               prefix={<Eye size={11} strokeWidth={1.5} />}
@@ -407,6 +441,7 @@ export default function MediaSection({
               onCommit={commitNow}
               ariaLabel={t("editor.media.fov")}
               scrubHint={t("editor.media.fov")}
+              trailing={<MotionKeyframeButton motionKey={motionKey} property="cameraFov" />}
             />
           </div>
 
@@ -423,6 +458,7 @@ export default function MediaSection({
               onCommit={commitNow}
               ariaLabel={t("editor.media.metalness")}
               scrubHint={t("editor.media.metalness")}
+              trailing={<MotionKeyframeButton motionKey={motionKey} property="metalness" />}
             />
             <ScrubField
               prefix={<Droplets size={11} strokeWidth={1.5} />}
@@ -435,6 +471,7 @@ export default function MediaSection({
               onCommit={commitNow}
               ariaLabel={t("editor.media.roughness")}
               scrubHint={t("editor.media.roughness")}
+              trailing={<MotionKeyframeButton motionKey={motionKey} property="roughness" />}
             />
           </div>
 
@@ -494,7 +531,44 @@ export default function MediaSection({
                 </option>
               </CustomSelect>
             </div>
+            <label
+              title={t("editor.media.environmentMap")}
+              className="relative flex h-7 shrink-0 cursor-pointer items-center rounded-lg bg-neutral-800 px-2 text-[10px] text-neutral-300 transition-colors hover:bg-neutral-700"
+            >
+              HDRI
+              <input
+                type="file"
+                accept=".hdr,image/png,image/jpeg,image/webp"
+                aria-label={t("editor.media.environmentMap")}
+                className="absolute inset-0 cursor-pointer opacity-0"
+                onChange={async (event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (!file) return;
+                  const assetId = `env-${crypto.randomUUID()}`;
+                  await putImage(assetId, file);
+                  editAndCommit({ model: { ...model, environmentAssetId: assetId } });
+                }}
+              />
+            </label>
+            {model.environmentAssetId ? (
+              <button
+                type="button"
+                aria-label={t("editor.media.clearEnvironment")}
+                title={t("editor.media.clearEnvironment")}
+                onClick={() => editAndCommit({ model: { ...model, environmentAssetId: null } })}
+                className="flex h-7 w-6 shrink-0 items-center justify-center rounded-lg bg-neutral-800 text-neutral-400 hover:bg-neutral-700 hover:text-white"
+              >
+                ×
+              </button>
+            ) : null}
           </div>
+          <MaterialGraphEditor
+            graph={model.materialGraph}
+            onChange={(next) =>
+              editAndCommit({ model: { ...model, materialGraph: next } })
+            }
+          />
         </div>
       )}
     </CollapsibleSection>
@@ -507,6 +581,7 @@ MediaSection.propTypes = {
   edit: PropTypes.func.isRequired,
   editAndCommit: PropTypes.func.isRequired,
   commitNow: PropTypes.func,
+  motionKey: PropTypes.shape({ engine: PropTypes.object, node: PropTypes.object }),
   t: PropTypes.func.isRequired,
   error: PropTypes.string,
 };

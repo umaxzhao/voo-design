@@ -13,7 +13,7 @@ function stdio(callTool) {
   const output = new PassThrough();
   const replies = [];
   output.on("data", (chunk) => replies.push(...chunk.toString().trim().split("\n").map(JSON.parse)));
-  const server = createMcpStdioServer({ input, output, callTool });
+  const server = createMcpStdioServer({ input, output, callTool, canvasWaitMs: 0 });
   let id = 0;
   return { input, replies, close: server.close, async request(method, params) {
     const callId = ++id;
@@ -65,6 +65,16 @@ describe("MCP stdio", () => {
     expect(layoutTool.inputSchema.$defs.node.properties.layoutWidth.enum).toEqual(["fixed", "hug", "fill"]);
     expect(autoLayoutTool.inputSchema.properties.config.properties.padding.anyOf).toHaveLength(2);
     expect(autoLayoutTool.inputSchema.properties.config.properties.alignContent.enum).toContain("space-evenly");
+  });
+
+  it("marks read-only and write tools for MCP clients", () => {
+    const byName = new Map(buildMcpTools().map((tool) => [tool.name, tool]));
+    for (const name of ["inspect_layer_tree", "capture_canvas", "voo_status"]) {
+      expect(byName.get(name).annotations).toMatchObject({ readOnlyHint: true });
+    }
+    for (const name of ["create_shape", "undo", "delete_layers"]) {
+      expect(byName.get(name).annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    }
   });
 
   it("initializes, lists safe tools, pings and ignores notifications", async () => {

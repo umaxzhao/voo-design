@@ -13,6 +13,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{Manager, State};
 
+mod cli_pipe;
+mod editor_exit;
 mod workspace;
 
 #[derive(Default)]
@@ -37,6 +39,305 @@ impl ManagedEngine {
             }
         }
     }
+}
+
+struct GatewayProcess {
+    child: Child,
+    stdin: std::process::ChildStdin,
+    replies: std::sync::mpsc::Receiver<Value>,
+    next_id: u64,
+}
+
+const GATEWAY_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+
+fn gateway_debug_path() -> PathBuf {
+    std::env::var_os("VOO_MCP_GATEWAY_DEBUG_LOG")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("voo-mcp-gateway-startup.log"))
+}
+
+fn gateway_debug(message: &str) {
+    let path = gateway_debug_path();
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(&path) {
+        let marker = std::env::current_exe().map(|exe| exe.display().to_string()).unwrap_or_default();
+        let _ = writeln!(file, "[{}] [diag2 {marker}] {message}", std::process::id());
+    }
+}
+
+fn relay_gateway_request(process: &mut GatewayProcess, op: String, arg: Option<Value>) -> Result<Value, String> {
+    if let Ok(Some(_)) = process.child.try_wait() {
+        return Err("MCP gateway exited".to_string());
+    }
+    process.next_id += 1;
+    let id = process.next_id;
+    writeln!(process.stdin, "{}", json!({ "id": id, "op": op, "arg": arg })).map_err(|error| error.to_string())?;
+    process.stdin.flush().map_err(|error| error.to_string())?;
+    let deadline = std::time::Instant::now() + GATEWAY_REQUEST_TIMEOUT;
+    loop {
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        if remaining.is_zero() {
+            let _ = process.child.kill();
+            let _ = process.child.wait();
+            return Err("MCP gateway timed out".to_string());
+        }
+        match process.replies.recv_timeout(remaining) {
+            Ok(value) => {
+                if value.get("id").and_then(Value::as_u64) != Some(id) {
+                    continue;
+                }
+                if value.get("ok").and_then(Value::as_bool) == Some(true) {
+                    return Ok(value.get("value").cloned().unwrap_or(Value::Null));
+                }
+                return Err(value.get("error").and_then(Value::as_str).unwrap_or("MCP gateway error").to_string());
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                let _ = process.child.kill();
+                let _ = process.child.wait();
+                return Err("MCP gateway timed out".to_string());
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                return Err("MCP gateway exited".to_string());
+            }
+        }
+    }
+}
+
+struct ManagedGateway {
+    process: Mutex<Option<GatewayProcess>>,
+}
+
+impl ManagedGateway {
+    fn stop_inner(&self) {
+        if let Ok(mut guard) = self.process.lock() {
+            if let Some(mut process) = guard.take() {
+                let _ = process.child.kill();
+                let _ = process.child.wait();
+            }
+        }
+    }
+}
+
+struct WriteSession {
+    target: PathBuf,
+    temp: PathBuf,
+    file: fs::File,
+    written: u64,
+}
+
+#[derive(Default)]
+struct WriteSessions {
+    inner: Mutex<(u64, HashMap<u64, WriteSession>)>,
+}
+
+#[tauri::command]
+fn write_start(state: State<'_, WriteSessions>, file_path: String) -> Result<u64, String> {
+    let target = PathBuf::from(&file_path);
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let mut guard = state.inner.lock().map_err(|error| error.to_string())?;
+    guard.0 += 1;
+    let id = guard.0;
+    let file_name = target.file_name().and_then(|name| name.to_str()).unwrap_or("file");
+    let temp = target.with_file_name(format!(".{file_name}.voo-part-{id}"));
+    let file = fs::File::create(&temp).map_err(|error| error.to_string())?;
+    guard.1.insert(id, WriteSession { target, temp, file, written: 0 });
+    Ok(id)
+}
+
+#[tauri::command]
+fn write_chunk(state: State<'_, WriteSessions>, request: tauri::ipc::Request<'_>) -> Result<u64, String> {
+    let id = request
+        .headers()
+        .get("x-write-id")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok())
+        .ok_or("MCP write: missing x-write-id header")?;
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => bytes.clone(),
+        _ => return Err("write_chunk expects a raw byte body".to_string()),
+    };
+    let mut guard = state.inner.lock().map_err(|error| error.to_string())?;
+    let session = guard.1.get_mut(&id).ok_or("unknown write session")?;
+    session.file.write_all(&bytes).map_err(|error| error.to_string())?;
+    session.written += bytes.len() as u64;
+    Ok(session.written)
+}
+
+#[tauri::command]
+fn write_finish(state: State<'_, WriteSessions>, id: u64) -> Result<Value, String> {
+    let (target, temp, written) = {
+        let mut guard = state.inner.lock().map_err(|error| error.to_string())?;
+        let mut session = guard.1.remove(&id).ok_or("unknown write session")?;
+        session.file.flush().map_err(|error| error.to_string())?;
+        drop(session.file);
+        (session.target, session.temp, session.written)
+    };
+    fs::rename(&temp, &target).map_err(|error| {
+        let _ = fs::remove_file(&temp);
+        error.to_string()
+    })?;
+    Ok(json!({ "ok": true, "bytes": written, "path": target }))
+}
+
+#[tauri::command]
+fn write_abort(state: State<'_, WriteSessions>, id: u64) -> Result<bool, String> {
+    let temp = {
+        let mut guard = state.inner.lock().map_err(|error| error.to_string())?;
+        guard.1.remove(&id).map(|session| session.temp)
+    };
+    if let Some(temp) = temp {
+        let _ = fs::remove_file(temp);
+        Ok(true)
+    } else {
+        Ok(false)
+    }
+}
+
+fn start_mcp_gateway(app: &tauri::AppHandle, state: &ManagedGateway) -> Result<(), String> {
+    use tauri::path::BaseDirectory;
+    gateway_debug("start_mcp_gateway");
+    let packaged = app.path().resolve("mcp/tauri-mcp-gateway.mjs", BaseDirectory::Resource).ok();
+    let script = packaged.clone().filter(|path| path.is_file());
+    #[cfg(debug_assertions)]
+    let script = script.or_else(|| {
+        let resource = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/mcp/tauri-mcp-gateway.mjs");
+        if resource.is_file() {
+            return Some(resource);
+        }
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/tauri-mcp-gateway.mjs");
+        source.is_file().then_some(source)
+    });
+    let Some(script) = script else {
+        gateway_debug(&format!("sidecar script missing packaged={packaged:?}"));
+        return Err("MCP gateway sidecar script not found".to_string());
+    };
+    let Some(node) = find_binary("node") else {
+        gateway_debug("node runtime not found");
+        return Err("Node runtime not found".to_string());
+    };
+    let Ok(state_dir) = app.path().app_data_dir() else {
+        gateway_debug("app_data_dir unavailable");
+        return Err("MCP gateway app data directory unavailable".to_string());
+    };
+    let _ = fs::create_dir_all(&state_dir);
+    gateway_debug(&format!("start node={node:?} script={script:?} app_data_dir={state_dir:?}"));
+    let state_file = state_dir.join("mcp-gateway.json");
+    let mut command = Command::new(node);
+    if let Ok(search_path) = env::join_paths(extended_search_dirs()) {
+        command.env("PATH", search_path);
+    }
+    let log_path = gateway_debug_path().with_file_name("sidecar.log");
+    gateway_debug(&format!("sidecar stderr={log_path:?}"));
+    let stderr = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+        .map(Stdio::from)
+        .unwrap_or_else(|_| Stdio::null());
+    let mut child = match command
+        .arg(script)
+        .arg(state_file)
+        .env("VOO_MCP_HTTP_PORT", "8791")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(stderr)
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(error) => {
+            gateway_debug(&format!("sidecar spawn failed: {error}"));
+            return Err(format!("MCP gateway sidecar failed to start: {error}"));
+        }
+    };
+    gateway_debug(&format!("sidecar spawned pid={}", child.id()));
+    let Some(stdin) = child.stdin.take() else {
+        return Err("MCP gateway sidecar has no stdin".to_string());
+    };
+    let Some(stdout) = child.stdout.take() else {
+        return Err("MCP gateway sidecar has no stdout".to_string());
+    };
+    let (sender, replies) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut reader = std::io::BufReader::new(stdout);
+        loop {
+            let mut line = String::new();
+            match std::io::BufRead::read_line(&mut reader, &mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => match serde_json::from_str::<Value>(line.trim()) {
+                    Ok(value) => {
+                        if sender.send(value).is_err() { break; }
+                    }
+                    Err(_) => continue,
+                },
+            }
+        }
+    });
+    let mut guard = state.process.lock().map_err(|error| error.to_string())?;
+    *guard = Some(GatewayProcess { child, stdin, replies, next_id: 0 });
+    Ok(())
+}
+
+#[tauri::command]
+fn mcp_gateway_ping() -> String {
+    "pong".to_string()
+}
+
+#[tauri::command]
+async fn mcp_gateway_request(app: tauri::AppHandle, op: String, arg: Option<Value>) -> Result<Value, String> {
+    // The relay can block for seconds (gateway start or the canvas reconnect
+    // grace), so keep it off the webview IPC/main thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Ok(mut log) = fs::OpenOptions::new().create(true).append(true)
+            .open(std::env::temp_dir().join("voo-mcp-gateway-debug.log"))
+        {
+            let _ = writeln!(log, "request op={op} pid={}", std::process::id());
+        }
+        let state = app.state::<ManagedGateway>();
+        // Drop a dead sidecar, then start a fresh one if needed.
+        {
+            let mut guard = state.process.lock().map_err(|error| error.to_string())?;
+            if guard.as_mut().is_some_and(|process| matches!(process.child.try_wait(), Ok(Some(_)))) {
+                let _ = guard.take();
+            }
+        }
+        if state.process.lock().map(|guard| guard.is_none()).unwrap_or(false) {
+            start_mcp_gateway(&app, &state)?;
+        }
+        let mut guard = state.process.lock().map_err(|error| error.to_string())?;
+        let mut retried = false;
+        loop {
+            if guard.is_none() {
+                drop(guard);
+                start_mcp_gateway(&app, &state);
+                guard = state.process.lock().map_err(|error| error.to_string())?;
+            }
+            let outcome = match guard.as_mut() {
+                Some(process) => relay_gateway_request(process, op.clone(), arg.clone()),
+                None => Err("MCP gateway is not running".to_string()),
+            };
+            match outcome {
+                Ok(value) => return Ok(value),
+                Err(error) => {
+                    if let Some(mut process) = guard.take() {
+                        let _ = process.child.kill();
+                        let _ = process.child.wait();
+                    }
+                    let retryable = error.contains("pipe") || error.contains("os error 232") || error.contains("MCP gateway exited");
+                    if (!retried && retryable) {
+                        retried = true;
+                        continue;
+                    }
+                    return Err(error);
+                }
+            }
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn extended_search_dirs() -> Vec<PathBuf> {
@@ -473,8 +774,12 @@ fn get_hardware_info() -> serde_json::Value {
 }
 
 #[tauri::command]
-fn read_file_text(file_path: String) -> Result<String, String> {
-    fs::read_to_string(Path::new(&file_path)).map_err(|e| e.to_string())
+async fn read_file_text(file_path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        fs::read_to_string(Path::new(&file_path)).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn write_file_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -498,20 +803,48 @@ fn write_file_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn write_file_text(file_path: String, content: String) -> Result<bool, String> {
-    write_file_atomic(Path::new(&file_path), content.as_bytes())?;
-    Ok(true)
+async fn write_file_text(file_path: String, content: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        write_file_atomic(Path::new(&file_path), content.as_bytes())?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn read_file_bytes(file_path: String) -> Result<Vec<u8>, String> {
-    fs::read(Path::new(&file_path)).map_err(|e| e.to_string())
+async fn read_file_bytes(file_path: String) -> Result<tauri::ipc::Response, String> {
+    // Raw IPC response: the webview receives an ArrayBuffer instead of a JSON
+    // array with one number per byte.
+    tauri::async_runtime::spawn_blocking(move || {
+        fs::read(Path::new(&file_path))
+            .map(tauri::ipc::Response::new)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn write_file_bytes(file_path: String, bytes: Vec<u8>) -> Result<bool, String> {
-    write_file_atomic(Path::new(&file_path), &bytes)?;
-    Ok(true)
+async fn write_file_bytes(file_path: String, bytes: Vec<u8>) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        write_file_atomic(Path::new(&file_path), &bytes)?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+const MAX_BRIDGE_RESTARTS: u32 = 8;
+
+/// Delay before the next bridge restart (1, 2, 4, 8, 16, 30, 30, 30 s), or
+/// None once the bounded restart budget is spent.
+fn bridge_restart_delay(attempt: u32) -> Option<Duration> {
+    if attempt == 0 || attempt > MAX_BRIDGE_RESTARTS {
+        return None;
+    }
+    let secs = 1u64 << (attempt - 1).min(5);
+    Some(Duration::from_secs(secs.min(30)))
 }
 
 fn start_desktop_mcp_bridge(app: &tauri::AppHandle) {
@@ -524,22 +857,107 @@ fn start_desktop_mcp_bridge(app: &tauri::AppHandle) {
         path.is_file().then_some(path)
     });
     let Some(script) = script else { return };
+    let handle = app.clone();
     std::thread::spawn(move || {
         let Some(node) = find_binary("node") else { return };
-        let mut command = Command::new(node);
-        if let Ok(search_path) = env::join_paths(extended_search_dirs()) {
-            command.env("PATH", search_path);
-        }
-        if let Err(error) = command
-            .arg(script)
-            .env("VOO_CLI_BRIDGE_PARENT_PID", std::process::id().to_string())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .spawn()
-        {
-            eprintln!("VOO MCP bridge could not start: {error}");
+        let mut attempt: u32 = 0;
+        loop {
+            let mut command = Command::new(&node);
+            if let Ok(search_path) = env::join_paths(extended_search_dirs()) {
+                command.env("PATH", search_path);
+            }
+            match command
+                .arg(&script)
+                .env("VOO_CLI_BRIDGE_PARENT_PID", std::process::id().to_string())
+                .arg("--tauri-pipe")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+            {
+                Ok(mut child) => {
+                    let started = std::time::Instant::now();
+                    eprintln!("[voo-bridge] started pid={} attempt={attempt}", child.id());
+                    let served = match (child.stdin.take(), child.stdout.take()) {
+                        (Some(input), Some(output)) => {
+                            handle.state::<cli_pipe::CliPipe>().serve(input, output)
+                        }
+                        _ => false,
+                    };
+                    if !served {
+                        // An incompatible child would otherwise keep running its
+                        // own listener while this supervisor waits forever.
+                        let _ = child.kill();
+                    }
+                    let _ = child.wait();
+                    let alive = started.elapsed();
+                    eprintln!("[voo-bridge] exited after {:?}", alive);
+                    // A bridge that stayed up long enough is considered healthy.
+                    if alive >= Duration::from_secs(60) {
+                        attempt = 0;
+                    }
+                }
+                Err(error) => {
+                    eprintln!("[voo-bridge] could not start: {error}");
+                }
+            }
+            attempt += 1;
+            match bridge_restart_delay(attempt) {
+                Some(delay) => {
+                    eprintln!("[voo-bridge] restart {attempt}/{MAX_BRIDGE_RESTARTS} in {:?}", delay);
+                    std::thread::sleep(delay);
+                }
+                None => {
+                    eprintln!("[voo-bridge] giving up after {MAX_BRIDGE_RESTARTS} restarts");
+                    return;
+                }
+            }
         }
     });
+}
+
+#[cfg(test)]
+mod bridge_supervisor_tests {
+    use super::*;
+
+    #[test]
+    fn voo_paths_from_args_keeps_only_voo_files_in_order() {
+        let args = [
+            "voo-design-tauri",
+            "first.voo",
+            "notes.txt",
+            "UPPER.VOO",
+            "/tmp/third.voo",
+        ];
+        assert_eq!(
+            voo_paths_from_args(args.into_iter().map(std::ffi::OsString::from)),
+            vec![
+                PathBuf::from("first.voo"),
+                PathBuf::from("UPPER.VOO"),
+                PathBuf::from("/tmp/third.voo"),
+            ]
+        );
+    }
+
+    #[test]
+    fn menu_ids_map_to_frontend_events() {
+        assert_eq!(menu_event_for("file:open"), Some("voo:file-open"));
+        assert_eq!(menu_event_for("file:save"), Some("voo:file-save"));
+        assert_eq!(menu_event_for("file:saveAs"), Some("voo:file-save-as"));
+        assert_eq!(menu_event_for("help:about"), None);
+    }
+
+    #[test]
+    fn bridge_restart_delay_is_bounded_exponential() {
+        assert_eq!(bridge_restart_delay(0), None);
+        assert_eq!(bridge_restart_delay(1).unwrap().as_secs(), 1);
+        assert_eq!(bridge_restart_delay(2).unwrap().as_secs(), 2);
+        assert_eq!(bridge_restart_delay(3).unwrap().as_secs(), 4);
+        assert_eq!(bridge_restart_delay(4).unwrap().as_secs(), 8);
+        assert_eq!(bridge_restart_delay(5).unwrap().as_secs(), 16);
+        assert_eq!(bridge_restart_delay(6).unwrap().as_secs(), 30);
+        assert_eq!(bridge_restart_delay(8).unwrap().as_secs(), 30);
+        assert_eq!(bridge_restart_delay(9), None);
+    }
 }
 
 fn native_editor_binary(app: &tauri::AppHandle) -> Option<PathBuf> {
@@ -557,14 +975,57 @@ fn native_editor_binary(app: &tauri::AppHandle) -> Option<PathBuf> {
     candidates.into_iter().flatten().find(|path| path.is_file())
 }
 
+/// `.voo` paths passed to the process (file association or command line).
+fn voo_paths_from_args<I>(args: I) -> Vec<PathBuf>
+where
+    I: IntoIterator<Item = std::ffi::OsString>,
+{
+    args.into_iter()
+        .skip(1)
+        .map(PathBuf::from)
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("voo"))
+        })
+        .collect()
+}
+
+/// Native File menu with Save/Save As accelerators. The menu bar stays hidden
+/// on Linux/Windows, but its accelerators keep working like the Electron menu.
+fn install_file_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+    let open = MenuItemBuilder::with_id("file:open", "Open…").build(app)?;
+    let save = MenuItemBuilder::with_id("file:save", "Save")
+        .accelerator("CmdOrCtrl+S")
+        .build(app)?;
+    let save_as = MenuItemBuilder::with_id("file:saveAs", "Save As…")
+        .accelerator("CmdOrCtrl+Shift+S")
+        .build(app)?;
+    let file = SubmenuBuilder::new(app, "File")
+        .item(&open)
+        .item(&save)
+        .item(&save_as)
+        .build()?;
+    let menu = MenuBuilder::new(app).item(&file).build()?;
+    app.set_menu(menu)?;
+    Ok(())
+}
+
+/// Frontend event dispatched for a menu item id.
+fn menu_event_for(id: &str) -> Option<&'static str> {
+    match id {
+        "file:open" => Some("voo:file-open"),
+        "file:save" => Some("voo:file-save"),
+        "file:saveAs" => Some("voo:file-save-as"),
+        _ => None,
+    }
+}
+
 fn launch_native_editor(app: &tauri::AppHandle) -> Result<Child, String> {
     let binary = native_editor_binary(app).ok_or_else(|| "native editor binary not found".to_string())?;
     let mut command = Command::new(&binary);
-    for argument in env::args_os().skip(1) {
-        let path = PathBuf::from(&argument);
-        if path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("voo")) {
-            command.arg(argument);
-        }
+    for argument in voo_paths_from_args(env::args_os()) {
+        command.arg(argument);
     }
     command
         .stdin(Stdio::null())
@@ -576,12 +1037,42 @@ fn launch_native_editor(app: &tauri::AppHandle) -> Result<Child, String> {
 
 fn main() {
     tauri::Builder::default()
+        .manage(cli_pipe::CliPipe::default())
         .manage(PendingVooFiles::default())
         .manage(ManagedEngine {
             child: Mutex::new(None),
         })
+        .manage(ManagedGateway {
+            process: Mutex::new(None),
+        })
+        .manage(WriteSessions::default())
         .setup(|app| {
+            // Queue .voo arguments for the WebView frontend on every platform.
+            // macOS also receives them through the Finder `Opened` event, but the
+            // Linux/Windows file association and command line need this path.
+            let pending_paths = voo_paths_from_args(env::args_os());
+            if !pending_paths.is_empty() {
+                if let Ok(mut queue) = app.state::<PendingVooFiles>().0.lock() {
+                    queue.extend(pending_paths);
+                }
+            }
             let legacy = env::var("VOO_LEGACY_EDITOR").ok().as_deref() == Some("1");
+            if let Err(error) = install_file_menu(app.handle()) {
+                eprintln!("Native file menu unavailable: {error}");
+            }
+            app.handle().on_menu_event(|app, event| {
+                let _ = std::fs::write("/tmp/menu-event-seen", event.id().0.as_str());
+                let Some(name) = menu_event_for(event.id().0.as_str()) else { return };
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.eval(&format!(
+                        "window.dispatchEvent(new CustomEvent('{name}'))"
+                    ));
+                }
+            });
+            #[cfg(any(windows, target_os = "linux"))]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.hide_menu();
+            }
             if !legacy {
                 match launch_native_editor(app.handle()) {
                     Ok(mut child) => {
@@ -590,8 +1081,8 @@ fn main() {
                         }
                         let handle = app.handle().clone();
                         std::thread::spawn(move || {
-                            let _ = child.wait();
-                            handle.exit(0);
+                            let code = editor_exit::exit_code(child.wait(), editor_exit::report_failure);
+                            handle.exit(code);
                         });
                         return Ok(());
                     }
@@ -605,6 +1096,11 @@ fn main() {
                 let _ = window.set_focus();
             }
             start_desktop_mcp_bridge(app.handle());
+            if let Some(gateway) = app.try_state::<ManagedGateway>() {
+                if let Err(error) = start_mcp_gateway(app.handle(), &gateway) {
+                    gateway_debug(&format!("gateway start failed: {error}"));
+                }
+            }
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 // Auto-start Local Engine + Extension Bridge + Local App HTTP host on launch
@@ -641,11 +1137,19 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            cli_pipe::cli_pipe_open,
+            cli_pipe::cli_pipe_send,
             desktop_platform,
             get_hardware_info,
             local_engine_status,
             local_engine_ensure_running,
             local_engine_stop,
+            mcp_gateway_ping,
+            mcp_gateway_request,
+            write_start,
+            write_chunk,
+            write_finish,
+            write_abort,
             cli_check_status,
             cli_check_all,
             pick_directory,
@@ -699,6 +1203,9 @@ fn main() {
             tauri::RunEvent::Exit => {
                 if let Some(engine) = app_handle.try_state::<ManagedEngine>() {
                     engine.stop_inner();
+                }
+                if let Some(gateway) = app_handle.try_state::<ManagedGateway>() {
+                    gateway.stop_inner();
                 }
             }
             _ => {}

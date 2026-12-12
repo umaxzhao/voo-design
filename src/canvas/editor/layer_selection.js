@@ -46,7 +46,13 @@ export function groupArtworkIds(objects, groupId) {
   const cached = index.artworkIds.get(groupId);
   if (cached) return cached;
   const out = [];
+  // Broken/legacy documents can parent a group to its own descendant (or to
+  // itself). Every other hierarchy walk guards against that; without the set
+  // this recursive walk blew the stack.
+  const visited = new Set();
   const walk = (id) => {
+    if (visited.has(id)) return;
+    visited.add(id);
     for (const child of index.childrenMap.get(id) ?? []) {
       if (isFrameSelectionBoundary(child)) out.push(child.id);
       else if (isGroupNode(child)) walk(child.id);

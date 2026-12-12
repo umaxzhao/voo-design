@@ -19,8 +19,8 @@ function nodeNotFound() {
   });
 }
 
-function requireEditor() {
-  const editor = typeof window !== "undefined" ? window.__vooEditor : null;
+function requireEditor(context = {}) {
+  const editor = context?.editor ?? (typeof window !== "undefined" ? window.__vooEditor : null);
   if (!editor) {
     throw Object.assign(new Error(TOOL_ERROR.NO_EDITOR), {
       code: TOOL_ERROR.NO_EDITOR,
@@ -244,8 +244,8 @@ function validateAnchor(anchor, field) {
   return cloneAnchor(anchor);
 }
 
-function setTextRangeStyle(args = {}) {
-  const editor = requireEditor();
+function setTextRangeStyle(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const layerId = requireId(args.layerId);
   const node = requireNode(editor, layerId);
   const style = args.style;
@@ -271,8 +271,8 @@ function setTextRangeStyle(args = {}) {
   return { ok: true, layerId, start, end, style: cloneStyle(style), textRuns };
 }
 
-function getPathNodes(args = {}) {
-  const editor = requireEditor();
+function getPathNodes(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const layerId = requireId(args.layerId);
   const doc = getDocument(editor);
   const node = requireNode(editor, layerId);
@@ -280,8 +280,8 @@ function getPathNodes(args = {}) {
   return { ok: true, layerId, points };
 }
 
-function editPathNodes(args = {}) {
-  const editor = requireEditor();
+function editPathNodes(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const layerId = requireId(args.layerId);
   const ops = args.ops;
   if (!Array.isArray(ops)) invalidArgs(`Invalid argument "ops": expected an array, got ${JSON.stringify(ops)}`);

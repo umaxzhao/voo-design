@@ -23,7 +23,6 @@ vi.mock("../../src/canvas/use_i18n.js", () => ({
 
 import { EditorZoom } from "../../src/canvas/components/editor_toolbar.jsx";
 import EditorZoomGridMenu from "../../src/canvas/components/editor_zoom_grid_menu.jsx";
-import { EditorCanvasAids } from "../../src/canvas/components/editor_rulers.jsx";
 
 const noop = () => {};
 const render = () =>
@@ -40,12 +39,7 @@ const render = () =>
       grid={null}
       onToggleGrid={noop}
       onToggleSnapToGrid={noop}
-    >
-      <EditorCanvasAids
-        onToggleGuides={noop}
-        t={(k) => k}
-      />
-    </EditorZoom>,
+    />,
   );
 
 describe("single bottom toolbar", () => {
@@ -66,7 +60,7 @@ describe("single bottom toolbar", () => {
     once('aria-label="editor.zoomIn"');
     once('aria-label="editor.taskbar.more"');
     once('data-testid="editor-more-menu-trigger"');
-    once('data-testid="editor-toggle-guides"');
+    expect(html).not.toContain('data-testid="editor-toggle-guides"');
     expect(html).not.toContain('data-testid="editor-toggle-snap-to-grid"');
     // Ruler and clear-guides both live in the closed More menu, not in the bar.
     expect(html).not.toContain('data-testid="editor-toggle-rulers"');
@@ -97,9 +91,9 @@ describe("single bottom toolbar", () => {
       nodes().find((node) => node.props?.["aria-label"] === "editor.view.grid").props.onClick();
       expect(toggleGrid).toHaveBeenCalledOnce();
       props.grid = { enabled: false, size: 16 };
-      expect(nodes().find((node) => node.props?.["aria-label"] === "editor.view.grid").props["aria-pressed"]).toBe(false);
+      expect(nodes().find((node) => node.props?.["aria-label"] === "editor.view.grid").props["aria-checked"]).toBe(false);
       props.grid = { enabled: true, size: 16 };
-      expect(nodes().find((node) => node.props?.["aria-label"] === "editor.view.grid").props["aria-pressed"]).toBe(true);
+      expect(nodes().find((node) => node.props?.["aria-label"] === "editor.view.grid").props["aria-checked"]).toBe(true);
       expect(find("editor-grid-menu")).toBeDefined();
       expect(find("editor-grid-menu-snap").props["aria-checked"]).toBe(true);
       expect(renderToStaticMarkup(find("editor-grid-menu-snap"))).toContain("lucide-magnet");
@@ -196,18 +190,13 @@ describe("single bottom toolbar", () => {
     }
   });
 
-  it("image_editor mounts canvas aids inside the zoom bar, not beside it", () => {
+  it("image_editor mounts one zoom bar without a separate canvas-aids group", () => {
     const src = fs.readFileSync(
       path.resolve(__dirname, "../../src/canvas/components/image_editor.jsx"),
       "utf8",
     );
     expect(src.match(/<EditorZoom\b/g)).toHaveLength(1);
-    expect(src.match(/<EditorCanvasAids\b/g)).toHaveLength(1);
-    const open = src.indexOf("<EditorZoom");
-    const close = src.indexOf("</EditorZoom>");
-    const aids = src.indexOf("<EditorCanvasAids");
-    expect(aids).toBeGreaterThan(open);
-    expect(aids).toBeLessThan(close);
+    expect(src).not.toContain("<EditorCanvasAids");
   });
 
   it("has zh/en labels for the bar", async () => {

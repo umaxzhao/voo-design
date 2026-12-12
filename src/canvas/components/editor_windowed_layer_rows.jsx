@@ -3,7 +3,7 @@ import PropTypes from "prop-types";
 import EditorLayerRow from "./editor_layer_row.jsx";
 import { layerPanelModelType, layerRowType } from "./editor_layers_contract.js";
 const WINDOW_THRESHOLD = 40;
-const ESTIMATED_ROW_HEIGHT = 34;
+const ESTIMATED_ROW_HEIGHT = 28;
 const OVERSCAN = 12;
 function viewportReducer(state, action) {
   if (action.type === "measure") return {
@@ -34,7 +34,7 @@ export default function EditorWindowedLayerRows({
 }) {
   const enabled = rows.length > WINDOW_THRESHOLD;
   const root = useRef(null);
-  const heights = useRef(new WeakMap());
+  const heights = useRef(new Map());
   const measuredNodes = useRef(new WeakMap());
   const previousFocus = useRef(null);
   const observer = useRef(null);
@@ -46,7 +46,7 @@ export default function EditorWindowedLayerRows({
   });
   const offsets = useMemo(() => {
     const result = [0];
-    for (const row of rows) result.push(result.at(-1) + (heights.current.get(row.node) ?? ESTIMATED_ROW_HEIGHT));
+    for (const row of rows) result.push(result.at(-1) + (heights.current.get(row.node.id) ?? ESTIMATED_ROW_HEIGHT));
     return result;
   }, [rows, viewport.revision]);
   useLayoutEffect(() => {
@@ -59,7 +59,10 @@ export default function EditorWindowedLayerRows({
       dispatch({
         type: "viewport",
         top: Math.max(0, list.getBoundingClientRect().top - root.current.getBoundingClientRect().top),
-        height: list.clientHeight
+        // A large document can make the surrounding column taller than the
+        // window; rows below the window are never visible, so do not mount
+        // them just because the list reports the stretched height.
+        height: Math.min(list.clientHeight, window.innerHeight || list.clientHeight)
       });
     };
     const schedule = () => {
@@ -76,7 +79,7 @@ export default function EditorWindowedLayerRows({
       list.removeEventListener("scroll", schedule);
       if (frame !== null) cancelAnimationFrame(frame);
     };
-  }, [enabled, model.listRef]);
+  }, [enabled, model.listRef, rows]);
   useLayoutEffect(() => {
     if (!enabled) return undefined;
     const resize = new ResizeObserver(entries => {
@@ -84,8 +87,8 @@ export default function EditorWindowedLayerRows({
       for (const entry of entries) {
         const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.target.getBoundingClientRect().height;
         const node = measuredNodes.current.get(entry.target);
-        if (node && height > 0 && Math.abs((heights.current.get(node) ?? ESTIMATED_ROW_HEIGHT) - height) > 0.5) {
-          heights.current.set(node, height);
+        if (node && height > 0 && Math.abs((heights.current.get(node.id) ?? ESTIMATED_ROW_HEIGHT) - height) > 0.5) {
+          heights.current.set(node.id, height);
           changed = true;
         }
       }
@@ -122,18 +125,24 @@ export default function EditorWindowedLayerRows({
       dispatch({
         type: "viewport",
         top: Math.max(0, list.getBoundingClientRect().top - root.current.getBoundingClientRect().top),
-        height: list.clientHeight
+        // A large document can make the surrounding column taller than the
+        // window; rows below the window are never visible, so do not mount
+        // them just because the list reports the stretched height.
+        height: Math.min(list.clientHeight, window.innerHeight || list.clientHeight)
       });
     }
   }, [enabled, focusedIndex, model.listActiveDescendantDomId, model.listRef, offsets]);
   if (!enabled) return rows.map(row => <EditorLayerRow key={row.node.id} model={model} row={row} />);
-  const start = Math.max(0, indexAt(offsets, viewport.top) - OVERSCAN);
-  const end = Math.min(rows.length, indexAt(offsets, viewport.top + viewport.height) + OVERSCAN + 1);
+  // A shrink or filter can clamp the scroll offset without a scroll event;
+  // never let a stale offset push the first rows out of the viewport.
+  const top = Math.min(viewport.top, Math.max(0, offsets.at(-1) - viewport.height));
+  const start = Math.max(0, indexAt(offsets, top) - OVERSCAN);
+  const end = Math.min(rows.length, indexAt(offsets, top + viewport.height) + OVERSCAN + 1);
   return <div ref={root} className="flex shrink-0 flex-col" data-windowed-layers>
     <div aria-hidden="true" className="shrink-0" style={{
       height: offsets[start]
     }} />
-    {rows.slice(start, end).map(row => <div key={row.node.id} data-layer-window-id={row.node.id} className="shrink-0 pb-0.5" ref={element => {
+    {rows.slice(start, end).map(row => <div key={row.node.id} data-layer-window-id={row.node.id} className="shrink-0" ref={element => {
       const previous = elements.current.get(row.node.id);
       if (previous) observer.current?.unobserve(previous);
       if (element) {

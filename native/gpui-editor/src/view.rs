@@ -1,4 +1,4 @@
-use crate::document::{Clipboard, Document, DropPosition, History, Node, SnapGuide, SpacingGuide, parse_variant_name, text_segments};
+use crate::document::{Clipboard, Document, DropPosition, History, MeasureGuide, Node, SnapGuide, SpacingGuide, parse_variant_name, selection_bounds, text_segments};
 use crate::recents::Recents;
 use crate::psd;
 use crate::svg_import;
@@ -18,6 +18,9 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::Arc;
+
+mod design_agent;
+mod move_drag;
 
 const MINT: u32 = 0xa7ffd4;
 const STAGE: u32 = 0x0c0c0c;
@@ -60,6 +63,7 @@ impl Render for DragLabel {
 }
 
 pub struct EditorView {
+    agent: design_agent::Agent,
     history: History,
     focus_handle: FocusHandle,
     path: Option<PathBuf>,
@@ -76,7 +80,7 @@ pub struct EditorView {
     text_preferred_x: Option<f32>,
     marked_range: Option<std::ops::Range<usize>>,
     entity: gpui::WeakEntity<EditorView>,
-    editing_field: Option<Field>,
+    editing_field: Option<FieldEdit>,
     field_draft: String,
     editing_name: Option<String>,
     name_draft: String,
@@ -119,11 +123,20 @@ pub struct EditorView {
     /// Imported documents may carry unmeasured (zero-sized) text nodes.
     needs_text_measure: bool,
     /// Cached raster of a document that needs compositing, keyed by content.
-    raster_cache: RefCell<Option<(u64, Arc<RenderImage>)>>,
+    raster_tiles: RefCell<Option<TileSet>>,
+    /// Pending debounced high-resolution redraw; replaced on every camera change.
+    raster_settle: RefCell<Option<gpui::Task<()>>>,
+    /// Key the pending redraw is for, so unchanged frames do not restart it.
+    raster_pending: RefCell<Option<RasterKey>>,
+    /// Camera identity of the current tiles; a completed task with an older
+    /// generation must never overwrite the newer camera.
+    raster_key: RefCell<Option<RasterKey>>,
+    raster_generation: std::cell::Cell<u64>,
     /// Instance-expanded document, keyed by document revision.
     expanded_cache: crate::document::RevisionCache<std::rc::Rc<Document>>,
     image_cache: RefCell<HashMap<String, Arc<RenderImage>>>,
     shape_cache: ShapeCache,
+    ellipses: EllipseCache,
     clip_cache: ClipCache,
     line_cache: LineCache,
     tree_rows_cache: TreeRowsCache,
@@ -137,6 +150,10 @@ pub struct EditorView {
     stage_origin: Option<Bounds<Pixels>>,
     fitted: bool,
     drag: Option<Drag>,
+    /// Alt distance readouts for the current move drag.
+    alt_measures: Vec<MeasureGuide>,
+    /// Windowed frame benchmark driven from render(), if enabled.
+    window_bench: Option<WindowBench>,
     /// macOS Core Animation overlay used when a document needs blend modes
     /// or masks that GPUI's primitives cannot express.
     #[cfg(target_os = "macos")]
@@ -154,9 +171,127 @@ struct Drag {
     moved: bool,
 }
 
-#[derive(Clone, Copy)]
+/// Per-category paint cost accumulated across benchmark frames.
+#[derive(Default)]
+struct PaintProfile {
+    frames: u64,
+    text_ns: u64,
+    path_ns: u64,
+    ellipse_ns: u64,
+    shape_ns: u64,
+    image_ns: u64,
+    other_ns: u64,
+    /// Node paint including clip lookup.
+    loop_ns: u64,
+    /// Painted frames, for the per-frame averages.
+    paint_frames: u64,
+}
+
+impl PaintProfile {
+    fn record(&mut self, kind: &str, nanos: u64) {
+        if kind == "ellipse" { self.ellipse_ns += nanos; }
+        self.frames += 1;
+        match kind {
+            "text" => self.text_ns += nanos,
+            "path" => self.path_ns += nanos,
+            "image" => self.image_ns += nanos,
+            "ellipse" | "rect" => self.shape_ns += nanos,
+            _ => self.other_ns += nanos,
+        }
+    }
+
+    fn to_json(&self) -> serde_json::Value {
+        let ms = |nanos: u64| nanos as f64 / 1_000_000.0;
+        let frames = self.paint_frames.max(1);
+        serde_json::json!({
+            "nodes": self.frames,
+            "paintFrames": self.paint_frames,
+            "textMs": ms(self.text_ns),
+            "textMsPerFrame": ms(self.text_ns) / frames as f64,
+            "pathMs": ms(self.path_ns),
+            "pathMsPerFrame": ms(self.path_ns) / frames as f64,
+            "ellipseMsPerFrame": ms(self.ellipse_ns) / frames as f64,
+            "shapeMs": ms(self.shape_ns),
+            "shapeMsPerFrame": ms(self.shape_ns) / frames as f64,
+            "imageMs": ms(self.image_ns),
+            "imageMsPerFrame": ms(self.image_ns) / frames as f64,
+            "otherMs": ms(self.other_ns),
+            "otherMsPerFrame": ms(self.other_ns) / frames as f64,
+            "loopMs": ms(self.loop_ns),
+            "loopMsPerFrame": ms(self.loop_ns) / frames as f64,
+        })
+    }
+}
+
+/// Per-render work for the synthetic input replay. Paint includes culling.
+#[derive(Default, serde::Serialize)]
+struct FrameCosts {
+    input_us: u128,
+    paint_us: u128,
+    cull_us: u128,
+    text_ns: u64,
+    ellipse_ns: u64,
+    ellipses: usize,
+    hits: usize,
+    clears: usize,
+    clear_ns: u64,
+    culled: usize,
+    dragging: bool,
+    revision: u64,
+}
+
+struct WindowBench {
+    replay: bool,
+    costs: Vec<FrameCosts>,
+    output: PathBuf,
+    total: usize,
+    last: std::time::Instant,
+    started: std::time::Instant,
+    first_frame_ms: Option<f64>,
+    intervals: Vec<(String, f64)>,
+    profile: PaintProfile,
+    /// Largest ratio between the wanted and the cached raster resolution.
+    max_stretch: std::cell::Cell<f32>,
+    /// Stretch at the most recent raster paint; 1.0 means sharp.
+    last_stretch: std::cell::Cell<f32>,
+    /// Completed background raster redraws: (frame, scale, tiles, milliseconds).
+    raster_renders: std::cell::RefCell<Vec<(usize, f32, usize, f64)>>,
+}
+
+fn input_phase(index: usize, total: usize) -> &'static str {
+    ["settle", "pan", "zoom", "drag", "after"][(index * 5 / total.max(1)).min(4)]
+}
+
+/// Phase of one benchmark frame: settle, pan, zoom, then settle again.
+fn bench_phase(index: usize, total: usize) -> &'static str {
+    match index * 4 / total.max(1) {
+        0 => "settle",
+        1 => "pan",
+        2 => "zoom",
+        _ => "after",
+    }
+}
+
+/// Median and p95 of one phase, in milliseconds.
+fn bench_summary(intervals: &[(String, f64)], phase: &str) -> serde_json::Value {
+    let mut values: Vec<f64> = intervals.iter()
+        .filter(|(name, _)| name == phase).map(|(_, value)| *value).collect();
+    values.sort_by(f64::total_cmp);
+    let percentile = |p: f64| -> f64 {
+        if values.is_empty() { return 0.0; }
+        values[((values.len() - 1) as f64 * p).round() as usize]
+    };
+    serde_json::json!({
+        "frames": values.len(),
+        "medianMs": percentile(0.5),
+        "p95Ms": percentile(0.95),
+        "minMs": values.first().copied().unwrap_or(0.0),
+        "maxMs": values.last().copied().unwrap_or(0.0),
+    })
+}
+
 enum DragMode {
-    Move,
+    Move(move_drag::MoveState),
     Resize(Handle),
     Rotate(RotateState),
     Marquee,
@@ -173,6 +308,11 @@ struct RotateState {
     center_y: f32,
     start_angle: f32,
     start_rotation: f32,
+    /// True when the drag rotates a multi-selection about its shared box
+    /// centre; `start_rotation` is then 0 and the drag applies deltas.
+    multi: bool,
+    /// Delta already applied by this drag (multi mode only).
+    applied: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -185,6 +325,12 @@ enum Handle {
     South,
     SouthWest,
     West,
+}
+
+struct FieldEdit {
+    field: Field,
+    initial: String,
+    _activation: gpui::Subscription,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -261,6 +407,7 @@ impl EditorView {
             context_menu: None,
             context_menu_index: 0,
             search_editing: false,
+            agent: design_agent::Agent::default(),
             palette_open: false,
             palette_query: String::new(),
             palette_index: 0,
@@ -272,10 +419,15 @@ impl EditorView {
             draft_header: crate::voo::HeaderBuffer::default(),
             recents: Recents::load(),
             needs_text_measure: false,
-            raster_cache: RefCell::new(None),
+            raster_tiles: RefCell::new(None),
+            raster_settle: RefCell::new(None),
+            raster_pending: RefCell::new(None),
+            raster_key: RefCell::new(None),
+            raster_generation: std::cell::Cell::new(0),
             expanded_cache: crate::document::RevisionCache::default(),
             image_cache: RefCell::new(HashMap::new()),
             shape_cache: ShapeCache::default(),
+            ellipses: EllipseCache::default(),
             clip_cache: ClipCache::default(),
             line_cache: LineCache::default(),
             tree_rows_cache: TreeRowsCache::default(),
@@ -289,6 +441,8 @@ impl EditorView {
             stage_origin: None,
             fitted: false,
             drag: None,
+            alt_measures: Vec::new(),
+            window_bench: None,
             #[cfg(target_os = "macos")]
             layer_canvas: crate::canvas_layers::CanvasLayers::new(),
         }
@@ -472,8 +626,9 @@ impl EditorView {
         if self.selected.is_empty() { return; }
         let roots = self.history.document()
             .selection_roots(&self.selected.iter().cloned().collect());
-        let _ = self.history.commit(|document| document.remove_subtrees(&roots));
-        self.selected.clear();
+        if self.history.commit(|document| document.remove_subtrees(&roots)).is_ok() {
+            self.selected.clear();
+        }
         cx.notify();
     }
 
@@ -730,9 +885,9 @@ impl EditorView {
     }
 
     fn rotate_selected(&mut self, degrees: f32, cx: &mut Context<Self>) {
-        if self.selected.len() != 1 { return; }
-        let id = self.selected[0].clone();
-        if self.history.commit(move |document| document.rotate_node(&id, degrees)).is_ok() { cx.notify(); }
+        if self.selected.is_empty() { return; }
+        let ids: HashSet<String> = self.selected.iter().cloned().collect();
+        if self.history.commit(move |document| document.rotate_selection(&ids, degrees)).is_ok() { cx.notify(); }
     }
 
     fn copy_selected(&mut self, cut: bool, cx: &mut Context<Self>) {
@@ -804,33 +959,147 @@ impl EditorView {
         })
     }
 
-    /// Composite documents that need blend modes, masks or clips into one
-    /// texture through the SVG export, so every platform shows what GPUI alone
-    /// cannot paint. The texture is cached by document content.
-    fn raster_preview(&self, document: &Document, bounds: Bounds<Pixels>, window: &mut Window) -> bool {
-        let scale = window.scale_factor().clamp(1.0, 2.0);
-        // O(1) key: the document revision already tracks every edit (parents,
-        // masks, instances); assets and scale are folded in because they are
-        // outside the document. Selection and caret never change it.
-        let key = raster_key(document, &self.assets, scale);
-        let mut cache = self.raster_cache.borrow_mut();
-        if cache.as_ref().map(|(cached, _)| *cached) != Some(key) {
-            let Ok(bytes) = document_to_png(document, &self.assets, scale) else { return false };
-            let Ok(decoded) = image::load_from_memory(&bytes) else { return false };
-            let mut rgba = decoded.into_rgba8();
-            for pixel in rgba.pixels_mut() {
-                pixel.0.swap(0, 2);
+    /// Visible viewport in document coordinates: (x, y, width, height).
+    fn viewport_document(&self, bounds: Bounds<Pixels>) -> (f32, f32, f32, f32) {
+        (
+            -f32::from(self.pan.x) / self.zoom,
+            -f32::from(self.pan.y) / self.zoom,
+            f32::from(bounds.size.width) / self.zoom,
+            f32::from(bounds.size.height) / self.zoom,
+        )
+    }
+
+    /// Paint cached tiles stretched to the current camera. Returns
+    /// (painted anything, tiles are sharp and cover the viewport).
+    fn paint_tiles(&self, bounds: Bounds<Pixels>, needed: &[(i32, i32)],
+        key: &RasterKey, dpr: f32, window: &mut Window) -> (bool, bool)
+    {
+        let (painted, stretch) = {
+            let tiles = self.raster_tiles.borrow();
+            let Some(set) = tiles.as_ref() else { return (false, false) };
+            for ((column, row), image) in &set.tiles {
+                let half = TILE_SIZE as f32 / set.scale;
+                let rect = Bounds::new(
+                    point(bounds.origin.x + self.pan.x + px(*column as f32 * half * self.zoom),
+                        bounds.origin.y + self.pan.y + px(*row as f32 * half * self.zoom)),
+                    size(px(half * self.zoom), px(half * self.zoom)));
+                let _ = window.paint_image(rect, Default::default(), image.clone(), 0, false);
             }
-            *cache = Some((key, Arc::new(RenderImage::new([Frame::new(rgba)]))));
+            let stretch = dpr * self.zoom / set.scale.max(f32::EPSILON);
+            let sharp = set.key == *key && !set.tiles.is_empty()
+                && needed.iter().all(|index| set.tiles.contains_key(index));
+            (!set.tiles.is_empty(), if sharp { 1.0 } else { stretch })
+        };
+        if let Some(bench) = self.window_bench.as_ref() {
+            bench.max_stretch.set(bench.max_stretch.get().max(stretch));
+            bench.last_stretch.set(stretch);
         }
-        let Some((_, image)) = cache.clone() else { return false };
-        drop(cache);
-        let page = Bounds::new(
-            point(bounds.origin.x + self.pan.x, bounds.origin.y + self.pan.y),
-            size(px(document.width * self.zoom), px(document.height * self.zoom)),
-        );
-        let _ = window.paint_image(page, Default::default(), image, 0, false);
-        true
+        (painted, (stretch - 1.0).abs() < 0.001)
+    }
+
+    /// Preview the page from high-resolution tiles. Gesture frames reuse the
+    /// previous tiles stretched; once the camera settles, missing tiles are
+    /// rendered in the background at the exact device scale and installed.
+    fn raster_preview(&self, document: &Document, bounds: Bounds<Pixels>,
+        window: &mut Window, cx: &mut App) -> bool
+    {
+        let dpr = window.scale_factor().clamp(1.0, 2.0);
+        let key = RasterKey::new(document, &self.assets, dpr, self.zoom);
+        if self.raster_key.borrow().as_ref() != Some(&key) {
+            self.raster_key.replace(Some(key.clone()));
+            self.raster_generation.set(self.raster_generation.get() + 1);
+        }
+        let viewport = self.viewport_document(bounds);
+        let needed = visible_tiles(document.width, document.height, viewport, dpr * self.zoom);
+        let (painted, sharp) = self.paint_tiles(bounds, &needed, &key, dpr, window);
+        if !sharp {
+            self.schedule_tiles(dpr, key, needed, cx);
+        }
+        painted
+    }
+
+    /// Debounced tile render. A call for the same camera key does not restart
+    /// the timer, and a task that finishes for an older generation is dropped.
+    fn schedule_tiles(&self, dpr: f32, key: RasterKey, _needed: Vec<(i32, i32)>, cx: &mut App) {
+        if self.raster_pending.borrow().as_ref() == Some(&key) { return; }
+        self.raster_pending.replace(Some(key.clone()));
+        let generation = self.raster_generation.get();
+        let weak = self.entity.clone();
+        let task = cx.spawn(async move |cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(150)).await;
+            // Snapshot only after the debounce, so gesture frames allocate nothing.
+            let Some((document, assets, scale, needed)) = weak.update(cx, |view, _| {
+                if view.raster_generation.get() != generation { return None; }
+                let bounds = view.stage_origin?;
+                let key = view.raster_key.borrow().clone()?;
+                let dpr = f32::from_bits(key.dpr);
+                let scale = dpr * view.zoom;
+                let document = view.history.document();
+                let viewport = view.viewport_document(bounds);
+                let needed: Vec<(i32, i32)> = visible_tiles(document.width, document.height, viewport, scale)
+                    .into_iter()
+                    .filter(|index| view.raster_tiles.borrow().as_ref()
+                        .map(|set| set.key != key || !set.tiles.contains_key(index))
+                        .unwrap_or(true))
+                    .collect();
+                if needed.is_empty() { return None; }
+                Some((document.clone(), view.assets.clone(), scale, needed))
+            }).ok().flatten() else { return };
+            let started = std::time::Instant::now();
+            let rendered = cx.background_executor().spawn(async move {
+                let measurer = crate::text_measure::TextMeasurer::new();
+                let svg = document_to_svg_with_text(&document, &assets, Some(&measurer), true);
+                let mut options = resvg::usvg::Options::default();
+                *options.fontdb_mut() = measurer.database().clone();
+                let tree = resvg::usvg::Tree::from_str(&svg, &options).map_err(|error| error.to_string())?;
+                let mut tiles = Vec::new();
+                for (column, row) in needed {
+                    let mut pixmap = resvg::tiny_skia::Pixmap::new(TILE_SIZE, TILE_SIZE)
+                        .ok_or_else(|| "invalid tile size".to_string())?;
+                    let transform = resvg::tiny_skia::Transform::from_scale(scale, scale)
+                        .post_translate(-(column as f32 * TILE_SIZE as f32), -(row as f32 * TILE_SIZE as f32));
+                    resvg::render(&tree, transform, &mut pixmap.as_mut());
+                    let mut rgba = image::RgbaImage::from_raw(TILE_SIZE, TILE_SIZE, pixmap.data().to_vec())
+                        .ok_or_else(|| "invalid tile pixels".to_string())?;
+                    for pixel in rgba.pixels_mut() { pixel.0.swap(0, 2); }
+                    tiles.push(((column, row), rgba));
+                }
+                Ok::<_, String>(tiles)
+            }).await;
+            let elapsed = started.elapsed().as_secs_f64() * 1000.0;
+            let Ok(rendered) = rendered else { return; };
+            weak.update(cx, |view, cx| {
+                // A newer camera owns the view now; never overwrite it.
+                if view.raster_generation.get() != generation { return; }
+                let Some(key) = view.raster_key.borrow().clone() else { return };
+                let scale = f32::from_bits(key.dpr) * view.zoom;
+                let mut set = view.raster_tiles.borrow_mut();
+                let entry = set.get_or_insert_with(|| TileSet { key: key.clone(), scale, tiles: HashMap::new() });
+                if entry.key != key {
+                    *entry = TileSet { key: key.clone(), scale, tiles: HashMap::new() };
+                }
+                for (index, rgba) in rendered {
+                    entry.tiles.insert(index, Arc::new(RenderImage::new([Frame::new(rgba)])));
+                }
+                if entry.tiles.len() > MAX_TILES {
+                    let visible = view.stage_origin.map(|bounds| visible_tiles(
+                        view.history.document().width, view.history.document().height,
+                        view.viewport_document(bounds), scale)).unwrap_or_default();
+                    entry.tiles.retain(|index, _| visible.contains(index));
+                }
+                let tile_count = entry.tiles.len();
+                drop(set);
+                if let Some(bench) = view.window_bench.as_ref() {
+                    bench.raster_renders.borrow_mut().push(
+                        (bench.intervals.len(), scale, tile_count, elapsed));
+                }
+                if view.raster_pending.borrow().as_ref() == Some(&key) {
+                    view.raster_pending.replace(None);
+                }
+                cx.notify();
+            }).ok();
+        });
+        self.raster_settle.replace(Some(task));
     }
 
     fn video_duration(&self) -> f32 {
@@ -876,6 +1145,7 @@ impl EditorView {
     /// Write a crash-recovery draft at most every few seconds, and only when
     /// the document actually changed.
     fn maybe_autosave(&mut self) {
+        if self.moving() { return; }
         let Some(path) = self.path.clone() else { return };
         let revision = self.history.document().revision();
         if !should_autosave(self.last_draft_revision, revision, self.last_draft_at.elapsed()) {
@@ -922,6 +1192,8 @@ impl EditorView {
             Some(&self.palette_query)
         } else if self.editing_text.is_some() {
             Some(&self.text_draft)
+        } else if self.agent.focused {
+            Some(&self.agent.draft)
         } else {
             None
         }
@@ -938,6 +1210,8 @@ impl EditorView {
             Some(&mut self.palette_query)
         } else if self.editing_text.is_some() {
             Some(&mut self.text_draft)
+        } else if self.agent.focused {
+            Some(&mut self.agent.draft)
         } else {
             None
         }
@@ -945,7 +1219,7 @@ impl EditorView {
 
     fn edit_target_active(&self) -> bool {
         self.editing_field.is_some() || self.editing_name.is_some()
-            || self.search_editing || self.palette_open || self.editing_text.is_some()
+            || self.search_editing || self.palette_open || self.editing_text.is_some() || self.agent.focused
     }
 
     /// Ordered byte range of the selection, clamped to the active buffer.
@@ -958,11 +1232,6 @@ impl EditorView {
         let anchor = clamp(self.text_anchor);
         let caret = clamp(self.text_caret);
         (anchor.min(caret), anchor.max(caret))
-    }
-
-    /// The active buffer as an owned string (borrow-friendly in handlers).
-    fn field_or_text(&self) -> String {
-        self.edit_target_buffer().cloned().unwrap_or_default()
     }
 
     fn focus_search(&mut self) {
@@ -991,8 +1260,17 @@ impl EditorView {
         cx.notify();
     }
 
-    fn begin_field(&mut self, field: Field, value: String, cx: &mut Context<Self>) {
-        self.editing_field = Some(field);
+    fn begin_field(&mut self, field: Field, value: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.search_editing = false;
+        if self.editing_name.is_some() { self.commit_name(cx); }
+        if self.editing_text.is_some() { self.commit_text_edit(cx); }
+        self.editing_field = Some(FieldEdit {
+            field,
+            initial: value.clone(),
+            _activation: cx.observe_window_activation(window, |view, window, cx| {
+                if !window.is_window_active() { view.finish_field(true, cx); }
+            }),
+        });
         self.field_draft = value;
         self.text_caret = self.field_draft.len();
         self.text_anchor = self.text_caret;
@@ -1000,12 +1278,16 @@ impl EditorView {
         cx.notify();
     }
 
-    fn commit_field(&mut self, field: Field, cx: &mut Context<Self>) {
+    fn finish_field(&mut self, commit: bool, cx: &mut Context<Self>) {
+        let Some(FieldEdit { field, initial, .. }) = self.editing_field.take() else { return };
         let draft = std::mem::take(&mut self.field_draft);
-        self.editing_field = None;
-        if self.selected.len() != 1 { cx.notify(); return; }
+        let composing = self.marked_range.take().is_some();
+        if !commit || composing || draft == initial || self.selected.len() != 1 {
+            cx.notify();
+            return;
+        }
         let id = self.selected[0].clone();
-        let committed = self.history.commit(|document| match field {
+        let _ = self.history.commit(|document| match field {
             Field::Fill => document.set_fill(&id, &draft),
             Field::Blend => document.set_blend_mode(&id, &draft),
             Field::Source => {
@@ -1062,7 +1344,7 @@ impl EditorView {
                 }
             }
         });
-        if committed.is_ok() { cx.notify(); }
+        cx.notify();
     }
 
     fn export_png(&mut self, cx: &mut Context<Self>) {
@@ -1089,6 +1371,7 @@ impl EditorView {
     /// Right click selects what is under the pointer and opens the menu,
     /// except while text, a field or a composition owns input.
     fn on_right_click(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.moving() { return; }
         if let Some(origin) = self.stage_origin {
             let (x, y) = self.screen_to_document(event.position, origin);
             if let Some(id) = self.history.document().hit_test(x, y).map(|node| node.id.clone()) {
@@ -1188,6 +1471,132 @@ impl EditorView {
         self.auto_scroll = None;
         self.auto_scroll_task = None;
         self.drag_anchor = None;
+        self.alt_measures.clear();
+    }
+
+    /// Start the windowed frame benchmark; render() drives it and writes the
+    /// JSON report to `output` when done. `started` is the app launch instant,
+    /// so the first frame includes window creation.
+    pub fn start_window_bench(&mut self, output: PathBuf, frames: usize, started: std::time::Instant, replay: bool) {
+        let now = std::time::Instant::now();
+        self.window_bench = Some(WindowBench {
+            replay, costs: Vec::new(),
+            output, total: frames.max(3), last: now, started,
+            first_frame_ms: None, intervals: Vec::new(), profile: PaintProfile::default(),
+            max_stretch: std::cell::Cell::new(1.0), last_stretch: std::cell::Cell::new(1.0),
+            raster_renders: std::cell::RefCell::new(Vec::new()),
+        });
+    }
+
+    fn advance_window_bench(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = std::time::Instant::now();
+        let finished = {
+            let bench = self.window_bench.as_mut().expect("checked by caller");
+            let interval = now.duration_since(bench.last).as_secs_f64() * 1000.0;
+            bench.last = now;
+            if bench.first_frame_ms.is_none() {
+                bench.first_frame_ms = Some(now.duration_since(bench.started).as_secs_f64() * 1000.0);
+            }
+            let phase = if bench.replay { input_phase } else { bench_phase };
+            let phase = phase(bench.intervals.len(), bench.total);
+            bench.intervals.push((phase.to_owned(), interval));
+            bench.intervals.len() >= bench.total
+        };
+        if finished {
+            let bench = self.window_bench.take().expect("checked above");
+            let report = serde_json::json!({
+                "firstFrameMs": bench.first_frame_ms,
+                "nodes": self.history.document().nodes.len(),
+                "zoom": self.zoom,
+                "pan": [f32::from(self.pan.x), f32::from(self.pan.y)],
+                "settle": bench_summary(&bench.intervals, "settle"),
+                "pan": bench_summary(&bench.intervals, "pan"),
+                "zoom": bench_summary(&bench.intervals, "zoom"),
+                "drag": bench_summary(&bench.intervals, "drag"),
+                "costs": bench.costs,
+                "scale": window.scale_factor(),
+                "stage": self.stage_origin.map(|b| [f32::from(b.size.width), f32::from(b.size.height)]),
+                "after": bench_summary(&bench.intervals, "after"),
+                "rasterMaxStretch": bench.max_stretch.get(),
+                "rasterLastStretch": bench.last_stretch.get(),
+                "rasterRenders": bench.raster_renders.borrow().iter()
+                    .map(|(frame, scale, tiles, ms)| serde_json::json!({ "frame": frame, "scale": scale, "tiles": tiles, "ms": ms }))
+                    .collect::<Vec<_>>(),
+                "paint": bench.profile.to_json(),
+                "shapeCache": {
+                    "hits": self.shape_cache.hits.get(),
+                    "misses": self.shape_cache.misses.get(),
+                },
+                "intervals": bench.intervals,
+            });
+            if let Ok(text) = serde_json::to_string_pretty(&report) {
+                let _ = std::fs::write(&bench.output, text);
+            }
+            cx.quit();
+            return;
+        }
+        let index = self.window_bench.as_ref().map(|bench| bench.intervals.len()).unwrap_or(0);
+        let total = self.window_bench.as_ref().map(|bench| bench.total).unwrap_or(0);
+        if self.window_bench.as_ref().is_some_and(|b| b.replay) {
+            let started = std::time::Instant::now();
+            self.replay_input(index, total, window, cx);
+            let dragging = self.drag.as_ref().is_some_and(|d| d.moved && matches!(d.mode, DragMode::Move { .. }));
+            self.window_bench.as_mut().unwrap().costs.push(FrameCosts {
+                input_us: started.elapsed().as_micros(), dragging,
+                revision: self.history.document().revision(), ..Default::default()
+            });
+            window.request_animation_frame();
+            return;
+        }
+        match bench_phase(index, total) {
+            "pan" => self.pan = point(self.pan.x + px(6.0), self.pan.y + px(2.0)),
+            "zoom" => if let Some(origin) = self.stage_origin {
+                let center = point(origin.origin.x + origin.size.width / 2.0,
+                    origin.origin.y + origin.size.height / 2.0);
+                // A monotonic ramp makes the preview blur visible until the
+                // settle redraw replaces it.
+                self.zoom_at(center, 1.03);
+            },
+            _ => {}
+        }
+        window.request_animation_frame();
+    }
+
+    // Synthetic fixture only. The rectangle at column 13, row 5 exists at all three sizes.
+    fn replay_input(&mut self, index: usize, total: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(stage) = self.stage_origin else { return };
+        let position = self.document_to_screen(536.0, 212.0, stage).origin;
+        let phase = input_phase(index, total);
+        let direction = if index % 20 < 10 { 1.0 } else { -1.0 };
+        match phase {
+            "pan" | "zoom" => {
+                let zoom = phase == "zoom";
+                let delta = if zoom { point(px(0.0), px(3.0)) }
+                    else { point(px(6.0 * direction), px(2.0 * direction)) };
+                self.on_scroll_wheel(&ScrollWheelEvent {
+                    position, delta: gpui::ScrollDelta::Pixels(delta),
+                    modifiers: gpui::Modifiers { control: zoom, ..Default::default() },
+                    ..Default::default()
+                }, window, cx);
+            }
+            "drag" => {
+                if input_phase(index - 1, total) != phase {
+                    self.on_mouse_down(&MouseDownEvent {
+                        position, button: MouseButton::Left, click_count: 1, ..Default::default()
+                    }, window, cx);
+                }
+                if let Some(drag) = &self.drag {
+                    self.on_mouse_move(&MouseMoveEvent {
+                        position: drag.last + point(px(12.0 * direction), px(8.0 * direction)),
+                        pressed_button: Some(MouseButton::Left), ..Default::default()
+                    }, window, cx);
+                }
+            }
+            "after" if self.drag.is_some() => self.on_mouse_up(&gpui::MouseUpEvent {
+                position, button: MouseButton::Left, click_count: 1, ..Default::default()
+            }, window, cx),
+            _ => {}
+        }
     }
 
     fn run_menu_action(&mut self, action: MenuAction, cx: &mut Context<Self>) {
@@ -1403,17 +1812,11 @@ impl EditorView {
     }
 
     fn undo(&mut self, cx: &mut Context<Self>) {
-        if self.history.undo() { self.prune_selection(); cx.notify(); }
+        if self.history.undo_selected(&mut self.selected) { cx.notify(); }
     }
 
     fn redo(&mut self, cx: &mut Context<Self>) {
-        if self.history.redo() { self.prune_selection(); cx.notify(); }
-    }
-
-    fn prune_selection(&mut self) {
-        let existing: HashSet<String> = self.history.document().nodes.iter()
-            .map(|node| node.id.clone()).collect();
-        self.selected.retain(|id| existing.contains(id));
+        if self.history.redo_selected(&mut self.selected) { cx.notify(); }
     }
 
     fn zoom_by(&mut self, factor: f32, cx: &mut Context<Self>) {
@@ -1426,22 +1829,11 @@ impl EditorView {
         cx.notify();
     }
 
+    /// The frame the selection draws, its handles sit on and zoom-to-selection
+    /// fits. It is the union of the painted boxes, so a rotated layer's corners
+    /// stay inside it instead of being clipped by its stored rect.
     fn selection_bounds(&self) -> Option<(f32, f32, f32, f32)> {
-        let mut left = f32::INFINITY;
-        let mut top = f32::INFINITY;
-        let mut right = f32::NEG_INFINITY;
-        let mut bottom = f32::NEG_INFINITY;
-        let mut found = false;
-        for id in &self.selected {
-            if let Some(node) = self.history.document().nodes.iter().find(|node| &node.id == id) {
-                found = true;
-                left = left.min(node.x);
-                top = top.min(node.y);
-                right = right.max(node.x + node.width);
-                bottom = bottom.max(node.y + node.height);
-            }
-        }
-        found.then(|| (left, top, right - left, bottom - top))
+        selection_bounds(self.history.document(), &self.selected)
     }
 
     fn zoom_to_selection(&mut self, cx: &mut Context<Self>) {
@@ -1546,23 +1938,67 @@ impl EditorView {
     }
 
     fn rotation_handle_at(&self, position: Point<Pixels>, origin: Bounds<Pixels>) -> Option<RotateState> {
-        let [selected] = self.selected.as_slice() else { return None };
-        let node = self.history.document().nodes.iter().find(|node| &node.id == selected)?;
-        let bounds = self.node_bounds(node, origin);
-        let center_x = f32::from(bounds.origin.x) + f32::from(bounds.size.width) / 2.0;
-        let center_y = f32::from(bounds.origin.y) + f32::from(bounds.size.height) / 2.0;
-        let handle = (center_x, f32::from(bounds.origin.y) - 20.0);
-        let (dx, dy) = (f32::from(position.x) - handle.0, f32::from(position.y) - handle.1);
-        if dx * dx + dy * dy > 100.0 { return None; }
+        if self.selected.is_empty() { return None; }
+        let (x, y, width, height) = self.selection_bounds()?;
+        let bounds = Bounds::new(
+            point(
+                origin.origin.x + self.pan.x + px(x * self.zoom),
+                origin.origin.y + self.pan.y + px(y * self.zoom),
+            ),
+            size(px(width * self.zoom), px(height * self.zoom)),
+        );
+        let (center_x, center_y) = rotation_zone(
+            f32::from(position.x - bounds.origin.x),
+            f32::from(position.y - bounds.origin.y),
+            f32::from(bounds.size.width),
+            f32::from(bounds.size.height),
+        )?;
+        let center_x = f32::from(bounds.origin.x) + center_x;
+        let center_y = f32::from(bounds.origin.y) + center_y;
+        let multi = self.selected.len() > 1;
+        // A single node rotates about itself to an absolute angle; a
+        // multi-selection rotates about the shared box centre by a delta.
+        let start_rotation = if multi {
+            0.0
+        } else {
+            let selected = &self.selected[0];
+            self.history.document().nodes.iter().find(|node| &node.id == selected)
+                .map(|node| node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32)
+                .unwrap_or(0.0)
+        };
         Some(RotateState {
             center_x,
             center_y,
             start_angle: (f32::from(position.y) - center_y).atan2(f32::from(position.x) - center_x).to_degrees(),
-            start_rotation: node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32,
+            start_rotation,
+            multi,
+            applied: 0.0,
         })
     }
 
+    fn moving(&self) -> bool {
+        matches!(self.drag.as_ref().map(|drag| &drag.mode), Some(DragMode::Move(_)))
+    }
+
+    fn cancel_move(&mut self, cx: &mut Context<Self>) {
+        if !self.moving() { return; }
+        if let Some(drag) = self.drag.take() {
+            move_drag::finish(drag, &mut self.history, &mut self.selected, true);
+            self.end_drag_state();
+            cx.notify();
+        }
+    }
+
+    fn on_modifiers_changed(&mut self, event: &gpui::ModifiersChangedEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.moving() { return; }
+        if let Some(drag) = self.drag.as_mut() {
+            move_drag::modifiers_changed(drag, &mut self.history, &mut self.selected, event, self.zoom, &mut self.alt_measures);
+            cx.notify();
+        }
+    }
+
     fn on_middle_down(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if self.moving() { return; }
         self.drag = Some(Drag {
             mode: DragMode::Pan,
             start: event.position,
@@ -1577,6 +2013,7 @@ impl EditorView {
     }
 
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.cancel_move(cx);
         self.focus_handle.focus(window);
         if self.editing_name.is_some() {
             self.commit_name(cx);
@@ -1680,7 +2117,15 @@ impl EditorView {
             }
         }
         let (x, y) = self.screen_to_document(event.position, origin);
-        let hit = self.history.document().hit_test(x, y).map(|node| node.id.clone());
+        let deep_select = event.modifiers.platform || event.modifiers.control;
+        // Alt+Cmd/Ctrl cycles the stack of layers under the pointer instead of
+        // always taking the topmost one.
+        let hit = if deep_select && event.modifiers.alt {
+            let stack = self.history.document().hit_stack(x, y);
+            cycle_hit_stack(&stack, &self.selected)
+        } else {
+            self.history.document().hit_test(x, y).map(|node| node.id.clone())
+        };
         let additive = event.modifiers.shift;
         let empty_press = hit.is_none();
         if event.click_count == 2 {
@@ -1693,19 +2138,7 @@ impl EditorView {
             }
         }
         self.override_target = None;
-        match hit {
-            Some(id) if additive => {
-                if let Some(index) = self.selected.iter().position(|selected| selected == &id) {
-                    self.selected.remove(index);
-                } else {
-                    self.selected.push(id);
-                }
-            }
-            Some(id) if !self.selected.contains(&id) => self.selected = vec![id],
-            Some(_) => {}
-            None if !additive => self.selected.clear(),
-            None => {}
-        }
+        click_selection(&mut self.selected, hit.as_deref(), additive);
         self.drag = if empty_press {
             // An empty-space press starts a marquee; shift keeps the selection.
             Some(Drag {
@@ -1721,27 +2154,41 @@ impl EditorView {
         } else if additive || self.selected.is_empty() {
             None
         } else {
-            // Option-drag leaves the original in place and moves a copy.
-            if event.modifiers.alt {
-                self.duplicate_selected(cx);
+            let mut drag = move_drag::start(&self.selected, event);
+            if let DragMode::Move(state) = &mut drag.mode {
+                state.activation = Some(cx.observe_window_activation(window, |view, window, cx| {
+                    if !window.is_window_active() { view.cancel_move(cx); }
+                }));
             }
-            Some(Drag {
-                mode: DragMode::Move,
-                start: event.position,
-                last: event.position,
-                snapshot: Some(self.history.document().clone()),
-                guides: Vec::new(),
-                spacings: Vec::new(),
-                additive: false,
-                moved: false,
-            })
+            Some(drag)
         };
         cx.notify();
     }
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if !event.dragging() { return; }
-        if matches!(self.drag.as_ref().map(|drag| drag.mode), Some(DragMode::TextSelect)) {
+        if self.drag.is_none() {
+            // Hovering with Alt held measures the selection against the layer
+            // under the pointer, as in the web editor.
+            let hovered = if event.modifiers.alt {
+                self.stage_origin.and_then(|origin| {
+                    let (x, y) = self.screen_to_document(event.position, origin);
+                    self.history.document().hit_test(x, y).map(|node| node.id.clone())
+                })
+            } else {
+                None
+            };
+            let measures = hover_measure(self.history.document(), &self.selected, hovered.as_deref());
+            if measures != self.alt_measures {
+                self.alt_measures = measures;
+                cx.notify();
+            }
+            return;
+        }
+        if !event.dragging() {
+            if event.pressed_button.is_none() { self.cancel_move(cx); }
+            return;
+        }
+        if matches!(self.drag.as_ref().map(|drag| &drag.mode), Some(DragMode::TextSelect)) {
             let Some(origin) = self.stage_origin else { return };
             let Some(id) = self.editing_text.clone() else { return };
             let Some(node) = self.history.document().nodes.iter().find(|node| node.id == id) else { return };
@@ -1754,6 +2201,11 @@ impl EditorView {
                 }
                 cx.notify();
             }
+            return;
+        }
+        if let Some(drag @ Drag { mode: DragMode::Move(_), .. }) = self.drag.as_mut() {
+            move_drag::update(drag, &mut self.history, &mut self.selected, event, self.zoom, &mut self.alt_measures);
+            cx.notify();
             return;
         }
         let selection = self.selection_bounds();
@@ -1773,39 +2225,11 @@ impl EditorView {
                 drag.moved = true;
                 cx.notify();
             }
-            DragMode::TextSelect => {}
-            DragMode::Move => {
-                if self.selected.is_empty() { return; }
-                let ids: HashSet<String> = self.selected.iter().cloned().collect();
-                let (snap, roots) = {
-                    let document = self.history.document();
-                    let roots = document.selection_roots(&ids);
-                    (document.snap_move(&ids, dx, dy, 6.0 / self.zoom), roots)
-                };
-                if self.history.document_mut().move_nodes(&roots, snap.dx, snap.dy).is_ok() {
-                    drag.guides = snap.guides;
-                    drag.spacings = snap.spacings;
-                    drag.moved = true;
-                    cx.notify();
-                }
-            }
+            DragMode::TextSelect | DragMode::Move(_) => {}
             DragMode::Resize(handle) => {
                 let Some((left, top, width, height)) = selection else { return };
-                let (mut x, mut y, mut w, mut h) = (left, top, width, height);
-                if matches!(handle, Handle::NorthWest | Handle::West | Handle::SouthWest) {
-                    x += dx; w -= dx;
-                }
-                if matches!(handle, Handle::NorthEast | Handle::East | Handle::SouthEast) {
-                    w += dx;
-                }
-                if matches!(handle, Handle::NorthWest | Handle::North | Handle::NorthEast) {
-                    y += dy; h -= dy;
-                }
-                if matches!(handle, Handle::SouthWest | Handle::South | Handle::SouthEast) {
-                    h += dy;
-                }
-                if w < 1.0 { w = 1.0; }
-                if h < 1.0 { h = 1.0; }
+                let (x, y, w, h) = resize_box(handle, left, top, width, height,
+                    dx, dy, event.modifiers.alt, event.modifiers.shift);
                 let ids: HashSet<String> = self.selected.iter().cloned().collect();
                 if self.history.document_mut().resize_selection(&ids, x, y, w, h).is_ok() {
                     drag.moved = true;
@@ -1880,24 +2304,42 @@ impl EditorView {
                 drag.moved = true;
                 cx.notify();
             }
-            DragMode::Rotate(state) => {
-                let Some(selected) = self.selected.first().cloned() else { return };
+            DragMode::Rotate(mut state) => {
                 let angle = (f32::from(event.position.y) - state.center_y)
                     .atan2(f32::from(event.position.x) - state.center_x).to_degrees();
                 let mut rotation = state.start_rotation + angle - state.start_angle;
                 if event.modifiers.shift { rotation = (rotation / 15.0).round() * 15.0; }
-                if self.history.document_mut().set_rotation(&selected, rotation).is_ok() {
-                    drag.moved = true;
-                    cx.notify();
+                if state.multi {
+                    // Apply only the delta since the last move event; the
+                    // selection centre is invariant under rotation about it.
+                    let delta = rotation - state.applied;
+                    let ids: HashSet<String> = self.selected.iter().cloned().collect();
+                    if self.history.document_mut().rotate_selection(&ids, delta).is_ok() {
+                        state.applied = rotation;
+                        drag.mode = DragMode::Rotate(state);
+                        drag.moved = true;
+                        cx.notify();
+                    }
+                } else {
+                    let Some(selected) = self.selected.first().cloned() else { return };
+                    if self.history.document_mut().set_rotation(&selected, rotation).is_ok() {
+                        drag.moved = true;
+                        cx.notify();
+                    }
                 }
             }
         }
     }
 
-    fn on_mouse_up(&mut self, _: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_mouse_up(&mut self, event: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if self.moving() && event.button != MouseButton::Left { return; }
         self.end_drag_state();
         let Some(drag) = self.drag.take() else { return };
         match drag.mode {
+            DragMode::Move(_) => {
+                move_drag::release(drag, &mut self.history, &mut self.selected, event, self.zoom);
+                cx.notify();
+            }
             DragMode::Marquee => {
                 if drag.moved {
                     if let Some(origin) = self.stage_origin {
@@ -1971,6 +2413,11 @@ impl EditorView {
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
+        // A live document preview must never become another command's baseline.
+        if self.moving() {
+            if event.keystroke.key == "escape" { self.cancel_move(cx); }
+            return;
+        }
         if self.context_menu.is_some() {
             let items = context_menu_items(self.selected.len(), self.selected_instance());
             match event.keystroke.key.as_str() {
@@ -2018,6 +2465,7 @@ impl EditorView {
             }
             return;
         }
+        if self.agent_key(event, cx) { return; }
         if self.palette_open {
             match event.keystroke.key.as_str() {
                 "escape" => self.palette_open = false,
@@ -2097,16 +2545,37 @@ impl EditorView {
             cx.notify();
             return;
         }
-        if let Some(field) = self.editing_field {
+        if self.editing_field.is_some() {
+            // GPUI delivers printable text through EntityInputHandler after keydown.
+            // Never insert a key name here or collapse the pending replacement range.
+            if self.marked_range.is_some() {
+                // The IME owns composing keys; a newline must not land in a
+                // single-line field when Enter commits the composition.
+                if matches!(event.keystroke.key.as_str(), "enter" | "return") {
+                    cx.stop_propagation();
+                }
+                return;
+            }
+            let shortcut = (modifiers.control || modifiers.platform) && !modifiers.alt;
             match event.keystroke.key.as_str() {
-                "escape" => self.editing_field = None,
-                "enter" | "return" => self.commit_field(field, cx),
-                key if !modifiers.control && !modifiers.platform => {
+                "escape" => self.finish_field(false, cx),
+                "enter" | "return" => self.finish_field(true, cx),
+                "a" if shortcut => {
+                    self.text_anchor = 0;
+                    self.text_caret = self.field_draft.len();
+                }
+                "v" if shortcut => {
+                    if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                        gpui::EntityInputHandler::replace_text_in_range(self, None, &text, window, cx);
+                    }
+                }
+                key @ ("left" | "right" | "home" | "end" | "backspace" | "delete") if !shortcut => {
                     apply_edit_key(&mut self.field_draft, &mut self.text_caret,
                         &mut self.text_anchor, key, modifiers.shift);
                 }
-                _ => {}
+                _ => return,
             }
+            cx.stop_propagation();
             cx.notify();
             return;
         }
@@ -2390,8 +2859,9 @@ impl EditorView {
         if content.is_empty() { return; }
         let font_size = node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0) as f32 * self.zoom;
         if font_size <= 0.0 { return; }
-        let family = node.extra.get("fontFamily").and_then(|value| value.as_str())
-            .map(str::to_owned).unwrap_or_else(|| ".SystemUIFont".to_owned());
+        let family_key = node.extra.get("fontFamily").and_then(|value| value.as_str())
+            .unwrap_or(".SystemUIFont");
+        let family = family_key.to_owned();
         let mut selected_font = font(SharedString::from(family));
         selected_font.weight = FontWeight(font_weight(node));
         if node.extra.get("italic").and_then(|value| value.as_bool()) == Some(true) {
@@ -2728,6 +3198,17 @@ impl EditorView {
     }
 
     fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        if let Some(bench) = self.window_bench.as_mut() {
+            bench.profile.paint_frames += 1;
+        }
+        let started = self.window_bench.as_ref().map(|_| std::time::Instant::now());
+        self.paint_canvas(bounds, window, cx);
+        if let (Some(start), Some(cost)) = (started, self.window_bench.as_mut().and_then(|b| b.costs.last_mut())) {
+            cost.paint_us = start.elapsed().as_micros();
+        }
+    }
+
+    fn paint_canvas(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
         self.maybe_autosave();
         if self.needs_text_measure {
             self.measure_text_nodes(window);
@@ -2762,7 +3243,12 @@ impl EditorView {
             point(px(-f32::from(self.pan.x) / self.zoom), px(-f32::from(self.pan.y) / self.zoom)),
             size(px(f32::from(bounds.size.width) / self.zoom), px(f32::from(bounds.size.height) / self.zoom)),
         );
-        let culled = culled_nodes(paint_document, viewport, node_paint_margin);
+        let cull_start = self.window_bench.as_ref().map(|_| std::time::Instant::now());
+        let skipped = cull_flags(paint_document, viewport, node_paint_margin);
+        if let (Some(start), Some(cost)) = (cull_start, self.window_bench.as_mut().and_then(|b| b.costs.last_mut())) {
+            cost.cull_us = start.elapsed().as_micros();
+            cost.culled = skipped.iter().filter(|&&flag| flag).count();
+        }
         // Paint the page under the compositing overlay too: the Core Animation
         // tree commits on its own schedule, so a GPUI frame that arrives first
         // should show the page colour instead of a dark flash while zooming.
@@ -2794,6 +3280,8 @@ impl EditorView {
                 None => document.nodes.iter().any(|node| node.needs_compositing()),
             };
             if use_layers {
+                // The layer tree traverses by parent, so it alone needs lookup by ID.
+                let culled = culled_ids(paint_document, &skipped);
                 let state = crate::canvas_layers::CanvasState {
                     document,
                     content: paint_document,
@@ -2830,16 +3318,19 @@ impl EditorView {
             Some(_) => true,
             None => document.nodes.iter().any(|node| node.needs_compositing()),
         };
-        let rastered = use_raster && self.raster_preview(document, bounds, window);
+        let rastered = use_raster && self.raster_preview(document, bounds, window, cx);
         if !rastered {
-        for node in &paint_document.nodes {
-            if culled.contains(&node.id) { continue; }
-            if !node.visible || node.opacity <= 0.0 || document.is_mask_related(node) { continue; }
+        self.ellipses.begin_frame(page.origin, self.zoom,
+            self.window_bench.as_mut().and_then(|bench| bench.costs.last_mut()));
+        for (node, skip) in paint_document.nodes.iter().zip(skipped) {
+            if skip || document.is_mask_related(node) { continue; }
             let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
             if node.kind == "group" && !node.is_frame { continue; }
             let node_bounds = self.node_bounds(node, bounds);
             if node_bounds.size.width <= px(0.0) || node_bounds.size.height <= px(0.0) { continue; }
+            let loop_started = self.window_bench.is_some().then(std::time::Instant::now);
             let clip = clip_bounds(node, paint_document, bounds, self);
+            let paint_started = self.window_bench.is_some().then(std::time::Instant::now);
             match node.kind.as_str() {
                 "text" => {
                     let paint = |window: &mut Window, cx: &mut App| self.paint_text(node, node_bounds, window, cx);
@@ -2863,7 +3354,8 @@ impl EditorView {
                     else { paint(window); }
                 }
                 "ellipse" => {
-                    let paint = |window: &mut Window| paint_ellipse(window, node_bounds,
+                    let cost = self.window_bench.as_mut().and_then(|bench| bench.costs.last_mut());
+                    let paint = |window: &mut Window| paint_ellipse(&mut self.ellipses, cost, window, node_bounds,
                         with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), node.opacity), rotation,
                         path_stroke(node, self.zoom).map(|(stroke, width)| (with_opacity(stroke, node.opacity), width)));
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
@@ -2898,6 +3390,23 @@ impl EditorView {
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
                     else { paint(window); }
                 }
+            }
+            if let (Some(started), Some(bench)) = (paint_started, self.window_bench.as_mut()) {
+                let elapsed = started.elapsed().as_nanos() as u64;
+                bench.profile.record(node.kind.as_str(), elapsed);
+                if let Some(cost) = bench.costs.last_mut() {
+                    match node.kind.as_str() {
+                        "text" => cost.text_ns += elapsed,
+                        "ellipse" => {
+                            cost.ellipse_ns += elapsed;
+                            cost.ellipses += 1;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            if let (Some(started), Some(bench)) = (loop_started, self.window_bench.as_mut()) {
+                bench.profile.loop_ns += started.elapsed().as_nanos() as u64;
             }
         }
         }
@@ -3014,6 +3523,37 @@ impl EditorView {
                 let _ = shaped.paint(
                     point(bar.origin.x, bar.origin.y - px(13.0)), px(13.0), window, cx);
             }
+            for measure in &self.alt_measures {
+                let bar = if measure.horizontal {
+                    Bounds::new(
+                        point(bounds.origin.x + self.pan.x + px(measure.from * self.zoom),
+                            bounds.origin.y + self.pan.y + px(measure.cross * self.zoom)),
+                        size(px((measure.to - measure.from) * self.zoom), px(1.0)))
+                } else {
+                    Bounds::new(
+                        point(bounds.origin.x + self.pan.x + px(measure.cross * self.zoom),
+                            bounds.origin.y + self.pan.y + px(measure.from * self.zoom)),
+                        size(px(1.0), px((measure.to - measure.from) * self.zoom)))
+                };
+                window.paint_quad(fill(bar, rgb(0xff5c8a)));
+                let label = format!("{:.0}", measure.gap);
+                let run = TextRun {
+                    len: label.len(),
+                    font: font(SharedString::from(".SystemUIFont")),
+                    color: rgb(0xff8cb0).into(),
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let shaped = window.text_system().shape_line(
+                    SharedString::from(label), px(11.0), std::slice::from_ref(&run), None);
+                let label_at = if measure.horizontal {
+                    point(bar.origin.x + bar.size.width / 2.0, bar.origin.y - px(13.0))
+                } else {
+                    point(bar.origin.x + px(4.0), bar.origin.y + bar.size.height / 2.0)
+                };
+                let _ = shaped.paint(label_at, px(13.0), window, cx);
+            }
         }
     }
 }
@@ -3097,9 +3637,10 @@ impl gpui::EntityInputHandler for EditorView {
             self.marked_range = Some(start_of_composition..start_of_composition + new_text.len());
         }
         if let Some(selected) = new_selected_range_utf16 {
-            let start = offset_from_utf16(&self.field_or_text(), selected.start);
-            let end = offset_from_utf16(&self.field_or_text(), selected.end);
-            let base = self.marked_range.as_ref().map(|range| range.start).unwrap_or(0);
+            // The selected range is relative to the preedit, not the document.
+            let start = offset_from_utf16(new_text, selected.start);
+            let end = offset_from_utf16(new_text, selected.end);
+            let base = start_of_composition;
             self.text_anchor = base + start;
             self.text_caret = base + end;
         }
@@ -3125,10 +3666,19 @@ impl Render for EditorView {
         if !self.focus_handle.is_focused(window) {
             self.focus_handle.focus(window);
         }
+        if self.window_bench.is_some() {
+            self.advance_window_bench(window, cx);
+        }
+        let agent_panel = self.agent_panel(cx);
         let selected = self.selected.clone();
-        let editing_field = self.editing_field;
-        let field_draft = self.field_draft.clone();
-        let field_marked = self.marked_range.clone();
+        let editing_field = self.editing_field.as_ref().map(|edit| edit.field);
+        let mut field_draft = self.field_draft.clone();
+        let mut field_marked = self.marked_range.clone();
+        if editing_field.is_some() && field_marked.is_none() {
+            let (start, end) = self.edit_caret_range(&field_draft);
+            if start == end { field_draft.insert(start, '▎'); }
+            else { field_marked = Some(start..end); }
+        }
         let mut axis_rows: Vec<Div> = Vec::new();
         let override_inspector = self.override_target.as_ref().and_then(|(instance, layer)| {
             let node = self.history.document().instance_layer(instance, layer)?;
@@ -3377,7 +3927,9 @@ impl Render for EditorView {
             };
             let up_id = id.clone();
             let down_id = id.clone();
+            let lock_id = id.clone();
             let visible = node.visible;
+            let locked = node.locked();
             let active = selected.contains(&id);
             let row_state = row_state(
                 active,
@@ -3573,6 +4125,18 @@ impl Render for EditorView {
                         }))
                         .child(if visible { "●" } else { "○" }),
                 )
+                .child(
+                    div()
+                        .px(px(4.0))
+                        .cursor_pointer()
+                        .text_color(rgb(if locked { MINT } else { 0x555555 }))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                            let id = lock_id.clone();
+                            let _ = view.history.commit(|document| document.set_locked(&id, !locked));
+                            cx.notify();
+                        }))
+                        .child(if locked { "\u{1f512}" } else { "\u{1f513}" }),
+                )
             );
 
             if selected.len() == 1 && selected[0] == node.id {
@@ -3684,6 +4248,8 @@ impl Render for EditorView {
             .track_focus(&self.focus_handle)
             .key_context("NativeEditor")
             .on_key_down(cx.listener(Self::on_key_down))
+            .capture_any_mouse_down(cx.listener(|view, _, _, cx| view.blur_agent(cx)))
+            .on_modifiers_changed(cx.listener(Self::on_modifiers_changed))
             .child(
                 div()
                     .h(px(42.0))
@@ -3696,6 +4262,7 @@ impl Render for EditorView {
                     .text_sm()
                     .text_color(rgb(0xdddddd))
                     .child(div().font_weight(gpui::FontWeight::SEMIBOLD).text_color(rgb(MINT)).child("VOO Native"))
+                    .child(toolbar_button("Design Agent", "编辑所选文字 · VOO Local Engine", cx.listener(|view, _, _, cx| view.toggle_agent(cx))))
                     .child(toolbar_button("Rectangle", "矩形 Rectangle (R)", cx.listener(|view, _, _, cx| view.add_rect(cx))))
                     .child(toolbar_button("Frame", "画板 Frame (F)", cx.listener(|view, _, _, cx| view.add_frame(cx))))
                     .child(toolbar_button("Ellipse", "椭圆 Ellipse (E)", cx.listener(|view, _, _, cx| view.add_ellipse(cx))))
@@ -3714,6 +4281,7 @@ impl Render for EditorView {
                     .child(toolbar_button("Fit", "适应页面 Fit (0)", cx.listener(|view, _, _, cx| view.fit_view(cx))))
                     .child(format!("{}%", (self.zoom * 100.0).round() as i32)),
             )
+            .children(agent_panel)
             .children(page_strip)
             .child(
                 div()
@@ -3825,14 +4393,17 @@ impl Render for EditorView {
                                 })
                                 .children(inspector.into_iter().map(|(field, label, value)| {
                                     let editing = field.is_some() && editing_field == field;
-                                    let display = if editing { format!("{field_draft}▎") } else { value.clone() };
+                                    let display = if editing { &field_draft } else { &value };
                                     let row = div().px(px(10.0)).py(px(2.0)).flex().items_center()
                                         .when(!label.is_empty(), |this| this.child(format!("{label}  ")))
-                                        .child(marked_text_element(&display,
+                                        .child(marked_text_element(display,
                                             if editing { field_marked.as_ref() } else { None }));
                                     match field {
+                                        Some(_) if editing => row.on_mouse_down_out(cx.listener(|view, _, _, cx| {
+                                            view.finish_field(true, cx);
+                                        })),
                                         Some(field) => row.cursor_pointer().on_mouse_down(MouseButton::Left,
-                                            cx.listener(move |view, _, _, cx| view.begin_field(field, value.clone(), cx))),
+                                            cx.listener(move |view, _, window, cx| view.begin_field(field, value.clone(), window, cx))),
                                         None => row,
                                     }
                                 }))),
@@ -3902,56 +4473,75 @@ fn viewport_intersects(bounds: Bounds<Pixels>, viewport: Bounds<Pixels>, margin:
         && top <= f32::from(viewport.origin.y) + f32::from(viewport.size.height)
 }
 
-/// Ids that would not paint: offscreen boxes, hidden nodes and their subtrees.
+/// One skip flag per node in paint order. No per-frame ID copies in the GPUI loop.
 /// Only clipping frames prune descendants (an unclipped child may stick out of
 /// an offscreen parent); masked, clipped and instance nodes are never culled.
-fn culled_nodes(document: &Document, viewport: Bounds<Pixels>, margin: impl Fn(&Node) -> f32) -> HashSet<String> {
+fn cull_flags(document: &Document, viewport: Bounds<Pixels>, margin: impl Fn(&Node) -> f32) -> Vec<bool> {
     // `skipped` is not painted; `pruned` also hides every descendant (only a
     // clipping frame can, since unclipped children may stick out).
-    let mut skipped: HashSet<String> = HashSet::new();
-    let mut pruned: HashSet<String> = HashSet::new();
+    let mut skipped = Vec::with_capacity(document.nodes.len());
+    let mut pruned = HashSet::new();
     for node in &document.nodes {
-        if node.parent_id.as_ref().is_some_and(|parent| pruned.contains(parent)) {
-            pruned.insert(node.id.clone());
-            skipped.insert(node.id.clone());
+        if node.parent_id.as_deref().is_some_and(|parent| pruned.contains(parent)) {
+            pruned.insert(node.id.as_str());
+            skipped.push(true);
             continue;
         }
         if !node.visible || node.opacity <= 0.0 {
-            skipped.insert(node.id.clone());
+            skipped.push(true);
             continue;
         }
         if node.mask_id().is_some() || node.clip_to().is_some() || node.kind == "canvasInstance" {
+            skipped.push(false);
             continue;
         }
         let bounds = Bounds::new(point(px(node.x), px(node.y)), size(px(node.width), px(node.height)));
         let rotated = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) != 0.0;
-        if viewport_intersects(bounds, viewport, margin(node), rotated) {
-            continue;
-        }
-        skipped.insert(node.id.clone());
-        let clips = node.is_frame && node.extra.get("clipContent").and_then(Value::as_bool) != Some(false);
-        if clips {
-            pruned.insert(node.id.clone());
+        // A nonnegative stroke/shadow margin can only rescue a rejected box.
+        let outside = !viewport_intersects(bounds, viewport, 0.0, rotated)
+            && !viewport_intersects(bounds, viewport, margin(node), rotated);
+        skipped.push(outside);
+        if outside && node.is_frame && node.extra.get("clipContent").and_then(Value::as_bool) != Some(false) {
+            pruned.insert(node.id.as_str());
         }
     }
     skipped
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn culled_ids(document: &Document, skipped: &[bool]) -> HashSet<String> {
+    document.nodes.iter().zip(skipped).filter(|(_, skip)| **skip)
+        .map(|(node, _)| node.id.clone()).collect()
+}
+
+#[cfg(test)]
+fn culled_nodes(document: &Document, viewport: Bounds<Pixels>, margin: impl Fn(&Node) -> f32) -> HashSet<String> {
+    culled_ids(document, &cull_flags(document, viewport, margin))
+}
+
 fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &EditorView) -> Option<Bounds<Pixels>> {
+    inherited_clip(node, document, origin, view.pan, view.zoom, &view.clip_cache,
+        |frame| view.node_bounds(frame, origin))
+}
+
+fn inherited_clip(node: &Node, document: &Document, origin: Bounds<Pixels>, pan: Point<Pixels>,
+                  zoom: f32, cache: &ClipCache, bounds_for: impl Fn(&Node) -> Bounds<Pixels>) -> Option<Bounds<Pixels>> {
+    // A root has no inherited clip. Siblings share the entire ancestor chain.
+    let parent_id = node.parent_id.as_deref()?;
     // The generation folds everything that moves the clip: content, viewport.
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     document.revision().hash(&mut hasher);
     f32::from(origin.origin.x).to_bits().hash(&mut hasher);
     f32::from(origin.origin.y).to_bits().hash(&mut hasher);
-    f32::from(view.pan.x).to_bits().hash(&mut hasher);
-    f32::from(view.pan.y).to_bits().hash(&mut hasher);
-    view.zoom.to_bits().hash(&mut hasher);
+    f32::from(pan.x).to_bits().hash(&mut hasher);
+    f32::from(pan.y).to_bits().hash(&mut hasher);
+    zoom.to_bits().hash(&mut hasher);
     let generation = std::hash::Hasher::finish(&hasher);
     let mut key_hasher = std::collections::hash_map::DefaultHasher::new();
-    node.id.hash(&mut key_hasher);
+    parent_id.hash(&mut key_hasher);
     let key = std::hash::Hasher::finish(&key_hasher);
 
-    view.clip_cache.get(key, generation, || {
+    cache.get(key, generation, || {
         let mut clip: Option<Bounds<Pixels>> = None;
         let mut parent = node.parent_id.as_deref();
         let mut visited = HashSet::new();
@@ -3959,7 +4549,7 @@ fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &
             if !visited.insert(id) { break; }
             let Some(frame) = document.nodes.iter().find(|candidate| candidate.id == id) else { break; };
             if frame.is_frame && frame.extra.get("clipContent").and_then(Value::as_bool) != Some(false) {
-                let bounds = view.node_bounds(frame, origin);
+                let bounds = bounds_for(frame);
                 clip = Some(match clip {
                     None => bounds,
                     Some(current) => {
@@ -4053,7 +4643,68 @@ fn rotated_point(x: f32, y: f32, cx: f32, cy: f32, sin: f32, cos: f32) -> (f32, 
     (cx + dx * cos - dy * sin, cy + dx * sin + dy * cos)
 }
 
-fn paint_ellipse(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, rotation: f32, stroke: Option<(Rgba, f32)>) {
+#[derive(Default)]
+struct EllipseCache {
+    paths: HashMap<[u32; 5], gpui::Path<Pixels>>,
+    camera: Option<[u32; 3]>,
+    cold: bool,
+    repeated: bool,
+    bypass: bool,
+}
+
+impl EllipseCache {
+    fn begin_frame(&mut self, origin: Point<Pixels>, zoom: f32, cost: Option<&mut FrameCosts>) {
+        let camera = [f32::from(origin.x), f32::from(origin.y), zoom].map(f32::to_bits);
+        let moving = self.camera.replace(camera).is_some_and(|old| old != camera);
+        // Only hits on an initially empty frame prove that shapes repeat within
+        // one paint. Stationary-frame hits alone cannot justify caching a pan.
+        self.bypass = moving && !self.repeated;
+        if moving && !self.paths.is_empty() {
+            let started = cost.as_ref().map(|_| std::time::Instant::now());
+            self.paths.clear();
+            if let (Some(start), Some(cost)) = (started, cost) {
+                cost.clears += 1;
+                cost.clear_ns += start.elapsed().as_nanos() as u64;
+            }
+        }
+        self.cold = self.paths.is_empty();
+        if self.cold { self.repeated = false; }
+    }
+
+    // Store only modest fills. Exact screen coordinates include the camera and
+    // stage offset. GPUI applies the current colour and content mask at paint.
+    fn fill(&mut self, bounds: Bounds<Pixels>, rotation: f32, cost: Option<&mut FrameCosts>) -> Option<gpui::Path<Pixels>> {
+        if self.bypass { return ellipse_paths(bounds, rotation, None).0; }
+        let [x, y, w, h] = [bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height]
+            .map(f32::from);
+        let key = [x, y, w, h, rotation].map(f32::to_bits);
+        if let Some(path) = self.paths.get(&key) {
+            self.repeated |= self.cold;
+            if let Some(cost) = cost { cost.hits += 1; }
+            return Some(path.clone());
+        }
+        let (path, _) = ellipse_paths(bounds, rotation, None);
+        let path = path?;
+        // Saturation keeps existing hits instead of cycling through every path
+        // when the visible set exceeds capacity.
+        if w <= 512.0 && h <= 512.0 && self.paths.len() < 512 {
+            self.paths.insert(key, path.clone());
+        }
+        Some(path)
+    }
+}
+
+fn paint_ellipse(cache: &mut EllipseCache, cost: Option<&mut FrameCosts>, window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, rotation: f32, stroke: Option<(Rgba, f32)>) {
+    let Some((stroke_color, width)) = stroke else {
+        if let Some(path) = cache.fill(bounds, rotation, cost) { window.paint_path(path, color); }
+        return;
+    };
+    let (fill, outline) = ellipse_paths(bounds, rotation, Some(width));
+    if let Some(path) = fill { window.paint_path(path, color); }
+    if let Some(path) = outline { window.paint_path(path, stroke_color); }
+}
+
+fn ellipse_paths(bounds: Bounds<Pixels>, rotation: f32, stroke: Option<f32>) -> (Option<gpui::Path<Pixels>>, Option<gpui::Path<Pixels>>) {
     let (x, y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
     let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     let (rx, ry) = (width / 2.0, height / 2.0);
@@ -4065,7 +4716,7 @@ fn paint_ellipse(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, rotat
     };
     let k = 0.552_284_8;
     let mut path = PathBuilder::fill();
-    let mut stroke_path = stroke.map(|(_, width)| PathBuilder::stroke(px(width)));
+    let mut stroke_path = stroke.map(|width| PathBuilder::stroke(px(width)));
     // Four cubic arcs from top to top, fed to both builders.
     let commands = [
         (at(cx, cy - ry), None),
@@ -4088,10 +4739,7 @@ fn paint_ellipse(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, rotat
     }
     path.close();
     if let Some(builder) = stroke_path.as_mut() { builder.close(); }
-    if let Ok(path) = path.build() { window.paint_path(path, color); }
-    if let (Some(builder), Some((stroke_color, _))) = (stroke_path, stroke) {
-        if let Ok(path) = builder.build() { window.paint_path(path, stroke_color); }
-    }
+    (path.build().ok(), stroke_path.and_then(|builder| builder.build().ok()))
 }
 
 fn paint_svg_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32, rotation: f32) {
@@ -4385,38 +5033,13 @@ fn split_gradient_arguments(text: &str) -> Vec<&str> {
     parts
 }
 
-/// Angle and the first/last stop of a CSS linear gradient. GPUI paints two
-/// stops, so intermediate stops are dropped.
+mod gradient;
+
+// GPUI's live two-stop preview uses the extremes. SVG and PNG consume the
+// full gradient separately so the preview cannot truncate exported colours.
 fn parse_linear_gradient(value: &str) -> Option<(f32, (f32, Rgba), (f32, Rgba))> {
-    let value = value.trim();
-    let inner = value.strip_prefix("linear-gradient(")?.strip_suffix(')')?;
-    let parts = split_gradient_arguments(inner);
-    if parts.len() < 2 {
-        return None;
-    }
-    let mut angle = 180.0;
-    let mut stops = parts.as_slice();
-    if let Some(first) = stops.first() {
-        if let Some(degrees) = first.strip_suffix("deg").and_then(|degrees| degrees.trim().parse::<f32>().ok()) {
-            angle = degrees;
-            stops = &stops[1..];
-        }
-    }
-    if stops.len() < 2 {
-        return None;
-    }
-    let parse_stop = |part: &str, fallback: f32| -> Option<(f32, Rgba)> {
-        let mut words = part.split_whitespace();
-        let stop_color = try_color(words.next()?)?;
-        let position = words.next()
-            .and_then(|word| word.trim_end_matches('%').parse::<f32>().ok())
-            .map(|position| position / 100.0)
-            .unwrap_or(fallback);
-        Some((position.clamp(0.0, 1.0), stop_color))
-    };
-    let from = parse_stop(stops.first()?, 0.0)?;
-    let to = parse_stop(stops.last()?, 1.0)?;
-    Some((angle, from, to))
+    let gradient = gradient::parse(value)?;
+    Some((gradient.angle, *gradient.stops.first()?, *gradient.stops.last()?))
 }
 
 /// Resolved linear gradient of a node: angle and the first/last stops.
@@ -5204,17 +5827,72 @@ struct ShapeCache {
 
 const SHAPE_CACHE_LIMIT: usize = 512;
 
-/// Cache key of the raster preview: document revision plus the asset payloads
-/// and the scale, which the revision cannot see.
-fn raster_key(document: &Document, assets: &[Asset], scale: f32) -> u64 {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    document.revision().hash(&mut hasher);
-    for asset in assets {
-        asset.id.hash(&mut hasher);
-        asset.bytes.len().hash(&mut hasher);
+/// Identity of a cached page raster. Zoom is part of the key, so a stretched
+/// preview can never pass as the settled image.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct RasterKey {
+    revision: u64,
+    assets: u64,
+    dpr: u32,
+    page: Option<String>,
+    zoom: u32,
+}
+
+impl RasterKey {
+    fn new(document: &Document, assets: &[Asset], dpr: f32, zoom: f32) -> Self {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for asset in assets {
+            asset.id.hash(&mut hasher);
+            asset.bytes.len().hash(&mut hasher);
+        }
+        Self {
+            revision: document.revision(),
+            assets: std::hash::Hasher::finish(&hasher),
+            dpr: dpr.to_bits(),
+            page: document.active_page_id(),
+            zoom: zoom.to_bits(),
+        }
     }
-    scale.to_bits().hash(&mut hasher);
-    std::hash::Hasher::finish(&hasher)
+
+    /// Same document, page and display density, only the zoom differs.
+    #[allow(dead_code)] // used by the preview tests
+    fn same_view(&self, other: &Self) -> bool {
+        self.revision == other.revision && self.assets == other.assets
+            && self.dpr == other.dpr && self.page == other.page
+    }
+}
+
+/// Device-pixel size of one preview tile.
+const TILE_SIZE: u32 = 512;
+/// Tiles kept at once; one 512² RGBA tile is 1 MiB.
+const MAX_TILES: usize = 96;
+
+/// High-resolution tiles for one camera identity, in document space.
+struct TileSet {
+    key: RasterKey,
+    /// Bitmap pixels per document unit.
+    scale: f32,
+    tiles: HashMap<(i32, i32), Arc<RenderImage>>,
+}
+
+/// Tile indices covering the visible viewport, clamped to the page.
+fn visible_tiles(width: f32, height: f32, viewport: (f32, f32, f32, f32), scale: f32) -> Vec<(i32, i32)> {
+    let (x, y, w, h) = viewport;
+    let tile = TILE_SIZE as f32;
+    let max_col = ((width * scale) / tile).ceil() as i32;
+    let max_row = ((height * scale) / tile).ceil() as i32;
+    if max_col <= 0 || max_row <= 0 { return Vec::new(); }
+    let col0 = ((x * scale) / tile).floor() as i32;
+    let row0 = ((y * scale) / tile).floor() as i32;
+    let col1 = (((x + w) * scale) / tile).floor() as i32;
+    let row1 = (((y + h) * scale) / tile).floor() as i32;
+    let mut tiles = Vec::new();
+    for row in row0.max(0)..=row1.min(max_row - 1) {
+        for col in col0.max(0)..=col1.min(max_col - 1) {
+            tiles.push((col, row));
+        }
+    }
+    tiles
 }
 
 /// One-entry cache for the flattened layer tree. Keyed by document revision,
@@ -5718,6 +6396,159 @@ fn marquee_bounds(start: Point<Pixels>, end: Point<Pixels>) -> Bounds<Pixels> {
     Bounds::new(point(px(x), px(y)), size(px(width), px(height)))
 }
 
+/// Next layer in an Alt+deep-click hit stack: the one below the current
+/// selection, wrapping to the top. With nothing selected (or a selection
+/// outside the stack) it starts at the topmost layer, as in the web editor.
+fn cycle_hit_stack(stack: &[String], selected: &[String]) -> Option<String> {
+    if stack.is_empty() { return None; }
+    let index = stack.iter().position(|id| selected.iter().any(|layer| layer == id));
+    let next = (index.map_or(0, |index| index + 1)) % stack.len();
+    Some(stack[next].clone())
+}
+
+/// New selection after a canvas click. A plain click on an already selected
+/// layer keeps the whole selection so the following drag moves it; Shift
+/// toggles one layer; an empty press clears unless it is additive.
+fn click_selection(selected: &mut Vec<String>, hit: Option<&str>, additive: bool) {
+    match hit {
+        Some(id) if additive => {
+            if let Some(index) = selected.iter().position(|layer| layer == id) {
+                selected.remove(index);
+            } else {
+                selected.push(id.to_owned());
+            }
+        }
+        Some(id) if !selected.iter().any(|layer| layer == id) => *selected = vec![id.to_owned()],
+        Some(_) => {}
+        None if !additive => selected.clear(),
+        None => {}
+    }
+}
+
+/// New selection box while dragging a resize handle. Alt grows both sides
+/// around the centre and Shift keeps the original aspect ratio.
+fn resize_box(handle: Handle, left: f32, top: f32, width: f32, height: f32,
+    dx: f32, dy: f32, from_center: bool, keep_aspect: bool) -> (f32, f32, f32, f32)
+{
+    let (width, height) = (width.max(1.0), height.max(1.0));
+    let west = matches!(handle, Handle::NorthWest | Handle::West | Handle::SouthWest);
+    let east = matches!(handle, Handle::NorthEast | Handle::East | Handle::SouthEast);
+    let north = matches!(handle, Handle::NorthWest | Handle::North | Handle::NorthEast);
+    let south = matches!(handle, Handle::SouthWest | Handle::South | Handle::SouthEast);
+    let (mut left, mut top) = (left, top);
+    let (mut right, mut bottom) = (left + width, top + height);
+    if west { left += dx; }
+    if east { right += dx; }
+    if north { top += dy; }
+    if south { bottom += dy; }
+    if from_center {
+        if west { right -= dx; }
+        if east { left -= dx; }
+        if north { bottom -= dy; }
+        if south { top -= dy; }
+    }
+    if keep_aspect {
+        let scale_x = (right - left).max(1.0) / width;
+        let scale_y = (bottom - top).max(1.0) / height;
+        // Follow the axis the pointer changed most, like Figma's corner drag.
+        let scale = if (scale_x - 1.0).abs() >= (scale_y - 1.0).abs() { scale_x } else { scale_y };
+        let (scaled_width, scaled_height) = ((width * scale).max(1.0), (height * scale).max(1.0));
+        if from_center {
+            let (center_x, center_y) = ((left + right) / 2.0, (top + bottom) / 2.0);
+            left = center_x - scaled_width / 2.0;
+            right = center_x + scaled_width / 2.0;
+            top = center_y - scaled_height / 2.0;
+            bottom = center_y + scaled_height / 2.0;
+        } else {
+            // Keep the edge opposite the dragged handle in place.
+            if west { left = right - scaled_width; } else if east { right = left + scaled_width; }
+            else {
+                let center_x = (left + right) / 2.0;
+                left = center_x - scaled_width / 2.0;
+                right = center_x + scaled_width / 2.0;
+            }
+            if north { top = bottom - scaled_height; } else if south { bottom = top + scaled_height; }
+            else {
+                let center_y = (top + bottom) / 2.0;
+                top = center_y - scaled_height / 2.0;
+                bottom = center_y + scaled_height / 2.0;
+            }
+        }
+    }
+    // Keep at least one pixel, holding the fixed edge or the centre.
+    if right - left < 1.0 {
+        if from_center {
+            let center = (left + right) / 2.0;
+            left = center - 0.5;
+            right = center + 0.5;
+        } else if west { left = right - 1.0; } else { right = left + 1.0; }
+    }
+    if bottom - top < 1.0 {
+        if from_center {
+            let center = (top + bottom) / 2.0;
+            top = center - 0.5;
+            bottom = center + 0.5;
+        } else if north { top = bottom - 1.0; } else { bottom = top + 1.0; }
+    }
+    (left, top, right - left, bottom - top)
+}
+
+/// Rotation grab zones in screen space around a selection box: the handle
+/// above the top edge and the area just outside each corner. Returns the
+/// centre to rotate around.
+fn rotation_zone(x: f32, y: f32, width: f32, height: f32) -> Option<(f32, f32)> {
+    let center = (width / 2.0, height / 2.0);
+    if (x - center.0).abs() <= 10.0 && (-30.0..=-10.0).contains(&y) {
+        return Some(center);
+    }
+    let reach = 16.0;
+    let outside = x < 0.0 || x > width || y < 0.0 || y > height;
+    if !outside { return None; }
+    for (corner_x, corner_y) in [(0.0, 0.0), (width, 0.0), (width, height), (0.0, height)] {
+        if (x - corner_x).abs() <= reach && (y - corner_y).abs() <= reach {
+            return Some(center);
+        }
+    }
+    None
+}
+
+/// Distance between two boxes, zero when they overlap.
+fn box_gap(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> f32 {
+    let dx = (a.0 - (b.0 + b.2)).max(b.0 - (a.0 + a.2)).max(0.0);
+    let dy = (a.1 - (b.1 + b.3)).max(b.1 - (a.1 + a.3)).max(0.0);
+    (dx * dx + dy * dy).sqrt()
+}
+
+fn node_box(node: &Node) -> (f32, f32, f32, f32) {
+    node.visual_box()
+}
+
+/// Alt-hover measurement: the selection box against the layer under the
+/// pointer, matching the web editor's `computeAltDistanceGuides`. Nothing is
+/// measured when the pointer is over the selection itself or empty space.
+fn hover_measure(document: &Document, selected: &[String], hovered: Option<&str>) -> Vec<MeasureGuide> {
+    let Some(hovered) = hovered else { return Vec::new() };
+    if selected.iter().any(|id| id == hovered) { return Vec::new(); }
+    let Some(node) = document.nodes.iter().find(|node| node.id == hovered) else { return Vec::new() };
+    let ids: HashSet<String> = selected.iter().cloned().collect();
+    let Some(selection) = roots_box(document, &document.selection_roots(&ids)) else { return Vec::new() };
+    crate::document::measure_gaps(selection, node_box(node))
+}
+
+/// Union box of the selected roots.
+fn roots_box(document: &Document, roots: &HashSet<String>) -> Option<(f32, f32, f32, f32)> {
+    let nodes: Vec<&Node> = document.nodes.iter().filter(|node| roots.contains(&node.id)).collect();
+    if nodes.is_empty() { return None; }
+    // Measure what each root paints: a rotated layer covers more than its
+    // stored rect, so a gap to it would start at an edge nobody sees.
+    let boxes: Vec<(f32, f32, f32, f32)> = nodes.iter().map(|node| node.visual_box()).collect();
+    let left = boxes.iter().map(|b| b.0).fold(f32::INFINITY, f32::min);
+    let top = boxes.iter().map(|b| b.1).fold(f32::INFINITY, f32::min);
+    let right = boxes.iter().map(|b| b.0 + b.2).fold(f32::NEG_INFINITY, f32::max);
+    let bottom = boxes.iter().map(|b| b.1 + b.3).fold(f32::NEG_INFINITY, f32::max);
+    Some((left, top, right - left, bottom - top))
+}
+
 fn clipping_ancestors<'a>(node: &'a Node, document: &'a Document) -> Vec<&'a Node> {
     let mut clips = Vec::new();
     let mut parent = node.parent_id.as_deref();
@@ -6199,6 +7030,18 @@ pub(crate) fn document_to_svg_with(
     assets: &[Asset],
     measurer: Option<&crate::text_measure::TextMeasurer>,
 ) -> String {
+    document_to_svg_with_text(document, assets, measurer, false)
+}
+
+/// `outline_text` turns simple text layers into glyph paths, so the rasterizer
+/// does not re-lay out every string through usvg. Complex text (inline runs,
+/// decorations, strokes) keeps the text element.
+pub(crate) fn document_to_svg_with_text(
+    document: &Document,
+    assets: &[Asset],
+    measurer: Option<&crate::text_measure::TextMeasurer>,
+    outline_text: bool,
+) -> String {
     let expanded = document.has_instances().then(|| document.expanded());
     let document = expanded.as_ref().unwrap_or(document);
     let mut out = format!(
@@ -6207,18 +7050,12 @@ pub(crate) fn document_to_svg_with(
     out.push_str(&format!("  <rect width=\"{}\" height=\"{}\" fill=\"{}\"/>\n",
         document.width, document.height, svg_escape(&document.background_color)));
     let mut gradient_defs = String::new();
+    let mut gradient_ids = std::collections::HashSet::new();
     for node in &document.nodes {
         if !node.visible || node.opacity <= 0.0 { continue; }
-        if let Some((angle, (from_position, from), (to_position, to))) =
-            node_paints(node).iter().find_map(|paint| parse_linear_gradient(paint))
-        {
-            let radians = angle.to_radians();
-            let (dx, dy) = (radians.sin(), -radians.cos());
-            gradient_defs.push_str(&format!(
-                "    <linearGradient id=\"grad-{}\" x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\">\n      <stop offset=\"{}\" stop-color=\"{}\"/>\n      <stop offset=\"{}\" stop-color=\"{}\"/>\n    </linearGradient>\n",
-                node.id,
-                0.5 - dx * 0.5, 0.5 - dy * 0.5, 0.5 + dx * 0.5, 0.5 + dy * 0.5,
-                from_position, hex_color(from), to_position, hex_color(to)));
+        if let Some(gradient) = node_paints(node).iter().find_map(|paint| gradient::parse(paint)) {
+            gradient.append_svg(node, &mut gradient_defs);
+            gradient_ids.insert(&node.id);
         }
     }
     if !gradient_defs.is_empty() {
@@ -6365,12 +7202,13 @@ pub(crate) fn document_to_svg_with(
             out.push_str(&format!("  <g mask=\"url(#mask-{})\">\n", node.id));
             wrappers += 1;
         }
-        let gradient = node_paints(node).iter().find_map(|paint| parse_linear_gradient(paint));
-        let fill = match gradient {
-            Some((_, (_, from), _)) => hex_color(from),
-            None => node.fill.clone().unwrap_or_else(|| "#808080".into()),
+        let fill = if gradient_ids.contains(&node.id) {
+            format!("url(#grad-{})", node.id)
+        } else {
+            node.fill.as_deref()
+                .filter(|paint| !paint.trim_start().starts_with("linear-gradient("))
+                .unwrap_or("#808080").to_owned()
         };
-        let fill = if gradient.is_some() { format!("url(#grad-{})", node.id) } else { fill };
         let fill = fill.as_str();
         let opacity = if node.opacity < 1.0 { format!(" opacity=\"{}\"", node.opacity) } else { String::new() };
         let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
@@ -6587,9 +7425,33 @@ pub(crate) fn document_to_svg_with(
                         None => font_size * 0.8,
                     };
                     if runs.is_empty() {
-                        out.push_str(&format!(
-                            "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic}{stroke_attrs}{decoration} text-anchor=\"{anchor}\">{}</text>\n",
-                            svg_escape(fill), svg_escape(&emoji_fallback_family(line, &family)), svg_escape(line)));
+                        let outlined = if outline_text && stroke_attrs.is_empty() && decoration.is_empty() {
+                            measurer.and_then(|measurer| {
+                                let family = emoji_fallback_family(line, &family);
+                                let italic_flag = !italic.is_empty();
+                                // Shape once: the outline returns the advance too.
+                                let (markup, advance) = measurer.outline(line, &family, font_size,
+                                    weight as u16, italic_flag, 0.0, baseline)?;
+                                let shift = match anchor {
+                                    "middle" => x - advance / 2.0,
+                                    "end" => x - advance,
+                                    _ => x,
+                                };
+                                let markup = if shift == 0.0 { markup } else {
+                                    format!("<g transform=\"translate({shift:.2} 0)\">{markup}</g>")
+                                };
+                                Some((markup, advance))
+                            })
+                        } else {
+                            None
+                        };
+                        match outlined {
+                            Some((markup, _)) if !markup.is_empty() => out.push_str(&format!(
+                                "    <g fill=\"{}\">{}</g>\n", svg_escape(fill), markup)),
+                            _ => out.push_str(&format!(
+                                "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic}{stroke_attrs}{decoration} text-anchor=\"{anchor}\">{}</text>\n",
+                                svg_escape(fill), svg_escape(&emoji_fallback_family(line, &family)), svg_escape(line))),
+                        }
                     } else {
                         // Inline runs become one text element each; resvg
                         // ignores style attributes on tspans. Positions are
@@ -6684,6 +7546,16 @@ pub(crate) fn document_to_svg_with(
             out.push_str("  </g>\n");
         }
     }
+    if outline_text {
+        if let Some(measurer) = measurer {
+            let defs = measurer.outline_defs();
+            if !defs.is_empty() {
+                out.push_str("  <defs>\n");
+                out.push_str(&defs);
+                out.push_str("  </defs>\n");
+            }
+        }
+    }
     out.push_str("</svg>\n");
     out
 }
@@ -6693,9 +7565,9 @@ pub(crate) fn document_to_svg_with(
 pub(crate) fn document_to_png(document: &Document, assets: &[Asset], scale: f32) -> Result<Vec<u8>, String> {
     let scale = scale.clamp(0.1, 8.0);
     let measurer = crate::text_measure::TextMeasurer::new();
-    let svg = document_to_svg_with(document, assets, Some(&measurer));
+    let svg = document_to_svg_with_text(document, assets, Some(&measurer), true);
     let mut options = resvg::usvg::Options::default();
-    options.fontdb_mut().load_system_fonts();
+    *options.fontdb_mut() = measurer.database().clone();
     let tree = resvg::usvg::Tree::from_str(&svg, &options).map_err(|error| error.to_string())?;
     let width = (document.width * scale).round().max(1.0) as u32;
     let height = (document.height * scale).round().max(1.0) as u32;
@@ -6775,6 +7647,9 @@ pub(crate) fn color(value: &str) -> Rgba {
     let alpha = hex.get(6..8).and_then(|alpha| u8::from_str_radix(alpha, 16).ok()).unwrap_or(255);
     rgba((value << 8) | u32::from(alpha))
 }
+
+#[cfg(test)]
+mod gradient_tests;
 
 #[cfg(test)]
 mod tests {
@@ -8133,6 +9008,122 @@ mod tests {
     }
 
     #[test]
+    fn ellipse_cache_preserves_geometry_across_screen_changes() {
+        let mut cache = EllipseCache::default();
+        let bounds = |x, w| Bounds::new(point(px(x), px(3.25)), size(px(w), px(22.0)));
+        for (x, w, angle) in [(0.0, 36.0, 0.0), (0.125, 36.0, 0.0),
+                              (0.125, 36.5, 0.0), (0.125, 36.5, 45.0)] {
+            let b = bounds(x, w);
+            // GPUI keeps vertices private. Debug includes bounds and vertices.
+            let fresh = ellipse_paths(b, angle, None).0.unwrap();
+            for _ in 0..2 {
+                let cached = cache.fill(b, angle, None).unwrap();
+                assert_eq!(format!("{fresh:?}"), format!("{cached:?}"));
+            }
+        }
+        assert_eq!(cache.paths.len(), 4);
+        assert!(ellipse_paths(bounds(0.0, 36.0), 30.0, Some(2.0)).1.is_some());
+        cache.fill(bounds(0.0, 800.0), 0.0, None).unwrap();
+        assert_eq!(cache.paths.len(), 4);
+        for i in 0..600 {
+            cache.fill(bounds(i as f32, 40.0), 0.0, None).unwrap();
+            assert!(cache.paths.len() <= 512);
+        }
+    }
+
+    #[test]
+    fn direct_and_layer_culling_agree_after_camera_and_effect_changes() {
+        let mut doc = Document::new(800.0, 600.0);
+        let frame = doc.add(Node::frame(300.0, 0.0, 80.0, 80.0));
+        doc.add_to(Node::text(5.0, 5.0, "clipped"), &frame).unwrap();
+        let mut shadow = Node::rect(110.0, 5.0, 20.0, 20.0);
+        shadow.extra.insert("shadow".into(), serde_json::json!({"enabled": true, "offsetX": -15}));
+        doc.add(shadow);
+        let mut masked = Node::rect(500.0, 0.0, 12.0, 12.0);
+        masked.extra.insert("clipTo".into(), Value::String(frame));
+        doc.add(masked);
+        let viewport = |x| Bounds::new(point(px(x), px(0.0)), size(px(100.0), px(100.0)));
+        for (x, expected) in [(0.0, [true, true, false, false]), (300.0, [false, true, true, false])] {
+            let flags = cull_flags(&doc, viewport(x), node_paint_margin);
+            assert_eq!(flags, expected);
+            let ids = culled_ids(&doc, &flags);
+            for (node, skip) in doc.nodes.iter().zip(expected) {
+                assert_eq!(ids.contains(&node.id), skip);
+            }
+        }
+        doc.nodes[2].extra.remove("shadow");
+        doc.nodes[0].extra.insert("clipContent".into(), Value::Bool(false));
+        assert_eq!(cull_flags(&doc, viewport(0.0), node_paint_margin), [true, false, true, false]);
+    }
+
+    #[test]
+    fn ellipse_admission_needs_in_frame_reuse_while_moving() {
+        let mut cache = EllipseCache::default();
+        let mut cost = FrameCosts::default();
+        let origin = point(px(10.0), px(12.0));
+        let b = Bounds::new(origin, size(px(24.0), px(18.0)));
+        for _ in 0..2 {
+            cache.begin_frame(origin, 1.0, Some(&mut cost));
+            cache.fill(b, 0.0, Some(&mut cost)).unwrap();
+        }
+        assert_eq!(cost.hits, 1);
+        cache.begin_frame(origin, 1.5, Some(&mut cost));
+        assert!(cache.bypass);
+        let fresh = ellipse_paths(b, 0.0, None).0.unwrap();
+        let bypassed = cache.fill(b, 0.0, Some(&mut cost)).unwrap();
+        assert_eq!(format!("{bypassed:?}"), format!("{fresh:?}"));
+        assert!(cache.paths.is_empty());
+        cache.begin_frame(origin, 1.5, Some(&mut cost));
+        for _ in 0..2 { cache.fill(b, 0.0, Some(&mut cost)).unwrap(); }
+        assert_eq!(cost.hits, 2);
+        cache.begin_frame(point(px(11.0), px(12.0)), 1.5, Some(&mut cost));
+        assert!(!cache.bypass);
+        assert_eq!(cost.clears, 2);
+    }
+
+    #[test]
+    fn inherited_clip_tracks_siblings_reorder_edits_and_undo() {
+        let mut doc = Document::new(800.0, 600.0);
+        let outer = doc.add(Node::frame(10.0, 10.0, 100.0, 100.0));
+        let inner = doc.add_to(Node::frame(20.0, 20.0, 120.0, 120.0), &outer).unwrap();
+        let a = doc.add_to(Node::text(25.0, 25.0, "A"), &inner).unwrap();
+        let b = doc.add_to(Node::rect(30.0, 30.0, 12.0, 12.0), &inner).unwrap();
+        let cache = ClipCache::default();
+        let mut history = History::new(doc);
+        let clip = |history: &History, id: &str, scale: f32| {
+            let doc = history.document();
+            let node = doc.nodes.iter().find(|n| n.id == id).unwrap();
+            inherited_clip(node, doc, Bounds::default(), Point::default(), scale, &cache, |frame| {
+                Bounds::new(point(px(frame.x * scale), px(frame.y * scale)),
+                    size(px(frame.width * scale), px(frame.height * scale)))
+            })
+        };
+        assert!(clip(&history, &outer, 1.0).is_none());
+        let initial = clip(&history, &a, 1.0).unwrap();
+        assert_eq!(initial.size.width, px(90.0));
+        assert_eq!(clip(&history, &b, 1.0), Some(initial));
+        assert_eq!((cache.hits.get(), cache.misses.get()), (1, 1));
+        assert_eq!(clip(&history, &inner, 1.0).unwrap().size.width, px(100.0));
+        history.commit(|d| { assert!(d.reorder(&a, true)?); Ok(()) }).unwrap();
+        assert_eq!(clip(&history, &b, 1.0), Some(initial));
+        history.commit(|d| {
+            d.nodes.iter_mut().find(|n| n.id == inner).unwrap().width = 42.0;
+            d.nodes.iter_mut().find(|n| n.id == a).unwrap().parent_id = Some(outer.clone());
+            Ok(())
+        }).unwrap();
+        assert_eq!(clip(&history, &a, 1.0).unwrap().size.width, px(100.0));
+        assert_eq!(clip(&history, &b, 1.0).unwrap().size.width, px(42.0));
+        assert_eq!(clip(&history, &b, 2.0).unwrap().size.width, px(84.0));
+        assert!(history.undo());
+        assert_eq!(clip(&history, &b, 1.0), Some(initial));
+        assert_eq!(clip(&history, &a, 1.0), Some(initial));
+        assert!(history.undo());
+        assert_eq!(clip(&history, &a, 1.0), Some(initial));
+        assert!(history.redo() && history.redo());
+        assert_eq!(clip(&history, &b, 1.0).unwrap().size.width, px(42.0));
+    }
+
+    #[test]
     fn clip_cache_reuses_entries_until_the_generation_changes() {
         let cache = ClipCache::default();
         let builds = std::cell::Cell::new(0);
@@ -8220,20 +9211,39 @@ mod tests {
     }
 
     #[test]
-    fn raster_keys_track_revisions_assets_and_scale() {
+    fn raster_keys_track_content_density_page_and_zoom() {
         let document = Document::new(100.0, 50.0);
         let assets = vec![Asset { id: "a".into(), mime: "image/png".into(), bytes: vec![1, 2, 3] }];
-        let base = raster_key(&document, &assets, 2.0);
-        assert_eq!(base, raster_key(&document, &assets, 2.0));
+        let base = RasterKey::new(&document, &assets, 2.0, 1.0);
+        assert_eq!(base, RasterKey::new(&document, &assets, 2.0, 1.0));
         // A document edit (any revision change) invalidates.
         let mut edited = document.clone();
         edited.touch();
-        assert_ne!(base, raster_key(&edited, &assets, 2.0));
+        assert_ne!(base, RasterKey::new(&edited, &assets, 2.0, 1.0));
         // Asset payload changes are outside the document but invalidate.
         let changed = vec![Asset { id: "a".into(), mime: "image/png".into(), bytes: vec![1, 2, 3, 4] }];
-        assert_ne!(base, raster_key(&document, &changed, 2.0));
-        // A different display scale invalidates.
-        assert_ne!(base, raster_key(&document, &assets, 1.0));
+        assert_ne!(base, RasterKey::new(&document, &changed, 2.0, 1.0));
+        // Display density and zoom are part of the identity.
+        assert_ne!(base, RasterKey::new(&document, &assets, 1.0, 1.0));
+        assert_ne!(base, RasterKey::new(&document, &assets, 2.0, 2.0));
+        // A zoom-only change is still the same view, so it can reuse the bitmap.
+        assert!(base.same_view(&RasterKey::new(&document, &assets, 2.0, 2.0)));
+        assert!(!base.same_view(&RasterKey::new(&edited, &assets, 2.0, 1.0)));
+    }
+
+    #[test]
+    fn visible_tiles_cover_the_viewport_and_clamp_to_the_page() {
+        // 1000x800 page, 512px tiles at scale 1: the viewport spans 2x2 tiles.
+        let tiles = visible_tiles(1000.0, 800.0, (100.0, 100.0, 900.0, 600.0), 1.0);
+        assert!(tiles.contains(&(0, 0)));
+        assert!(tiles.contains(&(1, 1)));
+        assert!(!tiles.contains(&(2, 0)));
+        // Deep zoom: more tiles, never outside the page.
+        let deep = visible_tiles(1000.0, 800.0, (0.0, 0.0, 400.0, 400.0), 8.0);
+        assert!(deep.len() > tiles.len());
+        assert!(deep.iter().all(|(col, row)| *col <= 15 && *row <= 12));
+        // A viewport outside the page paints nothing.
+        assert!(visible_tiles(1000.0, 800.0, (2000.0, 2000.0, 100.0, 100.0), 1.0).is_empty());
     }
 
     #[test]
@@ -8383,5 +9393,392 @@ mod tests {
         assert_eq!(f32::from(bounds.origin.y), 20.0);
         assert_eq!(f32::from(bounds.size.width), 80.0);
         assert_eq!(f32::from(bounds.size.height), 50.0);
+    }
+
+    #[test]
+    fn resize_handles_follow_alt_and_shift() {
+        // South-east without modifiers only grows the box.
+        assert_eq!(resize_box(Handle::SouthEast, 10.0, 20.0, 100.0, 50.0, 10.0, 5.0, false, false),
+            (10.0, 20.0, 110.0, 55.0));
+        // North-west moves the origin and shrinks.
+        assert_eq!(resize_box(Handle::NorthWest, 10.0, 20.0, 100.0, 50.0, 10.0, 5.0, false, false),
+            (20.0, 25.0, 90.0, 45.0));
+        // Alt keeps the centre fixed.
+        assert_eq!(resize_box(Handle::SouthEast, 0.0, 0.0, 100.0, 50.0, 10.0, 10.0, true, false),
+            (-10.0, -10.0, 120.0, 70.0));
+        // Shift keeps the 2:1 ratio on a corner drag.
+        let (x, y, width, height) = resize_box(Handle::SouthEast, 0.0, 0.0, 100.0, 50.0, 50.0, 0.0, false, true);
+        assert_eq!((x, y), (0.0, 0.0));
+        assert!((width / height - 2.0).abs() < 0.001, "{width}x{height}");
+        assert_eq!(width, 150.0);
+        // A box never collapses below one pixel.
+        let (_, _, width, height) = resize_box(Handle::SouthEast, 0.0, 0.0, 100.0, 50.0, -500.0, -500.0, false, false);
+        assert_eq!((width, height), (1.0, 1.0));
+    }
+
+    #[test]
+    fn rotation_zones_cover_the_top_handle_and_corners() {
+        assert_eq!(rotation_zone(50.0, -20.0, 100.0, 40.0), Some((50.0, 20.0)));
+        assert_eq!(rotation_zone(-8.0, -8.0, 100.0, 40.0), Some((50.0, 20.0)));
+        assert_eq!(rotation_zone(108.0, 48.0, 100.0, 40.0), Some((50.0, 20.0)));
+        // Inside the box the resize handles win.
+        assert_eq!(rotation_zone(5.0, 5.0, 100.0, 40.0), None);
+        assert_eq!(rotation_zone(50.0, -60.0, 100.0, 40.0), None);
+    }
+
+    #[test]
+    fn outlined_text_rasters_like_text_elements() {
+        let mut document = Document::new(420.0, 160.0);
+        let mut node = Node::text(20.0, 40.0, "Hello VOO 123");
+        node.extra.insert("fontSize".into(), serde_json::json!(28.0));
+        document.add(node);
+        let measurer = crate::text_measure::TextMeasurer::new();
+        let plain = document_to_svg_with(&document, &[], Some(&measurer));
+        let outlined = document_to_svg_with_text(&document, &[], Some(&measurer), true);
+        assert!(outlined.contains("<path"), "{outlined}");
+        assert!(!outlined.contains("<text"), "{outlined}");
+        let render = |svg: &str| -> Vec<u8> {
+            let mut options = resvg::usvg::Options::default();
+            *options.fontdb_mut() = measurer.database().clone();
+            let tree = resvg::usvg::Tree::from_str(svg, &options).unwrap();
+            let mut pixmap = resvg::tiny_skia::Pixmap::new(420, 160).unwrap();
+            resvg::render(&tree, resvg::tiny_skia::Transform::identity(), &mut pixmap.as_mut());
+            pixmap.data().to_vec()
+        };
+        let (a, b) = (render(&plain), render(&outlined));
+        let (mut total, mut differing) = (0usize, 0usize);
+        for (pa, pb) in a.chunks(4).zip(b.chunks(4)) {
+            if pa[3] != 0 || pb[3] != 0 { total += 1; }
+            let delta = pa.iter().zip(pb).map(|(x, y)| (*x as i32 - *y as i32).abs()).max().unwrap_or(0);
+            if delta > 8 { differing += 1; }
+        }
+        assert!(total > 100, "text painted nothing");
+        assert!(differing * 100 < total * 2, "{differing}/{total} pixels differ");
+    }
+
+    #[test]
+    fn outlined_png_matches_text_rendering_on_an_example() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/examples/form-poster.voo");
+        let project = crate::voo::Project::open(path).unwrap();
+        let measurer = crate::text_measure::TextMeasurer::new();
+        let plain_svg = document_to_svg_with(&project.document, &project.assets, Some(&measurer));
+        let outlined_png = document_to_png(&project.document, &project.assets, 1.0).unwrap();
+        let mut options = resvg::usvg::Options::default();
+        *options.fontdb_mut() = measurer.database().clone();
+        let tree = resvg::usvg::Tree::from_str(&plain_svg, &options).unwrap();
+        let width = project.document.width.round().max(1.0) as u32;
+        let height = project.document.height.round().max(1.0) as u32;
+        let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height).unwrap();
+        resvg::render(&tree, resvg::tiny_skia::Transform::identity(), &mut pixmap.as_mut());
+        let outlined = image::load_from_memory(&outlined_png).unwrap().to_rgba8();
+        let (mut total, mut differing) = (0usize, 0usize);
+        let (mut a_bbox, mut b_bbox, mut d_bbox) = ([usize::MAX, usize::MAX, 0, 0], [usize::MAX, usize::MAX, 0, 0], [usize::MAX, usize::MAX, 0, 0]);
+        fn grow(bbox: &mut [usize; 4], x: usize, y: usize) {
+            bbox[0] = bbox[0].min(x); bbox[1] = bbox[1].min(y); bbox[2] = bbox[2].max(x); bbox[3] = bbox[3].max(y);
+        }
+        let width = width as usize;
+        let data_a = pixmap.data();
+        let data_b = outlined.as_raw();
+        for i in 0..data_a.len() / 4 {
+            let (x, y) = (i % width, i / width);
+            let pa = &data_a[i * 4..i * 4 + 4];
+            let pb = &data_b[i * 4..i * 4 + 4];
+            if pa[3] != 0 || pb[3] != 0 { total += 1; }
+            if pa[3] != 0 { grow(&mut a_bbox, x, y); }
+            if pb[3] != 0 { grow(&mut b_bbox, x, y); }
+            let delta = pa.iter().zip(pb).map(|(x, y)| (*x as i32 - *y as i32).abs()).max().unwrap_or(0);
+            if delta > 8 { differing += 1; grow(&mut d_bbox, x, y); }
+        }
+        eprintln!("outlined text: {differing}/{total} pixels differ (diff bbox {d_bbox:?})");
+        assert!(total > 1000, "the example painted nothing");
+        assert!(differing * 100 < total * 2, "{differing}/{total} pixels differ");
+    }
+
+    #[test]
+    fn click_selection_matches_toggle_rules() {
+        let mut selected = vec!["a".to_string()];
+        // A plain click on a selected layer keeps the whole selection.
+        click_selection(&mut selected, Some("a"), false);
+        assert_eq!(selected, vec!["a".to_string()]);
+        click_selection(&mut selected, Some("b"), false);
+        assert_eq!(selected, vec!["b".to_string()]);
+        click_selection(&mut selected, Some("c"), true);
+        assert_eq!(selected, vec!["b".to_string(), "c".to_string()]);
+        click_selection(&mut selected, Some("b"), true);
+        assert_eq!(selected, vec!["c".to_string()]);
+        // Shift on empty space keeps the selection; a plain press clears it.
+        click_selection(&mut selected, None, true);
+        assert_eq!(selected, vec!["c".to_string()]);
+        click_selection(&mut selected, None, false);
+        assert!(selected.is_empty());
+    }
+
+    #[test]
+    fn alt_deep_click_cycles_through_the_hit_stack() {
+        let stack = vec!["top".to_string(), "middle".to_string(), "bottom".to_string()];
+        assert_eq!(cycle_hit_stack(&stack, &[]), Some("top".to_string()));
+        assert_eq!(cycle_hit_stack(&stack, &["top".to_string()]), Some("middle".to_string()));
+        assert_eq!(cycle_hit_stack(&stack, &["middle".to_string()]), Some("bottom".to_string()));
+        assert_eq!(cycle_hit_stack(&stack, &["bottom".to_string()]), Some("top".to_string()));
+        // A selection outside the stack starts at the top again.
+        assert_eq!(cycle_hit_stack(&stack, &["elsewhere".to_string()]), Some("top".to_string()));
+        assert_eq!(cycle_hit_stack(&[], &[]), None);
+    }
+
+    #[test]
+    fn alt_hover_measures_the_selection_against_the_hovered_layer() {
+        let mut document = Document::new(400.0, 300.0);
+        let selected = document.add(Node::rect(10.0, 10.0, 100.0, 100.0));
+        let hovered = document.add(Node::rect(140.0, 10.0, 50.0, 100.0));
+        let selection = vec![selected.clone()];
+
+        let measures = hover_measure(&document, &selection, Some(&hovered));
+        assert_eq!(measures.len(), 1, "{measures:?}");
+        let gap = measures[0];
+        assert!(gap.horizontal);
+        assert_eq!((gap.from, gap.to, gap.gap), (110.0, 140.0, 30.0));
+
+        // Hovering the selection itself measures nothing, and so does empty space.
+        assert!(hover_measure(&document, &selection, Some(&selected)).is_empty());
+        assert!(hover_measure(&document, &selection, None).is_empty());
+    }
+
+    #[test]
+    fn alt_hover_measures_the_box_a_rotated_layer_paints() {
+        let mut document = Document::new(400.0, 300.0);
+        let selected = document.add(Node::rect(10.0, 10.0, 100.0, 20.0));
+        document.set_rotation(&selected, 90.0).unwrap();
+        let hovered = document.add(Node::rect(100.0, 10.0, 50.0, 100.0));
+        let selection = vec![selected];
+
+        // A quarter turn keeps the centre (60, 20) and paints 20 wide by 100
+        // tall, so the gap starts at its right edge 70, not at the stored 110.
+        let measures = hover_measure(&document, &selection, Some(&hovered));
+        assert_eq!(measures.len(), 1, "{measures:?}");
+        let gap = measures[0];
+        assert!(gap.horizontal);
+        assert_eq!((gap.from, gap.to, gap.gap), (70.0, 100.0, 30.0));
+    }
+
+    #[test]
+    fn bench_phases_split_into_quarters() {
+        assert_eq!(bench_phase(0, 120), "settle");
+        assert_eq!(bench_phase(29, 120), "settle");
+        assert_eq!(bench_phase(30, 120), "pan");
+        assert_eq!(bench_phase(59, 120), "pan");
+        assert_eq!(bench_phase(60, 120), "zoom");
+        assert_eq!(bench_phase(89, 120), "zoom");
+        assert_eq!(bench_phase(90, 120), "after");
+        assert_eq!(bench_phase(119, 120), "after");
+    }
+
+    #[test]
+    fn bench_summary_reports_median_and_p95() {
+        let intervals: Vec<(String, f64)> = (0..100).map(|i| ("pan".to_string(), i as f64)).collect();
+        let summary = bench_summary(&intervals, "pan");
+        assert_eq!(summary["frames"], 100);
+        assert_eq!(summary["medianMs"], 50.0);
+        assert_eq!(summary["p95Ms"], 94.0);
+        assert_eq!(summary["minMs"], 0.0);
+        assert_eq!(summary["maxMs"], 99.0);
+        assert_eq!(bench_summary(&intervals, "zoom")["frames"], 0);
+    }
+
+    fn open_field(cx: &mut gpui::VisualTestContext, view: &gpui::Entity<EditorView>, field: Field, value: &str) {
+        cx.update(|window, app| view.update(app, |view, cx| view.begin_field(field, value.to_owned(), window, cx)));
+        cx.run_until_parked();
+    }
+
+    fn field_draft(cx: &mut gpui::VisualTestContext, view: &gpui::Entity<EditorView>) -> String {
+        view.update(cx, |view, _| view.field_draft.clone())
+    }
+
+    fn width_of_selected(view: &EditorView) -> f32 {
+        let id = &view.selected[0];
+        view.history.document().nodes.iter().find(|node| &node.id == id).unwrap().width
+    }
+
+    fn selected_node_width(cx: &mut gpui::VisualTestContext, view: &gpui::Entity<EditorView>) -> f32 {
+        view.update(cx, |view, _| {
+            assert_eq!(view.selected.len(), 1);
+            width_of_selected(view)
+        })
+    }
+
+    #[gpui::test]
+    fn field_typing_replaces_the_selected_value_once(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        cx.simulate_keystrokes("r");
+        assert!((selected_node_width(cx, &view) - 180.0).abs() < 0.01);
+
+        open_field(cx, &view, Field::W, "180");
+        cx.simulate_keystrokes("ctrl-a");
+        view.update(cx, |view, _| {
+            assert_eq!(view.selected.len(), 1);
+            assert_eq!((view.text_anchor, view.text_caret), (0, 3));
+        });
+        cx.simulate_keystrokes("2 3 7");
+        assert_eq!(field_draft(cx, &view), "237");
+
+        cx.simulate_keystrokes("enter");
+        view.update(cx, |view, _| {
+            assert!(view.editing_field.is_none());
+            assert!((width_of_selected(view) - 237.0).abs() < 0.01);
+            assert!(view.history.undo());
+            assert!((width_of_selected(view) - 180.0).abs() < 0.01);
+            assert!(view.history.redo());
+            assert!((width_of_selected(view) - 237.0).abs() < 0.01);
+        });
+    }
+
+    #[gpui::test]
+    fn field_keeps_repeated_digits_and_edits_at_the_caret(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        cx.simulate_keystrokes("r");
+        open_field(cx, &view, Field::W, "180");
+        cx.simulate_keystrokes("ctrl-a 2 2 2");
+        assert_eq!(field_draft(cx, &view), "222");
+        cx.simulate_keystrokes("left backspace");
+        assert_eq!(field_draft(cx, &view), "22");
+        cx.simulate_keystrokes("home delete");
+        assert_eq!(field_draft(cx, &view), "2");
+        cx.simulate_keystrokes("end 9");
+        assert_eq!(field_draft(cx, &view), "29");
+        cx.simulate_keystrokes("shift-left shift-left 7");
+        assert_eq!(field_draft(cx, &view), "7");
+        cx.simulate_keystrokes("escape");
+        assert!((selected_node_width(cx, &view) - 180.0).abs() < 0.01);
+    }
+
+    #[gpui::test]
+    fn field_paste_inserts_text_once(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        cx.simulate_keystrokes("r");
+        let nodes = view.update(cx, |view, _| view.history.document().nodes.len());
+        view.update(cx, |_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("55.25".into())));
+        open_field(cx, &view, Field::W, "180");
+        cx.simulate_keystrokes("ctrl-a ctrl-v");
+        assert_eq!(field_draft(cx, &view), "55.25");
+        view.update(cx, |view, _| assert_eq!(view.history.document().nodes.len(), nodes));
+        cx.simulate_keystrokes("enter");
+        assert!((selected_node_width(cx, &view) - 55.25).abs() < 0.01);
+    }
+
+    #[gpui::test]
+    fn field_commit_is_one_step_and_escape_cancels(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        cx.simulate_keystrokes("r");
+        let x0 = view.update(cx, |view, _| {
+            let id = &view.selected[0];
+            view.history.document().nodes.iter().find(|node| &node.id == id).unwrap().x
+        });
+        open_field(cx, &view, Field::X, "0");
+        cx.simulate_keystrokes("ctrl-a 9 escape");
+        view.update(cx, |view, _| {
+            assert!(view.editing_field.is_none());
+            let id = &view.selected[0];
+            let x = view.history.document().nodes.iter().find(|node| &node.id == id).unwrap().x;
+            assert!((x - x0).abs() < 0.01);
+        });
+
+        open_field(cx, &view, Field::X, "0");
+        cx.simulate_keystrokes("ctrl-a - 2 2 . 5");
+        assert_eq!(field_draft(cx, &view), "-22.5");
+        cx.simulate_keystrokes("enter");
+        view.update(cx, |view, _| {
+            assert!(view.editing_field.is_none());
+            let id = &view.selected[0];
+            let x = view.history.document().nodes.iter().find(|node| &node.id == id).unwrap().x;
+            assert!((x - -22.5).abs() < 0.01);
+            assert!(view.history.undo());
+            let x = view.history.document().nodes.iter().find(|node| &node.id == id).unwrap().x;
+            assert!((x - x0).abs() < 0.01);
+            assert!(view.history.redo());
+            let x = view.history.document().nodes.iter().find(|node| &node.id == id).unwrap().x;
+            assert!((x - -22.5).abs() < 0.01);
+        });
+    }
+
+    #[gpui::test]
+    fn field_blur_commits_once(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        cx.simulate_keystrokes("r");
+        open_field(cx, &view, Field::W, "180");
+        cx.simulate_keystrokes("ctrl-a 2 3 7");
+        cx.simulate_click(point(px(2.0), px(2.0)), gpui::Modifiers::default());
+        view.update(cx, |view, _| {
+            assert!(view.editing_field.is_none());
+            assert!((width_of_selected(view) - 237.0).abs() < 0.01);
+            assert!(view.history.undo());
+            assert!((width_of_selected(view) - 180.0).abs() < 0.01);
+            assert!(view.history.redo());
+            assert!((width_of_selected(view) - 237.0).abs() < 0.01);
+        });
+    }
+
+    #[gpui::test]
+    fn field_shortcuts_do_not_reach_the_canvas(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        cx.simulate_keystrokes("r");
+        let nodes = view.update(cx, |view, _| view.history.document().nodes.len());
+        open_field(cx, &view, Field::W, "180");
+        view.update(cx, |view, _| eprintln!("DEBUG after open: editing={:?} anchor={} caret={} draft={:?}", view.editing_field.is_some(), view.text_anchor, view.text_caret, view.field_draft));
+        cx.simulate_keystrokes("ctrl-a");
+        view.update(cx, |view, _| {
+            eprintln!("DEBUG after ctrl-a: editing={:?} anchor={} caret={} draft={:?} selected={:?}", view.editing_field.is_some(), view.text_anchor, view.text_caret, view.field_draft, view.selected);
+            assert_eq!(view.selected.len(), 1);
+            assert_eq!((view.text_anchor, view.text_caret), (0, 3));
+        });
+        cx.simulate_keystrokes("r");
+        view.update(cx, |view, _| {
+            assert_eq!(view.history.document().nodes.len(), nodes);
+            assert_eq!(view.field_draft, "r");
+        });
+        view.update(cx, |_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("55.25".into())));
+        cx.simulate_keystrokes("ctrl-a ctrl-v");
+        view.update(cx, |view, _| {
+            assert_eq!(view.field_draft, "55.25");
+            assert_eq!(view.history.document().nodes.len(), nodes);
+        });
+        cx.simulate_keystrokes("?");
+        view.update(cx, |view, _| {
+            assert!(!view.palette_open);
+            assert_eq!(view.field_draft, "55.25?");
+        });
+        cx.simulate_keystrokes("escape");
+    }
+
+    #[gpui::test]
+    fn field_ime_composition_owns_keys(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        cx.simulate_keystrokes("r");
+        open_field(cx, &view, Field::OverrideText, "旧");
+        cx.update(|window, app| view.update(app, |view, cx| {
+            use gpui::EntityInputHandler;
+            view.replace_and_mark_text_in_range(None, "に", Some(1..1), window, cx);
+            assert_eq!(view.field_draft, "旧に");
+            assert_eq!(view.marked_range, Some(3..6));
+            assert_eq!((view.text_anchor, view.text_caret), (6, 6));
+        }));
+        let selection = view.update(cx, |view, _| (view.text_anchor, view.text_caret));
+        cx.simulate_keystrokes("ctrl-a");
+        view.update(cx, |view, _| {
+            assert_eq!((view.text_anchor, view.text_caret), selection);
+            assert!(view.editing_field.is_some());
+        });
+        cx.simulate_keystrokes("enter");
+        view.update(cx, |view, _| {
+            assert!(view.editing_field.is_some());
+            assert_eq!(view.field_draft, "旧に");
+        });
+        cx.update(|window, app| view.update(app, |view, cx| {
+            use gpui::EntityInputHandler;
+            view.replace_text_in_range(None, "本", window, cx);
+            assert_eq!(view.field_draft, "旧本");
+            assert!(view.marked_range.is_none());
+        }));
+        cx.simulate_keystrokes("escape");
+        view.update(cx, |view, _| assert!(view.editing_field.is_none()));
     }
 }

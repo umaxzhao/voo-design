@@ -84,6 +84,9 @@ const SCENE_RAIL_MIN_WIDTH = 640;
  *   measured engine stage has a different width.
  *   `reserveBothPanels` keeps both side bands clear when both panels are shown
  *   in a narrow editor.
+ *   `commentsOpen` swaps the compact rails for the comments inspector's
+ *   full column: only that side stops being a pill, so the Layers rail and
+ *   its inset stay in place.
  * @returns {{ wide: boolean, insets: { left: number, right: number, top: number, bottom: number } }}
  *   `wide`: both panel columns fit at this width. It remains false when the
  *   caller reserves both panels explicitly in a narrower stage.
@@ -96,6 +99,7 @@ export function editorPanelLayout({
   panelWide,
   reserveBothPanels = false,
   compactRail = false,
+  commentsOpen = false,
 }) {
   const width = Number(stageWidth) || 0;
   const vertical = {
@@ -105,13 +109,25 @@ export function editorPanelLayout({
   // Both panels are slim rails at the stage edges: nothing to reserve for a
   // full inspector, so the artboard keeps the middle of the stage.
   if (compactRail) {
+    if (!commentsOpen) {
+      return {
+        wide: false,
+        insets: {
+          left: COMPACT_RAIL_INSET,
+          right: COMPACT_RAIL_INSET,
+          ...vertical,
+        },
+      };
+    }
+    // The comments drawer replaces the inspector with a pinned column while
+    // Layers keeps its pill. Reserve the column on the inspector's side only;
+    // the add-canvas allowance stays beside the artboard on the right.
+    const inspector = EDITOR_PANEL_INSET + ADD_CANVAS_ALLOWANCE;
     return {
       wide: false,
-      insets: {
-        left: COMPACT_RAIL_INSET,
-        right: COMPACT_RAIL_INSET,
-        ...vertical,
-      },
+      insets: swapped
+        ? { left: inspector, right: COMPACT_RAIL_INSET, ...vertical }
+        : { left: COMPACT_RAIL_INSET, right: inspector, ...vertical },
     };
   }
   const wide =
@@ -154,8 +170,8 @@ export function editorPanelVisibility({
   historyOpen,
   compactRail = false,
 }) {
-  // In the 641–1023px rail band both panels sit at the stage edges as slim
-  // bars, so they never compete for the same column.
+  // In the tablet rail band (769–1023px) both panels sit at the stage edges
+  // as slim bars, so they never compete for the same column.
   const singlePanelColumn = !multi && !wide && !compactRail;
   const layersPanelShown =
     (wideLayersRail &&
@@ -201,6 +217,7 @@ export function editorPageFitInsets({
   swapped = false,
   panelWide,
   compactRail = false,
+  commentsOpen = false,
   layersPanelShown = false,
   propertiesOpen = false,
   historyOpen = false,
@@ -212,6 +229,7 @@ export function editorPageFitInsets({
     swapped,
     panelWide,
     compactRail,
+    commentsOpen,
     reserveBothPanels: shouldReserveBothPanelInsets({
       layersPanelShown,
       propertiesOpen,

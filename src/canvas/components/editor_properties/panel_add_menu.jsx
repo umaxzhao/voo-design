@@ -6,8 +6,13 @@
  */
 
 import PropTypes from "prop-types";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../use_i18n.js";
+import {
+  closeMenuOnEscape,
+  closeMenuOnTab,
+  moveEditorMenuFocus,
+} from "../editor_menu_navigation.js";
 import { sectionRowClass } from "./property_section.jsx";
 
 const ITEM_CLASS =
@@ -16,10 +21,23 @@ const ITEM_CLASS =
 export default function PanelAddMenu({ items, defaultOpen = false }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(defaultOpen);
+  const triggerRef = useRef(null);
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    // Keyboard users opening the menu land on its first entry instead of
+    // having to Tab into the list.
+    menuRef.current
+      ?.querySelector('[role="menuitem"]:not(:disabled)')
+      ?.focus({ preventScroll: true });
+  }, [open]);
+
   if (items.length === 0) return null;
   return (
     <div className="mt-2.5 pt-2.5" data-testid="properties-add-menu">
       <button
+        ref={triggerRef}
         type="button"
         aria-expanded={open}
         data-inspector-control="action"
@@ -33,10 +51,19 @@ export default function PanelAddMenu({ items, defaultOpen = false }) {
       </button>
       {open ? (
         <div
+          ref={menuRef}
           role="menu"
           className="mt-1 rounded-xl bg-neutral-900 p-1"
           onKeyDown={(event) => {
-            if (event.key === "Escape") setOpen(false);
+            // Arrows stay inside the menu; Escape closes and returns focus;
+            // Tab closes and lets the browser's Tab move continue from the
+            // trigger instead of walking out of an open menu.
+            if (moveEditorMenuFocus(event, menuRef.current)) return;
+            const close = {
+              onClose: () => setOpen(false),
+              returnFocusTo: triggerRef.current,
+            };
+            closeMenuOnEscape(event, close) || closeMenuOnTab(event, close);
           }}
         >
           {items.map((item) => (
@@ -49,6 +76,9 @@ export default function PanelAddMenu({ items, defaultOpen = false }) {
               onClick={() => {
                 setOpen(false);
                 item.onSelect();
+                // A choice unmounts the menu; hand focus back instead of
+                // dropping it on <body>.
+                triggerRef.current?.focus?.({ preventScroll: true });
               }}
             >
               {item.label}

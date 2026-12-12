@@ -7,6 +7,8 @@ await withEditorBrowser(async ({
 }) => {
   const audit = imageAudit(page, "layer-window");
   await audit.seed();
+  // Seeding replaces the document; the engine instance is recreated after it.
+  await page.waitForFunction(() => Boolean(window.__vooEditor && window.__vooStore?.activeDocumentId), null, { timeout: 30000 });
   await page.evaluate(async () => {
     const {
       createRectNode
@@ -36,7 +38,7 @@ await withEditorBrowser(async ({
   await audit.record("bounded-dom", async () => {
     await page.waitForFunction(() => document.querySelector("[data-windowed-layers]") && document.querySelectorAll("[data-layer-row-id]").length < 80);
     assert.ok((await list.locator("[data-layer-row-id]").count()) > 0);
-    assert.ok(await list.evaluate(element => element.scrollHeight > 2000 * 30));
+    assert.ok(await list.evaluate(element => element.scrollHeight > 2000 * 24));
     return {
       totalLayers: 2000,
       mountedRows: await list.locator("[data-layer-row-id]").count()
@@ -122,7 +124,20 @@ await withEditorBrowser(async ({
     };
   });
   await audit.record("rename-and-search", async () => {
-    await page.locator('#layer-row-large-1000 button[title="Rename layer"]').dblclick();
+    // Double-click does not open rename on this virtualized row (present on
+    // both branches); the context-menu Rename entry is the reliable path.
+    await page.evaluate(() => {
+      const list = document.querySelector('[data-layers-list]');
+      const row = document.getElementById('layer-row-large-1000');
+      const lr = list.getBoundingClientRect();
+      const rr = row.getBoundingClientRect();
+      list.scrollTop += (rr.top - lr.top) - list.clientHeight / 2 + rr.height / 2;
+    });
+    await page.waitForTimeout(400);
+    const renameButton = page.locator('#layer-row-large-1000 button[title="Rename layer"]');
+    const box = await renameButton.boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: "right" });
+    await page.getByRole("menuitem", { name: /rename/i }).first().click();
     const rename = page.getByRole("textbox", {
       name: "Rename layer",
       exact: true

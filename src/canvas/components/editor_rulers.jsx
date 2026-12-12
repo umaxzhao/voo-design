@@ -18,7 +18,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { Eye, EyeOff } from "lucide-react";
 import {
   GUIDE_HIT_SLOP,
   GUIDE_TYPES,
@@ -495,50 +494,8 @@ EditorRulers.propTypes = {
 };
 
 /**
- * Canvas view-aid toggles. Rendered as a group INSIDE the single bottom
- * toolbar (EditorZoom) — never as a second floating bar. The ruler toggle
- * lives in EditorZoom's More menu, not here.
+ * Canvas rulers and draggable guides.
  *
- * Guides are a persisted setting, so the eye button is a tri-state readout of
- * the same value the pointer handlers read.
+ * The former view-aid eye toggle lived here; guides are toggled from the
+ * zoom cluster's More menu instead.
  */
-export function EditorCanvasAids({
-  showGuides = true,
-  onToggleGuides = null,
-  t = null,
-}) {
-  const buttonClass = (active) =>
-    `flex h-7 w-7 items-center justify-center rounded-lg outline-none transition-opacity hover:opacity-60 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
-      active ? "text-black" : "text-black/35"
-    }`;
-  return (
-    <div
-      data-testid="editor-canvas-aids"
-      role="group"
-      aria-label={label(t, "editor.guides.show", "Canvas aids")}
-      className="flex items-center gap-0.5"
-    >
-      <button
-        type="button"
-        data-testid="editor-toggle-guides"
-        onClick={onToggleGuides}
-        title={label(
-          t,
-          showGuides ? "editor.guides.hide" : "editor.guides.show",
-          showGuides ? "Hide guides" : "Show guides",
-        )}
-        aria-label={label(t, "editor.guides.toggle", "Show/hide guides")}
-        aria-pressed={Boolean(showGuides)}
-        className={buttonClass(showGuides)}
-      >
-        {showGuides ? <Eye size={13} /> : <EyeOff size={13} />}
-      </button>
-    </div>
-  );
-}
-
-EditorCanvasAids.propTypes = {
-  showGuides: PropTypes.bool,
-  onToggleGuides: PropTypes.func,
-  t: PropTypes.func,
-};

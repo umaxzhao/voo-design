@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { getSetting, setSetting } from "../../shared/settings.js";
 import { AGENT_SETTING } from "../agent/agent-settings.js";
+import { getActiveBotModel, setActiveBotModel } from "../agent/agent-model-selection.js";
 import { DEFAULT_AGENT_MODEL } from "../../shared/agent-defaults.js";
 import { useI18n } from "../use_i18n.js";
 import { useLocalService } from "./agent-panel/use_local_service.js";
@@ -69,7 +70,7 @@ export default function SettingsLocalCliAgents() {
   const [expandedId, setExpandedId] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [activeModel, setActiveModel] = useState(
-    () => getSetting(AGENT_SETTING.MODEL, "") || DEFAULT_AGENT_MODEL,
+    () => getActiveBotModel() || DEFAULT_AGENT_MODEL,
   );
   const [customPaths, setCustomPaths] = useState(() => {
     const map = {};
@@ -105,7 +106,7 @@ export default function SettingsLocalCliAgents() {
 
   const handleSetDefault = (item) => {
     setActiveModel(item.defaultModel);
-    setSetting(AGENT_SETTING.MODEL, item.defaultModel);
+    void setActiveBotModel(item.defaultModel);
     if (disabledIds.includes(item.id)) {
       toggleEnabled(item.id, true);
     }

@@ -5,8 +5,10 @@ import EditorLayerName from "./editor_layer_name.jsx";
 import EditorLayerLocks from "./editor_layer_locks.jsx";
 import EditorLayerSublists from "./editor_layer_sublists.jsx";
 import { layerIndentPx } from "./editor_layer_indent.js";
+import { layerRowDoubleClickAction } from "./editor_canvas_tree_nav.js";
 import { layerPanelModelType } from "./editor_layers_contract.js";
 import { layerRowType } from "./editor_layers_contract.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 export default function EditorLayerRow({
   model,
   row
@@ -32,7 +34,12 @@ export default function EditorLayerRow({
     toggleGroupCollapse,
     activeCanvasId,
     t,
-    onToggle
+    onToggle,
+    pickRow,
+    onSelect,
+    onEnterGroup,
+    setRenamingId,
+    cancelRenameRef
   } = model;
   const {
     node: object,
@@ -56,6 +63,7 @@ export default function EditorLayerRow({
       role="treeitem"
       id={`layer-row-${object.id}`}
       aria-selected={rowSelected}
+      aria-label={object.name || undefined}
       {...draggable ? {
         "data-layer-row": true,
         "aria-keyshortcuts": "Meta+BracketRight Meta+BracketLeft Control+BracketRight Control+BracketLeft",
@@ -78,6 +86,9 @@ export default function EditorLayerRow({
       onContextMenu={event => {
         event.preventDefault();
         event.stopPropagation();
+        // Figma selects the row you right-click when it is not already part
+        // of the selection; a multi-selection keeps its members.
+        if (!rowSelected) onSelect?.(index);
         setContextMenu({
           x: Math.min(event.clientX, window.innerWidth - 176),
           y: Math.min(event.clientY, window.innerHeight - 132),
@@ -117,7 +128,30 @@ export default function EditorLayerRow({
             max: dragUnits.length
           } : undefined
         }) : undefined}
-        className={`group/layer relative flex min-h-8 select-none items-center gap-1.5 rounded-lg py-1 transition-colors ${dragId === object.id ? "opacity-40 " : ""}${
+        onClick={(event) => {
+          // The row body is a selection target too, not just its name and
+          // thumbnail. Buttons (eye, lock, rename) own their own clicks.
+          if (event.target.closest?.("button, input, textarea, select, [data-no-drag]")) return;
+          pickRow?.(object, index, event);
+        }}
+        onDoubleClick={(event) => {
+          // The name button renames (or opens an instance) on its own and
+          // stops the event; here the row body drills into a container or
+          // starts a rename for a plain layer.
+          if (event.target.closest?.("button, input, textarea, select, [data-no-drag]")) return;
+          const action = layerRowDoubleClickAction({
+            node: object,
+            onEnterGroup,
+            onStartRename: (id) => {
+              cancelRenameRef.current = false;
+              setRenamingId(id);
+            }
+          });
+          if (!action) return;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+        className={`group/layer relative flex h-8 select-none items-center gap-1.5 overflow-visible rounded-lg py-1 transition-colors ${dragId === object.id ? "opacity-40 " : ""}${
         overId === object.id ? "bg-[#a7ffd4]/15 text-neutral-100" : rowSelected ? "bg-neutral-800 text-neutral-100 shadow-[inset_2px_0_0_#a7ffd4]" : "bg-transparent text-neutral-300 hover:bg-white/[0.06]"} ${draggable ? (dragId ? "touch-none " : "touch-pan-y ") + "cursor-default" : ""}`}
         style={{
           paddingLeft: layerIndentPx(depth),
@@ -160,26 +194,28 @@ export default function EditorLayerRow({
           model={model}
           row={row}
         />
-        <button
-          type="button"
-          data-no-drag
-          onClick={() => onToggle(index)}
-          aria-label={t(object.visible ? "editor.hide" : "editor.show")}
-          title={t(object.visible ? "editor.hide" : "editor.show")}
-          className="-mx-1 -my-1 flex h-7 w-6 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100 disabled:cursor-default disabled:opacity-35"
-        >
-          {object.visible ? (
-            <IconEye
-              size={13}
-              className={`transition-opacity ${rowSelected ? "opacity-100" : "opacity-0 group-hover/layer:opacity-100"}`}
-            />
-          ) : (
-            <IconEyeOff
-              size={13}
-              className="text-neutral-400 opacity-85 group-hover/layer:opacity-100"
-            />
-          )}
-        </button>
+        <EditorTooltip title={t(object.visible ? "editor.hide" : "editor.show")} className="shrink-0">
+          <button
+            type="button"
+            data-no-drag
+            onClick={() => onToggle(index)}
+            aria-label={t(object.visible ? "editor.hide" : "editor.show")}
+            title={t(object.visible ? "editor.hide" : "editor.show")}
+            className={`-mx-1 flex h-7 w-6 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100 disabled:cursor-default disabled:opacity-35 ${object.visible && !rowSelected ? "invisible group-hover/layer:visible" : "visible"}`}
+          >
+            {object.visible ? (
+              <IconEye
+                size={13}
+                className={`transition-opacity ${rowSelected ? "opacity-100" : "opacity-0 group-hover/layer:opacity-100"}`}
+              />
+            ) : (
+              <IconEyeOff
+                size={13}
+                className="text-neutral-400 opacity-85 group-hover/layer:opacity-100"
+              />
+            )}
+          </button>
+        </EditorTooltip>
         {/* Lock buttons cluster: For group nodes, only show the master lock;
          For ordinary layers, master lock is visible on layer hover, and the 3 granular locks
          (transparency, pixels, position) fly out in an absolute floating toolbar without shifting the row layout. */}

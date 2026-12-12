@@ -34,7 +34,7 @@ await withEditorBrowser(async ({ page, tool }) => {
   const properties = page.getByTestId("editor-properties-panel");
   assert.ok((await panel.boundingBox()).x > (await properties.boundingBox()).x);
   assert.equal(await panel.getByRole("button", { name: /check design|检查设计/i }).count(), 0);
-  const edges = await panel.getByRole("listbox").evaluate(list => [
+  const edges = await panel.locator("[data-layers-list]").evaluate(list => [
     getComputedStyle(list.previousElementSibling).borderBottomWidth,
     getComputedStyle(list.nextElementSibling).borderTopWidth,
   ]);
@@ -93,7 +93,8 @@ await withEditorBrowser(async ({ page, tool }) => {
 
   const originalOrder = await page.evaluate(() => window.__vooEditor.getDocument().nodes.map(node => node.id));
   const source = await row("bottom").boundingBox(), destination = await row("top").boundingBox();
-  const dragStart = { x: source.x + source.width - 35, y: source.y + source.height / 2 };
+  // Grab the row body (its label), not the trailing visibility/lock controls.
+  const dragStart = { x: source.x + 80, y: source.y + source.height / 2 };
   await page.mouse.move(dragStart.x, dragStart.y); await page.mouse.down();
   await page.mouse.move(dragStart.x, destination.y + destination.height - 1, { steps: 8 });
   await settle(); await page.mouse.up(); await settle();

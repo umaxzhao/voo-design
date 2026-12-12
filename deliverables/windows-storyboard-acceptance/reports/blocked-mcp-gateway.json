@@ -1,0 +1,62 @@
+{
+  "status": "blocked_mcp_gateway_missing",
+  "recordedAt": "2026-12-09",
+  "host": {
+    "access": "existing helper /tmp/ubot-win/winrun.sh over SSH to 192.168.3.16",
+    "os": "Microsoft Windows 11 Pro 10.0.26100",
+    "powershell": "5.1.26100.10068",
+    "hostname": "Umax",
+    "node": "v24.22.3"
+  },
+  "appInstances": {
+    "mainInstalledApp": {
+      "pid": 21460,
+      "path": "C:\\Program Files\\VOO Design\\voo-design-tauri.exe",
+      "touched": false
+    },
+    "r6IsolatedInstance": {
+      "pid": 1120,
+      "path": "C:\\Data\\voo_build2\\src-tauri\\target\\release\\voo-design-tauri.exe",
+      "exeTimestamp": "2026-12-09T15:04:21",
+      "matchesR6InstallerTimestamp": true,
+      "webviewUserDataDir": "C:\\Data\\wv2_rc4\\EBWebView",
+      "cdpPort": 9225
+    }
+  },
+  "mcpGateway": {
+    "port8787Listening": false,
+    "bridgeWindowVooDesktopMcpGateway": false,
+    "vooDesktopKeys": ["platform", "isTauri", "workspace", "takePendingVooFiles", "version", "getHardwareInfo", "remoteServer", "windowControls", "localEngine", "localCli", "webImageGenerate", "webImageCancel", "onWebImageProgress", "onImportImage"],
+    "configFilesFound": [],
+    "searched": [
+      "C:\\Users\\root (recursive)",
+      "C:\\Users\\umaxz\\AppData\\Roaming",
+      "C:\\Data\\wv2_rc4"
+    ],
+    "sourceEvidence": "The r6 build source and the installed mcp-server.mjs / cli-bridge.mjs contain no mcp-gateway implementation; only i18n strings and the Settings UI stub (window.vooDesktop?.mcpGateway) exist. Neither external MCP bridge exposes storyboard_edit or clip_edit."
+  },
+  "acceptancePackage": {
+    "syncedTo": "C:\\Data\\deliverables\\windows-storyboard-acceptance\\r6-current",
+    "manifestOk": true,
+    "packageCheck": "package ok",
+    "protocolCheck": "PASS standalone protocol check: tool_calls, error feedback, timeout, report and redaction (fake model, not real evidence)"
+  },
+  "realModel": {
+    "provider": "VOO local engine http://127.0.0.1:1234/v1",
+    "model": "qwen4-35b-a3b-iq4xs",
+    "modelInstalled": true,
+    "probeBrief": "把第二镜头缩短、加叠化和中文字幕并导出",
+    "probeResult": "The model autonomously returned tool_calls: storyboard_edit {\"op\":\"read\"} (finish_reason tool_calls, HTTP 200).",
+    "record": "reports/qwen-tool-choice-probe.json"
+  },
+  "finalArtifacts": {
+    "mp4": false,
+    "srt": false
+  },
+  "blockingReason": "accept-storyboard.ps1 requires a running VOO MCP gateway at 8787 with write scope and an open Storyboard. The r6 isolated build exposes no mcpGateway bridge and no gateway is running, so the real-model acceptance cannot execute its tools. No tool plan was substituted and no success is claimed.",
+  "nextOptions": [
+    "Provide a VOO build that includes the MCP gateway bridge, or run the r6 installer in an isolated location that contains it.",
+    "Authorize an alternative real-model path: drive the app's built-in agent against an open Storyboard (same storyboard_edit/clip_edit bridge), or a test-only MCP proxy over the app's CDP port.",
+    "Provide an existing Storyboard project with shot videos so export can produce MP4/SRT."
+  ]
+}

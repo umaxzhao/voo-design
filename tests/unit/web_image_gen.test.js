@@ -10,7 +10,10 @@ describe("generateImageWeb", () => {
   it("distinguishes explicit editable design requests from image redesign prompts", () => {
     expect(webImage.isEditableWebDesignPrompt("帮我生成成设计")).toBe(true);
     expect(webImage.isEditableWebDesignPrompt("Rebuild as editable HTML")).toBe(true);
+    expect(webImage.isEditableWebDesignPrompt("把这张图片生成成设计稿，移动端票务首页")).toBe(true);
+    expect(webImage.isEditableWebDesignPrompt("生成一个可编辑的 SVG 矢量图标")).toBe(true);
     expect(webImage.isEditableWebDesignPrompt("帮我重新设计这张图片")).toBe(false);
+    expect(webImage.isEditableWebDesignPrompt("生成一张透明背景的宝箱图片")).toBe(false);
     expect(webImage.isEditableWebDesignPrompt("Make a website mockup image")).toBe(false);
   });
 

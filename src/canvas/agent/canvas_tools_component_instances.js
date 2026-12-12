@@ -46,8 +46,8 @@ export function setInstanceProperty(args = {}) {
   return { ok: true, instanceId, name, value: args.value };
 }
 
-export function setInstanceOverride(args = {}) {
-  const editor = requireEditor();
+export function setInstanceOverride(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const instanceId = requireId(args.instanceId, "instanceId");
   const patch = args.patch;
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) invalidArgs(`Invalid argument "patch": expected a plain object, got ${JSON.stringify(patch)}`);
@@ -132,8 +132,8 @@ export function setInstanceOverride(args = {}) {
   };
 }
 
-export function resetInstanceOverrides(args = {}) {
-  const editor = requireEditor();
+export function resetInstanceOverrides(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const instanceId = requireId(args.instanceId, "instanceId");
   const instance = requireInstance(editor, instanceId);
 
@@ -160,8 +160,8 @@ export function resetInstanceOverrides(args = {}) {
   return { ok: true, instanceId, layerId: instanceId };
 }
 
-export function swapInstance(args = {}) {
-  const editor = requireEditor();
+export function swapInstance(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const instanceId = requireId(args.instanceId, "instanceId");
   const componentId = requireId(args.componentId, "componentId");
   const instance = requireInstance(editor, instanceId);

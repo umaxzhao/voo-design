@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconClose } from "../../icons.jsx";
 import { useI18n } from "../../use_i18n.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 const actionClass =
   "min-h-9 rounded-lg px-3 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-40";
@@ -86,16 +87,18 @@ export default function PresentationExportDialog({
           >
             {t("presentation.export.title")}
           </h2>
-          <button
-            type="button"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4] disabled:opacity-40"
-            aria-label={t("presentation.export.close")}
-            title={t("presentation.export.close")}
-            disabled={busy}
-            onClick={onClose}
-          >
-            <IconClose size={15} />
-          </button>
+          <EditorTooltip title={t("presentation.export.close")} className="shrink-0">
+            <button
+              type="button"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4] disabled:opacity-40"
+              aria-label={t("presentation.export.close")}
+              title={t("presentation.export.close")}
+              disabled={busy}
+              onClick={onClose}
+            >
+              <IconClose size={15} />
+            </button>
+          </EditorTooltip>
         </header>
         {busy ? (
           <p role="status" className="text-[11px] text-neutral-400">
@@ -166,7 +169,6 @@ export default function PresentationExportDialog({
           <button
             type="button"
             className={`${actionClass} bg-white/[0.06] text-neutral-200 hover:bg-white/[0.12]`}
-            disabled={busy}
             onClick={onClose}
           >
             {t("presentation.export.cancel")}

@@ -8,8 +8,10 @@
  * work identically to Electron.
  */
 
-function tauriInvoke(cmd, args = {}) {
-  return window.__TAURI_INTERNALS__.invoke(cmd, args);
+import { createTauriLocalCli } from './tauri_local_cli.js';
+
+function tauriInvoke(cmd, args = {}, options) {
+  return window.__TAURI_INTERNALS__.invoke(cmd, args, options);
 }
 
 function detectPlatform() {
@@ -91,6 +93,9 @@ export function installTauriDesktopBridge() {
     },
     readFileBytes: async (filePath) => {
       const res = await tauriInvoke("workspace_read_file_bytes", { filePath });
+      if (res instanceof ArrayBuffer || ArrayBuffer.isView(res)) {
+        return { ok: true, bytes: new Uint8Array(res) };
+      }
       if (res?.ok && Array.isArray(res.bytes)) {
         return { ...res, bytes: new Uint8Array(res.bytes) };
       }
@@ -210,10 +215,38 @@ export function installTauriDesktopBridge() {
       windowControls: {
         supported: platform === "linux",
         minimize: () => tauriInvoke("plugin:window|minimize"),
-        toggleMaximize: () => tauriInvoke("plugin:window|toggle_maximize"),
+        // The command returns nothing, but useWindowControls only takes the
+        // state from { maximized }; returning the raw result left the title bar
+        // icon on its old label after every toggle.
+        toggleMaximize: async () => {
+          await tauriInvoke("plugin:window|toggle_maximize");
+          return { maximized: Boolean(await tauriInvoke("plugin:window|is_maximized")) };
+        },
         isMaximized: () => tauriInvoke("plugin:window|is_maximized"),
         close: () => tauriInvoke("plugin:window|close"),
-        onMaximizedChange: () => () => {},
+        // The window manager maximizes without the buttons (double-click on a
+        // drag region, a shortcut, tiling), and Tauri has no maximize event on
+        // the JS side here, so the resize event is the only signal. Re-read the
+        // state instead of inferring it from the size. A resize drag emits many
+        // events and every read is an async IPC round trip, so only the newest
+        // read may reach the handler: an older one resolving last would push a
+        // stale state back onto the title bar.
+        onMaximizedChange: (handler) => {
+          let latestRead = 0;
+          const onResize = () => {
+            const read = ++latestRead;
+            // The deferred call also turns a synchronous invoke failure into a
+            // rejection instead of an exception inside the resize listener.
+            Promise.resolve()
+              .then(() => tauriInvoke("plugin:window|is_maximized"))
+              .then((value) => {
+                if (read === latestRead) handler(Boolean(value));
+              })
+              .catch(() => {});
+          };
+          window.addEventListener("resize", onResize);
+          return () => window.removeEventListener("resize", onResize);
+        },
       },
       localEngine: {
         status: () => tauriInvoke("local_engine_status"),
@@ -228,7 +261,17 @@ export function installTauriDesktopBridge() {
         },
         setStorageDir: (modelsRoot) => setLocalEngineStorageDir(modelsRoot),
       },
-      localCli: {
+      mcpGateway: {
+        status: () => tauriInvoke("mcp_gateway_request", { op: "status" }),
+        setEnabled: (enabled) => tauriInvoke("mcp_gateway_request", { op: "setEnabled", arg: enabled }),
+        setPort: (port) => tauriInvoke("mcp_gateway_request", { op: "setPort", arg: port }),
+        setScope: (scope) => tauriInvoke("mcp_gateway_request", { op: "setScope", arg: scope }),
+        rotateToken: () => tauriInvoke("mcp_gateway_request", { op: "rotateToken" }),
+        clearAudit: () => tauriInvoke("mcp_gateway_request", { op: "clearAudit" }),
+        exportAudit: () => tauriInvoke("mcp_gateway_request", { op: "exportAudit" }),
+        checkCanvas: () => tauriInvoke("mcp_gateway_request", { op: "checkCanvas" }),
+      },
+      localCli: createTauriLocalCli(tauriInvoke, {
         checkAll: async () => {
           const raw = await tauriInvoke("cli_check_all");
           const map = raw?.results && typeof raw.results === "object" ? raw.results : raw || {};
@@ -292,7 +335,7 @@ export function installTauriDesktopBridge() {
             version: entry?.version ?? null,
           };
         },
-      },
+      }),
     };
   }
 
@@ -329,13 +372,44 @@ export function installTauriDesktopBridge() {
         const bytes = await tauriInvoke("read_file_bytes", { filePath });
         return new Uint8Array(bytes);
       },
-      writeFileBytes: (filePath, bytes) =>
-        tauriInvoke("write_file_bytes", {
-          filePath,
-          bytes: Array.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)),
-        }),
+      writeFileBytes: async (filePath, bytes, options = {}) => {
+        const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+        const chunkSize = options.chunkSize ?? 256 * 1024;
+        const id = await tauriInvoke("write_start", { filePath: String(filePath) });
+        try {
+          for (let offset = 0; offset < data.length; offset += chunkSize) {
+            if (options.signal?.aborted) throw Object.assign(new Error("write cancelled"), { code: "cancelled" });
+            await tauriInvoke(
+              "write_chunk",
+              data.subarray(offset, offset + chunkSize),
+              { headers: { "x-write-id": String(id) } },
+            );
+          }
+          return await tauriInvoke("write_finish", { id });
+        } catch (error) {
+          await tauriInvoke("write_abort", { id }).catch(() => {});
+          throw error;
+        }
+      },
       onMenuAction: () => () => {},
     };
+    // The native File menu is hidden on Linux/Windows, so its accelerators are
+    // not reliable. Deliver the same Save / Save As shortcuts from the WebView.
+    if (typeof window.addEventListener !== "function") return true;
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+        const key = String(event.key || "").toLowerCase();
+        let name = null;
+        if (key === "s") name = event.shiftKey ? "voo:file-save-as" : "voo:file-save";
+        else if (key === "o" && !event.shiftKey) name = "voo:file-open";
+        if (!name) return;
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent(name));
+      },
+      true,
+    );
   }
 
   return true;

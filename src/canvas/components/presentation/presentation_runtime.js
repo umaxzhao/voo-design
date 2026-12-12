@@ -11,6 +11,7 @@ import {
   getPresentationOwner,
   getPresentationPages,
 } from "../../presentation/presentation-document.js";
+import { yieldToMain } from "../../presentation/yield_to_main.js";
 
 export function readPresentationPage(store, pageId, engines, snapshots) {
   const live = engines?.get(pageId);
@@ -39,20 +40,27 @@ export function readPresentationPage(store, pageId, engines, snapshots) {
   return doc;
 }
 
-export function readPresentationDeck(store, ownerId, readPage) {
+export async function readPresentationDeck(store, ownerId, readPage) {
   const owner = getPresentationOwner(store.nodes, ownerId);
   if (!owner) throw new TypeError("Presentation is missing");
+  const pages = [];
+  // Each page clones/serialises a whole document. Yield between pages so a
+  // large deck does not monopolise the main thread while the canvas paints.
+  for (const page of getPresentationPages(store.nodes, owner.id)) {
+    pages.push({
+      id: page.id,
+      title: page.data?.label ?? page.data?.title ?? "",
+      notes: page.data?.presentationNotes ?? "",
+      doc: readPage(page.id),
+    });
+    await yieldToMain();
+  }
   return {
     ownerId: owner.id,
     title: owner.data.title ?? owner.data.label ?? "",
     width: owner.data.presentation.width,
     height: owner.data.presentation.height,
-    pages: getPresentationPages(store.nodes, owner.id).map((page) => ({
-      id: page.id,
-      title: page.data?.label ?? page.data?.title ?? "",
-      notes: page.data?.presentationNotes ?? "",
-      doc: readPage(page.id),
-    })),
+    pages,
   };
 }
 
@@ -74,12 +82,68 @@ async function pngPayload(canvas) {
   };
 }
 
+let imageWorkerPromise = null;
+const pendingImages = new Map();
+let nextImageRequest = 0;
+
+/** One module worker for every slide image; null when the platform lacks it. */
+function getImageWorker() {
+  if (imageWorkerPromise) return imageWorkerPromise;
+  imageWorkerPromise = Promise.resolve().then(() => {
+    if (
+      typeof Worker === "undefined" ||
+      typeof OffscreenCanvas === "undefined"
+    )
+      return null;
+    const worker = new Worker(
+      new URL("./presentation_image_worker.js", import.meta.url),
+      { type: "module" },
+    );
+    worker.onmessage = (event) => {
+      const entry = pendingImages.get(event.data?.id);
+      if (!entry) return;
+      pendingImages.delete(event.data.id);
+      if (event.data.error) entry.reject(new Error(event.data.error));
+      else
+        entry.resolve({
+          bytes: event.data.bytes,
+          mimeType: event.data.mimeType,
+          width: event.data.width,
+          height: event.data.height,
+        });
+    };
+    worker.onerror = (event) => {
+      const error = new Error(
+        event.message || "Presentation image worker failed",
+      );
+      for (const entry of pendingImages.values()) entry.reject(error);
+      pendingImages.clear();
+      worker.terminate();
+      imageWorkerPromise = null;
+    };
+    return worker;
+  });
+  return imageWorkerPromise;
+}
+
+/** Decode/draw/encode one image in the worker, or null when unsupported. */
+async function imageInWorker(src) {
+  const worker = await getImageWorker();
+  if (!worker) return null;
+  return new Promise((resolve, reject) => {
+    const id = ++nextImageRequest;
+    pendingImages.set(id, { resolve, reject });
+    worker.postMessage({ id, src });
+  });
+}
+
 export async function resolvePresentationImage(imageId) {
-  if (!/^(blob:|data:|https?:)/.test(imageId))
-    await useDesignStore.getState().hydrateImages([imageId]);
-  const src = useDesignStore.getState().images[imageId] ?? imageId;
+  const store = useDesignStore.getState();
+  const src = store.images[imageId] ?? imageId;
   if (typeof src !== "string" || !/^(blob:|data:|https?:)/.test(src))
-    throw new Error("Presentation image is missing");
+    throw new Error(`Presentation image is missing: ${imageId}`);
+  const offThread = await imageInWorker(src);
+  if (offThread) return offThread;
   const response = await fetch(src);
   if (!response.ok) throw new Error("Presentation image could not be loaded");
   const image = await createImageBitmap(await response.blob());
@@ -110,8 +174,8 @@ export async function renderPresentationPage(
   const engine = createEditor({ canvas, stage, host, onChange() {} });
   try {
     await engine.open({ savedDoc: page.doc });
-    await engine.prepareFrame(0);
-    for (const node of engine.getEvaluatedDocument().nodes) {
+    await engine.prepareFrame?.(0);
+    for (const node of engine.getDocument().nodes) {
       if (
         node.visible === false ||
         !["image", "video", "model3d"].includes(node.kind)
@@ -123,9 +187,11 @@ export async function renderPresentationPage(
       if (!bitmap || isAssetPlaceholder(bitmap))
         throw new Error(`Presentation asset could not be rendered: ${node.id}`);
     }
-    if (Object.keys(engine.getMediaErrors()).length)
+    if (Object.keys(engine.getMediaErrors?.() ?? {}).length)
       throw new Error("Presentation media could not be loaded");
-    const output = await engine.exportPngCanvasAsync(1, resolveCanvas);
+    const output = await engine.exportPngCanvasAsync(1, resolveCanvas, {
+      time: 0,
+    });
     if (!output) throw new Error("Presentation page could not be rendered");
     return await pngPayload(output);
   } finally {

@@ -1,0 +1,123 @@
+VOO Create
+极简咖啡海报：1080×1350竖版海报，米白
+Import
+Export
+VOO COFFEE — 晨间咖啡 海报
+Design
+Code
+Drip
+VECTOR
+Transform
+Reset
+X
+Y
+W
+H
+R
+°
+S
+°
+Constraints
+HORIZONTAL
+Left
+VERTICAL
+Top
+Appearance
+OPACITY
+Normal
+Fill
++
+Stroke
++
+COLOR VARIABLES
+＋
+Effects
++
+Export
++
+Layers
+Assets
+%
+Normal
+Coffee bed
+Drip
+Dripper cone
+Coffee in carafe
+Carafe
+Ground line
+Carafe handle
+Steam 3
+Steam 2
+Steam 1
+VOO COFFEE — 晨间咖啡 海报
+Info group
+Info row
+Address
+T
+Address value
+T
+Address label
+Hours
+T
+Hours value
+T
+Hours label
+Rule
+Subtitle block
+T
+副标题
+Title block
+T
+主标题 晨间咖啡
+HeroArt — 手冲咖啡插画
+Masthead
+T
+City
+T
+Wordmark
+Background
+#525252
+–
+Drip
+Saved
+33%
+Voo
+极简咖啡海报：1080×1350 竖版海报，米白
+Poster · Auto style · 1080×1350
+deepseek-flash
+极简咖啡海报：1080×1350 竖版海报，米白背景，中央一杯手冲咖啡插画，顶部小字「VOO COFFEE」，主标题「晨间咖啡」，副标题「手冲 · 浅烘 · 每日新鲜」，底部「营业时间 08:00–18:00」与地址「上海市静安区愚园路 88 号」。风格极简、大量留白。 Creation guide — Poster: Poster: organize the title, product information and call to action around one clear hero visual, with deliberate whitespace and reading order.
+build_layout
+capture_canvas
+inspect_layout
+delete_layers
+generate_vector
+capture_canvas
+delete_layers
+inspect_layer_tree
+batch_mutate_layers
+build_layout
+build_layout
+capture_canvas
+batch_mutate_layers
+mutate_layer_layout
+mutate_auto_layout
+mutate_auto_layout
+mutate_auto_layout
+mutate_layer_layout
+mutate_layer_layout
+mutate_layer_layout
+mutate_layer_text
+capture_canvas
+mutate_layer_layout
+mutate_layer_style
+capture_canvas
+inspect_layout
+Voo
+海报已完成 — 1080×1350 竖版，全部为可编辑图层。 **构成** - 顶部细字 `VOO COFFEE` + 右侧 `SHANGHAI`（等宽字体、大字距） - 中央手冲咖啡线稿：滤杯 / 咖啡液 / 玻璃壶 / 三缕热气 / 地平线，双色平涂（米白 `#EFE7D8` + 琥珀 `#BE8244`） - 主标题「晨间咖啡」132px，画布宽的 12.2%，左轴对齐 - 副标题「手冲 / 浅烘 / 每日新鲜」 - 底部发丝线 + 双栏信息组：营业时间 `08:00–18:00`（左）与地址（右）同基线 留白约 45%，米白 `#F6F2E9` 底，全部区块用 Auto Layout 嵌套并已清除默认白底。检查器仅剩提示项：字号超出通用 token 刻度（海报按场景规范刻意设定的视觉层级）与插画内部图层交叠——均为设计意图。
+Refine colors
+Try a new style
+Improve layout
+@Drip
+voo-trial
+极简咖啡海报：1080×1350 竖版海报，米白
+1/1

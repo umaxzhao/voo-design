@@ -115,7 +115,7 @@ export function drawPenSelectionTint(ctx, node) {
   if (node.kind !== NODE_KIND.PATH || node.pen !== true) return;
   if (!node.points?.length) return;
   ctx.save();
-  ctx.strokeStyle = "#b2ffd6";
+  ctx.strokeStyle = "#a7ffd4";
   ctx.lineWidth = Math.max(1, node.strokeWidth ?? 1);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -264,6 +264,9 @@ function drawPenOutline(ctx, node, outline, paintX, paintY, style) {
       node.height,
       fillAlpha,
     );
+    // evenodd stays the renderer default: masks and bitmap-backed pen copies
+    // rely on it (see the full suite), and SVG/Figma/PSD imports write their
+    // own fillRule explicitly. Only a node without any rule lands here.
     ctx.fill(outline, node.fillRule ?? "evenodd");
   }
   if (strokeAlpha > 0 && node.strokeWidth) {

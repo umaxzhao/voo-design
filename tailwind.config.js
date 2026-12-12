@@ -1,5 +1,12 @@
 import tokens from "./design/tokens.cjs";
 
+// Design.md §2 names the accents by role (`mint`, `purple`) and the UI writes
+// them that way (`text-mint`, `ring-mint`, `outline-mint`, `bg-mint/20`). The
+// theme used to expose them only under `accent.*`, so those 23 classes compiled
+// to nothing and the elements silently kept their inherited colour. Both names
+// read this one literal so they cannot drift.
+const MINT = "#a7ffd4";
+
 /** @type {import('tailwindcss').Config} */
 export default {
   // Code generators contain template strings, not runtime UI class names.
@@ -11,6 +18,7 @@ export default {
         mono: ["var(--font-mono)"],
       },
       colors: {
+        mint: MINT,
         surface: {
           canvas: tokens.SURFACE.stage,
           card: tokens.SURFACE.card,
@@ -19,13 +27,13 @@ export default {
           hover: tokens.SURFACE.hover,
         },
         line: {
-          DEFAULT: "rgba(255, 255, 255, 0.06)",
-          strong: "rgba(255, 255, 255, 0.14)",
+          DEFAULT: tokens.LINE.default,
+          strong: tokens.LINE.strong,
         },
         accent: {
           purple: "#E5B2FF",
           purpleText: "#eed0ff",
-          mint: "#a7ffd4",
+          mint: MINT,
         },
       },
       boxShadow: {

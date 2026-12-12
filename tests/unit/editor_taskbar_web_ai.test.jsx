@@ -24,15 +24,28 @@ vi.mock("../../src/canvas/agent/web_image_gen.js", () => ({
   resolveWebImageBridge: webGenMocks.resolveWebImageBridge,
 }));
 
-import EditorContextualTaskBar from "../../src/canvas/components/editor_contextual_taskbar.jsx";
+import EditorContextualTaskBar, { defaultAiInputMode, SEEK_PRESENT_FALLBACK_MS } from "../../src/canvas/components/editor_contextual_taskbar.jsx";
 import EditorContextualAiInput from "../../src/canvas/components/editor_contextual_ai_input.jsx";
+import { setSetting } from "../../src/shared/settings.js";
+import {
+  LIGHTWEIGHT_WEB_PLATFORM,
+  LIGHTWEIGHT_WEB_PLATFORM_KEY,
+  ONBOARDING_MODE,
+  ONBOARDING_MODE_KEY,
+} from "../../src/canvas/components/onboarding/onboarding_state.js";
 
 beforeEach(() => {
   webGenMocks.generateImageWeb.mockReset();
   webGenMocks.resolveWebImageBridge.mockReset();
+  setSetting(ONBOARDING_MODE_KEY, null);
+  setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, null);
 });
 
 describe("bottom AI taskbar ChatGPT & Gemini web extension buttons", () => {
+  it("keeps the seek presentation fallback short", () => {
+    expect(SEEK_PRESENT_FALLBACK_MS).toBeLessThanOrEqual(100);
+  });
+
   it("renders ChatGPT and Gemini icons at the leftmost side of the image AI taskbar", () => {
     const html = renderToStaticMarkup(
       <EditorContextualTaskBar
@@ -44,16 +57,12 @@ describe("bottom AI taskbar ChatGPT & Gemini web extension buttons", () => {
     );
     const chatgptIdx = html.indexOf('data-testid="editor-taskbar-chatgpt-web"');
     const geminiIdx = html.indexOf('data-testid="editor-taskbar-gemini-web"');
-    const redesignIdx = html.indexOf('data-testid="editor-taskbar-ai-redesign"');
     const removeBgIdx = html.indexOf('data-testid="editor-taskbar-ai-remove-bg"');
+    const primaryIdx = html.indexOf('data-testid="editor-taskbar-image-primary"');
     expect(chatgptIdx).toBeGreaterThan(-1);
     expect(geminiIdx).toBeGreaterThan(chatgptIdx);
-    expect(redesignIdx).toBeGreaterThan(geminiIdx);
-    expect(removeBgIdx).toBeGreaterThan(redesignIdx);
-    const toolsIdx = html.indexOf('data-testid="editor-taskbar-ai-tools"');
-    expect(toolsIdx).toBeGreaterThan(geminiIdx);
-    expect(html.slice(toolsIdx, redesignIdx)).toContain("text-accent-purple");
-    expect(html.slice(toolsIdx, redesignIdx)).toContain("hover:text-white");
+    expect(primaryIdx).toBeGreaterThan(geminiIdx);
+    expect(html.indexOf('data-testid="editor-taskbar-ai-remove-bg"', primaryIdx)).toBeGreaterThan(primaryIdx);
     expect(html).toContain('data-testid="editor-taskbar-ai-tools-guide"');
   });
 
@@ -71,12 +80,13 @@ describe("bottom AI taskbar ChatGPT & Gemini web extension buttons", () => {
     const timelineIdx = html.indexOf('data-testid="editor-taskbar-frame-timeline"');
     const previewIdx = html.indexOf('data-testid="editor-taskbar-frame-preview"');
     const moreIdx = html.indexOf('data-testid="editor-taskbar-more"');
-    expect(chatgptIdx).toBeGreaterThan(-1);
+    const toolsIdx = html.indexOf('data-testid="editor-taskbar-ai-tools"');
+    // Web AI now lives in the AI menu, after the type actions.
+    expect(chatgptIdx).toBeGreaterThan(toolsIdx);
     expect(geminiIdx).toBeGreaterThan(chatgptIdx);
-    expect(redesignIdx).toBeGreaterThan(geminiIdx);
+    expect(redesignIdx).toBeGreaterThan(toolsIdx);
     expect(layoutIdx).toBeGreaterThan(redesignIdx);
     expect(restyleIdx).toBeGreaterThan(layoutIdx);
-    const toolsIdx = html.indexOf('data-testid="editor-taskbar-ai-tools"');
     expect(timelineIdx).toBeGreaterThan(toolsIdx);
     expect(html).not.toContain('data-testid="editor-taskbar-frame-play"');
     expect(previewIdx).toBeGreaterThan(timelineIdx);
@@ -86,6 +96,31 @@ describe("bottom AI taskbar ChatGPT & Gemini web extension buttons", () => {
     expect(html).toContain('data-testid="editor-taskbar-ai-tools-guide"');
   });
 
+  it.each([
+    [LIGHTWEIGHT_WEB_PLATFORM.GEMINI, "gemini-web", "editor.taskbar.geminiWebPlaceholder"],
+    [LIGHTWEIGHT_WEB_PLATFORM.CHATGPT, "chatgpt-web", "editor.taskbar.chatgptWebPlaceholder"],
+  ])("defaults the AI input to %s web", (platform, mode, placeholder) => {
+    setSetting(ONBOARDING_MODE_KEY, ONBOARDING_MODE.LIGHTWEIGHT);
+    setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, platform);
+    expect(defaultAiInputMode()).toBe(mode);
+    const html = renderToStaticMarkup(
+      <EditorContextualTaskBar
+        selected={{ id: "frame-1", kind: "frame", isFrame: true }}
+        initialAiOpen
+      />,
+    );
+    expect(html).toContain(placeholder);
+  });
+
+  it.each([
+    LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD,
+    LIGHTWEIGHT_WEB_PLATFORM.NONE,
+  ])("keeps the agent default for %s", (platform) => {
+    setSetting(ONBOARDING_MODE_KEY, ONBOARDING_MODE.LIGHTWEIGHT);
+    setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, platform);
+    expect(defaultAiInputMode()).toBe("agent");
+  });
+
   it("renders AI rewrite, polish, and translate tools for selected text", () => {
     const html = renderToStaticMarkup(
       <EditorContextualTaskBar
@@ -93,6 +128,7 @@ describe("bottom AI taskbar ChatGPT & Gemini web extension buttons", () => {
       />,
     );
     expect(html).toContain('data-testid="editor-taskbar-ai-rewrite"');
+    expect(html).toContain('data-testid="editor-taskbar-frame-timeline"');
     expect(html).toContain('data-testid="editor-taskbar-ai-polish"');
     expect(html).toContain('data-testid="editor-taskbar-ai-translate"');
     expect(html).toContain('data-testid="editor-taskbar-more"');

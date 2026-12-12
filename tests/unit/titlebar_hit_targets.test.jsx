@@ -80,6 +80,20 @@ describe("title bar hit targets", () => {
     },
   );
 
+  it("hides the project/file tab strip on the welcome screen", () => {
+    state.welcomeOpen = true;
+    vi.stubGlobal("window", {});
+    let html;
+    try {
+      html = renderToStaticMarkup(<AppTitleBar />);
+    } finally {
+      state.welcomeOpen = false;
+      vi.unstubAllGlobals();
+    }
+    expect(html).not.toContain("mobile-project-switcher");
+    expect(html).not.toContain("canvas-tab-bar-desktop");
+  });
+
   it("names the unsaved indicator only on dirty tabs when auto-save is disabled", async () => {
     const { setSetting } = await import("../../src/shared/settings.js");
     setSetting("voo.editor.autoSaveDrafts", false);

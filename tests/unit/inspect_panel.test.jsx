@@ -90,6 +90,10 @@ describe("inspect panel", () => {
     expect(html).toContain("editor.inspect.code");
     expect(html).toContain("editor.inspect.copyCss");
     expect(html).toContain("editor.inspect.copyTailwind");
+    expect(html).toContain("editor.inspect.mcp");
+    expect(html).toContain("editor.inspect.copyMcp");
+    expect(html).toContain("mcp_servers.voo");
+    expect(html).toContain("voo://canvas/tree");
     expect(html.replace(/<[^>]+>/g, "")).toContain("left: 40px;");
     expect(html).toContain("text-[#7dd3fc]");
     expect(html).toContain("text-[#fcd34d]");

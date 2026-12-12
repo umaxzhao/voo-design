@@ -13,7 +13,6 @@ import {
   handlePoints,
   nodeAABB,
   rectCornerRadiusHandles,
-  rotationHandleGeometry,
   selectionHandlePoints,
   toNodeLocal,
 } from "./scene_geometry.js";
@@ -24,6 +23,8 @@ import {
 } from "./scene_renderer.js";
 import { TOOL } from "./editor_constants.js";
 import { imageEdgeHandleAtLocal } from "./image_edge_crop.js";
+import { isEndpointEditable } from "./shape_geometry.js";
+import { selectionHandlesVisible } from "./selection_handle_metrics.js";
 
 export function visibleSelectedNode(api) {
   const selected =
@@ -138,6 +139,9 @@ export function createPointerHitTester({
         ...docToScreenPoint(point, viewport),
       }));
     }
+    // Paint hides the handle set below 36px; hit testing must agree or an
+    // invisible corner still resizes the node.
+    if (!isEndpointEditable(node) && !selectionHandlesVisible(points)) return null;
     let grabRadius = HANDLE_GRAB_RADIUS;
     if (node?.kind !== NODE_KIND.REGION && targetNode && nodeRectContains(targetNode, event)) {
       const zoom = viewport?.zoom || 1;
@@ -169,7 +173,6 @@ export function createPointerHitTester({
    */
   const rotateHandleUnder = (node, event) => {
     if (!node || node.locked || node.kind === NODE_KIND.REGION) return null;
-    const isFrame = Boolean(node.isSection || node.containerType === "section" || node.isFrame || node.frame || node.containerType === "frame" || node.kind === "frame");
     const targetNode = api.getEffectiveNode ? api.getEffectiveNode(node) : node;
     const viewport = api.getViewport();
     const cursorPt = screenPoint(event);
@@ -179,20 +182,6 @@ export function createPointerHitTester({
     const local = toNodeLocal(targetNode, docPt);
     if (local.x >= 0 && local.x <= targetNode.width && local.y >= 0 && local.y <= targetNode.height) {
       return null;
-    }
-
-    // 1. Top rotation grip (never on a Frame)
-    if (!isFrame) {
-      const geom = rotationHandleGeometry(targetNode, viewport.zoom);
-      if (geom?.grip) {
-        const screenGrip = docToScreenPoint(geom.grip, viewport);
-        if (
-          Math.hypot(cursorPt.x - screenGrip.x, cursorPt.y - screenGrip.y) <=
-          HANDLE_GRAB_RADIUS + 8
-        ) {
-          return "n";
-        }
-      }
     }
 
     // Invisible corner rings must not capture a visible neighboring layer's

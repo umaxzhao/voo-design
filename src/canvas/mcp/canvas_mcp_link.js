@@ -1,15 +1,22 @@
 import { CLI_BRIDGE_CHANNEL as C, CLI_BRIDGE_EVENT as E } from "../../shared/cli_bridge_protocol.js";
 import { setAgentCursor } from "../editor/chrome_stage_overlays.js";
 
-const RETRY_BASE_MS = 5000;
-const RETRY_MAX_MS = 60000;
+const RETRY_BASE_MS = 1000;
+const RETRY_MAX_MS = 30000;
+const CONNECT_TIMEOUT_MS = 5000;
+const HEARTBEAT_INTERVAL_MS = 15000;
+const HEARTBEAT_TIMEOUT_MS = 5000;
 
 /**
  * Connect the current page to the local tool relay. A missing bridge is an
  * expected state, so retries are silent and back off from 5s to 60s; a
  * successful connection resets the delay.
  */
-export function startCanvasMcpLink({ url, executeTool, retryBaseMs = RETRY_BASE_MS, retryMaxMs = RETRY_MAX_MS, getContext = () => ({}), subscribeContext = () => () => {} }) {
+export function startCanvasMcpLink({
+  url, executeTool, retryBaseMs = RETRY_BASE_MS, retryMaxMs = RETRY_MAX_MS, connectTimeoutMs = CONNECT_TIMEOUT_MS,
+  heartbeatIntervalMs = HEARTBEAT_INTERVAL_MS, heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS,
+  getContext = () => ({}), subscribeContext = () => () => {},
+}) {
   if (typeof WebSocket === "undefined") return () => {};
   const bridgeUrl = url || import.meta.env?.VITE_CLI_BRIDGE_URL || "ws://127.0.0.1:4179";
   let socket;
@@ -35,14 +42,49 @@ export function startCanvasMcpLink({ url, executeTool, retryBaseMs = RETRY_BASE_
         ws.send(JSON.stringify({ type: "invoke", id: `page_${++nextId}`, channel, args }));
       }
     };
+    // A socket can stay OPEN while the peer is gone (half-open TCP). Ping the
+    // bridge and force a reconnect when the reply does not arrive in time.
+    let beatTimer = null;
+    let beatTimeout = null;
+    let beatId = null;
+    const clearBeat = () => {
+      clearTimeout(beatTimer);
+      clearTimeout(beatTimeout);
+      beatId = null;
+    };
+    const scheduleBeat = () => {
+      clearBeat();
+      beatTimer = setTimeout(() => {
+        if (stopped || ws.readyState !== WebSocket.OPEN) return;
+        beatId = `hb_${++nextId}`;
+        ws.send(JSON.stringify({ type: "invoke", id: beatId, channel: C.MCP_STATUS, args: [] }));
+        beatTimeout = setTimeout(() => {
+          if (!beatId) return;
+          try { ws.close(); } catch {}
+        }, heartbeatTimeoutMs);
+      }, heartbeatIntervalMs);
+    };
     sendContext = () => invoke(C.MCP_CANVAS_CONTEXT, [getContext()]);
+    // A half-open loopback socket never fires close on its own; time the
+    // handshake out so the link keeps retrying with its backoff.
+    const handshakeTimer = setTimeout(() => {
+      if (ws.readyState !== WebSocket.OPEN) {
+        try { ws.close(); } catch {}
+      }
+    }, connectTimeoutMs);
     ws.addEventListener("open", () => {
+      clearTimeout(handshakeTimer);
       delay = retryBaseMs;
       invoke(C.MCP_REGISTER_CANVAS, [getContext()]);
+      scheduleBeat();
     });
     ws.addEventListener("message", async (event) => {
       let frame;
       try { frame = JSON.parse(event.data); } catch { return; }
+      if (frame.type === "result" && frame.id === beatId) {
+        scheduleBeat();
+        return;
+      }
       if (frame.type === "event" && frame.channel === E.STREAM_LAYOUT_UPDATE && frame.payload) {
         const { html, clear, final } = frame.payload;
         const stream = args => executeTool("stream_layout", args).catch(error => {
@@ -86,8 +128,8 @@ export function startCanvasMcpLink({ url, executeTool, retryBaseMs = RETRY_BASE_
       } catch (error) { result = { id, ok: false, error: error?.message || String(error) }; }
       invoke(C.MCP_TOOL_RESULT, [result]);
     });
-    ws.addEventListener("close", retry);
-    ws.addEventListener("error", () => {});
+    ws.addEventListener("close", () => { clearTimeout(handshakeTimer); clearBeat(); retry(); });
+    ws.addEventListener("error", () => { try { ws.close(); } catch {} });
   }
   connect();
   return () => { stopped = true; stopContext(); clearTimeout(timer); socket?.close(); };

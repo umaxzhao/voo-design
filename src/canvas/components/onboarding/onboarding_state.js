@@ -19,7 +19,8 @@ export const ONBOARDING_MODE = Object.freeze({
 });
 
 export function getOnboardingMode() {
-  return getSetting(ONBOARDING_MODE_KEY) || ONBOARDING_MODE.LOCAL;
+  // The guide opens on the zero-config path: Lightweight with Gemini checked.
+  return getSetting(ONBOARDING_MODE_KEY) || ONBOARDING_MODE.LIGHTWEIGHT;
 }
 
 export const LIGHTWEIGHT_WEB_PLATFORM = Object.freeze({

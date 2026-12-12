@@ -15,6 +15,7 @@ import {
 } from "./mesh_transform.js";
 import { resolvePaintStyle } from "./render_basic_shapes.js";
 import { paintTextOnPath } from "./text_on_path.js";
+import { textDirectionOf } from "./text_fidelity.js";
 import {
   cachedSubdivision,
   perspectiveCornersInDoc,
@@ -42,6 +43,8 @@ export function paintTextBody(ctx, node) {
   ctx.font = textFont(node);
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
+  // Paragraph base direction; Canvas2D applies the bidi algorithm for us.
+  ctx.direction = textDirectionOf(node.text);
   const letterSpacing = node.letterSpacing ?? 0;
   if ("letterSpacing" in ctx) ctx.letterSpacing = `${letterSpacing}px`;
   const lineHeight = textLineHeight(node);
@@ -67,6 +70,12 @@ export function paintTextBody(ctx, node) {
       ctx.shadowOffsetY = shadow.offsetY;
     }
     const strokeWidth = node.stroke ? (node.strokeWidth ?? 0) : 0;
+    // SVG centres each glyph in its vertical column; mirror that.
+    ctx.textAlign = "center";
+    // CSS's default in vertical writing is "mixed": CJK stays upright while
+    // Latin runs are rotated. An unset field keeps the historical upright paint.
+    const mixedOrientation = node.textOrientation === "mixed";
+    const sidewaysGlyph = /[\p{Script=Latin}\p{Number}]/u;
     columns.forEach((chars, index) => {
       const colX = node.x + (columns.length - 1 - index) * columnPitch;
       if (node.highlight) {
@@ -76,6 +85,14 @@ export function paintTextBody(ctx, node) {
       }
       chars.forEach((ch, ci) => {
         const y = node.y + ci * charAdvance + baseline + shift;
+        const rotate = mixedOrientation && sidewaysGlyph.test(ch);
+        if (rotate) {
+          ctx.save();
+          ctx.translate(colX, y);
+          ctx.rotate(Math.PI / 2);
+          // Centre the rotated Latin glyph across the column as well.
+          ctx.textBaseline = "middle";
+        }
         if (strokeWidth > 0) {
           ctx.strokeStyle = resolvePaintStyle(
             ctx,
@@ -88,7 +105,7 @@ export function paintTextBody(ctx, node) {
           );
           ctx.lineWidth = strokeWidth;
           ctx.lineJoin = "round";
-          ctx.strokeText(ch, colX, y);
+          ctx.strokeText(ch, rotate ? 0 : colX, rotate ? 0 : y);
         }
         ctx.fillStyle = resolvePaintStyle(
           ctx,
@@ -99,8 +116,30 @@ export function paintTextBody(ctx, node) {
           node.height,
           node.fillOpacity ?? 1,
         );
-        ctx.fillText(ch, colX, y);
+        ctx.fillText(ch, rotate ? 0 : colX, rotate ? 0 : y);
+        if (rotate) ctx.restore();
       });
+      if (node.underline) {
+        const thickness = Math.max(1, Math.round(node.fontSize * 0.07));
+        const offset = Math.max(2, Math.round(node.fontSize * 0.12));
+        ctx.fillStyle = resolvePaintStyle(
+          ctx,
+          node.fill,
+          node.x,
+          node.y,
+          node.width,
+          node.height,
+          node.fillOpacity ?? 1,
+        );
+        // Vertical underline runs beside the column: block-end is the left
+        // edge in vertical-rl, the same side horizontal underlines rotate to.
+        ctx.fillRect(
+          colX - node.fontSize / 2 - offset,
+          node.y,
+          thickness,
+          Math.max(charAdvance, chars.length * charAdvance),
+        );
+      }
     });
     return;
   }

@@ -50,6 +50,21 @@ await withEditorBrowser(async ({ page, errors }) => {
     const state = document.querySelector('[data-testid="editor-artwork-fallback"]')?.dataset;
     return state?.artworkWarm === "true" && state.artworkState === "exact";
   });
+  // The stage can still resize while panels/docks settle; the warm picture
+  // must be captured at the settled size or it cannot cover a zoom preview.
+  // Require the stage size and warm state to hold across several polls.
+  await page.waitForFunction(() => {
+    const box = document.querySelector('[data-testid="editor-pages"]')?.getBoundingClientRect();
+    const state = document.querySelector('[data-testid="editor-artwork-fallback"]')?.dataset;
+    if (!box || state?.artworkWarm !== "true" || state?.artworkState !== "exact") {
+      window.__stableStageCount = 0;
+      return false;
+    }
+    const key = [box.width, box.height].join("x");
+    if (window.__stableStageKey === key) window.__stableStageCount = (window.__stableStageCount ?? 0) + 1;
+    else { window.__stableStageKey = key; window.__stableStageCount = 0; }
+    return window.__stableStageCount >= 10;
+  }, null, { timeout: 20000, polling: 200 });
   const before = await artwork.evaluate(canvas => {
     const probe = window.__zoomProbe;
     // Capture the paint count while the preview is on screen, even if the

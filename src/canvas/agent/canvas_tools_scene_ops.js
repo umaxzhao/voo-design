@@ -12,9 +12,10 @@ import {
   withoutConstraints,
 } from "../editor/scene_constraints.js";
 import { BOOLEAN_OPERATIONS } from "../editor/scene_model_node_builders.js";
+import { normalizeExportDataUrl } from "../editor/export_data_url.js";
 
-function requireEditor() {
-  const editor = typeof window !== "undefined" ? window.__vooEditor : null;
+function requireEditor(context = {}) {
+  const editor = context?.editor ?? (typeof window !== "undefined" ? window.__vooEditor : null);
   if (!editor) throw Object.assign(new Error(TOOL_ERROR.NO_EDITOR), { code: TOOL_ERROR.NO_EDITOR });
   return editor;
 }
@@ -68,8 +69,8 @@ function commitDocument(editor, next, message) {
   invalidArgs();
 }
 
-async function booleanCombine(args) {
-  const editor = requireEditor();
+async function booleanCombine(args, context = {}) {
+  const editor = requireEditor(context);
   const operation = BOOLEAN_OPERATIONS.includes(args.operation)
     ? args.operation
     : null;
@@ -82,8 +83,8 @@ async function booleanCombine(args) {
   return { ok: true, operation, nodeIds: selection };
 }
 
-async function setConstraints(args) {
-  const editor = requireEditor();
+async function setConstraints(args, context = {}) {
+  const editor = requireEditor(context);
   const { clear = false } = args ?? {};
   const horizontal =
     args.horizontal == null ? null : String(args.horizontal);
@@ -123,18 +124,20 @@ async function setConstraints(args) {
   return { ok: true, layerIds: ids, cleared: Boolean(clear) };
 }
 
-async function exportLayers(args) {
-  const editor = requireEditor();
+async function exportLayers(args, context = {}) {
+  const editor = requireEditor(context);
   const ids = selectionIdsOf(editor, args.layerIds ?? null);
   const options = {};
   if (Number.isFinite(Number(args.scale))) options.scale = Number(args.scale);
-  const dataUrl =
+  const raw =
     ids.length === 1
       ? editor.exportNodePng?.(ids[0], options) ??
         (await editor.exportSelectionPngAsync?.(ids, options))
       : args.async === true
         ? await editor.exportSelectionPngAsync?.(ids, options)
         : editor.exportSelectionPng?.(ids, options);
+  // Engines may return the PNG as a string or as { dataUrl } / { url }.
+  const dataUrl = normalizeExportDataUrl(raw);
   if (!dataUrl) nodeNotFound("Selected layers have no renderable raster to export.");
   const match = /^data:(image\/[a-z+]+);base64,/.exec(dataUrl);
   const base64 = dataUrl.slice(match?.[0].length ?? 0);

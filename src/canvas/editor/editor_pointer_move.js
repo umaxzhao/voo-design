@@ -4,7 +4,7 @@
 
 import { constrainAxisDelta } from "./axis_constraint.js";
 import { DRAG_SLOP_PX } from "./editor_constants.js";
-import { captureMoveRollback } from "./move-gesture-transaction.js";
+import { captureMoveRollback, syncMoveDuplicate } from "./move-gesture-transaction.js";
 import { editorSnapOptions, snapNodeBounds } from "./scene_snapping.js";
 import {
   combinedBounds,
@@ -343,7 +343,9 @@ export function createPointerMoveDispatcher({
       case "move": {
         const point = api.toDocPoint(event.clientX, event.clientY);
         captureMoveRollback(api, gesture);
-        if (api.isSelected(gesture.id)) {
+        // A selected Group owns its members even though isSelected() only
+        // sees the member ids stored on the selection.
+        if (api.isSelected(gesture.id) || api.getSelectedGroup?.()?.id === gesture.id) {
           const total = constrainAxisDelta(
             point.x - gesture.start.x,
             point.y - gesture.start.y,
@@ -356,9 +358,7 @@ export function createPointerMoveDispatcher({
           ) {
             break;
           }
-          if (gesture.beginDuplicate && !gesture.duplicated) {
-            if (!gesture.beginDuplicate(gesture)) break;
-          }
+          if (!syncMoveDuplicate(api, gesture, event.altKey)) break;
           const doc = api.getDocument();
           const visibleDoc = doc;
           const byId = new Map(doc.nodes.map((each) => [each.id, each]));

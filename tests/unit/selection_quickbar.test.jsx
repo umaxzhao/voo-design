@@ -9,7 +9,7 @@ vi.mock("react", async (original) => {
     ...actual,
     useState: (initial) => {
       const index = cursor++;
-      if (!(index in states)) states[index] = initial;
+      if (!(index in states)) states[index] = typeof initial === "function" ? initial() : initial;
       return [
         states[index],
         (next) => {
@@ -64,7 +64,8 @@ describe("selection quickbar", () => {
         kind,
       },
     });
-    find(tree, "ai-tools").props.onClick();
+    if (kind === "image") find(tree, "more").props.onClick();
+    else find(tree, "ai-tools").props.onClick();
     tree = render({
       selected: { id: "one", kind },
     });
@@ -146,7 +147,7 @@ describe("selection quickbar", () => {
       expect(find(tree, id)).toBeTruthy();
     }
   });
-  it("consolidates image AI tools into the contextual AI group and menu", () => {
+  it("keeps the four image actions in the bar and the rest in More", () => {
     const props = {
       selected: { id: "img-1", kind: "image" },
       removeBackground: vi.fn(),
@@ -158,21 +159,25 @@ describe("selection quickbar", () => {
       onSplitLayers: vi.fn(),
     };
     let tree = render(props);
-    const aiGroup = find(tree, "editor-taskbar-ai-group");
-    expect(aiGroup).toBeTruthy();
-    find(aiGroup, "ai-tools").props.onClick();
-    tree = render(props);
-    const openGroup = find(tree, "editor-taskbar-ai-group");
-    for (const id of ["ai-remove-bg", "ai-repaint-btn", "ai-outpaint", "ai-upscale", "ai-enhance", "more"]) {
-      expect(find(openGroup, id)).toBeTruthy();
+    const primary = find(tree, "editor-taskbar-image-primary");
+    expect(primary).toBeTruthy();
+    for (const id of ["ai-remove-bg", "ai-repaint-btn", "ai-outpaint", "ai-upscale"]) {
+      expect(find(primary, id)).toBeTruthy();
     }
-    const groupHtml = renderToStaticMarkup(openGroup);
-    expect(groupHtml).toContain('data-testid="editor-taskbar-ai-remove-bg"');
-    expect(groupHtml).toContain('data-testid="editor-taskbar-more"');
+    expect(find(tree, "editor-taskbar-ai-group")).toBeTruthy();
 
-    find(aiGroup, "more").props.onClick();
-    const openHtml = renderToStaticMarkup(render(props));
-    expect(openHtml).toContain('data-testid="editor-taskbar-more-menu"');
+    find(tree, "more").props.onClick();
+    tree = render(props);
+    const moreMenu = find(tree, "editor-taskbar-more-menu");
+    expect(moreMenu).toBeTruthy();
+    const moreHtml = renderToStaticMarkup(moreMenu);
+    // AI actions have one home: the AI menu, never More.
+    expect(moreHtml).not.toContain('data-testid="editor-taskbar-ai-enhance"');
+    expect(moreHtml).not.toContain('data-testid="editor-taskbar-image-to-video"');
+    expect(moreHtml).toContain('data-testid="editor-taskbar-crop"');
+    const aiMenuHtml = renderToStaticMarkup(find(tree, "editor-taskbar-ai-tools-menu"));
+    expect(aiMenuHtml).toContain('data-testid="editor-taskbar-ai-enhance"');
+    expect(aiMenuHtml).toContain('data-testid="editor-taskbar-image-to-video"');
   });
 
   it("clamps horizontally without pushing the bar over a frame near the viewport bottom", () => {

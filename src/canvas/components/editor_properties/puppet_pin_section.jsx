@@ -2,6 +2,7 @@ import PropTypes from "prop-types";
 import { useI18n } from "../../use_i18n.js";
 import { StaticSection } from "./property_section.jsx";
 import ScrubField from "../scrub_field.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /**
  * Controls for the currently-selected Puppet Warp pin (the green one): an
@@ -70,24 +71,28 @@ export default function PuppetPinSection({
           disabled={isFixed}
         />
         <div className="grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            onClick={() => onRotate?.(current - 15)}
-            disabled={isFixed}
-            title={`${t("editor.puppet.rotateMinus")} (−15°)`}
-            className="rounded-xl bg-[#222222] px-2 py-1.5 text-[10px] font-mono text-neutral-300 hover:bg-[#2a2a2a] hover:text-white transition-colors disabled:opacity-30 disabled:pointer-events-none"
-          >
-            {t("editor.puppet.rotateMinus")} −15°
-          </button>
-          <button
-            type="button"
-            onClick={() => onRotate?.(current + 15)}
-            disabled={isFixed}
-            title={`${t("editor.puppet.rotatePlus")} (+15°)`}
-            className="rounded-xl bg-[#222222] px-2 py-1.5 text-[10px] font-mono text-neutral-300 hover:bg-[#2a2a2a] hover:text-white transition-colors disabled:opacity-30 disabled:pointer-events-none"
-          >
-            {t("editor.puppet.rotatePlus")} +15°
-          </button>
+          <EditorTooltip title={`${t("editor.puppet.rotateMinus")} (−15°)`}>
+            <button
+              type="button"
+              onClick={() => onRotate?.(current - 15)}
+              disabled={isFixed}
+              title={`${t("editor.puppet.rotateMinus")} (−15°)`}
+              className="rounded-xl bg-[#222222] px-2 py-1.5 text-[10px] font-mono text-neutral-300 hover:bg-[#2a2a2a] hover:text-white transition-colors disabled:opacity-30 disabled:pointer-events-none"
+            >
+              {t("editor.puppet.rotateMinus")} −15°
+            </button>
+          </EditorTooltip>
+          <EditorTooltip title={`${t("editor.puppet.rotatePlus")} (+15°)`}>
+            <button
+              type="button"
+              onClick={() => onRotate?.(current + 15)}
+              disabled={isFixed}
+              title={`${t("editor.puppet.rotatePlus")} (+15°)`}
+              className="rounded-xl bg-[#222222] px-2 py-1.5 text-[10px] font-mono text-neutral-300 hover:bg-[#2a2a2a] hover:text-white transition-colors disabled:opacity-30 disabled:pointer-events-none"
+            >
+              {t("editor.puppet.rotatePlus")} +15°
+            </button>
+          </EditorTooltip>
         </div>
         <div className="grid grid-cols-2 gap-1.5">
           <button

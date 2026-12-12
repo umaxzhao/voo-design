@@ -1,6 +1,6 @@
 import { hasBlendModes } from "../editor/scene_model_core.js";
 import { needsSvgRaster } from "../editor/svg-raster-support.js";
-import { sceneVideoMimeType } from "../editor/scene-video-export.js";
+import { sceneVideoFormatSupported } from "../editor/scene-video-export.js";
 import { exportFilename } from "../editor/export_filename.js";
 import PropTypes from "prop-types";
 import { useRef, useState } from "react";
@@ -8,16 +8,25 @@ import { createPortal } from "react-dom";
 import { useI18n } from "../use_i18n.js";
 import { CAPABILITY, isCapabilitySupported } from "../platform_capabilities.js";
 import { useExportDialogKeyboard } from "./editor_hooks/use_export_dialog_keyboard.js";
+import {
+  nextEnabledRadioIndex,
+  rovingRadioTabStop,
+} from "./ui/radio_group.js";
 import ScrubField from "./scrub_field.jsx";
+import { IconAlertTriangle, IconChevronDown } from "../icons.jsx";
 
 export async function serializeVooToFig(doc, options = {}) {
-  const { buildFigContainer } = await import("../figma/voo-to-fig.js");
-  const { createFigmaExportTemplate } = await import("../figma/figma-schema.js");
-  const { serializeFigArchive } = await import("../figma/fig-file.js");
+  const [{ buildFigContainer }, { createFigmaExportTemplate }, { serializeFigArchive },
+    { collectFigmaImageAssets }, { readRequiredAsset }] = await Promise.all([
+    import("../figma/voo-to-fig.js"), import("../figma/figma-schema.js"),
+    import("../figma/fig-file.js"), import("../figma/figma-image-assets.js"),
+    import("../store/project_io.js")]);
   const template = await createFigmaExportTemplate();
   const name = options.name || doc?.name || "Page 1";
-  const container = buildFigContainer(doc, template, { pageName: name });
-  return serializeFigArchive(container, { name });
+  // A referenced picture must be written into the archive, not just named by a paint.
+  const imageAssets = await collectFigmaImageAssets(doc, readRequiredAsset);
+  const container = buildFigContainer(doc, template, { pageName: name, imageAssets });
+  return serializeFigArchive(container, { name, images: imageAssets });
 }
 
 export const FORMATS = [
@@ -88,7 +97,7 @@ export function designExportDimensions({ width, height, format, scale }) {
     height <= 0
   )
     return null;
-  const factor = (["svg", "fig", "psd", "pdf", "zip"].includes(format) || isVideo(format))
+  const factor = ["svg", "fig", "psd", "pdf", "zip"].includes(format)
     ? 1
     : scale;
   if (!Number.isFinite(factor) || factor <= 0) return null;
@@ -135,6 +144,69 @@ EditorExportSummary.propTypes = {
   canChooseSaveLocation: PropTypes.bool.isRequired,
 };
 
+/**
+ * Export range radio group: APG keys with roving tabindex, skipping the
+ * ranges that are disabled (selection with nothing selected, all while busy).
+ */
+export function ExportRangeToggle({
+  range,
+  onRange,
+  busy = false,
+  selectedCount = 0,
+  slicesCount = 0,
+  htmlProject = false,
+  t,
+}) {
+  const options = [
+    { value: "frame", label: t("editor.exportRange.pageFrame"), disabled: busy },
+    { value: "selection", label: t("editor.exportRange.selection"), disabled: busy || selectedCount === 0 },
+    ...(slicesCount > 0 && !htmlProject
+      ? [{ value: "slices", label: t("editor.exportRange.slices"), disabled: busy }]
+      : []),
+  ];
+  const activeIndex = options.findIndex((option) => option.value === range);
+  const tabStop = rovingRadioTabStop(options, activeIndex);
+  return (
+    <div
+      className="flex gap-1 rounded-xl bg-white/[0.04] p-0.5 text-[11px]"
+      role="radiogroup"
+      aria-label={t("editor.exportRange")}
+      onKeyDown={(event) => {
+        const next = nextEnabledRadioIndex(options, activeIndex, event.key);
+        if (next === -1) return;
+        event.preventDefault();
+        onRange(options[next].value);
+        event.currentTarget.querySelectorAll('[role="radio"]')[next]?.focus();
+      }}
+    >
+      {options.map((option, index) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={range === option.value}
+          tabIndex={index === tabStop ? 0 : -1}
+          disabled={option.disabled}
+          onClick={() => onRange(option.value)}
+          className={`flex-1 rounded-lg py-1.5 text-center transition-colors ${range === option.value ? "bg-white/[0.12] text-white" : "text-neutral-400 hover:text-white"}`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+ExportRangeToggle.propTypes = {
+  range: PropTypes.string.isRequired,
+  onRange: PropTypes.func.isRequired,
+  busy: PropTypes.bool,
+  selectedCount: PropTypes.number,
+  slicesCount: PropTypes.number,
+  htmlProject: PropTypes.bool,
+  t: PropTypes.func.isRequired,
+};
+
 export default function EditorExportDialog({
   format,
   quality,
@@ -152,6 +224,8 @@ export default function EditorExportDialog({
   exportProgress,
   onFormat,
   onQuality,
+  audioTrack = 0,
+  onAudioTrack = null,
   onScale,
   onExport,
   onClose,
@@ -159,10 +233,11 @@ export default function EditorExportDialog({
   const { t } = useI18n();
   const dialogRef = useRef(null);
   const [transparent, setTransparent] = useState(() => !hasBlendModes(doc));
+  const [rasterHintOpen, setRasterHintOpen] = useState(false);
   const video = isVideo(format);
   const htmlProject = format === "zip";
   const range = video || (htmlProject && exportRange === "slices") ? "frame" : exportRange;
-  const availableVideo = VIDEO_FORMATS.filter(([id]) => sceneVideoMimeType(id));
+  const availableVideo = VIDEO_FORMATS.filter(([id]) => sceneVideoFormatSupported(id));
   const formatGroups = [
     ["editor.exportGroup.artwork", FORMATS],
     ["editor.exportGroup.video", availableVideo],
@@ -176,6 +251,14 @@ export default function EditorExportDialog({
     range === "selection" && selectionBounds?.height
       ? selectionBounds.height
       : documentHeight;
+  // PNG/JPEG are raster by definition; warning that effects rasterise would
+  // be noise. The hint only matters for formats that could stay vector.
+  const rasterNodes =
+    format === "svg"
+      ? (doc?.nodes ?? []).filter(
+          (node) => node.visible !== false && needsSvgRaster(node),
+        )
+      : [];
   const dimensions = designExportDimensions({
     width: targetWidth,
     height: targetHeight,
@@ -189,7 +272,7 @@ export default function EditorExportDialog({
   return createPortal(
     <div
       data-testid="design-export-overlay"
-      className="fixed inset-0 z-[110] flex items-center justify-center sm:items-start sm:justify-end p-4 sm:pt-16"
+      className="editor-export-overlay fixed inset-0 z-[110] flex items-center justify-center sm:items-start sm:justify-end"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -200,50 +283,21 @@ export default function EditorExportDialog({
         aria-modal="true"
         aria-labelledby="design-export-title"
         data-testid="design-export-dialog"
-        className="ui-scroll flex max-h-[calc(100dvh-80px)] w-64 max-w-full flex-col gap-3 overflow-y-auto rounded-3xl bg-neutral-900 p-4 font-mono shadow-menu"
+        className="ui-scroll flex max-h-full w-64 max-w-full flex-col gap-3 overflow-y-auto rounded-3xl bg-neutral-900 p-4 font-mono shadow-menu"
       >
         <h2 id="design-export-title" className="text-xs text-neutral-200">
           {t("editor.exportTitle")}
         </h2>
         {onExportRange && !video && format !== "fig" ? (
-          <div
-            className="flex gap-1 rounded-xl bg-white/[0.04] p-0.5 text-[11px]"
-            role="radiogroup"
-            aria-label={t("editor.exportRange")}
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={range === "frame"}
-              disabled={busy}
-              onClick={() => onExportRange("frame")}
-              className={`flex-1 rounded-lg py-1.5 text-center transition-colors ${range === "frame" ? "bg-white/[0.12] text-white" : "text-neutral-400 hover:text-white"}`}
-            >
-              {t("editor.exportRange.pageFrame")}
-            </button>
-            <button
-                type="button"
-                role="radio"
-                aria-checked={range === "selection"}
-                disabled={busy || selectedCount === 0}
-                onClick={() => onExportRange("selection")}
-                className={`flex-1 rounded-lg py-1.5 text-center transition-colors ${range === "selection" ? "bg-white/[0.12] text-white" : "text-neutral-400 hover:text-white"}`}
-              >
-                {t("editor.exportRange.selection")}
-            </button>
-            {slicesCount > 0 && !htmlProject && (
-              <button
-                type="button"
-                role="radio"
-                aria-checked={range === "slices"}
-                disabled={busy}
-                onClick={() => onExportRange("slices")}
-                className={`flex-1 rounded-lg py-1.5 text-center transition-colors ${range === "slices" ? "bg-white/[0.12] text-white" : "text-neutral-400 hover:text-white"}`}
-              >
-                {t("editor.exportRange.slices")}
-              </button>
-            )}
-          </div>
+          <ExportRangeToggle
+            range={range}
+            onRange={onExportRange}
+            busy={busy}
+            selectedCount={selectedCount}
+            slicesCount={slicesCount}
+            htmlProject={htmlProject}
+            t={t}
+          />
         ) : null}
         <fieldset
           disabled={busy}
@@ -301,6 +355,20 @@ export default function EditorExportDialog({
             </div>
           )}
         </fieldset>
+        {video ? (
+          <label className="flex items-center gap-2 text-[11px] text-neutral-400">
+            {t("editor.exportAudioTrack")}
+            <select
+              value={audioTrack}
+              aria-label={t("editor.exportAudioTrack")}
+              onChange={(event) => onAudioTrack?.(Number(event.currentTarget.value))}
+              className="h-8 rounded-lg bg-neutral-800 px-2 text-[11px] text-neutral-100 outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            >
+              <option value={0}>{t("editor.exportAudioTrack.first")}</option>
+              <option value={1}>{t("editor.exportAudioTrack.second")}</option>
+            </select>
+          </label>
+        ) : null}
         {range !== "slices" && (
           <p className="break-all text-[11px] text-neutral-300" aria-live="polite" data-testid="design-export-filename">
             {exportFilename(exportName, format, scale)}
@@ -325,8 +393,35 @@ export default function EditorExportDialog({
         {format === "jpeg" && (
           <p id="export-jpeg-background" className="text-[11px] text-neutral-400">{t("editor.exportJpegOpaqueBackground")}</p>
         )}
-        {format === "svg" && doc?.nodes?.some(needsSvgRaster) && (
-          <p className="text-[11px] text-neutral-400">{t("svg.save.rasterized")}</p>
+        {rasterNodes.length > 0 && (
+          <div data-testid="design-export-raster-hint" className="text-[11px] text-amber-300">
+            <button
+              type="button"
+              aria-expanded={rasterHintOpen}
+              aria-controls="export-raster-list"
+              onClick={() => setRasterHintOpen((open) => !open)}
+              className="flex w-full items-start gap-1.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            >
+              <IconAlertTriangle size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1">{t("svg.save.rasterized")}</span>
+              <IconChevronDown
+                size={12}
+                aria-hidden="true"
+                className={`mt-0.5 shrink-0 transition-transform ${rasterHintOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+            <p data-testid="design-export-raster-summary" className="mt-1 pl-[18px] text-neutral-400">
+              {rasterNodes.slice(0, 3).map((node) => node.name || node.kind).join(", ")}
+              {!rasterHintOpen && rasterNodes.length > 3 ? ` +${rasterNodes.length - 3}` : ""}
+            </p>
+            {rasterHintOpen ? (
+              <ul id="export-raster-list" data-testid="design-export-raster-list" className="mt-1 space-y-0.5 pl-[18px] text-neutral-400">
+                {rasterNodes.map((node, index) => (
+                  <li key={node.id ?? `${node.kind}-${index}`}>{node.name || node.kind}</li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         )}
         {video && busy && Number.isFinite(exportProgress) && (
           <p
@@ -351,7 +446,7 @@ export default function EditorExportDialog({
           </button>
           <button
             type="button"
-            disabled={busy || (video && !sceneVideoMimeType(format)) || (!dimensions && range !== "slices")}
+            disabled={busy || (video && !sceneVideoFormatSupported(format)) || (!dimensions && range !== "slices")}
             onClick={() => onExport({ transparent: format !== "jpeg" && transparent })}
             className="min-h-8 [@media(pointer:coarse)]:min-h-[44px] flex-1 rounded-lg bg-white px-3 text-[11px] font-semibold text-black hover:bg-neutral-200 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
           >
@@ -386,6 +481,8 @@ EditorExportDialog.propTypes = {
   exportProgress: PropTypes.number,
   onFormat: PropTypes.func.isRequired,
   onQuality: PropTypes.func.isRequired,
+  audioTrack: PropTypes.number,
+  onAudioTrack: PropTypes.func,
   onScale: PropTypes.func.isRequired,
   onExport: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,

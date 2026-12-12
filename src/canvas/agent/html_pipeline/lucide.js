@@ -116,6 +116,19 @@ import { __iconData as icon113 } from 'lucide-react/dist/esm/icons/store.mjs';
 import { __iconData as icon114 } from 'lucide-react/dist/esm/icons/tag.mjs';
 import { __iconData as icon115 } from 'lucide-react/dist/esm/icons/truck.mjs';
 import { __iconData as icon116 } from 'lucide-react/dist/esm/icons/qr-code.mjs';
+import { __iconData as icon117 } from 'lucide-react/dist/esm/icons/circle.mjs';
+import { __iconData as icon118 } from 'lucide-react/dist/esm/icons/square.mjs';
+import { __iconData as icon119 } from 'lucide-react/dist/esm/icons/image.mjs';
+import { __iconData as icon120 } from 'lucide-react/dist/esm/icons/message-circle.mjs';
+import { __iconData as icon121 } from 'lucide-react/dist/esm/icons/send.mjs';
+import { __iconData as icon122 } from 'lucide-react/dist/esm/icons/loader.mjs';
+import { __iconData as icon123 } from 'lucide-react/dist/esm/icons/circle-check.mjs';
+import { __iconData as icon124 } from 'lucide-react/dist/esm/icons/triangle-alert.mjs';
+import { __iconData as icon125 } from 'lucide-react/dist/esm/icons/refresh-cw.mjs';
+import { __iconData as icon126 } from 'lucide-react/dist/esm/icons/droplets.mjs';
+import { __iconData as icon127 } from 'lucide-react/dist/esm/icons/flower.mjs';
+import { __iconData as icon128 } from 'lucide-react/dist/esm/icons/sprout.mjs';
+import { __iconData as icon129 } from 'lucide-react/dist/esm/icons/grid-2x2.mjs';
 export const ICONS = {
   'search': icon0,
   'menu': icon1,
@@ -132,6 +145,7 @@ export const ICONS = {
   'chevron-up': icon12,
   'chevron-down': icon13,
   'home': icon14,
+  'house': icon14,
   'settings': icon15,
   'user': icon16,
   'users': icon17,
@@ -146,6 +160,7 @@ export const ICONS = {
   'copy': icon26,
   'trash': icon27,
   'pencil': icon28,
+  'edit': icon28,
   'filter': icon29,
   'sliders-horizontal': icon30,
   'more-horizontal': icon31,
@@ -235,7 +250,25 @@ export const ICONS = {
   'store': icon113,
   'tag': icon114,
   'truck': icon115,
-  'qr-code': icon116
+  'qr-code': icon116,
+  'circle': icon117,
+  'square': icon118,
+  'image': icon119,
+  'message-circle': icon120,
+  'send': icon121,
+  'loader': icon122,
+  'loader-2': icon122,
+  'circle-check': icon123,
+  'check-circle': icon123,
+  'triangle-alert': icon124,
+  'alert-triangle': icon124,
+  'refresh-cw': icon125,
+  'refresh-ccw': icon125,
+  'droplets': icon126,
+  'flower': icon127,
+  'sprout': icon128,
+  'grid': icon129,
+  'layout-grid': icon129
 };
 const escape = value => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 export function expandLucideIcons(html) {

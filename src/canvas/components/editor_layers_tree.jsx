@@ -27,6 +27,7 @@ export default function EditorLayersTree({
     showBackgroundRow,
     isBackgroundSelected,
     onSelectBackground,
+    onSelectExactly,
     backgroundTransparent,
     displayBg
   } = model;
@@ -56,8 +57,11 @@ export default function EditorLayersTree({
         return;
       }
       listRef.current?.focus?.();
+      // Clicking the empty area below the rows clears the selection, as in
+      // Figma. Clicks on a row or the background row keep their own handler.
+      if (event.target === event.currentTarget) onSelectExactly?.([]);
     }}
-    className="ui-scroll min-h-0 flex-1 overflow-x-auto overflow-y-auto pt-1.5 space-y-1 outline-none"
+    className="no-scrollbar min-h-0 flex-1 overflow-x-auto overflow-y-auto pt-1.5 outline-none"
   >
     {listEmpty ? <div
       className="flex min-h-[80px] items-center justify-center px-3 py-4 text-center text-[11px] font-mono text-neutral-500"
@@ -74,7 +78,7 @@ export default function EditorLayersTree({
         }
         return <div
         key={page.id}
-        className="flex flex-col gap-0.5"
+        className="flex flex-col"
       >
         {!page.isFallback && !page.isCanvasRoot ? <EditorCanvasTreeRow
           page={page}
@@ -85,7 +89,7 @@ export default function EditorLayersTree({
           t={t}
         /> : null}
         {isExpanded || page.isFallback ? <div
-          className={`flex flex-col gap-0.5 ${page.isFallback || page.isCanvasRoot ? "" : "pl-2"}`}
+          className={`flex flex-col ${page.isFallback || page.isCanvasRoot ? "" : "pl-2"}`}
         >
           {isActive ? <>
             <EditorWindowedLayerRows model={model} rows={rows} />
@@ -110,7 +114,7 @@ export default function EditorLayersTree({
       id="layer-row-canvas-background"
       aria-selected={isBackgroundSelected}
       tabIndex={-1}
-      className={`group/layer flex items-center gap-2.5 rounded-xl px-3 py-2 transition-all cursor-pointer ${isBackgroundSelected ? "bg-neutral-800 text-neutral-100" : "bg-transparent text-neutral-300 hover:bg-white/[0.06]"}`}
+      className={`group/layer flex min-h-7 items-center gap-1.5 rounded-lg px-1.5 py-0 transition-all cursor-pointer ${isBackgroundSelected ? "bg-neutral-800 text-neutral-100" : "bg-transparent text-neutral-300 hover:bg-white/[0.06]"}`}
       onClick={onSelectBackground}
       onKeyDown={e => {
         if (e.key === "Enter" || e.key === " ") {

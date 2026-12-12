@@ -54,15 +54,42 @@ await withEditorBrowser(async ({ page, tool }) => {
   assert.equal(await page.evaluate(() => window.__vooEditor.getNode("navigation-target").x), 80);
   checks.push("real pointer moves unselected artwork independently of page layout/camera and undoes once");
 
-  const empty = await emptyPoint(), beforePan = await camera();
+  // Select-tool left drag on empty canvas is a marquee, never a camera pan.
+  const empty = await emptyPoint();
+  const target = await docPoint({ x: 120, y: 110 });
+  const beforeMarquee = await camera();
+  await page.mouse.move(empty.x, empty.y); await page.mouse.down();
+  await page.mouse.move(target.x, target.y, { steps: 8 });
+  const marqueeVisible = await page.getByTestId("free-stage-marquee")
+    .evaluate(element => getComputedStyle(element).display !== "none");
+  await page.mouse.up(); await settled();
+  assert.equal(marqueeVisible, true, "marquee is drawn during the drag");
+  assert.deepEqual(await page.evaluate(() => window.__vooEditor.getSelectedIds()), ["navigation-target"]);
+  assert.deepEqual(await camera(), beforeMarquee, "marquee must not pan the camera");
+  checks.push("Select-tool left drag on empty canvas draws a marquee, selects inside it and never pans");
+
+  const beforeSpace = await camera();
+  await page.keyboard.down("Space");
   await drag(empty, { x: 40, y: 30 });
-  const afterPan = await camera();
-  assert.equal(afterPan.panX, beforePan.panX + 40); assert.equal(afterPan.panY, beforePan.panY + 30);
-  assert.equal(afterPan.zoom, beforePan.zoom); assert.deepEqual(await layout(), initialLayout);
+  await page.keyboard.up("Space");
+  assert.equal((await camera()).panX, beforeSpace.panX + 40);
+  assert.equal((await camera()).panY, beforeSpace.panY + 30);
+  checks.push("Space+drag pans the shared camera");
+
+  const beforeMiddle = await camera();
+  await page.mouse.move(empty.x, empty.y);
+  await page.mouse.down({ button: "middle" });
+  await page.mouse.move(empty.x - 35, empty.y - 25, { steps: 6 });
+  await page.mouse.up({ button: "middle" });
+  await settled();
+  assert.equal((await camera()).panX, beforeMiddle.panX - 35);
+  assert.equal((await camera()).panY, beforeMiddle.panY - 25);
+  checks.push("middle-button drag pans the shared camera");
+
   await tool("redo");
   assert.equal(await page.evaluate(() => window.__vooEditor.getNode("navigation-target").x), 120);
   await tool("undo");
-  checks.push("empty-canvas drag only pans the view and preserves the document redo branch");
+  checks.push("pointer pans preserve the document redo branch");
 
   const candidate = await emptyPoint();
   const wheelAt = { x: Math.round(candidate.x), y: Math.round(candidate.y) };
