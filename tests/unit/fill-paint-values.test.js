@@ -6,6 +6,20 @@ import { gradientDefs, shapeAttributes } from "../../src/canvas/editor/editor_sv
 import { formatMeshGradient } from "../../src/canvas/color_picker/gradient_fill.js";
 import { needsSvgRaster } from "../../src/canvas/editor/svg-raster-support.js";
 describe("fill paint contracts", () => {
+  it("shares dragged gradient definitions only across equal aspect ratios", () => {
+    const fill = "linear-gradient(135deg, #000000 0%, #ffffff 100%) /* voo-gradient-line: -10% 20% 110% 80% */";
+    const wide = { fill, width: 200, height: 100 };
+    const tall = { fill, width: 100, height: 200 };
+    const wider = { fill, width: 400, height: 200 };
+    const { defs, idOf } = gradientDefs([wide, tall, wider]);
+    expect(defs).toHaveLength(2);
+    expect(idOf(fill, wide)).toEqual(idOf(fill, wider));
+    expect(idOf(fill, wide)).not.toEqual(idOf(fill, tall));
+    expect(defs[0]).toContain('x1="-0.2" y1="0.2" x2="2.2" y2="0.8" gradientTransform="scale(0.5 1)"');
+    expect(shapeAttributes({ ...tall, stroke: fill, strokeWidth: 2 }, idOf))
+      .toContain(`stroke="${idOf(fill, tall)}"`);
+  });
+
   it("keeps hidden and explicitly empty stacks without reviving a legacy fill", () => {
     expect(fillPaintsOf({
       id: "a",

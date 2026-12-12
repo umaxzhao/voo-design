@@ -328,11 +328,13 @@ function foldSearchText(value) {
 
 /** Case-insensitive match of a search query against any display field. */
 export function skillMatchesQuery(query, ...fields) {
-  const tokens = searchTokens(query);
-  if (!tokens.length) return true;
-  const haystack = fields.map((field) => foldSearchText(field));
+  return matchesFolded(searchTokens(query), fields.map((field) => foldSearchText(field)));
+}
+
+/** The match itself, on the query's words and the row's folded fields. */
+function matchesFolded(tokens, haystack) {
   // Every token must appear somewhere: "swiss grid" matches "Swiss International Grid".
-  return tokens.every((token) => haystack.some((field) => field.includes(token)));
+  return !tokens.length || tokens.every((token) => haystack.some((field) => field.includes(token)));
 }
 
 const COMBINING_MARK_RE = /\p{M}/u;
@@ -401,9 +403,12 @@ export function highlightMatches(text, query) {
 
 /** 3 exact name, 2 prefix / all tokens in the name, 1 name hit, 0 description-only. */
 export function skillRelevance(skill, query) {
-  const tokens = searchTokens(query);
+  return relevanceOfFolded(foldSearchText(skill?.name), searchTokens(query));
+}
+
+/** The score of an already folded name with the query's words already split. */
+function relevanceOfFolded(name, tokens) {
   if (!tokens.length) return 0;
-  const name = foldSearchText(skill?.name);
   const joined = tokens.join(" ");
   // Compare word identity, not order: "grid swiss" is the same search as
   // "swiss grid", so an exact name must not rank lower for it.
@@ -421,19 +426,41 @@ export function filterSkillsList({
   packs = EXTERNAL_SKILL_PACKAGES,
   translate = (key) => key,
 } = {}) {
-  const visiblePresets = presets.filter((preset) => skillMatchesQuery(query, preset.name, translate(preset.descriptionKey)));
-  const visibleCustomSkills = customSkills.filter((skill) => skillMatchesQuery(query, skill.name, skill.description));
-  const visiblePacks = packs.filter((pack) => skillMatchesQuery(query, pack.name, translate(pack.descriptionKey)));
-  const rank = (list) =>
-    String(query ?? "").trim() ? [...list].sort((a, b) => skillRelevance(b, query) - skillRelevance(a, query)) : list;
-  const rankedPresets = rank(visiblePresets);
-  const rankedCustomSkills = rank(visibleCustomSkills);
-  const rankedPacks = rank(visiblePacks);
+  // The query's words are the same for every row, so fold and split them once
+  // per keystroke instead of once per skill. Each row's fields are then folded
+  // once too, because matching and ranking both read them: folding per call
+  // (and twice per comparison in the sort) was the dominant cost of a keystroke.
+  const tokens = searchTokens(query);
+  // No query words: every row matches and nothing is ranked, so there is no
+  // reason to fold each row's fields. This is the panel's first render and the
+  // state after clearing the search.
+  if (!tokens.length) {
+    return {
+      visiblePresets: [...presets],
+      visibleCustomSkills: [...customSkills],
+      visiblePacks: [...packs],
+      empty: presets.length + customSkills.length + packs.length === 0,
+    };
+  }
+  const rows = (list, fieldsOf) =>
+    list
+      .map((item) => ({ item, folded: fieldsOf(item).map((field) => foldSearchText(field)) }))
+      .filter((row) => matchesFolded(tokens, row.folded));
+  // Score once per skill, not once per comparison; Array#sort is stable, so
+  // equal scores still keep the input order.
+  const rank = (entries) =>
+    entries
+      .map((entry) => ({ entry, score: relevanceOfFolded(entry.folded[0], tokens) }))
+      .sort((a, b) => b.score - a.score)
+      .map(({ entry }) => entry.item);
+  const visiblePresets = rank(rows(presets, (preset) => [preset.name, translate(preset.descriptionKey)]));
+  const visibleCustomSkills = rank(rows(customSkills, (skill) => [skill.name, skill.description]));
+  const visiblePacks = rank(rows(packs, (pack) => [pack.name, translate(pack.descriptionKey)]));
   return {
-    visiblePresets: rankedPresets,
-    visibleCustomSkills: rankedCustomSkills,
-    visiblePacks: rankedPacks,
-    empty: rankedPresets.length + rankedCustomSkills.length + rankedPacks.length === 0,
+    visiblePresets,
+    visibleCustomSkills,
+    visiblePacks,
+    empty: visiblePresets.length + visibleCustomSkills.length + visiblePacks.length === 0,
   };
 }
 
@@ -453,6 +480,38 @@ export async function persistSkillSetting(setSetting, key, value) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Per-key write tracking for the skills panel. The newest write for a key owns
+ * its UI state, so an older slow result cannot roll back a newer one, while a
+ * write on another key settles independently.
+ */
+export function createSkillWriteQueue() {
+  const sequences = new Map();
+  return {
+    begin(key) {
+      const sequence = (sequences.get(key) ?? 0) + 1;
+      sequences.set(key, sequence);
+      return sequence;
+    },
+    isLatest(key, sequence) {
+      return sequences.get(key) === sequence;
+    },
+  };
+}
+
+/** Adds one failed write while keeping the failures already pending for other keys. */
+export function recordFailedWrite(failed, key, entry) {
+  return { ...failed, [key]: entry };
+}
+
+/** Drops a settled write on success; a failure stays so it can be retried. */
+export function settleFailedWrite(failed, key, ok) {
+  if (!failed[key]) return failed;
+  const next = { ...failed };
+  if (ok) delete next[key];
+  return next;
 }
 
 /** Keeps a translated skill error key, otherwise falls back to the generic message. */
@@ -502,19 +561,52 @@ function exportSkillBase(name) {
   return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(stem) ? `skill-${base}` : base;
 }
 
+function needsExportNumber(base, count, bases) {
+  return count > 1 || bases.some((other) => other.startsWith(`${base}-`));
+}
+
+// Assign consecutive slots in list order, skipping other skills' own bases.
+function numberedExportBases(base, count, reserved) {
+  const names = [];
+  for (let next = 1; names.length < count; next += 1) {
+    const candidate = `${base}-${next}`;
+    if (!reserved.has(candidate)) names.push(candidate);
+  }
+  return names;
+}
+
 /** File name for an exported skill: sanitised, Windows-safe and collision-free. */
 export function exportSkillFileName(skill, skills = []) {
   // Group by the final base, not the raw name: "Poster" and "poster", or
   // "Swiss Grid!" and "swiss-grid", share one file on most file systems.
   const safe = exportSkillBase(skill?.name);
   const list = Array.isArray(skills) ? skills : [];
-  const sameName = list.filter((item) => exportSkillBase(item?.name) === safe);
-  if (sameName.length > 1) {
-    const index = sameName.findIndex((item) => item?.id === skill?.id);
-    // A skill missing from the list takes the next free slot instead of "-0".
-    return `${safe}-${index < 0 ? sameName.length + 1 : index + 1}.md`;
+  const bases = list.map((item) => exportSkillBase(item?.name));
+  const sameName = list.filter((_, index) => bases[index] === safe);
+  // Skills without an id are only themselves: matching on undefined === undefined
+  // would hand two id-less skills the same slot and one export would overwrite
+  // the other.
+  const isSameSkill = (item) => item === skill || (skill?.id != null && item?.id === skill.id);
+  // Another skill's own base is reserved: "Same" next to a skill called
+  // "same-1" must not export to same-1.md, even when it is the only "Same".
+  const reserved = new Set(bases.filter((base) => base !== safe));
+  // A skill outside the list also collides with a single matching row.
+  const needsNumber =
+    needsExportNumber(safe, sameName.length, bases) ||
+    (sameName.length === 1 && !isSameSkill(sameName[0]));
+  if (!needsNumber) {
+    // An unlisted base like "same-3" may already be a numbered export of "same".
+    const parent = sameName.length === 0 && safe.match(/^(.+)-[1-9]\d*$/)?.[1];
+    if (!parent || !reserved.has(parent)) return `${safe}.md`;
+    const count = bases.filter((base) => base === parent).length;
+    if (!needsExportNumber(parent, count, bases) || !numberedExportBases(parent, count, reserved).includes(safe)) {
+      return `${safe}.md`;
+    }
   }
-  return `${safe}.md`;
+  // A skill missing from the list takes the next free slot.
+  const index = sameName.findIndex(isSameSkill);
+  const slot = index < 0 ? sameName.length : index;
+  return `${numberedExportBases(safe, slot + 1, reserved)[slot]}.md`;
 }
 
 /**
@@ -619,6 +711,59 @@ export function updateSkill(skills, id, patch) {
 export function uninstallSkill(skills, id) {
   const list = Array.isArray(skills) ? skills : [];
   return list.some((skill) => skill?.id === id) ? list.filter((skill) => skill?.id !== id) : list;
+}
+
+/** How long the panel offers to undo a removal. */
+export const UNDO_REMOVE_MS = 6000;
+
+/**
+ * Removes one skill and returns everything an undo needs: the entry, its
+ * index and the one external pack entry the removal clears. The pack state is
+ * returned unchanged when the skill does not modify it, so a plain skill never
+ * writes the pack setting. An unknown id is a no-op.
+ */
+export function beginSkillRemoval(skills, id, externalPacks) {
+  const list = Array.isArray(skills) ? skills : [];
+  const index = list.findIndex((skill) => skill?.id === id);
+  if (index === -1) return { skills: list, externalPacks, undo: null };
+  const skill = list[index];
+  const before = resolveExternalSkillPacks(externalPacks);
+  const cleared = clearExternalPackForSkill(externalPacks, skill);
+  const pack = matchExternalSkillPack(skill);
+  const changed = Boolean(pack) && JSON.stringify(before[pack.id]) !== JSON.stringify(cleared[pack.id]);
+  return {
+    skills: list.filter((item) => item?.id !== id),
+    externalPacks: changed ? cleared : externalPacks,
+    undo: {
+      skill,
+      index,
+      pack: changed ? { id: pack.id, before: before[pack.id], after: cleared[pack.id] } : null,
+    },
+  };
+}
+
+/**
+ * Puts the stashed skill back at its old index and restores only the pack
+ * entry the removal cleared, and only while it is still exactly what the
+ * removal wrote. A reinstall under the same id or any later pack update wins
+ * over the undo, so it never duplicates the skill or overwrites a newer state.
+ */
+export function undoSkillRemoval(skills, undo, externalPacks) {
+  const list = Array.isArray(skills) ? skills : [];
+  if (!undo?.skill) return { skills: list, externalPacks: undefined };
+  let next = list;
+  const reinstalled = list.some((skill) => skill?.id === undo.skill.id);
+  if (!reinstalled) {
+    next = list.slice();
+    next.splice(Math.min(Math.max(undo.index ?? next.length, 0), next.length), 0, undo.skill);
+  }
+  if (!undo.pack || reinstalled) return { skills: next, externalPacks: undefined };
+  const packs = resolveExternalSkillPacks(externalPacks);
+  if (JSON.stringify(packs[undo.pack.id]) !== JSON.stringify(undo.pack.after)) {
+    return { skills: next, externalPacks: undefined };
+  }
+  packs[undo.pack.id] = undo.pack.before;
+  return { skills: next, externalPacks: packs };
 }
 
 /**

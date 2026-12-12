@@ -221,6 +221,31 @@ pub fn point_in_polygons(point: Point, polygons: &[Polygon]) -> bool {
     inside
 }
 
+/// Non-zero winding containment, matching Core Graphics' default path fill.
+/// `point_in_polygons` is the even-odd rule instead.
+pub fn point_in_polygons_nonzero(point: Point, polygons: &[Polygon]) -> bool {
+    let mut winding = 0i32;
+    for polygon in polygons {
+        if polygon.len() < 3 {
+            continue;
+        }
+        let mut previous = polygon.len() - 1;
+        for index in 0..polygon.len() {
+            let (xi, yi) = polygon[index];
+            let (xj, yj) = polygon[previous];
+            let upward = yj <= point.1 && yi > point.1;
+            let downward = yi <= point.1 && yj > point.1;
+            if upward || downward {
+                let side = (xi - xj) * (point.1 - yj) - (point.0 - xj) * (yi - yj);
+                if upward && side > 0.0 { winding += 1; }
+                if downward && side < 0.0 { winding -= 1; }
+            }
+            previous = index;
+        }
+    }
+    winding != 0
+}
+
 #[cfg(test)]
 pub fn area(polygon: &Polygon) -> f32 {
     let mut sum = 0.0;

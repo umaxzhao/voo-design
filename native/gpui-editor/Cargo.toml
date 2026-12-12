@@ -15,6 +15,10 @@ resvg = "0.45"
 fontdb = "0.23"
 rustybuzz = "0.20"
 base64 = "0.22"
+# Reuse the HTTP stack already resolved by GPUI.
+reqwest = { package = "zed-reqwest", version = "0.12.15-zed", default-features = false }
+tokio = { version = "1", features = ["rt", "time", "net", "sync"] }
+futures-lite = "2"
 
 # GPUI's Linux window backends are opt-in with default features disabled.
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -35,3 +39,8 @@ foreign-types = "0.5"
 
 [build-dependencies]
 embed-resource = "3.0.12"
+
+# GPUI's test harness (TestAppContext/VisualTestContext) powers the input
+# dispatch tests in view.rs; it is never part of a normal build.
+[dev-dependencies]
+gpui = { version = "=0.2.2", default-features = false, features = ["font-kit", "test-support"] }

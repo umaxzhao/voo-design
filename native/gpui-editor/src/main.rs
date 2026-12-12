@@ -315,10 +315,17 @@ fn inspect_project(project: &voo::Project) -> serde_json::Value {
 /// Synthetic document for the headless benchmark. `text` adds one text node
 /// per five layers so shaping can be compared with a rect-only document.
 fn synthetic_document(count: usize, text: bool) -> document::Document {
-    let mut document = document::Document::new(1600.0, 1200.0);
+    synthetic_layout(count, text, false)
+}
+
+fn synthetic_layout(count: usize, text: bool, unique: bool) -> document::Document {
+    let rows = if unique { count.div_ceil(40).max(30) } else { 30 };
+    let mut document = document::Document::new(1600.0, rows as f32 * 40.0);
     for index in 0..count {
-        let x = (index % 40) as f32 * 40.0;
-        let y = ((index / 40) % 30) as f32 * 40.0;
+        // A long inventory grid, with alternating rows offset by a few pixels.
+        let offset = if unique && (index / 40) % 2 == 0 { 6.0 } else { 0.0 };
+        let x = (index % 40) as f32 * 40.0 + offset;
+        let y = ((index / 40) % rows) as f32 * 40.0;
         match index % 5 {
             0 if text => {
                 let mut node = document::Node::text(x, y, &format!("Label {index}"));
@@ -1117,12 +1124,39 @@ fn main() -> ExitCode {
             Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
         };
     }
+    // Generate once for both packaged hosts. Refuse existing directories so
+    // neither the original documents nor subsequent edits can be overwritten.
+    if args.get(1).map(String::as_str) == Some("--bench-fixtures") {
+        let Some(dir) = args.get(2).map(PathBuf::from) else {
+            eprintln!("usage: voo-gpui-editor --bench-fixtures <new-directory>");
+            return ExitCode::FAILURE;
+        };
+        if let Err(error) = std::fs::create_dir(&dir) {
+            eprintln!("{}: {error}", dir.display());
+            return ExitCode::FAILURE;
+        }
+        for (count, unique) in [(400, false), (1000, false), (5000, false), (5000, true)] {
+            let layout = if unique { "unique" } else { "wrapped" };
+            let project = voo::Project {
+                path: dir.join(format!("{layout}-{count}.voo")),
+                document: synthetic_layout(count, true, unique),
+                assets: Vec::new(),
+            };
+            if let Err(error) = project.save() { eprintln!("{error}"); return ExitCode::FAILURE; }
+        }
+        return ExitCode::SUCCESS;
+    }
     if args.get(1).map(String::as_str) == Some("--bench-window") {
         let (Some(input), Some(output)) = (args.get(2), args.get(3)) else {
-            eprintln!("usage: voo-gpui-editor --bench-window <input.voo|nodes:N> <output.json> [frames]");
+            eprintln!("usage: voo-gpui-editor --bench-window <input.voo|nodes:N> <output.json> [frames] [--input (nodes only)] [--unique]");
             return ExitCode::FAILURE;
         };
         let frames = args.get(4).and_then(|value| value.parse::<usize>().ok()).unwrap_or(180);
+        let replay = args.get(5).is_some_and(|arg| arg == "--input");
+        if replay && (!input.starts_with("nodes:") || frames < 10) {
+            eprintln!("--input requires nodes:N and at least 10 frames");
+            return ExitCode::FAILURE;
+        }
         let path = match input.strip_prefix("nodes:") {
             Some(count) => {
                 let count: usize = match count.parse() {
@@ -1131,12 +1165,14 @@ fn main() -> ExitCode {
                 };
                 let path = std::env::temp_dir().join(format!("voo-bench-window-{}.voo", std::process::id()));
                 let project = voo::Project { path: path.clone(),
-                    document: synthetic_document(count, true), assets: Vec::new() };
+                    document: synthetic_layout(count, true, args.get(6).is_some_and(|arg| arg == "--unique")),
+                    assets: Vec::new() };
                 if let Err(error) = project.save() { eprintln!("{error}"); return ExitCode::FAILURE; }
                 path
             }
             None => PathBuf::from(input),
         };
+        let temporary = input.starts_with("nodes:").then(|| path.clone());
         let output = PathBuf::from(output);
         let app_started = std::time::Instant::now();
         Application::new().run(move |cx: &mut App| {
@@ -1144,6 +1180,7 @@ fn main() -> ExitCode {
             cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    focus: !replay,
                     titlebar: Some(TitlebarOptions {
                         title: Some("VOO GPUI frame benchmark".into()),
                         ..Default::default()
@@ -1153,7 +1190,7 @@ fn main() -> ExitCode {
                 move |window, cx| {
                     let view = cx.new(|cx| {
                         let mut view = EditorView::new(cx, Some(path.clone()));
-                        view.start_window_bench(output.clone(), frames, app_started);
+                        view.start_window_bench(output.clone(), frames, app_started, replay);
                         view
                     });
                     window.focus(&view.read(cx).focus_handle());
@@ -1161,8 +1198,12 @@ fn main() -> ExitCode {
                 },
             )
             .expect("create native editor window");
-            cx.activate(true);
+            if !replay { cx.activate(true); }
         });
+        if let Some(path) = temporary {
+            voo::clear_draft(&path);
+            let _ = std::fs::remove_file(path);
+        }
         return ExitCode::SUCCESS;
     }
     let path = std::env::args_os().nth(1).map(PathBuf::from);
@@ -1217,6 +1258,18 @@ mod tests {
         assert_eq!(history_count("undo:3", "undo").unwrap(), 3);
         assert!(history_count("undo:0", "undo").is_err());
         assert!(history_count("undo:many", "undo").is_err());
+    }
+
+    #[test]
+    fn nonwrapping_window_grid_has_distinct_positions() {
+        let doc = synthetic_layout(5000, true, true);
+        let positions: std::collections::HashSet<_> = doc.nodes.iter()
+            .map(|node| (node.x.to_bits(), node.y.to_bits())).collect();
+        assert_eq!(positions.len(), 5000);
+        assert_eq!(doc.height, 5000.0);
+        assert_eq!(doc.nodes.iter().filter(|node| node.kind == "text").count(), 1000);
+        assert_eq!(doc.nodes[213].kind, "rect");
+        assert_eq!((doc.nodes[213].x, doc.nodes[213].y), (520.0, 200.0));
     }
 
     #[test]

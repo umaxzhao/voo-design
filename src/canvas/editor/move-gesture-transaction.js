@@ -9,6 +9,7 @@ export function captureMoveRollback(api, gesture) {
     doc: api.getDocument(),
     selectedIds: api.getSelectedIds?.() ?? [gesture.id],
     groupId: api.getSelectedGroup?.()?.id ?? null,
+    isolationId: api.getIsolationGroupId?.() ?? null,
   };
 }
 
@@ -43,6 +44,33 @@ export function beginAltDuplicate(api, gesture) {
   return true;
 }
 
+/** Switch previews at the same pointer delta, always from the press geometry. */
+export function syncMoveDuplicate(api, gesture, altKey) {
+  if (!gesture.beginDuplicate) return true;
+  if (Boolean(altKey) === gesture.duplicated) return !gesture.duplicateOnly || altKey;
+  if (gesture.moved) {
+    rollbackMoveGesture(api, gesture);
+    gesture.activeSnap = false;
+  }
+  if (altKey) {
+    gesture.source = { id: gesture.id, origins: gesture.origins };
+    if (gesture.beginDuplicate(gesture)) return true;
+    // A refused copy must not leave an unselected draft or an empty undo step.
+    rollbackMoveGesture(api, gesture);
+    gesture.moved = false;
+    api.setGuides?.([]);
+    return false;
+  }
+  Object.assign(gesture, gesture.source, { duplicated: false });
+  // A group containing locked artwork can be copied but cannot be moved.
+  if (gesture.duplicateOnly) {
+    gesture.moved = false;
+    api.setGuides?.([]);
+    return false;
+  }
+  return true;
+}
+
 const TRANSFORM_ROLLBACK_KINDS = new Set([
   "move",
   "resize",
@@ -67,5 +95,6 @@ export function rollbackMoveGesture(api, gesture) {
     api.selectExactly?.(selectedIds);
   }
   if (groupId) api.selectGroup?.(groupId);
+  if (gesture.rollbackState.isolationId) api.setIsolationGroupId?.(gesture.rollbackState.isolationId);
   return true;
 }

@@ -25,6 +25,12 @@ await withEditorBrowser(async ({ page }) => {
   await page.evaluate(() => window.__vooEditor.setTool("select"));
   await page.keyboard.press("q"); await page.waitForTimeout(150);
   assert.equal(await page.evaluate(() => window.__vooEditor.getTool()), "perspective", "Q is the perspective tool");
+  await page.evaluate(() => { window.__vooEditor.setTool("brush"); document.querySelector('[data-testid="editor-pages"] canvas')?.focus?.(); });
+  await page.waitForTimeout(250);
+  const brushBefore = await page.evaluate(() => window.__vooEditor.getBrushWidth?.() ?? null);
+  await page.keyboard.press("]"); await page.waitForTimeout(150);
+  const brushAfter = await page.evaluate(() => window.__vooEditor.getBrushWidth?.() ?? null);
+  assert.ok(brushAfter > brushBefore, `] grows the brush (${brushBefore} -> ${brushAfter})`);
   await page.evaluate(() => window.__vooEditor.setTool("select"));
   await page.keyboard.press("g"); await page.waitForTimeout(150);
   assert.equal(await page.evaluate(() => window.__vooEditor.getTool()), "fill", "G arms Fill; Gradient comes from its menu");
@@ -38,6 +44,7 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(await sheet.getByText("⌘T / Q", { exact: true }).count(), 0, "Q is not documented as transform");
   assert.equal(await sheet.getByText("⌘T", { exact: true }).count(), 0, "unsupported Transform shortcut is not documented");
   assert.ok(await sheet.getByText("Only in a tool with sub-modes", { exact: false }).count() > 0, "Cmd+1-7 explains its context");
+  assert.ok(await sheet.getByText("resize the brush", { exact: false }).count() > 0, "brackets explain their brush context");
   assert.ok(await sheet.getByText("Perspective", { exact: true }).count() > 0, "Q is documented as perspective");
   assert.ok(await sheet.getByText("Then choose Gradient in the Fill menu", { exact: false }).count() > 0, "Gradient explains the G family");
   assert.ok(await sheet.getByText("Requires an image or shape selection", { exact: false }).count() > 0, "gated entries carry a note");
