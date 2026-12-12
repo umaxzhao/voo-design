@@ -502,6 +502,20 @@ function exportSkillBase(name) {
   return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(stem) ? `skill-${base}` : base;
 }
 
+function needsExportNumber(base, count, bases) {
+  return count > 1 || bases.some((other) => other.startsWith(`${base}-`));
+}
+
+// Assign consecutive slots in list order, skipping other skills' own bases.
+function numberedExportBases(base, count, reserved) {
+  const names = [];
+  for (let next = 1; names.length < count; next += 1) {
+    const candidate = `${base}-${next}`;
+    if (!reserved.has(candidate)) names.push(candidate);
+  }
+  return names;
+}
+
 /** File name for an exported skill: sanitised, Windows-safe and collision-free. */
 export function exportSkillFileName(skill, skills = []) {
   // Group by the final base, not the raw name: "Poster" and "poster", or
@@ -509,35 +523,27 @@ export function exportSkillFileName(skill, skills = []) {
   const safe = exportSkillBase(skill?.name);
   const list = Array.isArray(skills) ? skills : [];
   const bases = list.map((item) => exportSkillBase(item?.name));
-  const sameName = list.filter((item) => exportSkillBase(item?.name) === safe);
+  const sameName = list.filter((_, index) => bases[index] === safe);
   // Another skill's own base is reserved: "Same" next to a skill called
   // "same-1" must not export to same-1.md, even when it is the only "Same".
   const reserved = new Set(bases.filter((base) => base !== safe));
   // A skill outside the list also collides with a single matching row.
   const needsNumber =
-    sameName.length > 1 ||
-    (sameName.length === 1 && sameName[0]?.id !== skill?.id) ||
-    [...reserved].some((base) => base.startsWith(`${safe}-`));
-  if (!needsNumber) return `${safe}.md`;
-  // Number the group in list order, skipping every reserved or already used
-  // slot, so each call sees the same allocation and no two skills share a file.
-  const taken = new Set();
-  let next = 1;
-  const allocate = () => {
-    let candidate;
-    do {
-      candidate = `${safe}-${next}`;
-      next += 1;
-    } while (reserved.has(candidate) || taken.has(candidate));
-    taken.add(candidate);
-    return candidate;
-  };
-  for (const item of sameName) {
-    const candidate = allocate();
-    if (item?.id === skill?.id) return `${candidate}.md`;
+    needsExportNumber(safe, sameName.length, bases) ||
+    (sameName.length === 1 && sameName[0]?.id !== skill?.id);
+  if (!needsNumber) {
+    // An unlisted base like "same-3" may already be a numbered export of "same".
+    const parent = sameName.length === 0 && safe.match(/^(.+)-[1-9]\d*$/)?.[1];
+    if (!parent || !reserved.has(parent)) return `${safe}.md`;
+    const count = bases.filter((base) => base === parent).length;
+    if (!needsExportNumber(parent, count, bases) || !numberedExportBases(parent, count, reserved).includes(safe)) {
+      return `${safe}.md`;
+    }
   }
-  // A skill missing from the list takes the next free slot instead of "-0".
-  return `${allocate()}.md`;
+  // A skill missing from the list takes the next free slot.
+  const index = sameName.findIndex((item) => item?.id === skill?.id);
+  const slot = index < 0 ? sameName.length : index;
+  return `${numberedExportBases(safe, slot + 1, reserved)[slot]}.md`;
 }
 
 /**
