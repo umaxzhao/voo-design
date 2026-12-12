@@ -34,6 +34,14 @@ describe("the CSS gate measures the radius ladder in rem as well as px", () => {
     expect(radiusFindings(".a { border-radius: 1.5rem; }")).toEqual([]); // 24px
   });
 
+  it("checks px and rem case-insensitively and preserves the reported spelling", () => {
+    const findings = radiusFindings(".a { border-radius: 10PX .625ReM .5REM 999PX; }");
+    expect(findings).toHaveLength(2);
+    expect(findings[0].message).toContain("10PX");
+    expect(findings[1].message).toContain(".625ReM");
+    expect(radiusFindings(".flat-check { border-radius: 3Px; }")).toEqual([]);
+  });
+
   it("judges each corner of a shorthand", () => {
     const findings = radiusFindings(".a { border-radius: 1rem 1.25rem 0 0; }");
     expect(findings).toHaveLength(1);

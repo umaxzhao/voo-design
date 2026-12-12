@@ -343,11 +343,12 @@ function scanCss(source, { generated = false } = {}) {
     // VOO's (its `rounded` is 0.25rem), so it is not judged here.
     if (!generated && (prop === "border-radius" || prop.startsWith("border-") && prop.endsWith("-radius"))) {
       for (const token of value.split(/\s+/)) {
-        if (CAPSULE.has(token)) continue;
-        const length = /^((?:\d*\.)?\d+)(px|rem)$/.exec(token);
+        const normalized = token.toLowerCase();
+        if (CAPSULE.has(normalized)) continue;
+        const length = /^((?:\d*\.)?\d+)(px|rem)$/.exec(normalized);
         if (!length) continue;
         const n = parseFloat(length[1]) * (length[2] === "rem" ? 16 : 1);
-        if (isExempt(selectorAt(css, m.index), prop, token)) continue;
+        if (isExempt(selectorAt(css, m.index), prop, normalized)) continue;
         if (!Object.prototype.hasOwnProperty.call(RADIUS_PX, n)) {
           push(at, "radius",
             `\`border-radius: ${token}\` is off the radius ladder. Use ${nearestRadius(n)} (${Object.entries(RADIUS_PX).find(([, k]) => k === nearestRadius(n))[0]}px) — the scale is 6/8/12/16/24px, or 999px for a capsule (Design.md §4).`);
