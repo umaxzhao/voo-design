@@ -226,7 +226,7 @@ cd src-tauri
 node ../node_modules/@tauri-apps/cli/tauri.js dev
 ```
 
-The desktop mainline is Tauri 2 (`src-tauri/`). `npm run electron:dev` starts a historical Electron candidate and is not the local desktop app.
+All desktop clients (Windows/macOS/Linux) use Tauri 2 (`src-tauri/`). The web editor is Vite only; `npm run electron:dev` starts a historical Electron candidate and is not a client version.
 
 Build the web app, or package the desktop app:
 
