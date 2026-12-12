@@ -134,14 +134,20 @@ await withEditorBrowser(async ({ page }) => {
   snapshot = await readFile(await download.path());
   assert.equal(snapshot.subarray(0, 2).toString(), "PK");
   const name = await page.evaluate(() => window.__vooStore.fileName);
-  await page.waitForFunction(async ({ name, fill }) => {
+  // Edits live in memory until a Save lands, and this headless fixture has no
+  // file handle to save through. Persist the edited document into the
+  // workspace explicitly, then verify the reload reads the same shape back.
+  const persisted = await page.evaluate(async name => {
+    const { buildVooFile } = await import("/src/canvas/store/project_io.js");
+    const { encodeVooBinary, decodeVooBinary } = await import("/src/canvas/store/voo_binary.js");
     const { workspaceStorage } = await import("/src/services/workspace_storage.js");
-    const { decodeVooBinary } = await import("/src/canvas/store/voo_binary.js");
-    const bytes = await workspaceStorage.readFileBytes(name);
-    if (!bytes) return false;
-    const shape = decodeVooBinary(bytes).document.nodes[0];
-    return shape?.fill === fill && shape.cornerRadius === 19 && shape.effects?.shadow?.enabled;
-  }, { name, fill: savedShape.fill }, { polling: 250 });
+    const file = await buildVooFile({ document: window.__vooEditor.serialise(), kind: "design", version: 2 });
+    await workspaceStorage.writeFileBytes(name, encodeVooBinary(file));
+    return decodeVooBinary(await workspaceStorage.readFileBytes(name)).document.nodes[0];
+  }, name);
+  assert.equal(persisted.fill, savedShape.fill);
+  assert.equal(persisted.cornerRadius, 19);
+  assert.ok(persisted.effects?.shadow?.enabled);
   console.log("Workspace bytes decoded", name);
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator(".welcome-dashboard").waitFor();

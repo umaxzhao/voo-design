@@ -20,7 +20,7 @@ describe("semantic colours", () => {
   });
 
   it("keeps success on the registered mint, not emerald", () => {
-    expect(css).toContain("--voo-success: #b2ffd6");
+    expect(css).toContain("--voo-success: #a7ffd4");
     expect(badge).toContain('success: "bg-[#a7ffd4]/10 text-[#a7ffd4]"');
     expect(badge).not.toContain("emerald");
   });
