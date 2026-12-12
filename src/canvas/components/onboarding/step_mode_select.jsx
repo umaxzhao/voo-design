@@ -2,6 +2,7 @@ import PropTypes from "prop-types";
 import { IconCheck } from "../../icons.jsx";
 import { useI18n } from "../../use_i18n.js";
 import { ONBOARDING_MODE } from "./onboarding_state.js";
+import { nextTabIndex } from "../tab_roving.js";
 import "./mode_icons.css";
 
 const FOCUS_CLASS =
@@ -156,6 +157,22 @@ export default function StepModeSelect({
   };
   const labelFor = (option) =>
     t(shortLabels ? option.shortTitleKey : option.titleKey);
+  // APG radio group: arrows (both axes) move selection and focus, Home/End
+  // jump to the ends. Multi-select is a checkbox group, so it keeps the
+  // browser's native Tab order.
+  const handleRadioKeyDown = (event) => {
+    if (isMulti) return;
+    const key = { ArrowDown: "ArrowRight", ArrowUp: "ArrowLeft" }[event.key] ?? event.key;
+    const index = Math.max(
+      MODE_OPTIONS.findIndex((option) => option.id === selectedMode),
+      0,
+    );
+    const target = nextTabIndex(key, index, MODE_OPTIONS.length);
+    if (target === null) return;
+    event.preventDefault();
+    onSelectMode?.(MODE_OPTIONS[target].id);
+    event.currentTarget.querySelectorAll('[role="radio"]')[target]?.focus();
+  };
 
   if (compact) {
     return (
@@ -196,6 +213,7 @@ export default function StepModeSelect({
       role={isMulti ? "group" : "radiogroup"}
       aria-label={t("onboardingGuide.mode.label")}
       data-testid="onboarding-mode-grid"
+      onKeyDown={handleRadioKeyDown}
       className="grid grid-cols-1 gap-2 sm:grid-cols-3"
     >
       {MODE_OPTIONS.map((option) => {
@@ -207,6 +225,7 @@ export default function StepModeSelect({
             type="button"
             role={isMulti ? "checkbox" : "radio"}
             aria-checked={active}
+            tabIndex={isMulti ? undefined : active ? 0 : -1}
             data-testid={`onboarding-mode-option-${option.id}`}
             onClick={() => handlePick(option.id)}
             className={`relative flex min-h-[144px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border p-4 text-center transition-colors ${FOCUS_CLASS} ${
