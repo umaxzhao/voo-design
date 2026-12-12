@@ -39,6 +39,20 @@ describe("module ownership and conservative check planning", () => {
       "skills-panel-narrow": ["platform"],
     });
   });
+  it("gives every skills browser suite on disk exactly one owner", () => {
+    const shipped = readdirSync("tests/e2e").filter(path => /^skills-.*\.e2e\.mjs$/.test(path)).map(path => path.slice(0, -8));
+    expect(shipped.length).toBeGreaterThan(0);
+    const unowned = shipped.filter(suite => EDITOR_MODULES.filter(module => module.suites.includes(suite)).length !== 1);
+    expect(unowned).toEqual([]);
+  });
+  it("lists every browser suite at most once per module", () => {
+    const duplicates = EDITOR_MODULES.flatMap(module => {
+      const counts = new Map();
+      for (const suite of module.suites) counts.set(suite, (counts.get(suite) ?? 0) + 1);
+      return [...counts].filter(([, count]) => count > 1).map(([suite, count]) => `${module.id}:${suite} x${count}`);
+    });
+    expect(duplicates).toEqual([]);
+  });
   it("keeps every browser suite owned by exactly one module", () => {
     const owners = new Map();
     for (const module of EDITOR_MODULES) for (const suite of module.suites) {

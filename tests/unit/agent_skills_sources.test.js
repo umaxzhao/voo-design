@@ -544,6 +544,23 @@ describe("filterSkillsList", () => {
     expect(filterSkillsList({ query: "hand", customSkills }).visibleCustomSkills).toHaveLength(1);
     expect(filterSkillsList({ query: "zzz", customSkills }).empty).toBe(true);
   });
+
+  it("keeps the empty query on the fast path without folding any row", () => {
+    // A field with a counting toString observes every fold: matching and
+    // ranking stringify the fields they read. The empty query matches every
+    // row and keeps the input order, so it must read none of them.
+    let reads = 0;
+    const field = (text) => ({ toString() { reads += 1; return text; } });
+    const presets = [{ id: "p1", name: field("Preset"), descriptionKey: "preset" }];
+    const customSkills = [{ id: "c1", name: field("Mine"), description: field("hand drawn") }];
+    const packs = [{ id: "k1", name: field("Pack"), descriptionKey: "pack" }];
+    const result = filterSkillsList({ query: "  ", presets, customSkills, packs, translate: (key) => field(key) });
+    expect(reads).toBe(0);
+    expect(result.visiblePresets).toEqual(presets);
+    expect(result.visibleCustomSkills).toEqual(customSkills);
+    expect(result.visiblePacks).toEqual(packs);
+    expect(result.empty).toBe(false);
+  });
 });
 
 describe("skill removal undo", () => {
@@ -900,6 +917,23 @@ describe("skills list performance", () => {
     console.log(`filterSkillsList: ${perOp.toFixed(3)} ms/op for 1000 skills`);
     expect(result.visibleCustomSkills).toHaveLength(1000);
     expect(perOp).toBeLessThan(10);
+
+    // Each row's fields are folded once per keystroke and the query's words
+    // once per keystroke, so a keystroke reads a name once. Folding per
+    // comparison in the sort (and the name again for the score) made this 2998
+    // reads before the fix. This is checked before the wall-clock budget: it is
+    // load-independent.
+    let nameReads = 0;
+    const counted = huge.map((skill) => ({
+      ...skill,
+      get name() {
+        nameReads += 1;
+        return skill.name;
+      },
+    }));
+    filterSkillsList({ query: "hand layout", customSkills: counted });
+    console.log(`name reads per keystroke: ${nameReads}`);
+    expect(nameReads).toBeLessThanOrEqual(1500);
 
     // Rapid typing: a 10-keystroke burst is one filter per prefix, far below a
     // debounce threshold, so no debounce is warranted.
