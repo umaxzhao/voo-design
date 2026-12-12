@@ -38,6 +38,17 @@ import {
   readHfEndpointPreference,
   resolveHfEndpoint,
 } from "../../shared/hf_endpoint_preference.js";
+import { handleRadioGroupKeyDown } from "./ui/radio_group.js";
+
+export const DOWNLOAD_SOURCE_VALUES = [VOO_HF_HUB_ORIGIN, VOO_HF_MIRROR_ORIGIN];
+
+/**
+ * APG radio keys for the download-source picker: arrows move the selection
+ * (wrapping), Home/End jump to the ends, and focus follows the checked radio.
+ */
+export function handleDownloadSourceKeyDown(event, activeValue, onSelect) {
+  handleRadioGroupKeyDown(event, DOWNLOAD_SOURCE_VALUES, activeValue, onSelect);
+}
 import { useI18n } from "../use_i18n.js";
 import LocalModelDeleteConfirm from "./local_model_delete_confirm.jsx";
 import { deleteBlockedReason, freedBytesForModel } from "./local_model_management.js";
@@ -667,6 +678,9 @@ export default function SettingsLocalEngine() {
           <div
             role="radiogroup"
             aria-label={t("localEngine.panel.downloadSource")}
+            onKeyDown={(event) =>
+              handleDownloadSourceKeyDown(event, hfEndpoint, pickHfEndpoint)
+            }
             className="inline-flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5"
           >
             {[
@@ -688,6 +702,7 @@ export default function SettingsLocalEngine() {
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  tabIndex={active ? 0 : -1}
                   data-testid={`local-engine-hf-${opt.id}`}
                   onClick={() => pickHfEndpoint(opt.value)}
                   className={`rounded-md px-2.5 py-1 text-[11px] outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
