@@ -60,3 +60,13 @@ it("--context-size reports UTF-8 bytes, not UTF-16 code units", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it("the skills guide quotes the house skill size in UTF-8 bytes", () => {
+  const guide = fs.readFileSync(path.resolve("docs/skills-guide.md"), "utf8");
+  const quoted = guide.match(/house skill context is ([\d,]+) B/);
+
+  // The guide is prose, so the number can drift; it must match the real size.
+  expect(quoted).not.toBeNull();
+  const bytes = Buffer.byteLength(VOO_DESIGN_SKILL_CONTENT, "utf8");
+  expect(Number(quoted[1].replaceAll(",", ""))).toBe(bytes);
+});

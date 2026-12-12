@@ -2101,6 +2101,25 @@ impl Document {
         }))
     }
 
+    /// Every pickable layer under the point, topmost first. Leaves come before
+    /// frames, matching `hit_test`: a frame is the empty-space target, not a
+    /// sibling of its children. The first entry is always what `hit_test`
+    /// returns.
+    pub fn hit_stack(&self, x: f32, y: f32) -> Vec<String> {
+        let pickable = |node: &Node| {
+            !self.is_mask_related(node) && !self.is_locked(node)
+                && node.contains(x, y) && self.visible_at(node, x, y)
+        };
+        let mut stack: Vec<String> = self.nodes.iter().rev()
+            .filter(|node| node.kind != "group" && pickable(node))
+            .map(|node| node.id.clone())
+            .collect();
+        stack.extend(self.nodes.iter().rev()
+            .filter(|node| node.is_frame && pickable(node))
+            .map(|node| node.id.clone()));
+        stack
+    }
+
     /// True when the node or any ancestor is locked: a folder's lock reaches
     /// its children, exactly like the web editor's `isLockedByGroup`.
     pub fn is_locked(&self, node: &Node) -> bool {
@@ -4129,6 +4148,19 @@ mod tests {
         assert_eq!(document.hit_test(115.0, 115.0).map(|node| node.id.clone()), Some(child));
         document.set_locked(&frame, true).unwrap();
         assert!(document.hit_test(115.0, 115.0).is_none());
+    }
+
+    #[test]
+    fn hit_stack_lists_every_overlapping_layer_topmost_first() {
+        let mut document = Document::new(200.0, 200.0);
+        let bottom = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        let middle = document.add(Node::rect(10.0, 10.0, 100.0, 100.0));
+        let top = document.add(Node::rect(20.0, 20.0, 100.0, 100.0));
+        assert_eq!(document.hit_stack(30.0, 30.0), vec![top.clone(), middle.clone(), bottom.clone()]);
+        assert_eq!(document.hit_test(30.0, 30.0).map(|node| node.id.clone()), Some(top.clone()));
+        // Locked layers are skipped, exactly like hit_test.
+        document.set_locked(&top, true).unwrap();
+        assert_eq!(document.hit_stack(30.0, 30.0), vec![middle, bottom]);
     }
 
     #[test]
