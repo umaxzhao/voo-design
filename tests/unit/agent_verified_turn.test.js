@@ -89,7 +89,8 @@ it('adapts a selected frame then edits only its title, preserving style, constra
   editor.selectExactly([title.id]);
   const edit = call('mutate_layer_text', { layerId: title.id, patch: { text: 'Workshop' } });
   const turnOptions = { history: [{ role: 'user', content: mobile }, { role: 'assistant', content: 'Done' }] };
-  await turn(editor, '只把选中的标题改为 Workshop', [[resize(outside.id)], [edit]], turnOptions);
+  const mistargeted = call('mutate_layer_text', { layerId: outside.id, patch: { text: 'Workshop' } });
+  await turn(editor, '只把选中的标题改为 Workshop', [[mistargeted], [edit]], turnOptions);
   expect(editor.getNode(title.id)).toEqual({ ...adapted[1], text: 'Workshop' });
   expect(editor.getNode(outside.id)).toEqual(outside);
   editor.undo();
@@ -167,6 +168,56 @@ it('allows a matching idempotent patch and reads the pinned editor selection', a
     expect(JSON.parse(messages.at(-1).content).selectedIds).toEqual([frame.id]);
     return { text: '', toolCalls: [call('mutate_layer_layout', { layerId: frame.id, patch: { width: frame.width } })] };
   }]);
+  expect(editor.getNode(frame.id)).toEqual(frame);
+});
+
+it('does not count a text edit as a repair of an out-of-scope resize', async () => {
+  const editor = await seeded();
+  const [, title, outside] = editor.getDoc().nodes;
+  editor.selectExactly([title.id]);
+  const edit = call('mutate_layer_text', { layerId: title.id, patch: { text: 'Workshop' } });
+  await expect(turn(editor, 'Resize and rename', [[resize(outside.id)], [edit]])).rejects.toThrow(/outsideSelectedTargets/);
+  expect(editor.getNode(outside.id)).toEqual(outside);
+});
+
+it('keeps missing-target failures pending when an unrelated write succeeds', async () => {
+  const editor = await seeded();
+  const [, title] = editor.getDoc().nodes;
+  const edit = call('mutate_layer_text', { layerId: title.id, patch: { text: 'Other' } });
+  await expect(turn(editor, 'Resize and rename', [[resize('missing'), edit]])).rejects.toThrow(/agentNodeNotFound/);
+  expect(editor.getNode(title.id).text).toBe('Other');
+});
+
+it('does not clear a rejected width with a height change on the same target', async () => {
+  const editor = await seeded();
+  const [frame] = editor.getDoc().nodes;
+  const patch = values => call('mutate_layer_layout', { layerId: frame.id, patch: values });
+  await expect(turn(editor, 'Resize both dimensions', [[patch({ width: -1 }), patch({ height: 600 })]])).rejects.toThrow(/agentInvalidArgs/);
+  expect(editor.getNode(frame.id)).toMatchObject({ width: 960, height: 600 });
+});
+
+it('only clears the fields repaired after an atomic multi-field failure', async () => {
+  const editor = await seeded();
+  const [frame] = editor.getDoc().nodes;
+  const patch = values => call('mutate_layer_layout', { layerId: frame.id, patch: values });
+  await expect(turn(editor, 'Resize both dimensions', [[patch({ width: -1, height: 600 }), resize(frame.id)]])).rejects.toThrow();
+  expect(editor.getNode(frame.id)).toMatchObject({ width: 390, height: 720 });
+});
+
+it('accepts a corrected target and a corrected field via a batch', async () => {
+  const editor = await seeded();
+  const [frame] = editor.getDoc().nodes;
+  const fix = call('batch_mutate_layers', { mutations: [{ type: 'layout', layerId: frame.id, patch: { width: 390 } }] });
+  await turn(editor, 'Resize to mobile', [[resize('missing')], [fix]]);
+  expect(editor.getNode(frame.id).width).toBe(390);
+});
+
+it('rejects a stale default target even without a panel', async () => {
+  const editor = await seeded();
+  const targetContext = readSelectionContext(editor);
+  const [frame,, outside] = editor.getDoc().nodes;
+  editor.selectExactly([outside.id]);
+  await expect(turn(editor, 'Resize', [[resize(frame.id)]], { targetContext })).rejects.toMatchObject({ name: 'AbortError' });
   expect(editor.getNode(frame.id)).toEqual(frame);
 });
 

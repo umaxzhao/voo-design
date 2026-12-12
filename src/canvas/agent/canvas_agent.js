@@ -237,7 +237,7 @@ export async function runAgentTurn({
   maxSteps = AGENT_DEFAULTS.maxSteps, styleNote = "", personaPrompt = "", styleId = null, sceneKind = null,
   designSystem = null, streamStep = streamChatTurn, htmlPipeline = true, onProgress,
   chooseDirection, onVariant, variantCount = 1, frame, visualReferences = [],
-  editor: targetEditor = null, targetContext = null,
+  editor: targetEditor = null, targetContext = null, turnGuard = null,
 }) {
   // Requests for real account data or irreversible external actions are
   // answered with a refusal before any model call: a plausible-looking
@@ -253,7 +253,7 @@ export async function runAgentTurn({
   let qualityOff = globalThis.__VOO_DESIGN_QUALITY_OFF__ === true;
   try { qualityOff ||= globalThis.localStorage?.getItem("voo.designQuality") === "off"; } catch {}
   const editor = targetEditor ?? activeEditor();
-  const guard = createTurnGuard(editor, targetContext);
+  const guard = turnGuard ?? createTurnGuard(editor, targetContext);
   guard.assertCurrent();
   const initialDoc = editor?.getDocument?.() ?? editor?.getDoc?.() ?? null;
   const prejudgment = prejudgeDesignBrief(userText, initialDoc);
@@ -636,9 +636,8 @@ export async function runAgentTurn({
             const doc = editor.getDocument?.() ?? editor.getDoc?.();
             if (doc && !getActiveDesignSystem(doc)) setActiveDesignSystem(editor, activeDesignSystem);
           }
-          if (verifiesWrite) {
-            for (const key of writeKeys(call.name, args)) writeErrors.delete(key);
-            writeErrors.delete('invalidTarget');
+          if (writing && writeErrors.size) {
+            for (const key of writeKeys(call.name, args, guard)) writeErrors.delete(key);
           }
           failurePending = writeErrors.size > 0;
           if (guard.scoped && /^(mutate_|batch_mutate_layers|set_constraints)/.test(call.name)) selectionEdited = true;
@@ -692,13 +691,8 @@ export async function runAgentTurn({
           }
           failurePending = true;
           const code = error?.code ?? error?.message ?? "toolFailed";
-          if (verifiesWrite && Array.isArray(initialDoc?.nodes)) {
-            const keys = writeKeys(call.name, args);
-            if (!keys.length || code === 'outsideSelectedTargets' || code === 'agentNodeNotFound') {
-              writeErrors.set('invalidTarget', error);
-            } else {
-              for (const key of keys) writeErrors.set(key, error);
-            }
+          if (writing && !call.name.startsWith('mcp__') && Array.isArray(initialDoc?.nodes)) {
+            for (const key of writeKeys(call.name, args, guard, code)) writeErrors.set(key, error);
           }
           const detail = code === 'toolNoEffect' ? error.message : undefined;
           messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: code, detail }) });

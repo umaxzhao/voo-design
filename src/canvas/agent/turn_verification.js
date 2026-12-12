@@ -6,7 +6,11 @@ import { resolveAgentAutoLayout } from './resolve-auto-layout.js';
 const patchTools = new Set(['mutate_layer_layout', 'mutate_layer_style', 'mutate_layer_text', 'mutate_auto_layout']);
 const creates = new Set(['build_layout', 'create_frame', 'create_shape', 'create_path']);
 const documentOf = editor => editor?.getDocument?.() ?? editor?.getDoc?.();
-const selectionKey = editor => JSON.stringify([...(editor?.getSelectedIds?.() ?? [])].sort());
+const idsKey = ids => JSON.stringify([...new Set(ids)].sort());
+const selectionKey = editor => idsKey(editor?.getSelectedIds?.() ?? []);
+// Contextual commands may carry only a nodeId. A retry reuses the same
+// attachment object and must stay on the page of the original submission.
+const attachmentScopes = new WeakMap();
 
 // The model sees a textual description. Only the detached editor snapshot can
 // grant a target scope. Never extract layer IDs from user/model prose.
@@ -15,12 +19,26 @@ export function createTurnGuard(editor, targetContext) {
   const canvasId = doc?.canvasId;
   const boundToActive = editor && resolveToolEditor() === editor;
   const { activeDocumentId, editingNodeId } = useDesignStore.getState();
+  // The live chip from readSelectionContext follows the editor's selected
+  // IDs. A contextual command can instead attach a specific nodeId, even
+  // when the editor selection differs. Both are bound to the sending page.
+  const followsSelection = Array.isArray(targetContext?.nodeIds);
   const roots = new Set(targetContext?.nodeIds ?? targetContext?.selection?.map(n => n.nodeId) ?? []);
   const single = targetContext?.nodeId ?? targetContext?.id;
   if (single) roots.add(single);
   const selection = () => selectionKey(editor);
-  let expected = selection();
+  let expected = followsSelection ? idsKey(roots) : selection();
   const original = new Map(roots.size ? (doc?.nodes ?? []).map(node => [node.id, node.parentId]) : []);
+  if ([...roots].some(id => !id || !original.has(id))) {
+    throw new DOMException('Agent target no longer exists', 'AbortError');
+  }
+  if (!followsSelection && roots.size) {
+    const scope = JSON.stringify([activeDocumentId, editingNodeId, canvasId]);
+    if (attachmentScopes.has(targetContext) && attachmentScopes.get(targetContext) !== scope) {
+      throw new DOMException('Agent attachment belongs to a different page', 'AbortError');
+    }
+    attachmentScopes.set(targetContext, scope);
+  }
   const inScope = id => {
     if (!original.has(id)) return true; // new layers or unknown IDs handled by the tool
     const visited = new Set();
@@ -34,10 +52,12 @@ export function createTurnGuard(editor, targetContext) {
   const sameCanvas = () => !canvasId || documentOf(editor)?.canvasId === canvasId;
   function assertCurrent() {
     const state = useDesignStore.getState();
+    const pages = globalThis.window?.__vooEditors;
     if (!sameCanvas() || (boundToActive && (resolveToolEditor() !== editor ||
         state.activeDocumentId !== activeDocumentId || state.editingNodeId !== editingNodeId)) ||
         (targetContext?.documentId && targetContext.documentId !== state.activeDocumentId) ||
-        (targetContext?.pageId && targetContext.pageId !== state.editingNodeId) ||
+        (targetContext?.pageId && (targetContext.pageId !== state.editingNodeId ||
+          (pages && pages[targetContext.pageId] !== editor))) ||
         expected !== selection()) {
       throw new DOMException('Agent document or selection changed', 'AbortError');
     }
@@ -51,6 +71,8 @@ export function createTurnGuard(editor, targetContext) {
   }
   return {
     sameCanvas, assertCurrent, checkTargets, scoped: roots.size > 0,
+    singleTarget: roots.size === 1 ? roots.values().next().value : null,
+    validTarget: id => roots.size ? original.has(id) && inScope(id) : Boolean(editor?.getNode?.(id)),
     // Creation and selection tools can legitimately select their own output.
     acceptSelection(name) {
       if (!patchTools.has(name) && !['batch_mutate_layers', 'set_constraints'].includes(name)) expected = selection();
@@ -125,18 +147,37 @@ export function verifySceneWrite(editor, name, args, result, previousIds) {
   }
 }
 
-// A read or an unrelated successful mutation cannot repair a failed write.
-// Treat a rejected target or empty batch as retryable with corrected IDs.
-export function writeKeys(name, args) {
-  if (name === 'batch_mutate_layers' && Array.isArray(args?.mutations)) {
-    return args.mutations.map(m => `${m?.type}:${m?.layerId}`);
-  }
-  if (patchTools.has(name)) {
+// Track atomic failures by layer and field, including across batch/single
+// tool boundaries. Only a unique selected target can replace a mistyped ID.
+export function writeKeys(name, args, guard, code) {
+  const key = (type, id, field) => JSON.stringify([type, id, field]);
+  const invalid = code === 'outsideSelectedTargets' || code === 'agentNodeNotFound';
+  const replacement = invalid && guard.singleTarget;
+  if (name === 'batch_mutate_layers' || patchTools.has(name)) {
     const type = name === 'mutate_auto_layout' ? 'autoLayout' : name.slice('mutate_layer_'.length);
-    return [`${type}:${args?.layerId}`];
+    let entries = name === 'batch_mutate_layers' ? args?.mutations : [{ ...args, type }];
+    if (!Array.isArray(entries) || !entries.length) return [key('emptyBatch', guard.singleTarget)];
+    if (invalid) {
+      // The batch was rejected before any edit. Repair all authorized
+      // entries without requiring a forbidden write to a stray layer.
+      const allowed = entries.filter(m => guard.validTarget(m?.layerId));
+      if (allowed.length) entries = allowed;
+    }
+    return entries.flatMap(m => {
+      const id = replacement && !guard.validTarget(m?.layerId) ? replacement : m?.layerId;
+      const fields = Object.keys(m?.patch ?? m?.config ?? {});
+      const aliases = { textContent: 'text', textAlign: 'align', color: 'fill' };
+      const keys = fields.map(field => key(m?.type, id, m?.type === 'text' ? aliases[field] ?? field : field));
+      if (!keys.length) keys.push(key(m?.type, id));
+      if (!code && id === guard.singleTarget) keys.push(key('emptyBatch', id));
+      return keys;
+    });
   }
-  if (Array.isArray(args?.layerIds)) return args.layerIds.map(id => `${name}:${id}`);
-  return [creates.has(name) ? 'create' : name];
+  if (Array.isArray(args?.layerIds) && args.layerIds.length) {
+    const fields = name === 'set_constraints' ? ['horizontal', 'vertical', 'clear'].filter(k => args[k] != null) : [];
+    return args.layerIds.flatMap(id => (fields.length ? fields : [null]).map(field => key(name, id, field)));
+  }
+  return [key(name, args?.layerId)];
 }
 
 export function beforeCreation(editor, name) {
