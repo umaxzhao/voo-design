@@ -1,6 +1,16 @@
 import { downscaleForDisplay } from "./display-bitmap.js";
 export { DISPLAY_MAX_SIDE, downscaleForDisplay } from "./display-bitmap.js";
 import { createMipCache, getMip } from "./image_mipmaps.js";
+import {
+  createBitmapByteBudget,
+  getSharedBitmapBudget,
+} from "./bitmap_byte_budget.js";
+export {
+  BITMAP_BYTE_BUDGET_MAX,
+  createBitmapByteBudget,
+  getSharedBitmapBudget,
+  readDecodedBitmapBytes,
+} from "./bitmap_byte_budget.js";
 /**
  * Decoded bitmaps for the editor's image nodes.
  *
@@ -23,7 +33,6 @@ import { assertImageDimensions, checkImageDimensions } from "../../shared/image_
 export { isAssetFailed, retryAssetLoad } from "./asset_unavailable.js";
 
 export const BITMAP_CACHE_MAX = 128;
-export const BITMAP_BYTE_BUDGET_MAX = 256 * 1024 * 1024; // 256MB budget
 
 export function estimateImageBytes(image) {
   if (!image) return 0;
@@ -41,10 +50,20 @@ export function createBitmapCache({
   host = null,
   resolveImage = null,
   maxEntries = BITMAP_CACHE_MAX,
-  maxBytes = BITMAP_BYTE_BUDGET_MAX,
+  maxBytes = null,
+  budget = null,
 } = {}) {
+  // Live editor pages share one byte budget by default. An explicit maxBytes
+  // keeps the legacy isolated cap for a standalone cache or a test.
+  const byteBudget =
+    budget ??
+    (maxBytes == null
+      ? getSharedBitmapBudget()
+      : createBitmapByteBudget({ maxBytes }));
   /** id or src → HTMLImageElement, once decoded. */
   const bitmaps = new Map();
+  /** key → record registered with the (possibly shared) byte budget. */
+  const budgetRecords = new Map();
   const mipCache = createMipCache();
   /** Keys currently being decoded, so a redraw does not queue a second load. */
   const pending = new Set();
@@ -71,23 +90,60 @@ export function createBitmapCache({
 
   const keyOf = (node) => node.imageId ?? node.src ?? null;
 
+  const budgetHandle = {
+    evictBudgetRecord: (record) => evictBudgetRecord(record),
+  };
+
   function touch(key, image) {
     const prev = bitmaps.get(key);
     // Pinned entries can never be evicted, so their LRU position is irrelevant.
     // Re-ordering them (and re-estimating their bytes) on every frame was pure
     // overhead for the layers of the open page.
     if (prev === image && pinnedKeys.has(key)) return;
+    const bytes = estimateImageBytes(image);
+    let record = budgetRecords.get(key);
     if (prev) {
       if (prev !== image) mipCache.invalidate(prev);
-      totalBytes -= estimateImageBytes(prev);
+      totalBytes = Math.max(0, totalBytes - estimateImageBytes(prev));
     }
     bitmaps.delete(key);
     bitmaps.set(key, image);
-    totalBytes += estimateImageBytes(image);
+    totalBytes += bytes;
+    if (record) {
+      record.image = image;
+      byteBudget.resize(record, bytes);
+      byteBudget.touch(record);
+    } else {
+      record = {
+        cache: budgetHandle,
+        key,
+        image,
+        bytes,
+        pinned: pinnedKeys.has(key),
+      };
+      budgetRecords.set(key, record);
+      byteBudget.register(record);
+    }
+  }
+
+  function evictBudgetRecord(record) {
+    const key = record.key;
+    if (budgetRecords.get(key) !== record) {
+      byteBudget.unregister(record);
+      return;
+    }
+    budgetRecords.delete(key);
+    bitmaps.delete(key);
+    totalBytes = Math.max(0, totalBytes - record.bytes);
+    byteBudget.unregister(record);
+    revokeKeyUrl(key);
+    mipCache.invalidate(record.image);
+    onEvict?.(record.image);
   }
 
   function evict() {
-    while (bitmaps.size > maxEntries || totalBytes > maxBytes) {
+    // Per-cache entry caps stay local, exactly as before.
+    while (bitmaps.size > maxEntries) {
       let key = null;
       for (const candidate of bitmaps.keys()) {
         if (!pinnedKeys.has(candidate)) {
@@ -95,16 +151,12 @@ export function createBitmapCache({
           break;
         }
       }
-      if (!key) return;
-      const image = bitmaps.get(key);
-      bitmaps.delete(key);
-      if (image) {
-        totalBytes = Math.max(0, totalBytes - estimateImageBytes(image));
-      }
-      revokeKeyUrl(key);
-      mipCache.invalidate(image);
-      onEvict?.(image);
+      if (!key) break;
+      evictBudgetRecord(budgetRecords.get(key));
     }
+    // The shared byte budget may be over even when this cache is not; its
+    // global LRU order picks the oldest reclaimable entry from any cache.
+    byteBudget.evictToBudget();
   }
 
   async function decode(url) {
@@ -201,9 +253,12 @@ export function createBitmapCache({
     const node = failed.get(key);
     const current = bitmaps.get(key);
     if (current) {
+      const record = budgetRecords.get(key);
       bitmaps.delete(key);
+      budgetRecords.delete(key);
       mipCache.invalidate(current);
       totalBytes = Math.max(0, totalBytes - estimateImageBytes(current));
+      if (record) byteBudget.unregister(record);
       // Only a real bitmap owns a GPU texture; the placeholder does not.
       if (!isAssetPlaceholder(current)) onEvict?.(current);
     }
@@ -257,9 +312,12 @@ export function createBitmapCache({
     /** Drops an image that was persisted for an aborted edit. */
     delete(key) {
       const image = bitmaps.get(key);
+      const record = budgetRecords.get(key);
       bitmaps.delete(key);
+      budgetRecords.delete(key);
       pinnedKeys.delete(key);
       revokeKeyUrl(key);
+      if (record) byteBudget.unregister(record);
       if (image) {
         totalBytes = Math.max(0, totalBytes - estimateImageBytes(image));
         mipCache.invalidate(image);
@@ -270,17 +328,30 @@ export function createBitmapCache({
     /** Protect current-document and history-referenced images from LRU eviction. */
     setPinnedKeys(keys) {
       pinnedKeys = new Set(keys);
+      for (const record of budgetRecords.values()) {
+        byteBudget.setPinned(record, pinnedKeys.has(record.key));
+      }
       evict();
     },
 
     /** Diagnostics for tests and memory tooling. */
     stats() {
+      const budgetStats = byteBudget.stats();
+      let pinnedBytes = 0;
+      for (const record of budgetRecords.values()) {
+        if (record.pinned) pinnedBytes += record.bytes;
+      }
       return {
         size: bitmaps.size,
         totalBytes,
         maxEntries,
-        maxBytes,
+        maxBytes: byteBudget.maxBytes,
         pinnedCount: pinnedKeys.size,
+        pinnedBytes,
+        reclaimableBytes: Math.max(0, totalBytes - pinnedBytes),
+        budgetTotalBytes: budgetStats.totalBytes,
+        budgetMaxBytes: budgetStats.maxBytes,
+        budgetEvictions: budgetStats.evictions,
       };
     },
 
@@ -309,6 +380,8 @@ export function createBitmapCache({
         URL.revokeObjectURL(url);
       }
       urlByKey.clear();
+      for (const record of budgetRecords.values()) byteBudget.unregister(record);
+      budgetRecords.clear();
       for (const image of bitmaps.values()) onEvict?.(image);
       bitmaps.clear();
       // Diagnostics must not report bytes retained by the disposed cache.

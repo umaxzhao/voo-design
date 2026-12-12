@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
   BITMAP_BYTE_BUDGET_MAX,
   calculateBitmapBytes,
+  createBitmapByteBudget,
   createBitmapCache,
   estimateImageBytes,
+  readDecodedBitmapBytes,
 } from "../../src/canvas/editor/bitmap_cache.js";
 
 function fakeImage(width, height) {
@@ -85,6 +87,103 @@ describe("byte-budgeted bitmap cache", () => {
     cache.setPinnedKeys(["b"]);
     expect(evicted).toEqual([a]);
     expect(cache.stats()).toMatchObject({ size: 1, pinnedCount: 1 });
+  });
+
+  it("keeps two caches within one shared byte budget and evicts the oldest across them", () => {
+    const budget = createBitmapByteBudget({ maxBytes: 800 });
+    const evicted = [];
+    const first = createBitmapCache({
+      maxEntries: 32,
+      budget,
+      onEvict: (image) => evicted.push(image),
+    });
+    const second = createBitmapCache({
+      maxEntries: 32,
+      budget,
+      onEvict: (image) => evicted.push(image),
+    });
+    try {
+      const a = fakeImage(10, 10); // 400 bytes
+      const b = fakeImage(10, 10);
+      const c = fakeImage(10, 10);
+
+      first.put({ imageId: "a" }, a);
+      second.put({ imageId: "b" }, b);
+      expect(budget.stats()).toMatchObject({
+        maxBytes: 800,
+        totalBytes: 800,
+        entryCount: 2,
+        evictions: 0,
+      });
+
+      second.put({ imageId: "c" }, c);
+
+      expect(budget.stats()).toMatchObject({
+        maxBytes: 800,
+        totalBytes: 800,
+        entryCount: 2,
+        evictions: 1,
+      });
+      expect(evicted).toEqual([a]);
+      expect(first.stats()).toMatchObject({ size: 0, totalBytes: 0 });
+      expect(second.stats()).toMatchObject({ size: 2, totalBytes: 800 });
+    } finally {
+      first.dispose();
+      second.dispose();
+    }
+  });
+
+  it("never evicts pinned keys when the shared budget is under pressure", () => {
+    const budget = createBitmapByteBudget({ maxBytes: 800 });
+    const evicted = [];
+    const first = createBitmapCache({
+      maxEntries: 32,
+      budget,
+      onEvict: (image) => evicted.push(image),
+    });
+    const second = createBitmapCache({
+      maxEntries: 32,
+      budget,
+      onEvict: (image) => evicted.push(image),
+    });
+    try {
+      const a = fakeImage(10, 10);
+      const b = fakeImage(10, 10);
+      const c = fakeImage(10, 10);
+      first.setPinnedKeys(["a"]);
+      first.put({ imageId: "a" }, a);
+      second.put({ imageId: "b" }, b);
+
+      second.put({ imageId: "c" }, c);
+
+      expect(evicted).toEqual([b]);
+      expect(first.get({ imageId: "a" })).toBe(a);
+      expect(second.get({ imageId: "c" })).toBe(c);
+      expect(budget.stats()).toMatchObject({
+        totalBytes: 800,
+        pinnedBytes: 400,
+        reclaimableBytes: 400,
+        evictions: 1,
+      });
+    } finally {
+      first.dispose();
+      second.dispose();
+    }
+  });
+
+  it("exposes the shared decoded total through an internal read hook", () => {
+    const before = readDecodedBitmapBytes();
+    const first = createBitmapCache();
+    const second = createBitmapCache();
+    try {
+      first.put({ imageId: "read-a" }, fakeImage(5, 5));
+      second.put({ imageId: "read-b" }, fakeImage(5, 5));
+      expect(readDecodedBitmapBytes()).toBe(before + 200);
+    } finally {
+      first.dispose();
+      second.dispose();
+    }
+    expect(readDecodedBitmapBytes()).toBe(before);
   });
 
   it("zeroes the byte accounting and entry count after dispose", () => {
