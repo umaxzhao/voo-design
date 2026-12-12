@@ -53,6 +53,25 @@ it("enters the Bot menu at the last item on ArrowUp when no item has focus", () 
   }
 });
 
+it("reveals the active Bot within the scrollable menu on open", () => {
+  const menu = DesignBotMenu({
+    activeBotId: "copywriter", onSelect: vi.fn(), onClose: vi.fn(), t: (key) => key,
+  });
+  const selected = { focus: vi.fn(), scrollIntoView: vi.fn() };
+  menu.ref.current = { querySelector: () => selected };
+  vi.stubGlobal("document", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
+  try {
+    const cleanup = hooks.effects.shift()();
+    cleanup();
+    expect(selected.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(selected.scrollIntoView).toHaveBeenCalledWith({
+      block: "nearest", inline: "nearest", container: "nearest",
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("names each pin control after the Bot it toggles", () => {
   const menu = DesignBotMenu({
     activeBotId: "general", onSelect: vi.fn(), onClose: vi.fn(), t: (key) => key,

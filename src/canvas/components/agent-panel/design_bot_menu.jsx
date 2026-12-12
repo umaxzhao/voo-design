@@ -27,6 +27,7 @@ export default function DesignBotMenu({
       menu.querySelector('[role="menuitemradio"][aria-checked="true"]') ??
       menu.querySelector('[role="menuitemradio"]');
     selected?.focus({ preventScroll: true });
+    selected?.scrollIntoView?.({ block: "nearest", inline: "nearest", container: "nearest" });
 
     const dismiss = (event) => {
       if (
