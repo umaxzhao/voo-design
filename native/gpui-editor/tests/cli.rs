@@ -192,6 +192,22 @@ fn frame_creates_a_layer_and_rejects_bad_values() {
 }
 
 #[test]
+fn benchmark_fixtures_open_as_normal_documents_and_never_overwrite() {
+    let temp = TempDir::new("bench");
+    let dir = temp.path("fixtures");
+    let args = ["--bench-fixtures", dir.to_str().unwrap()];
+    let output = run(&args);
+    assert!(output.status.success(), "{}", stderr(&output));
+    for (name, count) in [("wrapped-400", 400), ("wrapped-1000", 1000),
+                          ("wrapped-5000", 5000), ("unique-5000", 5000)] {
+        let report = inspect(&dir.join(format!("{name}.voo")));
+        assert_eq!(report["nodes"], count);
+        assert_eq!(report["valid"], true);
+    }
+    assert!(!run(&args).status.success());
+}
+
+#[test]
 fn bench_reports_phases_for_a_real_document() {
     let input = example("form-poster.voo");
     let output = run(&["--bench", input.to_str().unwrap(), "1", "1"]);
