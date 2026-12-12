@@ -23,7 +23,8 @@ export default function DesignBotMenu({
     const menu = menuRef.current;
     if (!menu) return undefined;
     const selected =
-      menu.querySelector('[aria-checked="true"]') ?? menu.querySelector("button");
+      menu.querySelector('[role="menuitemradio"][aria-checked="true"]') ??
+      menu.querySelector('[role="menuitemradio"]');
     selected?.focus({ preventScroll: true });
 
     const dismiss = (event) => {
