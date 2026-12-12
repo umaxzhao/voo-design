@@ -1,4 +1,5 @@
 import PropTypes from "prop-types";
+import { Switch } from "./ui/switch.jsx";
 
 export const controlClass =
   "w-full rounded-lg bg-transparent px-0 py-1 text-[11px] leading-relaxed text-neutral-200 outline-none transition-colors placeholder:text-neutral-400";
@@ -26,17 +27,8 @@ export function InlineToggle({ label, checked, onChange, title = undefined }) {
       title={title ?? label}
       className="group/toggle flex shrink-0 cursor-pointer items-center gap-1.5"
     >
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        className="peer sr-only"
-      />
-      <span
-        aria-hidden="true"
-        className="relative h-3.5 w-6 shrink-0 rounded-full bg-white/40 transition-colors peer-checked:bg-white/80 after:absolute after:left-0.5 after:top-0.5 after:h-2.5 after:w-2.5 after:rounded-full after:bg-neutral-900 after:transition-transform peer-checked:after:translate-x-2.5"
-      />
-      <span className="whitespace-nowrap text-[10px] text-neutral-500 peer-checked:text-neutral-300">
+      <Switch checked={checked} onChange={onChange} label={label} />
+      <span className="whitespace-nowrap text-[10px] text-neutral-500">
         {label}
       </span>
     </label>
