@@ -5,7 +5,11 @@ import { createTextNode } from "../editor/scene_model_text_effects.js";
 export function localizedTemplateValue(value, locale) {
   if (typeof value === "string") return value;
   if (!value || typeof value !== "object") return "";
-  return [value[locale], value.en, value.zh].find((item) => typeof item === "string" && item.length) || "";
+  return [value[locale], value.en, value.zh].find((item) => typeof item === "string" && item.trim().length) || "";
+}
+
+export function communityPrompt(template, locale) {
+  return localizedTemplateValue(template.prompt, locale) || localizedTemplateValue(template.body, locale);
 }
 
 function wrapLines(text, maxChars = 64, maxLines = 8) {
@@ -28,7 +32,7 @@ export function createPromptTemplateDoc(template, locale) {
   const width = Number(template.width) > 0 ? Number(template.width) : 1440;
   const height = Number(template.height) > 0 ? Number(template.height) : 900;
   const title = localizedTemplateValue(template.title, locale) || template.id || "Community Template";
-  const prompt = localizedTemplateValue(template.body, locale);
+  const prompt = communityPrompt(template, locale);
   const description = localizedTemplateValue(template.description, locale);
   const doc = createDocument(width, height, "#111114");
 
@@ -250,8 +254,8 @@ export function prepareCommunityDesignStyle(style, locale) {
 export function prepareCommunityTemplate(template, locale) {
   if (typeof template.createDoc === "function") return { type: "design", template };
   const kind = template.kind || template.type || (template.document ? "design" : "prompt");
-  if (kind !== "design") {
-    const prompt = localizedTemplateValue(template.body, locale);
+  const prompt = communityPrompt(template, locale);
+  if (kind !== "design" || (!template.document && prompt.trim())) {
     if (!prompt.trim() && !template.preview) throw new Error("Template prompt is empty");
     return {
       type: "prompt",

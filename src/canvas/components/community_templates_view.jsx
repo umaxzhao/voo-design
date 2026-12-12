@@ -16,9 +16,8 @@ import {
 import { useI18n } from "../use_i18n.js";
 import { VOO_RUN_ORIGIN } from "../../shared/vps_origin.js";
 import { DESIGN_SKILL_PRESETS } from "../../shared/agent_skills.js";
-import { localizedTemplateValue as localized } from "./community-template-selection.js";
+import { communityPrompt, localizedTemplateValue as localized } from "./community-template-selection.js";
 import {
-  COMMUNITY_TEMPLATES,
   COMMUNITY_CATEGORIES,
 } from "./community_templates_data.js";
 import {
@@ -42,7 +41,7 @@ import {
 } from "./community_posts.js";
 import CommunityPostComposer from "./community_post_composer.jsx";
 import CommunityStylesGallery from "./community_styles_gallery.jsx";
-import CommunityImagePrompt from "./community_image_prompt.jsx";
+import CommunityImagePrompt, { CommunityPromptAction } from "./community_image_prompt.jsx";
 import CommunityDiscussionsBbs from "./community_discussions_bbs.jsx";
 import { debounce, SEARCH_DEBOUNCE_MS } from "../community_search.js";
 import { resolveTheSvgUrl, TheSvgIcon } from "./thesvg_icon.jsx";
@@ -129,7 +128,8 @@ function AuthorAvatar({ name, iconUrl = "" }) {
   );
 }
 
-function TemplatePreview({ template, fallbackIndex = 0, natural = false }) {
+function TemplatePreview({ template, natural = false }) {
+  const { locale } = useI18n();
   if (template.preview) {
     return (
       <img
@@ -162,23 +162,19 @@ function TemplatePreview({ template, fallbackIndex = 0, natural = false }) {
     );
   }
 
-  if (template.kind === COMMUNITY_POST_KIND.PROMPT && template.body) {
+  const text = communityPrompt(template, locale) || localized(template.description, locale);
+  if (text) {
     return (
       <div className="flex w-full flex-col gap-2 bg-neutral-950 p-4 text-left">
         <span className="font-mono text-[10px] uppercase tracking-wider text-neutral-400">PROMPT</span>
         <p className="line-clamp-6 text-xs leading-relaxed text-neutral-300">
-          {String(template.body)}
+          {text}
         </p>
       </div>
     );
   }
 
-  const aspectClass = natural
-    ? template.width && template.height && template.height > template.width
-      ? "aspect-[3/4]"
-      : MASONRY_FALLBACK_ASPECTS[fallbackIndex % MASONRY_FALLBACK_ASPECTS.length]
-    : "h-full";
-  return <div className={`w-full bg-neutral-900 ${aspectClass}`} />;
+  return null;
 }
 
 function formatCommentTime(ts, locale) {
@@ -222,7 +218,7 @@ function TemplateDialog({
   const isSkill = template.kind === COMMUNITY_POST_KIND.SKILL || Boolean(template.skillContent);
   const textContent = isSkill
     ? String(template.skillContent || "")
-    : String(localized(template.prompt, locale) || localized(template.body, locale) || "");
+    : communityPrompt(template, locale);
   const author = resolveAuthorInfo(template, t("welcome.community.commentAuthorFallback"));
   const likeLabel = formatLikeCount(template.stats?.likes, liked);
 
@@ -261,7 +257,7 @@ function TemplateDialog({
   return (
     <dialog
       ref={dialogRef}
-      onClose={onClose}
+      onClose={(event) => { if (!event.currentTarget.open) onClose(); }}
       aria-labelledby="template-dialog-title"
       data-testid="community-post-dialog"
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
@@ -365,11 +361,6 @@ function TemplateDialog({
               <h2 id="template-dialog-title" className="text-xs font-medium text-white">{title}</h2>
               {desc ? <p className="text-xs leading-relaxed text-neutral-300">{desc}</p> : null}
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                {template.width && template.height ? (
-                  <span className="rounded-md bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">
-                    {template.width} × {template.height} px
-                  </span>
-                ) : null}
                 {(template.tags || []).slice(0, 4).map((tag) => (
                   <span key={tag} className="font-mono text-[10px] text-neutral-400">
                     #{tag}
@@ -541,6 +532,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
   const [savedByPost, setSavedByPost] = useState(() => loadCommunitySavedPosts());
   const [installedSkillIds, setInstalledSkillIds] = useState(() => getInstalledSkillIds());
   const [commentsByTemplate, setCommentsByTemplate] = useState(() => loadAllTemplateComments());
+  const [onlineCategories, setOnlineCategories] = useState([]);
   const [onlineTemplates, setOnlineTemplates] = useState([]);
   const [onlineLoadState, setOnlineLoadState] = useState(() => (IS_BROWSER_ENV ? "loading" : "ready"));
   const [onlineReload, setOnlineReload] = useState(0);
@@ -556,12 +548,18 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
   const isSkillMode = viewMode === "skills";
   const inInspiration = viewMode === "templates";
   const showInspiration = inInspiration && selectedCategory === "ui-design";
-  const textPrompts = [...userPromptPosts.filter(item => !isDesignTemplate(item)), ...onlinePromptTemplates];
+  const includeUiGallery = showInspiration || (inInspiration && selectedCategory === "all" && sortBy !== "saved");
+  const textPrompts = [...userPromptPosts.filter(item => !isDesignTemplate(item)), ...onlinePromptTemplates]
+    .filter(item => communityPrompt(item, locale).trim());
+  const designs = [...userDesignPosts, ...userPromptPosts.filter(isDesignTemplate), ...onlineDesignTemplates]
+    .filter(item => item.preview?.trim() || item.document || communityPrompt(item, locale).trim());
   const templates = isSkillMode
     ? [...userSkillPosts, ...BUILTIN_COMMUNITY_SKILLS]
-    : isPromptMode ? textPrompts
-    : [...userDesignPosts, ...userPromptPosts.filter(isDesignTemplate), ...COMMUNITY_TEMPLATES, ...onlineDesignTemplates];
-  const categories = isSkillMode ? [] : COMMUNITY_CATEGORIES;
+    : isPromptMode ? textPrompts : designs;
+  const categories = isSkillMode ? [] : [...COMMUNITY_CATEGORIES, ...onlineCategories].filter(
+    (category, index, all) => all.findIndex(item => item.id === category.id) === index &&
+      (category.id === "all" || designs.some(item => [item.category || item.categories].flat().includes(category.id))),
+  );
   const loadState = isPromptMode && userPromptPosts.length === 0 ? onlineLoadState : "ready";
 
   const switchMode = (mode) => {
@@ -629,6 +627,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
         if (!Array.isArray(data.templates) || !Array.isArray(data.categories)) {
           throw new Error("Template API returned an invalid catalog");
         }
+        setOnlineCategories(data.categories);
         setOnlineTemplates(
           data.templates.filter(
             (template) =>
@@ -721,6 +720,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
           : COMMUNITY_POST_KIND.DESIGN;
 
   return (
+    <CommunityPromptAction.Provider value={handleUse}>
     <section data-testid="community-templates" className="w-full space-y-5" aria-labelledby="templates-title">
       {applyError ? <p role="alert" className="text-xs text-rose-400">{t("welcome.community.applyFailed")}</p> : null}
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -998,7 +998,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
               data-testid="community-templates-masonry"
               className="columns-1 gap-4 sm:columns-2 lg:columns-3 xl:columns-4"
             >
-              {filteredTemplates.map((template, index) => {
+              {filteredTemplates.map((template) => {
                 const commentCount = (commentsByTemplate[template.id] || []).length;
                 const liked = Boolean(likesByPost[template.id]);
                 const saved = Boolean(savedByPost[template.id]);
@@ -1009,7 +1009,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                 return (
                   <article
                     key={template.id}
-                    data-testid="template-card"
+                    data-testid="template-card" data-template-id={template.id}
                     className="mb-4 break-inside-avoid overflow-hidden rounded-2xl bg-neutral-900/90"
                   >
                     {/* Instagram-style author header */}
@@ -1023,11 +1023,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                           <CheckCircle2 size={11} className="shrink-0 text-[#a7ffd4]" aria-hidden="true" />
                         ) : null}
                       </div>
-                      {template.width && template.height ? (
-                        <span className="shrink-0 font-mono text-[10px] text-neutral-400">
-                          {template.width} × {template.height} px
-                        </span>
-                      ) : template.createdAt ? (
+                      {template.createdAt ? (
                         <span className="shrink-0 text-[10px] text-neutral-400">
                           {formatCommentTime(template.createdAt, locale)}
                         </span>
@@ -1046,7 +1042,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                       className="block w-full overflow-hidden bg-neutral-950 transition-opacity hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/50"
                     >
                       <div aria-hidden="true" className="w-full">
-                        <TemplatePreview template={template} fallbackIndex={index} natural />
+                        <TemplatePreview template={template} natural />
                       </div>
                     </button>
 
@@ -1146,15 +1142,15 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                 );
               })}
             </div>
-          ) : (
+          ) : includeUiGallery ? null : (
             <div className="py-20 text-center">
               <p role="status" className="text-xs text-neutral-400">{t("welcome.community.empty")}</p>
               <button type="button" onClick={() => { clearSearch(); setSelectedCategory("all"); setSortBy("popular"); }}
                 className="mt-3 text-xs text-neutral-300 hover:text-white hover:underline">{t("welcome.community.reset")}</button>
             </div>
           )}
-          {showInspiration && (
-            <CommunityStylesGallery collection="inspiration" searchQuery={searchQuery}
+          {includeUiGallery && (
+            <CommunityStylesGallery collection="inspiration" hideEmpty={!showInspiration && filteredTemplates.length > 0} searchQuery={searchQuery}
               onClearSearch={clearSearch}
               onSelectDesignStyle={onSelectDesignStyle} />
           )}
@@ -1189,5 +1185,6 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
         />
       )}
     </section>
+    </CommunityPromptAction.Provider>
   );
 }

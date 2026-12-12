@@ -59,6 +59,14 @@ import { addRecentFile, getRecentFiles } from "../../src/canvas/store/recent_fil
 import { loadLocale, t } from "../../src/shared/i18n.js";
 import WelcomePromptSettings from "../../src/canvas/components/welcome_dashboard/welcome_prompt_settings.jsx";
 
+import { COMMUNITY_POSTS_STORAGE_KEY } from "../../src/canvas/components/community_posts.js";
+
+function seedIllustratedPosts() {
+  mockStorage.setItem(COMMUNITY_POSTS_STORAGE_KEY, JSON.stringify(COMMUNITY_TEMPLATES.map(template => ({
+    ...template, kind: "design", preview: "/preview.webp",
+  }))));
+}
+
 describe("Community Templates and New Project Workbench Experience", () => {
   beforeEach(async () => {
     mockStorage.clear();
@@ -90,12 +98,13 @@ describe("Community Templates and New Project Workbench Experience", () => {
     }
   });
 
-  it("renders compact templates with localized titles, dimensions, and persistent actions", () => {
+  it("renders compact templates with localized titles, no dimensions, and persistent actions", () => {
+    seedIllustratedPosts();
     const html = renderToStaticMarkup(<CommunityTemplatesView onUseTemplate={() => {}} />);
     expect(html).toContain('data-testid="community-templates"');
     expect(html).toContain("数据看板");
     expect(html).toContain("移动钱包");
-    expect(html).toContain("1440 × 900 px");
+    expect(html).not.toMatch(/\d+ × \d+ px/);
     expect(html.match(/data-testid="use-template"/g)).toHaveLength(COMMUNITY_TEMPLATES.length);
     expect(html).toContain("预览: 数据看板");
     expect(html).toContain('data-testid="template-like-trigger"');
@@ -106,6 +115,7 @@ describe("Community Templates and New Project Workbench Experience", () => {
   });
 
   it("renders English template controls and titles", async () => {
+    seedIllustratedPosts();
     await loadLocale("en");
     const html = renderToStaticMarkup(<CommunityTemplatesView />);
     expect(html).toContain("Search templates");
@@ -132,11 +142,12 @@ describe("Community Templates and New Project Workbench Experience", () => {
   });
 
   it("renders English template cards without Chinese copy", async () => {
+    seedIllustratedPosts();
     await loadLocale("en");
     const html = renderToStaticMarkup(<CommunityTemplatesView />);
     // No Chinese copy may leak into the English community templates view.
     expect(html).not.toMatch(/[\u4e00-\u9fff]/);
-    // Preview tiles remain blank when a template has no preview image.
+    // Image previews have no text overlays.
     for (const template of COMMUNITY_TEMPLATES) {
       expect(html, template.id).not.toContain(template.description.en);
     }
@@ -147,7 +158,8 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(html).not.toContain("AXIOM — Avant-garde Product Landing");
   });
 
-  it("renders Chinese template cards with localized titles and blank previews", async () => {
+  it("renders Chinese template cards with localized titles and image previews", async () => {
+    seedIllustratedPosts();
     await loadLocale("zh");
     const html = renderToStaticMarkup(<CommunityTemplatesView />);
     for (const template of COMMUNITY_TEMPLATES) {
@@ -249,7 +261,14 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(iPrompts).toBe(-1);
     expect(iDiscussions).toBeGreaterThan(iSkills);
     expect(html).toContain('data-testid="community-ui-inspiration"');
-    expect(html).not.toContain('data-testid="community-styles-gallery"');
+    expect(html).toContain('data-testid="community-styles-gallery"');
+    expect(html).toContain("351 / 351");
+    expect(html).not.toContain('data-testid="template-card"');
+    expect(html).not.toContain("SaaS看板");
+    expect(html).toContain("community-style-card-native");
+
+    expect(html).not.toContain("1440 × 900 px");
+    expect(html).not.toContain('data-testid="community-style-card-brand-');
     expect(html).toContain(">设计风格<");
     expect(html).not.toMatch(/设计风格\s*\(\d+\)/);
     expect(html).toContain(">讨论<");
@@ -349,9 +368,10 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(dashboard.placeholder).toBe("welcome.prompt.dashboardPlaceholder");
   });
 
-  it("keeps template preview tiles blank without Chinese description text and supports template comments", () => {
+  it("keeps image previews free of description overlays and supports template comments", () => {
+    seedIllustratedPosts();
     const html = renderToStaticMarkup(<CommunityTemplatesView onUseTemplate={() => {}} />);
-    // Preview tiles must stay blank rather than rendering Chinese description paragraphs before images load.
+    expect(html).toContain('src="/preview.webp"');
     expect(html).not.toContain("企业级暗黑风格数据看板");
     expect(html).not.toContain("专为iPhone 16 Pro打造");
     // Comment trigger button is rendered on every template card.

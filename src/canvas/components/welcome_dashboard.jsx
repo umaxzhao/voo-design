@@ -170,8 +170,17 @@ export default function WelcomeDashboard() {
     );
   }, [folders]);
 
+  const fillCommunityPrompt = (text) => {
+    setPromptText(text);
+    setActiveTab("recents");
+    requestAnimationFrame(() => document.querySelector(".prompt-composer textarea")?.focus());
+  };
+
   const handleSelectOnlineTemplate = async (template) => {
     const selection = prepareCommunityTemplate(template, locale);
+    if (selection.type === "prompt" && selection.prompt.trim()) {
+      return fillCommunityPrompt(selection.prompt);
+    }
     const canvasTemplate =
       selection.type === "design" ? selection.template : selection.canvasTemplate;
     return handleUseTemplate(canvasTemplate);
@@ -414,10 +423,11 @@ export default function WelcomeDashboard() {
             <Suspense fallback={<p role="status" className="py-12 text-center text-xs text-neutral-400">{t("common.loading")}</p>}>
               <CommunityTemplatesView
                 onUseTemplate={handleSelectOnlineTemplate}
-                onSelectDesignStyle={(style) => {
+                onSelectDesignStyle={(style, prompt) => {
                   handleSelectDesignSystem(style.id);
                   void saveDefaultDesignSystemId(style.id).catch(() => {});
-                  setActiveTab("recents");
+                  if (prompt?.trim()) fillCommunityPrompt(prompt);
+                  else setActiveTab("recents");
                 }}
               />
             </Suspense>

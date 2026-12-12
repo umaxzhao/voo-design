@@ -27,6 +27,8 @@ it("localizes prompt templates and rejects malformed or empty designs", () => {
   expect(prepareCommunityTemplate({ body: { zh: "页面提示", en: "Page prompt" } }, "zh").prompt).toBe("页面提示");
   expect(() => prepareCommunityTemplate({ kind: "design", document: "invalid" }, "en")).toThrow();
   expect(() => prepareCommunityTemplate({ kind: "design" }, "en")).toThrow();
+  expect(prepareCommunityTemplate({ prompt: { zh: "中文提示词" }, body: "other" }, "zh").prompt).toBe("中文提示词");
+  expect(prepareCommunityTemplate({ kind: "design", preview: "/a", body: { en: "Image prompt" } }, "zh").prompt).toBe("Image prompt");
   expect(() => prepareCommunityTemplate({ body: "" }, "en")).toThrow();
 });
 

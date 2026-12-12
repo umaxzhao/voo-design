@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useI18n } from "../use_i18n.js";
 import { getModelForBot } from "../agent/agent-model-selection.js";
 
+export const CommunityPromptAction = createContext(null);
+
 export default function CommunityImagePrompt({ src }) {
+  const applyPrompt = useContext(CommunityPromptAction);
   const { locale, t } = useI18n();
   const zh = locale === "zh";
   const request = useRef(null);
@@ -35,6 +38,7 @@ export default function CommunityImagePrompt({ src }) {
       {prompt ? <>
         <div className="flex items-center justify-between gap-2">
           <span>{zh ? "AI 反推提示词" : "AI-inferred prompt"}</span>
+          {applyPrompt && <button type="button" className="ml-auto hover:text-white" onClick={() => applyPrompt({ prompt })}>{t("welcome.community.useTemplate")}</button>}
           <button type="button" className="hover:text-white" onClick={async () => {
             try { await navigator.clipboard.writeText(prompt); setCopied(true); }
             catch { setError(t("welcome.community.copyFailed")); }

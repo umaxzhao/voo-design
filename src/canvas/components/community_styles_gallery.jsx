@@ -365,7 +365,7 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
         <button
           type="button"
           data-testid="use-design-style"
-          onClick={() => onUse(style)}
+          onClick={() => onUse(style, promptText)}
           className="shrink-0 rounded-lg bg-white px-4 py-2 text-xs font-medium text-black transition-colors hover:bg-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 max-sm:min-h-11"
         >
           {t("welcome.community.useStyle")}
@@ -605,11 +605,11 @@ export default function CommunityStylesGallery({
     searchInputRef.current?.focus();
   };
 
-  const handleUse = async (style) => {
+  const handleUse = async (style, prompt = style.designMd) => {
     setActiveStyle(null);
     setApplyError(false);
     try {
-      await onSelectDesignStyle?.(style);
+      await onSelectDesignStyle?.(style, prompt);
     } catch (error) {
       console.error("[VOO] Failed to apply design style to canvas:", error);
       setApplyError(true);

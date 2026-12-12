@@ -50,7 +50,9 @@ export function buildGenerationPrompt({ preset, prompt, styleId, designSystem, t
     sections.push(`Creation guide — ${t(preset.label)}:\n${t(preset.guidance)}`);
   }
   if (designSystem?.contract) {
-    sections.push(`Design system — ${designSystem.name}:\n${designSystem.contract.designMd}`);
+    if (!sections[0].includes(designSystem.contract.designMd)) {
+      sections.push(`Design system — ${designSystem.name}:\n${designSystem.contract.designMd}`);
+    }
     return sections.filter(Boolean).join("\n\n");
   }
   const style = styleById(styleId);

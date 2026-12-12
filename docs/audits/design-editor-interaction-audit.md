@@ -1,5 +1,9 @@
 # Design editor interaction audit
 
+### 2026-12-13 · Community inspiration and prompt handoff
+
+Base 9422ccf5. View 708490b06167348475ef9414a3b73e037ebca404, dashboard 00409693b32c5d40937fba2a762faf61e30dfc8c. The default feed omitted UI examples and showed nine empty built-in previews. Prompt selections opened documents. Regression evidence in Output/VOO-Create/Studio-Board (restore-before2.log, restore2-final.log, restore-e2e.log, restored-ui3.log, restore-text.log). Windows Chromium verified 351 UI examples in both views, 94 bold graphic matches, 24 API images decoded and 24 prompt values matched after textarea newline normalization, including a dialog selection. One style and a local multiline prompt also reached home. 214 tests passed across 28 files, module registration valid, design lint and Vite build passed. No cloud inference, generation, Tauri or cross-browser validation.
+
 ### 2026-12-13 · Community UI collection and brand preview
 
 Windows Web, base 8891adeb, gallery 09335fdd, community view 4588096a, image prompt b5e5b16f. Local evidence in Studio-Board flow-final.log (179 tests in 24 files), carousel-check.log. UI Design opens 351 examples and Bold & Graphic filters 94. The Apple preview is 856px wide at a 1680px viewport. The use action is visible in the header. Vision provider tests use a stub, with no live submission. Mobile touch, other engines, full brand detail coverage and desktop remain unverified.
