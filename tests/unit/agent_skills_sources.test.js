@@ -803,6 +803,23 @@ describe("skills list performance", () => {
     expect(result.visibleCustomSkills).toHaveLength(1000);
     expect(perOp).toBeLessThan(10);
 
+    // Each row's fields are folded once per keystroke and the query's words
+    // once per keystroke, so a keystroke reads a name once. Folding per
+    // comparison in the sort (and the name again for the score) made this 2998
+    // reads before the fix. This is checked before the wall-clock budget: it is
+    // load-independent.
+    let nameReads = 0;
+    const counted = huge.map((skill) => ({
+      ...skill,
+      get name() {
+        nameReads += 1;
+        return skill.name;
+      },
+    }));
+    filterSkillsList({ query: "hand layout", customSkills: counted });
+    console.log(`name reads per keystroke: ${nameReads}`);
+    expect(nameReads).toBeLessThanOrEqual(1500);
+
     // Rapid typing: a 10-keystroke burst is one filter per prefix, far below a
     // debounce threshold, so no debounce is warranted.
     const burstMs = bestMs(() => {
