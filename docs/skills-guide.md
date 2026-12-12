@@ -43,6 +43,8 @@ dictionary, this page is the long form.
 - No results shows the empty state (`agent.skills.searchEmpty`) with **Clear filters**
   (`agent.skills.clearFilters`) and **Show all sources** (`agent.skills.showAllSources`);
   `Escape` clears the search and returns focus to the field.
+- `Cmd/Ctrl+F` focuses the search field (and selects its text) from anywhere in the
+  panel; it does nothing while the field is hidden and yields to IME composition.
 
 ## Import and export
 
