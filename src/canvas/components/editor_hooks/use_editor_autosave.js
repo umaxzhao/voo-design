@@ -10,6 +10,7 @@ export function useEditorAutosave({
   nodeIds,
   disabled = true,
   setApplyError,
+  onSaved,
 }) {
   // Preferences can change while the editor is mounted. Keep Hook order and
   // the pending-write queue stable; only enable or disable future scheduling.
@@ -20,6 +21,7 @@ export function useEditorAutosave({
     nodeIds,
     disabled,
     setApplyError,
+    onSaved,
   };
   const saverRef = useRef(null);
   if (!saverRef.current) {
@@ -46,6 +48,7 @@ export function useEditorAutosave({
       onSaved: (hasNewerChanges) => {
         latest.current.setApplyError(false);
         if (!hasNewerChanges) useDesignStore.getState().setIsDirty(false);
+        latest.current.onSaved?.(hasNewerChanges);
       },
       schedule: (callback, delay) => window.setTimeout(callback, delay),
       cancel: (timer) => window.clearTimeout(timer),

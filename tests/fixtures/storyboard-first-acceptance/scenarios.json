@@ -1,0 +1,19 @@
+{
+  "suite": "storyboard-first-acceptance",
+  "contract": "tmp/storyboard-contract.txt v2",
+  "board": {
+    "title": "NOIR perfume",
+    "format": "16:9",
+    "durationSeconds": 15,
+    "shots": 5
+  },
+  "scenarios": [
+    { "id": "place-real-frames", "expects": "one real canvas Frame per shot plus an output Frame, all carrying board/shot metadata" },
+    { "id": "child-selection", "expects": "a child layer inside a shot Frame resolves to that shot id" },
+    { "id": "sync-isolated", "expects": "a caption edit patches only its own Frame and a second sync is a no-op" },
+    { "id": "extend-shot-2", "expects": "extending shot 2 by 2 s is clamped to its source and never touches other shots" },
+    { "id": "save-reopen-links", "expects": "board and Frame links survive a .voo round trip and pending receipts reopen as failed" },
+    { "id": "concurrent-confirm", "expects": "two concurrent human confirmations dispatch exactly one provider POST" },
+    { "id": "immutable-frame-input", "expects": "an approved actual frame input stays in approval history while a later canvas edit invalidates the live approval" }
+  ]
+}

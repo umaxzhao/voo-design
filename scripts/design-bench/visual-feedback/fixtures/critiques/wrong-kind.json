@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "revision": "{{REVISION}}",
+  "summary": "对非文字图层使用文字工具。",
+  "issues": [
+    { "id": "VF-1", "nodeId": "{{badge-new}}", "rule": "other", "severity": "info", "message": "徽章文案。" }
+  ],
+  "edits": [
+    { "nodeId": "{{badge-new}}", "tool": "mutate_layer_text", "patch": { "text": "新" }, "reason": "改徽章文字。" }
+  ]
+}

@@ -1,0 +1,120 @@
+{
+  "ingest": {
+    "command": "node scripts/design-bench/experiment/run.mjs --ingest scripts/design-bench/experiment/diagnostics/keyboard-pilot.checkpoint.json --artifact-root . --json --out scripts/design-bench/experiment/diagnostics/keyboard-pilot.ingest.json",
+    "request": "scripts/design-bench/experiment/diagnostics/keyboard-pilot.checkpoint.json",
+    "checkpointId": "cp-e42588738dce3814",
+    "expectation": {
+      "ok": false,
+      "countsAsSuccess": false,
+      "errorIncludes": [
+        "viewport mismatch",
+        "source mismatch",
+        "status mismatch",
+        "model unconfirmed"
+      ]
+    },
+    "expectationMet": true,
+    "expectationProblems": [],
+    "result": {
+      "schema": "voo.design-bench.experiment.checkpoint-ingest.v1",
+      "checkpointId": "cp-e42588738dce3814",
+      "runId": "pilot-keyboard-63-timeout",
+      "stage": "first-pass",
+      "ok": false,
+      "countsAsSuccess": false,
+      "diagnosticOnly": false,
+      "errors": [
+        "viewport mismatch: 1440x1800 != expected 1920x1800",
+        "source mismatch: pilot-replay != expected keyboard-control",
+        "status mismatch: failed != expected complete",
+        "model unconfirmed: served null != expected gpt-6.3-astra"
+      ],
+      "expected": {
+        "viewport": {
+          "w": 1920,
+          "h": 1800
+        },
+        "sourceKind": "keyboard-control",
+        "status": "complete",
+        "model": "gpt-6.3-astra",
+        "diagnosticOnly": false
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 1800
+      },
+      "source": {
+        "kind": "pilot-replay",
+        "path": "tmp/design-bench/reply-replay"
+      },
+      "status": "failed",
+      "model": {
+        "requested": "gpt-6.3-astra",
+        "served": null,
+        "confirmed": false
+      },
+      "artifacts": [
+        {
+          "kind": "document",
+          "path": "tmp/design-bench/reply-replay/reply.voo",
+          "expectedSha256": "a53938a732b438f6eb8ccc3410a168c6e921eaa93004e70cf4718f3b1fb0f0fb",
+          "actualSha256": "a53938a732b438f6eb8ccc3410a168c6e921eaa93004e70cf4718f3b1fb0f0fb",
+          "expectedBytes": 7190,
+          "actualBytes": 7190,
+          "verified": true,
+          "errors": []
+        },
+        {
+          "kind": "reloaded-document",
+          "path": "tmp/design-bench/reply-replay/reply.reloaded.json",
+          "expectedSha256": "ffcdcac40b1f254e6c317e8c82b5a549b90c94834b214607cba9513563195cf0",
+          "actualSha256": "ffcdcac40b1f254e6c317e8c82b5a549b90c94834b214607cba9513563195cf0",
+          "expectedBytes": 7054,
+          "actualBytes": 7054,
+          "verified": true,
+          "errors": []
+        },
+        {
+          "kind": "render",
+          "path": "tmp/design-bench/reply-replay/reply.canvas.png",
+          "expectedSha256": "a52fb2c852fdabceb045015387f3226f1f1e5a30df2c6ec326fdb6acbf4f69a9",
+          "actualSha256": "a52fb2c852fdabceb045015387f3226f1f1e5a30df2c6ec326fdb6acbf4f69a9",
+          "expectedBytes": 57345,
+          "actualBytes": 57345,
+          "verified": true,
+          "errors": []
+        },
+        {
+          "kind": "html-render",
+          "path": "tmp/design-bench/reply-replay/reply.html.png",
+          "expectedSha256": "89651bcac585a0afbe64972787750db49b5b74be9b891ae5222a6deceacdbe27",
+          "actualSha256": "89651bcac585a0afbe64972787750db49b5b74be9b891ae5222a6deceacdbe27",
+          "expectedBytes": 11619,
+          "actualBytes": 11619,
+          "verified": true,
+          "errors": []
+        },
+        {
+          "kind": "diagnosis",
+          "path": "tmp/design-bench/keyboard-63-pilot/diagnosis.md",
+          "expectedSha256": "fea650e8e9e40d59f4a48ddbe2647097e0bb4bcd10baa89eaf09da9c172b4e27",
+          "actualSha256": "fea650e8e9e40d59f4a48ddbe2647097e0bb4bcd10baa89eaf09da9c172b4e27",
+          "expectedBytes": 2643,
+          "actualBytes": 2643,
+          "verified": true,
+          "errors": []
+        },
+        {
+          "kind": "scores",
+          "path": "tmp/design-bench/keyboard-63-pilot/scores.json",
+          "expectedSha256": "7ed9cd30750d97f1b4ca8ae9db27f73a4e0584e680c19f7d95ba6f06af7dd7a2",
+          "actualSha256": "7ed9cd30750d97f1b4ca8ae9db27f73a4e0584e680c19f7d95ba6f06af7dd7a2",
+          "expectedBytes": 35354,
+          "actualBytes": 35354,
+          "verified": true,
+          "errors": []
+        }
+      ]
+    }
+  }
+}

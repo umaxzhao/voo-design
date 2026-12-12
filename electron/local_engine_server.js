@@ -29,7 +29,12 @@ import {
   validateGgufFile,
 } from "./gguf_metadata.js";
 import { createGpuLeaseScheduler } from "./gpu_lease.js";
-import { createGpuMemoryMonitor, gpuOutOfMemoryError, shouldWaitForGpuMemory } from "./gpu_memory.js";
+import {
+  DEFAULT_GPU_RESERVE_MIB,
+  createGpuMemoryMonitor,
+  gpuOutOfMemoryError,
+  shouldWaitForGpuMemory,
+} from "./gpu_memory.js";
 import { createRemoteServerManager } from "./remote_server_manager.js";
 import {
   HY3D_DEFAULT_SHAPE_SLOT,
@@ -549,6 +554,18 @@ function findInstalledSdModelFiles(modelsRoot, requestedModelId = "") {
 const LLAMA_SERVER_START_TIMEOUT_MS = 600_000;
 const LLAMA_SERVER_MIN_START_TIMEOUT_MS = 60_000;
 const LLAMA_SERVER_MAX_START_TIMEOUT_MS = 30 * 60_000;
+
+/**
+ * Extra VRAM llama-server must leave free on top of the production reserve.
+ *
+ * `--fit` budgets the weights (and whatever it is allowed to shrink), but the
+ * KV cache, the multimodal projector and the compute buffers are allocated on
+ * top of that budget. Measured on the RTX 3090 with Qwen4 35B at 32k context:
+ * a fit target of 1024 MiB left 862 MiB free and a target of 8192 MiB left
+ * 5288 MiB, i.e. about 2.9 GiB lands outside the fit accounting. The target
+ * therefore has to cover that overhead, the reserve, and room for inference.
+ */
+const LLAMA_GPU_INFERENCE_HEADROOM_MIB = 4096;
 
 /** Startup deadline for llama-server; override with VOO_LLAMA_START_TIMEOUT_MS. */
 export function llamaServerStartTimeoutMs(env = process.env) {
@@ -2040,7 +2057,7 @@ export function createLocalEngineServer({
         }
       }
 
-      const child = spawn(sdBinary, args, {
+      const child = spawnImpl(sdBinary, args, {
         stdio: "ignore",
         windowsHide: true,
       });
@@ -2102,7 +2119,11 @@ export function createLocalEngineServer({
 
   async function stopLlamaLlmRuntime() {
     const child = llamaLlmRuntime.child;
+    const modelId = llamaLlmRuntime.modelId;
     llamaLlmRuntime = { child: null, endpoint: null, modelId: null, starting: null };
+    // The registry must not keep claiming this model is loaded once its
+    // runtime is gone, or the idle sweep and /models report a phantom entry.
+    if (modelId) loadedModels.delete(`${VOO_LOCAL_CAPABILITY_ID.LLM}:${modelId}`);
     await terminateRuntimeChild(child);
   }
 
@@ -2167,6 +2188,13 @@ export function createLocalEngineServer({
 
       const port = await pickEphemeralPort();
       const endpoint = `http://127.0.0.1:${port}`;
+      // Bound the offload so the production reserve survives the load and the
+      // inference that follows it. Without a target, --fit leaves ~1 GiB, which
+      // is below the 1536 MiB reserve and makes the chat memory gate block on
+      // the model it just loaded.
+      const gpuReading = await gpuMemory.read();
+      const reserveMiB = Number(gpuReading?.reserveMiB) || DEFAULT_GPU_RESERVE_MIB;
+      const fitTargetMiB = reserveMiB + LLAMA_GPU_INFERENCE_HEADROOM_MIB;
       const args = [
         "--host",
         "127.0.0.1",
@@ -2176,8 +2204,15 @@ export function createLocalEngineServer({
         found.modelPath,
         "--fit",
         "on",
+        "--fit-target",
+        String(fitTargetMiB),
         "--ctx-size",
         String(LOCAL_LLM_CONTEXT_SIZE),
+        // One chat runs at a time (the GPU lease serializes the route), so one
+        // slot keeps the KV cache at the size the contract estimates instead
+        // of multiplying it by the default slot count.
+        "--parallel",
+        "1",
         "--flash-attn",
         "on",
         "--cache-type-k",
@@ -2190,7 +2225,7 @@ export function createLocalEngineServer({
         args.push("--mmproj", found.mmprojPath);
       }
 
-      const child = spawn(llamaBinary, args, {
+      const child = spawnImpl(llamaBinary, args, {
         stdio: "ignore",
         windowsHide: true,
       });
@@ -2310,7 +2345,7 @@ export function createLocalEngineServer({
         args.push("--mmproj", files.mmprojPath);
       }
 
-      const child = spawn(llamaBinary, args, {
+      const child = spawnImpl(llamaBinary, args, {
         stdio: "ignore",
         windowsHide: true,
       });
@@ -3789,8 +3824,6 @@ export function createLocalEngineServer({
           body && typeof body === "object" && body.chat_template_kwargs === undefined
             ? { ...body, chat_template_kwargs: { enable_thinking: false } }
             : body;
-        const upstream = await ensureLlamaLlmUpstream(body?.model || "");
-        const targetUrl = `${upstream.replace(/\/+$/, "")}/v1/chat/completions`;
         const abortController = new AbortController();
         res.on("close", () => {
           if (!res.writableEnded) abortController.abort();
@@ -3806,6 +3839,42 @@ export function createLocalEngineServer({
           return;
         }
         try {
+        let upstream;
+        try {
+          // Own the GPU slot before loading: a load that starts outside the
+          // lease can race an image job for the same VRAM.
+          upstream = await ensureLlamaLlmUpstream(body?.model || "");
+        } catch (error) {
+          res.statusCode = error?.statusCode || 503;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify(localEngineErrorPayload(error)));
+          return;
+        }
+        if (abortController.signal.aborted) {
+          res.statusCode = 499;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify({ ok: false, error: "cancelled" }));
+          return;
+        }
+        // --fit-target is a request, not a guarantee: verify the loaded model
+        // actually left the production reserve free before serving.
+        gpuMemory.invalidate();
+        const afterLoad = await gpuMemory.read();
+        if (shouldWaitForGpuMemory(afterLoad)) {
+          await stopLlamaLlmRuntime();
+          res.statusCode = 503;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(
+            JSON.stringify({
+              ok: false,
+              code: "localEngine.gpuInsufficient",
+              error: `Local LLM left less than the ${afterLoad?.reserveMiB ?? DEFAULT_GPU_RESERVE_MIB} MiB GPU reserve free.`,
+              memory: afterLoad,
+            }),
+          );
+          return;
+        }
+        const targetUrl = `${upstream.replace(/\/+$/, "")}/v1/chat/completions`;
         let upstreamResp;
         try {
           upstreamResp = await fetchImpl(targetUrl, {

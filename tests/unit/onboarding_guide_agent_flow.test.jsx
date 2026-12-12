@@ -59,6 +59,25 @@ describe("onboarding guide agent selection flow", () => {
     expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.LIGHTWEIGHT);
   });
 
+  it("defaults Agent mode to Codex on a fresh config", () => {
+    setSetting("voo.agent.llmProvider", null);
+    hooks.values = []; hooks.refs = [];
+    draw();
+    find(StepModeSelect).props.onSelectMode(ONBOARDING_MODE.AGENT);
+    draw();
+    expect(find(StepAgentModeConfig).props.selectedAgent).toBe("codex");
+  });
+
+  it("restores a saved agent selection instead of the Codex default", () => {
+    setSetting("voo.agent.llmProvider", "claude");
+    hooks.values = []; hooks.refs = [];
+    draw();
+    find(StepModeSelect).props.onSelectMode(ONBOARDING_MODE.AGENT);
+    draw();
+    expect(find(StepAgentModeConfig).props.selectedAgent).toBe("claude");
+    setSetting("voo.agent.llmProvider", null);
+  });
+
   it("shows mode + AI service on step 1, model settings on step 2 in Agent mode, and workspace on final step", () => {
     expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.LIGHTWEIGHT);
     expect(find(StepModeSelect).props.compact).toBeFalsy();
@@ -66,7 +85,7 @@ describe("onboarding guide agent selection flow", () => {
     find(StepModeSelect).props.onSelectMode(ONBOARDING_MODE.AGENT);
     draw();
     expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.AGENT);
-    expect(find(StepAgentModeConfig).props.selectedAgent).toBe("claude");
+    expect(find(StepAgentModeConfig).props.selectedAgent).toBe("codex");
 
     find(StepAgentModeConfig).props.onSelectAgent("codex");
     draw();

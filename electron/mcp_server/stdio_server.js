@@ -3,6 +3,12 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { CLI_BRIDGE_CHANNEL as C, CLI_BRIDGE_DEFAULT_PORT, canvasToolTimeoutMs } from "../../src/shared/cli_bridge_protocol.js";
 import { readBridgeToken } from "../../src/shared/cli_bridge_token.js";
+import {
+  createStandaloneDocumentSession,
+  resolveStandaloneDocumentPath,
+  resolveStandaloneMode,
+  standaloneToolCatalog,
+} from "../../src/shared/standalone_document_session.js";
 import { buildMcpTools } from "./tool_catalog.js";
 
 const COMPANION_CANVAS_URL = process.env.VOO_MCP_CANVAS_URL || "https://voo.run/editor/?mcp=1";
@@ -212,15 +218,21 @@ function toolContent(name, value) {
 
 /** Newline-delimited JSON-RPC; injected tools keep tests independent of sockets. */
 export function createMcpStdioServer({
-  input, output, callTool, listTools = buildMcpTools,
+  input, output, callTool, localSession, listTools = buildMcpTools,
   autoOpenCanvas = process.env.VOO_MCP_AUTO_OPEN_CANVAS === "1",
   canvasWaitMs = 8_000,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now = () => Date.now(),
 }) {
   let clientProtocolVersion = "2025-06-18";
-  const bridge = callTool ? null : createBridgeClient();
-  const rawInvoke = callTool || bridge.call;
+  const availableTools = async () => {
+    const tools = await listTools();
+    return localSession ? standaloneToolCatalog(tools) : tools;
+  };
+  const bridge = callTool || localSession ? null : createBridgeClient();
+  const rawInvoke = callTool || (localSession
+    ? (name, args) => localSession.call(name, args)
+    : bridge.call);
   let lastAutoOpenAt = 0;
   async function invoke(name, args) {
     try {
@@ -240,7 +252,7 @@ export function createMcpStdioServer({
           }
         }
       }
-      if (!autoOpenCanvas || name === "voo_status" || error?.message !== "mcp.noCanvas") {
+      if (localSession || !autoOpenCanvas || name === "voo_status" || error?.message !== "mcp.noCanvas") {
         throw error;
       }
       const openedAt = now();
@@ -280,7 +292,7 @@ export function createMcpStdioServer({
           return send(id, { protocolVersion: clientProtocolVersion,
             capabilities: { tools: {}, resources: {} }, serverInfo: { name: "voo", version: "1.0.0" } });
         case "ping": return send(id, {});
-        case "tools/list": return send(id, { tools: await listTools() });
+        case "tools/list": return send(id, { tools: await availableTools() });
         case "resources/list": return send(id, { resources: VOO_RESOURCES });
         case "resources/templates/list": return send(id, { resourceTemplates: [] });
         case "resources/read": {
@@ -328,7 +340,12 @@ export function createMcpStdioServer({
         case "tools/call": {
           try {
             if (typeof params.name !== "string") throw new Error("Tool name is required");
-            if (!(await listTools()).some((tool) => tool.name === params.name)) throw new Error(`Unknown tool: ${params.name}`);
+            const advertisedTools = await availableTools();
+            const recognizedTools = localSession ? await listTools() : advertisedTools;
+            if (!advertisedTools.some((tool) => tool.name === params.name) &&
+                !recognizedTools.some((tool) => tool.name === params.name)) {
+              throw new Error(`Unknown tool: ${params.name}`);
+            }
             const value = await invoke(params.name, params.arguments ?? {});
             const content = toolContent(params.name, value);
             // Capture is already the shared post-generation verification step.
@@ -360,12 +377,36 @@ export function createMcpStdioServer({
     catch { send(null, null, { code: -32700, message: "Parse error" }); return; }
     void handle(frame);
   });
-  return { ready: () => bridge?.ready(), async close() { lines.close(); await bridge?.close(); } };
+  return {
+    ready: () => localSession?.ready?.() ?? bridge?.ready(),
+    async close() {
+      lines.close();
+      await localSession?.close?.();
+      await bridge?.close();
+    },
+  };
 }
 
-export async function startMcpStdioServer({ embedBridge = process.env.VOO_MCP_EMBED_BRIDGE === "1" } = {}) {
+export async function startMcpStdioServer({
+  embedBridge = process.env.VOO_MCP_EMBED_BRIDGE === "1",
+  documentPath, mode,
+} = {}) {
+  const configuredDocument = documentPath ?? resolveStandaloneDocumentPath();
+  const explicitMode = mode ?? process.env.VOO_MCP_MODE;
+  const resolvedMode = explicitMode
+    ? resolveStandaloneMode({ ...process.env, VOO_MCP_MODE: explicitMode })
+    : (configuredDocument ? "standalone" : resolveStandaloneMode());
+  const standalone = resolvedMode === "standalone" || (Boolean(configuredDocument) && resolvedMode !== "connected");
   let embedded = null;
-  if (embedBridge) {
+  let localSession = null;
+  if (standalone) {
+    // Standalone owns a document or a workspace directory. It never starts
+    // the embedded bridge, opens a browser canvas, or reads a bridge token.
+    localSession = createStandaloneDocumentSession({
+      documentPath: configuredDocument,
+      workspacePath: configuredDocument ? undefined : process.cwd(),
+    });
+  } else if (embedBridge) {
     try {
       const { startEmbeddedMcpBridge } = await import("./embedded_bridge.js");
       embedded = await startEmbeddedMcpBridge();
@@ -373,7 +414,9 @@ export async function startMcpStdioServer({ embedBridge = process.env.VOO_MCP_EM
       // Fall back to connecting to an external bridge (desktop app / npm run bridge).
     }
   }
-  const server = createMcpStdioServer({ input: process.stdin, output: process.stdout });
+  const server = localSession
+    ? createMcpStdioServer({ input: process.stdin, output: process.stdout, localSession, autoOpenCanvas: false })
+    : createMcpStdioServer({ input: process.stdin, output: process.stdout });
   const closeAll = async () => {
     await server.close();
     if (embedded) {

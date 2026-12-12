@@ -23,7 +23,7 @@ vi.mock("react", async (original) => {
 const client = vi.hoisted(() => ({
   fetchVooEngineHealth: vi.fn(),
   fetchVooEnginePlannedLlm: vi.fn(),
-  getConnectedVooEngineEndpoint: vi.fn(() => "http://127.0.0.1:8080"),
+  resolveVooEngineEndpoint: vi.fn(async () => "http://127.0.0.1:8080"),
 }));
 vi.mock("../../src/shared/voo_engine_client.js", () => client);
 
@@ -40,6 +40,7 @@ beforeEach(() => {
     memory: { loadedModels: [{ capability: "llm", modelId: "qwen3-4b" }] },
   });
   client.fetchVooEnginePlannedLlm.mockReset();
+  client.resolveVooEngineEndpoint.mockReset().mockResolvedValue("http://127.0.0.1:8080");
   // Only fake the poll timer: setImmediate must stay real so the test can
   // flush the hook's promise chain.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -79,6 +80,20 @@ describe("useRunningLocalModel polling", () => {
       modelId: "local::qwen3-4b",
       loadedModelId: null,
     });
+    expect(vi.getTimerCount()).toBe(1);
+    cleanup();
+  });
+
+  it("does not probe the default port when no endpoint is resolved", async () => {
+    client.resolveVooEngineEndpoint.mockResolvedValue(null);
+    useRunningLocalModel("local::qwen3-4b", {});
+    const cleanup = hooks.effects[0]();
+
+    await flush();
+
+    expect(client.fetchVooEngineHealth).not.toHaveBeenCalled();
+    expect(client.fetchVooEnginePlannedLlm).not.toHaveBeenCalled();
+    expect(hooks.state).toEqual({ modelId: null, loadedModelId: null });
     expect(vi.getTimerCount()).toBe(1);
     cleanup();
   });

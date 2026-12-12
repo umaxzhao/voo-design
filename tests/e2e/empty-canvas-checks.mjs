@@ -48,7 +48,7 @@ async function importDocument(page, name, document) {
   await page.getByTestId("editor-top-bar").getByRole("button", { name: "VOO Create", exact: true }).click();
   await page.locator(".welcome-dashboard").waitFor();
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"),
-    page.getByTestId("editor-top-bar").getByRole("button", { name: /^Import project file/ }).click()]);
+    page.getByTestId("editor-top-bar").getByRole("button", { name: /^Open file/ }).click()]);
   await chooser.setFiles({ name, mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify({ format: "voo", version: 2, kind: "design", document: serialized, assets: {} })) });
   await page.waitForFunction(name => {

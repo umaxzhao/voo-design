@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "revision": "{{REVISION}}",
+  "summary": "太多问题。",
+  "issues": [
+    {
+      "id": "VF-1",
+      "nodeId": "{{price}}",
+      "rule": "overflow",
+      "severity": "warn",
+      "message": "问题 1"
+    },
+    {
+      "id": "VF-2",
+      "nodeId": "{{price}}",
+      "rule": "overflow",
+      "severity": "warn",
+      "message": "问题 2"
+    },
+    {
+      "id": "VF-3",
+      "nodeId": "{{price}}",
+      "rule": "overflow",
+      "severity": "warn",
+      "message": "问题 3"
+    },
+    {
+      "id": "VF-4",
+      "nodeId": "{{price}}",
+      "rule": "overflow",
+      "severity": "warn",
+      "message": "问题 4"
+    },
+    {
+      "id": "VF-5",
+      "nodeId": "{{price}}",
+      "rule": "overflow",
+      "severity": "warn",
+      "message": "问题 5"
+    },
+    {
+      "id": "VF-6",
+      "nodeId": "{{price}}",
+      "rule": "overflow",
+      "severity": "warn",
+      "message": "问题 6"
+    }
+  ],
+  "edits": []
+}

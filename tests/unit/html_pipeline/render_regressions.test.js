@@ -64,7 +64,7 @@ it('converts SVG primitives and scales viewBox anchors and handles, preserving p
   const nodes = htmlToNodes(document(svg));
   expect(nodes).toHaveLength(6);
   expect(nodes[0]).toMatchObject({ type: 'path', fill: 'transparent', stroke: '#ff0000', strokeWidth: 3, baseWidth: 48 });
-  expect(nodes[0].points.slice(0, 3)).toMatchObject([{ x: 4, y: 6 }, { x: 12, y: 6 }, { x: 12, y: 16 }]);
+  expect(nodes[0].points.slice(0, 3)).toMatchObject([{ x: 14, y: 26 }, { x: 22, y: 26 }, { x: 22, y: 36 }]);
   expect(nodes[0].points.some(p => p.in && p.out)).toBe(true);
   expect(nodes[0].points.at(-1).close).toBe(true);
   expect(nodes[1]).toMatchObject({ type: 'ellipse', x: 28, y: 38, width: 12, height: 12 });
@@ -79,7 +79,8 @@ it('skips invalid SVG paths and never emits an icon-sized fallback box', () => {
 it('keeps separate open SVG subpaths from becoming connected strokes', () => {
   const nodes = htmlToNodes(document(el('svg', {}, [el('path', {}, [], { d: 'M1 2 L3 4 m2 2 l1 1', fill: 'none', stroke: 'black' })], { viewBox: '0 0 24 24' })));
   expect(nodes).toHaveLength(2);
-  expect(nodes[1].points).toMatchObject([{ x: 10, y: 12 }, { x: 12, y: 14 }]);
+  expect(nodes[1].points).toMatchObject([{ x: 20, y: 32 }, { x: 22, y: 34 }]);
+  expect(nodes[1].d).toBe('M 20 32 L 22 34');
 });
 it('rasterizes a valid Color 4 canvas serialization when it is not returned as rgba', () => {
   const doc = document(el('DIV', { backgroundColor: 'oklch(50% 0.1 120 / 50%)' }));

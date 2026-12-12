@@ -1,0 +1,2448 @@
+{
+  "meta": {
+    "prototype": "visual-feedback",
+    "baseUrl": "http://127.0.0.1:5399",
+    "viewport": {
+      "width": 1600,
+      "height": 1100
+    },
+    "designFixture": "fixtures/design.zh-CN.json",
+    "critiqueFixtures": [
+      "brand.json",
+      "locked.json",
+      "malformed.txt",
+      "media.json",
+      "overlap.json",
+      "stale.json",
+      "unbounded-patch.json",
+      "unbounded.json",
+      "unknown-id.json",
+      "valid.json",
+      "wrong-kind.json"
+    ],
+    "outDir": "C:\\Users\\umaxz\\projects\\voo-design\\scripts\\design-bench\\visual-feedback\\evidence\\latest",
+    "server": {
+      "spawned": true,
+      "port": 5399,
+      "pid": 37852
+    }
+  },
+  "timeline": {
+    "seeded": {
+      "revision": "h_1797062064546_40",
+      "history": 40,
+      "nodes": 24
+    },
+    "final": {
+      "revision": "h_1797062064546_40",
+      "history": 42
+    }
+  },
+  "context": {
+    "wholeCanvasOverview": {
+      "available": true,
+      "captured": true,
+      "bytes": 28929,
+      "transmittedToModel": 0,
+      "note": "overview metadata only in the bounded request"
+    },
+    "onDemandHighResCrops": {
+      "available": true,
+      "captured": 6,
+      "bytes": 7500,
+      "transmittedToModel": 0,
+      "note": "crop bytes stay local; only nodeId/size/hash are in the request"
+    },
+    "nearbyDesign": {
+      "available": true,
+      "captured": 7,
+      "transmittedToModel": 7,
+      "note": "stable IDs and distances"
+    },
+    "stableLayerTree": {
+      "available": true,
+      "captured": 24,
+      "transmittedToModel": 24,
+      "note": "id/name/kind/parent/bounds/role"
+    },
+    "userReferences": {
+      "available": false,
+      "captured": 0,
+      "transmittedToModel": 0,
+      "note": "no user reference was provided in this run"
+    },
+    "actualFonts": {
+      "available": true,
+      "captured": 3,
+      "transmittedToModel": 3,
+      "note": "loaded font faces reported by document.fonts"
+    },
+    "assets": {
+      "available": false,
+      "captured": 0,
+      "transmittedToModel": 0,
+      "note": "the synthetic design is vector/text only"
+    },
+    "priorRender": {
+      "available": true,
+      "captured": true,
+      "transmittedToModel": 0,
+      "note": "before.png is referenced by name; bytes are not sent"
+    },
+    "modelReceivedImageBytes": 0,
+    "modelReceivedRequestBytes": 6377
+  },
+  "captures": {
+    "overview": {
+      "width": 390,
+      "height": 844,
+      "bytes": 28929,
+      "sha256": "b65427e7020589966d93b1400b8370693e1e08684dc5430bb63a5581ef7676ef",
+      "file": "before.png"
+    },
+    "afterCorrection": {
+      "width": 390,
+      "height": 844,
+      "bytes": 28781,
+      "sha256": "76b26e5c63f78d9440491291f2a5e42225c24af69fb974351086bdaa2c55cdfa",
+      "file": "after-correction.png"
+    },
+    "afterUndo": {
+      "width": 390,
+      "height": 844,
+      "bytes": 28929,
+      "sha256": "b65427e7020589966d93b1400b8370693e1e08684dc5430bb63a5581ef7676ef",
+      "file": "after-undo.png"
+    },
+    "crops": {
+      "brand-bar": {
+        "nodeId": "645c2c6c-439a-4539-9a04-9cd4b93e9bb6",
+        "layerBox": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 64
+        },
+        "exportBounds": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 64
+        },
+        "width": 390,
+        "height": 64,
+        "bytes": 851,
+        "sha256": "6ec29daafd306854d34c9955c98240deaf3a401fac935d8c908967c67e392281",
+        "aligned": true,
+        "comparison": {
+          "ok": false,
+          "compared": 24960,
+          "matched": 24333,
+          "matchRatio": 0.9748798076923076,
+          "meanDelta": 3.5637820512820513,
+          "maxDelta": 194,
+          "tolerance": 24
+        },
+        "dominantColor": [
+          180,
+          255,
+          216
+        ]
+      },
+      "brand-logo": {
+        "nodeId": "572e0348-6327-4bed-b1e7-f3063c70a3c8",
+        "layerBox": {
+          "x": 24,
+          "y": 18,
+          "width": 48,
+          "height": 30
+        },
+        "exportBounds": {
+          "x": 24,
+          "y": 18,
+          "width": 48,
+          "height": 30
+        },
+        "width": 48,
+        "height": 30,
+        "bytes": 1431,
+        "sha256": "a1bfaeae5d8ab1b569d611c50e6baf31eba47e8f77c2dbd1c9ab1a5177313cac",
+        "aligned": true,
+        "comparison": {
+          "ok": true,
+          "compared": 136,
+          "matched": 136,
+          "matchRatio": 1,
+          "meanDelta": 0,
+          "maxDelta": 0,
+          "tolerance": 48
+        },
+        "dominantColor": null
+      },
+      "hero-visual": {
+        "nodeId": "ea2a66df-5071-4d7c-a11d-7d7418428bbf",
+        "layerBox": {
+          "x": 40,
+          "y": 176,
+          "width": 310,
+          "height": 104
+        },
+        "exportBounds": {
+          "x": 40,
+          "y": 176,
+          "width": 310,
+          "height": 104
+        },
+        "width": 310,
+        "height": 104,
+        "bytes": 1376,
+        "sha256": "ab2146af0b612ad5646c3ccd2afcadcb82aff0a58f77fec1fcb8b5d35354abc4",
+        "aligned": true,
+        "comparison": {
+          "ok": false,
+          "compared": 32128,
+          "matched": 31356,
+          "matchRatio": 0.9759711155378487,
+          "meanDelta": 4.99800796812749,
+          "maxDelta": 208,
+          "tolerance": 24
+        },
+        "dominantColor": null
+      },
+      "badge-new": {
+        "nodeId": "5ee4533d-49fe-4675-979c-022c0ed56a45",
+        "layerBox": {
+          "x": 300,
+          "y": 168,
+          "width": 64,
+          "height": 24
+        },
+        "exportBounds": {
+          "x": 300,
+          "y": 168,
+          "width": 64,
+          "height": 24
+        },
+        "width": 64,
+        "height": 24,
+        "bytes": 677,
+        "sha256": "01c6ca577ba6e882f08b7883501cbcd93c397a9ae0374165ac1a7b13edd27cad",
+        "aligned": true,
+        "comparison": {
+          "ok": true,
+          "compared": 1536,
+          "matched": 1536,
+          "matchRatio": 1,
+          "meanDelta": 0,
+          "maxDelta": 0,
+          "tolerance": 24
+        },
+        "dominantColor": null
+      },
+      "price": {
+        "nodeId": "bc3e5878-ad64-4995-b0ee-35c5ddb63632",
+        "layerBox": {
+          "x": 336,
+          "y": 292,
+          "width": 53,
+          "height": 23
+        },
+        "exportBounds": {
+          "x": 336,
+          "y": 292,
+          "width": 53,
+          "height": 23
+        },
+        "width": 53,
+        "height": 23,
+        "bytes": 1122,
+        "sha256": "39d5ca9aa3cf3faad6cecb933220733f9aefb7b5367f96a8b0b5369b18bb7b6c",
+        "aligned": true,
+        "comparison": {
+          "ok": true,
+          "compared": 76,
+          "matched": 76,
+          "matchRatio": 1,
+          "meanDelta": 0,
+          "maxDelta": 0,
+          "tolerance": 48
+        },
+        "dominantColor": null
+      },
+      "subtitle": {
+        "nodeId": "d9f9abae-9937-4d2f-bb94-1b5643af1354",
+        "layerBox": {
+          "x": 24,
+          "y": 120,
+          "width": 90,
+          "height": 35
+        },
+        "exportBounds": {
+          "x": 24,
+          "y": 120,
+          "width": 90,
+          "height": 35
+        },
+        "width": 90,
+        "height": 35,
+        "bytes": 2043,
+        "sha256": "6782fa5003b3d676f68e1f27272ca0a2f3ad69383b801dc3ed84721ac438c865",
+        "aligned": true,
+        "comparison": {
+          "ok": true,
+          "compared": 257,
+          "matched": 257,
+          "matchRatio": 1,
+          "meanDelta": 0,
+          "maxDelta": 0,
+          "tolerance": 48
+        },
+        "dominantColor": null
+      }
+    },
+    "largeCanvas": {
+      "width": 1024,
+      "height": 683,
+      "bytes": 26231,
+      "sha256": "4d26d02d646702415246eb1f1eb20a78fc63faa4c935afd1224104dfe5036841"
+    },
+    "payloadComparison": {
+      "overviewPngBytes": 28929,
+      "highResCropPngBytes": 7500,
+      "largeCanvasPngBytes": 26231,
+      "critiqueRequestBytes": 6377,
+      "imageBytesTransmittedToModel": 0
+    }
+  },
+  "mapping": {
+    "before": {
+      "entries": [
+        {
+          "nodeId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+          "name": "中文产品页",
+          "kind": "group",
+          "samplePoint": {
+            "x": 44,
+            "y": 89
+          },
+          "expectedFill": "#ffffff",
+          "canvasPixel": [
+            255,
+            255,
+            255
+          ],
+          "colourDelta": 0,
+          "cropPixel": null,
+          "cropDelta": null,
+          "topmostNodeId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0"
+        },
+        {
+          "nodeId": "645c2c6c-439a-4539-9a04-9cd4b93e9bb6",
+          "name": "品牌栏",
+          "kind": "rect",
+          "samplePoint": {
+            "x": 44,
+            "y": 11
+          },
+          "expectedFill": "#b2ffd6",
+          "canvasPixel": [
+            178,
+            255,
+            214
+          ],
+          "colourDelta": 0,
+          "cropPixel": [
+            178,
+            255,
+            214
+          ],
+          "cropDelta": 0,
+          "topmostNodeId": "645c2c6c-439a-4539-9a04-9cd4b93e9bb6"
+        },
+        {
+          "nodeId": "3c14d4ff-2331-4a40-ac8d-da591c052af6",
+          "name": "主推商品卡",
+          "kind": "group",
+          "samplePoint": {
+            "x": 63,
+            "y": 295
+          },
+          "expectedFill": "#f4faf6",
+          "canvasPixel": [
+            244,
+            250,
+            246
+          ],
+          "colourDelta": 0,
+          "cropPixel": null,
+          "cropDelta": null,
+          "topmostNodeId": "3c14d4ff-2331-4a40-ac8d-da591c052af6"
+        },
+        {
+          "nodeId": "ea2a66df-5071-4d7c-a11d-7d7418428bbf",
+          "name": "主推商品图",
+          "kind": "rect",
+          "samplePoint": {
+            "x": 76,
+            "y": 191
+          },
+          "expectedFill": "#2f7d5b",
+          "canvasPixel": [
+            47,
+            125,
+            91
+          ],
+          "colourDelta": 0,
+          "cropPixel": [
+            47,
+            125,
+            91
+          ],
+          "cropDelta": 0,
+          "topmostNodeId": "ea2a66df-5071-4d7c-a11d-7d7418428bbf"
+        },
+        {
+          "nodeId": "5ee4533d-49fe-4675-979c-022c0ed56a45",
+          "name": "新品徽章",
+          "kind": "group",
+          "samplePoint": {
+            "x": 311,
+            "y": 175
+          },
+          "expectedFill": "#ff7a45",
+          "canvasPixel": [
+            255,
+            122,
+            69
+          ],
+          "colourDelta": 0,
+          "cropPixel": [
+            255,
+            122,
+            69
+          ],
+          "cropDelta": 0,
+          "topmostNodeId": "5ee4533d-49fe-4675-979c-022c0ed56a45"
+        },
+        {
+          "nodeId": "edd39526-fcc2-442d-92f9-04c661f7a30c",
+          "name": "商品卡 A",
+          "kind": "group",
+          "samplePoint": {
+            "x": 45,
+            "y": 515
+          },
+          "expectedFill": "#f4faf6",
+          "canvasPixel": [
+            244,
+            250,
+            246
+          ],
+          "colourDelta": 0,
+          "cropPixel": null,
+          "cropDelta": null,
+          "topmostNodeId": "edd39526-fcc2-442d-92f9-04c661f7a30c"
+        },
+        {
+          "nodeId": "5e937e6d-f572-4a88-9bc8-135e563edae2",
+          "name": "商品图 A",
+          "kind": "rect",
+          "samplePoint": {
+            "x": 55,
+            "y": 437
+          },
+          "expectedFill": "#7a5c3e",
+          "canvasPixel": [
+            122,
+            92,
+            62
+          ],
+          "colourDelta": 0,
+          "cropPixel": null,
+          "cropDelta": null,
+          "topmostNodeId": "5e937e6d-f572-4a88-9bc8-135e563edae2"
+        },
+        {
+          "nodeId": "ed98d942-fc31-4795-910e-977c58fade1d",
+          "name": "商品卡 B",
+          "kind": "group",
+          "samplePoint": {
+            "x": 222,
+            "y": 515
+          },
+          "expectedFill": "#f4faf6",
+          "canvasPixel": [
+            244,
+            250,
+            246
+          ],
+          "colourDelta": 0,
+          "cropPixel": null,
+          "cropDelta": null,
+          "topmostNodeId": "ed98d942-fc31-4795-910e-977c58fade1d"
+        },
+        {
+          "nodeId": "5adc3778-020d-42cd-99f0-a22cc2f367e0",
+          "name": "商品图 B",
+          "kind": "rect",
+          "samplePoint": {
+            "x": 232,
+            "y": 437
+          },
+          "expectedFill": "#3e5c7a",
+          "canvasPixel": [
+            62,
+            92,
+            122
+          ],
+          "colourDelta": 0,
+          "cropPixel": null,
+          "cropDelta": null,
+          "topmostNodeId": "5adc3778-020d-42cd-99f0-a22cc2f367e0"
+        },
+        {
+          "nodeId": "63821900-9c46-4790-9744-aaf1fbebd897",
+          "name": "行动按钮",
+          "kind": "group",
+          "samplePoint": {
+            "x": 63,
+            "y": 710
+          },
+          "expectedFill": "#0f3d2e",
+          "canvasPixel": [
+            15,
+            61,
+            46
+          ],
+          "colourDelta": 0,
+          "cropPixel": null,
+          "cropDelta": null,
+          "topmostNodeId": "63821900-9c46-4790-9744-aaf1fbebd897"
+        }
+      ],
+      "skipped": []
+    },
+    "signature": "222,515:ed98d942-fc31-4795-910e-977c58fade1d:#f4faf6|232,437:5adc3778-020d-42cd-99f0-a22cc2f367e0:#3e5c7a|311,175:5ee4533d-49fe-4675-979c-022c0ed56a45:#ff7a45|44,11:645c2c6c-439a-4539-9a04-9cd4b93e9bb6:#b2ffd6|44,89:afa39f11-9ed0-4ba3-b775-1c92f03abff0:#ffffff|45,515:edd39526-fcc2-442d-92f9-04c661f7a30c:#f4faf6|55,437:5e937e6d-f572-4a88-9bc8-135e563edae2:#7a5c3e|63,295:3c14d4ff-2331-4a40-ac8d-da591c052af6:#f4faf6|63,710:63821900-9c46-4790-9744-aaf1fbebd897:#0f3d2e|76,191:ea2a66df-5071-4d7c-a11d-7d7418428bbf:#2f7d5b"
+  },
+  "issues": {
+    "overflow": [
+      {
+        "rule": "overflow",
+        "severity": "error",
+        "nodeIds": [
+          "bc3e5878-ad64-4995-b0ee-35c5ddb63632",
+          "3c14d4ff-2331-4a40-ac8d-da591c052af6"
+        ],
+        "message": "Child extends 23px outside its parent bounds.",
+        "overhang": 23,
+        "edges": {
+          "right": 23
+        }
+      }
+    ],
+    "overlaps": [
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "3c14d4ff-2331-4a40-ac8d-da591c052af6",
+        "names": [
+          "中文产品页",
+          "主推商品卡"
+        ],
+        "area": 67032,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "3c14d4ff-2331-4a40-ac8d-da591c052af6"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "ea2a66df-5071-4d7c-a11d-7d7418428bbf",
+        "names": [
+          "中文产品页",
+          "主推商品图"
+        ],
+        "area": 32240,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "ea2a66df-5071-4d7c-a11d-7d7418428bbf"
+      },
+      {
+        "a": "3c14d4ff-2331-4a40-ac8d-da591c052af6",
+        "b": "ea2a66df-5071-4d7c-a11d-7d7418428bbf",
+        "names": [
+          "主推商品卡",
+          "主推商品图"
+        ],
+        "area": 32240,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "ea2a66df-5071-4d7c-a11d-7d7418428bbf"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "645c2c6c-439a-4539-9a04-9cd4b93e9bb6",
+        "names": [
+          "中文产品页",
+          "品牌栏"
+        ],
+        "area": 24960,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "645c2c6c-439a-4539-9a04-9cd4b93e9bb6"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "edd39526-fcc2-442d-92f9-04c661f7a30c",
+        "names": [
+          "中文产品页",
+          "商品卡 A"
+        ],
+        "area": 24750,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "edd39526-fcc2-442d-92f9-04c661f7a30c"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "ed98d942-fc31-4795-910e-977c58fade1d",
+        "names": [
+          "中文产品页",
+          "商品卡 B"
+        ],
+        "area": 24750,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "ed98d942-fc31-4795-910e-977c58fade1d"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "63821900-9c46-4790-9744-aaf1fbebd897",
+        "names": [
+          "中文产品页",
+          "行动按钮"
+        ],
+        "area": 16416,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "63821900-9c46-4790-9744-aaf1fbebd897"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "5e937e6d-f572-4a88-9bc8-135e563edae2",
+        "names": [
+          "中文产品页",
+          "商品图 A"
+        ],
+        "area": 12126,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "5e937e6d-f572-4a88-9bc8-135e563edae2"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "5adc3778-020d-42cd-99f0-a22cc2f367e0",
+        "names": [
+          "中文产品页",
+          "商品图 B"
+        ],
+        "area": 12126,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "5adc3778-020d-42cd-99f0-a22cc2f367e0"
+      },
+      {
+        "a": "edd39526-fcc2-442d-92f9-04c661f7a30c",
+        "b": "5e937e6d-f572-4a88-9bc8-135e563edae2",
+        "names": [
+          "商品卡 A",
+          "商品图 A"
+        ],
+        "area": 12126,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "5e937e6d-f572-4a88-9bc8-135e563edae2"
+      },
+      {
+        "a": "ed98d942-fc31-4795-910e-977c58fade1d",
+        "b": "5adc3778-020d-42cd-99f0-a22cc2f367e0",
+        "names": [
+          "商品卡 B",
+          "商品图 B"
+        ],
+        "area": 12126,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "5adc3778-020d-42cd-99f0-a22cc2f367e0"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "5b93284a-e00d-42ac-b27a-8f416330775e",
+        "names": [
+          "中文产品页",
+          "页面标题"
+        ],
+        "area": 3432,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "5b93284a-e00d-42ac-b27a-8f416330775e"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "d9f9abae-9937-4d2f-bb94-1b5643af1354",
+        "names": [
+          "中文产品页",
+          "副标题"
+        ],
+        "area": 3150,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "d9f9abae-9937-4d2f-bb94-1b5643af1354"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "b933ba08-c04d-4603-99e4-29f31d803850",
+        "names": [
+          "中文产品页",
+          "商品名"
+        ],
+        "area": 2000,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "b933ba08-c04d-4603-99e4-29f31d803850"
+      },
+      {
+        "a": "3c14d4ff-2331-4a40-ac8d-da591c052af6",
+        "b": "b933ba08-c04d-4603-99e4-29f31d803850",
+        "names": [
+          "主推商品卡",
+          "商品名"
+        ],
+        "area": 2000,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "b933ba08-c04d-4603-99e4-29f31d803850"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "9f8a49c8-c749-49c8-9232-cf8e1618ab4d",
+        "names": [
+          "中文产品页",
+          "分区标题"
+        ],
+        "area": 1656,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "9f8a49c8-c749-49c8-9232-cf8e1618ab4d"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "5ee4533d-49fe-4675-979c-022c0ed56a45",
+        "names": [
+          "中文产品页",
+          "新品徽章"
+        ],
+        "area": 1536,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "5ee4533d-49fe-4675-979c-022c0ed56a45"
+      },
+      {
+        "a": "3c14d4ff-2331-4a40-ac8d-da591c052af6",
+        "b": "5ee4533d-49fe-4675-979c-022c0ed56a45",
+        "names": [
+          "主推商品卡",
+          "新品徽章"
+        ],
+        "area": 1536,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "5ee4533d-49fe-4675-979c-022c0ed56a45"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "572e0348-6327-4bed-b1e7-f3063c70a3c8",
+        "names": [
+          "中文产品页",
+          "品牌字标"
+        ],
+        "area": 1440,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "572e0348-6327-4bed-b1e7-f3063c70a3c8"
+      },
+      {
+        "a": "645c2c6c-439a-4539-9a04-9cd4b93e9bb6",
+        "b": "572e0348-6327-4bed-b1e7-f3063c70a3c8",
+        "names": [
+          "品牌栏",
+          "品牌字标"
+        ],
+        "area": 1440,
+        "classification": "layered-text",
+        "declaredReason": null,
+        "topmost": "572e0348-6327-4bed-b1e7-f3063c70a3c8"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "2ac9284b-1f66-4d5c-a80a-531d4a745b58",
+        "names": [
+          "中文产品页",
+          "按钮文字"
+        ],
+        "area": 1280,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "2ac9284b-1f66-4d5c-a80a-531d4a745b58"
+      },
+      {
+        "a": "63821900-9c46-4790-9744-aaf1fbebd897",
+        "b": "2ac9284b-1f66-4d5c-a80a-531d4a745b58",
+        "names": [
+          "行动按钮",
+          "按钮文字"
+        ],
+        "area": 1280,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "2ac9284b-1f66-4d5c-a80a-531d4a745b58"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "bc3e5878-ad64-4995-b0ee-35c5ddb63632",
+        "names": [
+          "中文产品页",
+          "价格"
+        ],
+        "area": 1219,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "bc3e5878-ad64-4995-b0ee-35c5ddb63632"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "b69323ca-6ea6-4306-8b67-025ca150a9d8",
+        "names": [
+          "中文产品页",
+          "页脚"
+        ],
+        "area": 870,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "b69323ca-6ea6-4306-8b67-025ca150a9d8"
+      },
+      {
+        "a": "ea2a66df-5071-4d7c-a11d-7d7418428bbf",
+        "b": "5ee4533d-49fe-4675-979c-022c0ed56a45",
+        "names": [
+          "主推商品图",
+          "新品徽章"
+        ],
+        "area": 800,
+        "classification": "intentional",
+        "declaredReason": "新品徽章压在主推商品图右上角，是有意的叠放。",
+        "topmost": "5ee4533d-49fe-4675-979c-022c0ed56a45"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "aad683c5-f865-411a-9eaa-17530b9a1c6a",
+        "names": [
+          "中文产品页",
+          "商品名 A"
+        ],
+        "area": 756,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "aad683c5-f865-411a-9eaa-17530b9a1c6a"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "0cae01dc-bf5e-4724-b250-64a519560fba",
+        "names": [
+          "中文产品页",
+          "商品名 B"
+        ],
+        "area": 756,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "0cae01dc-bf5e-4724-b250-64a519560fba"
+      },
+      {
+        "a": "edd39526-fcc2-442d-92f9-04c661f7a30c",
+        "b": "aad683c5-f865-411a-9eaa-17530b9a1c6a",
+        "names": [
+          "商品卡 A",
+          "商品名 A"
+        ],
+        "area": 756,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "aad683c5-f865-411a-9eaa-17530b9a1c6a"
+      },
+      {
+        "a": "ed98d942-fc31-4795-910e-977c58fade1d",
+        "b": "0cae01dc-bf5e-4724-b250-64a519560fba",
+        "names": [
+          "商品卡 B",
+          "商品名 B"
+        ],
+        "area": 756,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "0cae01dc-bf5e-4724-b250-64a519560fba"
+      },
+      {
+        "a": "3c14d4ff-2331-4a40-ac8d-da591c052af6",
+        "b": "bc3e5878-ad64-4995-b0ee-35c5ddb63632",
+        "names": [
+          "主推商品卡",
+          "价格"
+        ],
+        "area": 690,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "bc3e5878-ad64-4995-b0ee-35c5ddb63632"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "ea92fb5f-ef97-46d4-8919-4b778f933a6a",
+        "names": [
+          "中文产品页",
+          "价格 B"
+        ],
+        "area": 435,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "ea92fb5f-ef97-46d4-8919-4b778f933a6a"
+      },
+      {
+        "a": "ed98d942-fc31-4795-910e-977c58fade1d",
+        "b": "ea92fb5f-ef97-46d4-8919-4b778f933a6a",
+        "names": [
+          "商品卡 B",
+          "价格 B"
+        ],
+        "area": 435,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "ea92fb5f-ef97-46d4-8919-4b778f933a6a"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "581ad090-a018-42ad-aca4-b9b5e72f0a33",
+        "names": [
+          "中文产品页",
+          "品牌地点"
+        ],
+        "area": 360,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "581ad090-a018-42ad-aca4-b9b5e72f0a33"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "7d4a4059-73ed-4678-982d-31b47458f34b",
+        "names": [
+          "中文产品页",
+          "徽章文字"
+        ],
+        "area": 360,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "7d4a4059-73ed-4678-982d-31b47458f34b"
+      },
+      {
+        "a": "645c2c6c-439a-4539-9a04-9cd4b93e9bb6",
+        "b": "581ad090-a018-42ad-aca4-b9b5e72f0a33",
+        "names": [
+          "品牌栏",
+          "品牌地点"
+        ],
+        "area": 360,
+        "classification": "layered-text",
+        "declaredReason": null,
+        "topmost": "581ad090-a018-42ad-aca4-b9b5e72f0a33"
+      },
+      {
+        "a": "3c14d4ff-2331-4a40-ac8d-da591c052af6",
+        "b": "7d4a4059-73ed-4678-982d-31b47458f34b",
+        "names": [
+          "主推商品卡",
+          "徽章文字"
+        ],
+        "area": 360,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "7d4a4059-73ed-4678-982d-31b47458f34b"
+      },
+      {
+        "a": "5ee4533d-49fe-4675-979c-022c0ed56a45",
+        "b": "7d4a4059-73ed-4678-982d-31b47458f34b",
+        "names": [
+          "新品徽章",
+          "徽章文字"
+        ],
+        "area": 360,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "7d4a4059-73ed-4678-982d-31b47458f34b"
+      },
+      {
+        "a": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b": "dab1f8c4-e2f2-4586-82c6-067967cdd5ad",
+        "names": [
+          "中文产品页",
+          "价格 A"
+        ],
+        "area": 330,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "dab1f8c4-e2f2-4586-82c6-067967cdd5ad"
+      },
+      {
+        "a": "edd39526-fcc2-442d-92f9-04c661f7a30c",
+        "b": "dab1f8c4-e2f2-4586-82c6-067967cdd5ad",
+        "names": [
+          "商品卡 A",
+          "价格 A"
+        ],
+        "area": 330,
+        "classification": "structural",
+        "declaredReason": null,
+        "topmost": "dab1f8c4-e2f2-4586-82c6-067967cdd5ad"
+      },
+      {
+        "a": "ea2a66df-5071-4d7c-a11d-7d7418428bbf",
+        "b": "7d4a4059-73ed-4678-982d-31b47458f34b",
+        "names": [
+          "主推商品图",
+          "徽章文字"
+        ],
+        "area": 240,
+        "classification": "intentional",
+        "declaredReason": "新品徽章压在主推商品图右上角，是有意的叠放。",
+        "topmost": "7d4a4059-73ed-4678-982d-31b47458f34b"
+      }
+    ],
+    "lint": {
+      "score": 50,
+      "issues": [
+        {
+          "rule": "overflow",
+          "severity": "error",
+          "nodeIds": [
+            "3c14d4ff-2331-4a40-ac8d-da591c052af6",
+            "bc3e5878-ad64-4995-b0ee-35c5ddb63632"
+          ],
+          "message": "Child extends outside its parent bounds."
+        },
+        {
+          "rule": "misalignment",
+          "severity": "warn",
+          "nodeIds": [
+            "b933ba08-c04d-4603-99e4-29f31d803850",
+            "ea2a66df-5071-4d7c-a11d-7d7418428bbf"
+          ],
+          "message": "Left edges almost align."
+        },
+        {
+          "rule": "typeScale",
+          "severity": "warn",
+          "nodeIds": [
+            "5b93284a-e00d-42ac-b27a-8f416330775e"
+          ],
+          "message": "Font size 26px is outside the token scale."
+        },
+        {
+          "rule": "contrast",
+          "severity": "error",
+          "nodeIds": [
+            "7d4a4059-73ed-4678-982d-31b47458f34b"
+          ],
+          "message": "Text contrast 2.59 is below 4.5:1."
+        },
+        {
+          "rule": "typeScale",
+          "severity": "warn",
+          "nodeIds": [
+            "0cae01dc-bf5e-4724-b250-64a519560fba",
+            "2ac9284b-1f66-4d5c-a80a-531d4a745b58",
+            "572e0348-6327-4bed-b1e7-f3063c70a3c8",
+            "581ad090-a018-42ad-aca4-b9b5e72f0a33",
+            "5b93284a-e00d-42ac-b27a-8f416330775e",
+            "7d4a4059-73ed-4678-982d-31b47458f34b",
+            "9f8a49c8-c749-49c8-9232-cf8e1618ab4d",
+            "aad683c5-f865-411a-9eaa-17530b9a1c6a",
+            "b69323ca-6ea6-4306-8b67-025ca150a9d8",
+            "b933ba08-c04d-4603-99e4-29f31d803850",
+            "bc3e5878-ad64-4995-b0ee-35c5ddb63632",
+            "d9f9abae-9937-4d2f-bb94-1b5643af1354",
+            "dab1f8c4-e2f2-4586-82c6-067967cdd5ad",
+            "ea92fb5f-ef97-46d4-8919-4b778f933a6a"
+          ],
+          "message": "More than five text sizes create a chaotic hierarchy."
+        },
+        {
+          "rule": "flatHierarchy",
+          "severity": "warn",
+          "nodeIds": [
+            "0cae01dc-bf5e-4724-b250-64a519560fba",
+            "2ac9284b-1f66-4d5c-a80a-531d4a745b58",
+            "572e0348-6327-4bed-b1e7-f3063c70a3c8",
+            "581ad090-a018-42ad-aca4-b9b5e72f0a33",
+            "5b93284a-e00d-42ac-b27a-8f416330775e",
+            "7d4a4059-73ed-4678-982d-31b47458f34b",
+            "9f8a49c8-c749-49c8-9232-cf8e1618ab4d",
+            "aad683c5-f865-411a-9eaa-17530b9a1c6a",
+            "b69323ca-6ea6-4306-8b67-025ca150a9d8",
+            "b933ba08-c04d-4603-99e4-29f31d803850",
+            "bc3e5878-ad64-4995-b0ee-35c5ddb63632",
+            "d9f9abae-9937-4d2f-bb94-1b5643af1354",
+            "dab1f8c4-e2f2-4586-82c6-067967cdd5ad",
+            "ea92fb5f-ef97-46d4-8919-4b778f933a6a"
+          ],
+          "message": "The composition lacks a strong typographic or visual focal point."
+        }
+      ],
+      "metrics": {
+        "nodeCount": 24,
+        "typeSizeCount": 7,
+        "fontSizes": [
+          12,
+          14,
+          16,
+          18,
+          20,
+          24,
+          26
+        ],
+        "radiusCount": 0,
+        "ruleCounts": {
+          "overflow": 1,
+          "misalignment": 1,
+          "typeScale": 2,
+          "contrast": 1,
+          "flatHierarchy": 1
+        },
+        "penalty": 50,
+        "rootFound": true
+      }
+    },
+    "comparison": {
+      "agreed": [
+        "overflow:3c14d4ff-2331-4a40-ac8d-da591c052af6,bc3e5878-ad64-4995-b0ee-35c5ddb63632"
+      ],
+      "deterministicOnly": [
+        "misalignment:b933ba08-c04d-4603-99e4-29f31d803850,ea2a66df-5071-4d7c-a11d-7d7418428bbf",
+        "typeScale:5b93284a-e00d-42ac-b27a-8f416330775e",
+        "contrast:7d4a4059-73ed-4678-982d-31b47458f34b",
+        "typeScale:0cae01dc-bf5e-4724-b250-64a519560fba,2ac9284b-1f66-4d5c-a80a-531d4a745b58,572e0348-6327-4bed-b1e7-f3063c70a3c8,581ad090-a018-42ad-aca4-b9b5e72f0a33,5b93284a-e00d-42ac-b27a-8f416330775e,7d4a4059-73ed-4678-982d-31b47458f34b,9f8a49c8-c749-49c8-9232-cf8e1618ab4d,aad683c5-f865-411a-9eaa-17530b9a1c6a,b69323ca-6ea6-4306-8b67-025ca150a9d8,b933ba08-c04d-4603-99e4-29f31d803850,bc3e5878-ad64-4995-b0ee-35c5ddb63632,d9f9abae-9937-4d2f-bb94-1b5643af1354,dab1f8c4-e2f2-4586-82c6-067967cdd5ad,ea92fb5f-ef97-46d4-8919-4b778f933a6a",
+        "flatHierarchy:0cae01dc-bf5e-4724-b250-64a519560fba,2ac9284b-1f66-4d5c-a80a-531d4a745b58,572e0348-6327-4bed-b1e7-f3063c70a3c8,581ad090-a018-42ad-aca4-b9b5e72f0a33,5b93284a-e00d-42ac-b27a-8f416330775e,7d4a4059-73ed-4678-982d-31b47458f34b,9f8a49c8-c749-49c8-9232-cf8e1618ab4d,aad683c5-f865-411a-9eaa-17530b9a1c6a,b69323ca-6ea6-4306-8b67-025ca150a9d8,b933ba08-c04d-4603-99e4-29f31d803850,bc3e5878-ad64-4995-b0ee-35c5ddb63632,d9f9abae-9937-4d2f-bb94-1b5643af1354,dab1f8c4-e2f2-4586-82c6-067967cdd5ad,ea92fb5f-ef97-46d4-8919-4b778f933a6a"
+      ],
+      "geometricOnly": []
+    },
+    "geometricVsLint": {
+      "agreed": [
+        "overflow:3c14d4ff-2331-4a40-ac8d-da591c052af6,bc3e5878-ad64-4995-b0ee-35c5ddb63632"
+      ],
+      "deterministicOnly": [],
+      "geometricOnly": [
+        "misalignment:b933ba08-c04d-4603-99e4-29f31d803850,ea2a66df-5071-4d7c-a11d-7d7418428bbf",
+        "typeScale:5b93284a-e00d-42ac-b27a-8f416330775e",
+        "contrast:7d4a4059-73ed-4678-982d-31b47458f34b",
+        "typeScale:0cae01dc-bf5e-4724-b250-64a519560fba,2ac9284b-1f66-4d5c-a80a-531d4a745b58,572e0348-6327-4bed-b1e7-f3063c70a3c8,581ad090-a018-42ad-aca4-b9b5e72f0a33,5b93284a-e00d-42ac-b27a-8f416330775e,7d4a4059-73ed-4678-982d-31b47458f34b,9f8a49c8-c749-49c8-9232-cf8e1618ab4d,aad683c5-f865-411a-9eaa-17530b9a1c6a,b69323ca-6ea6-4306-8b67-025ca150a9d8,b933ba08-c04d-4603-99e4-29f31d803850,bc3e5878-ad64-4995-b0ee-35c5ddb63632,d9f9abae-9937-4d2f-bb94-1b5643af1354,dab1f8c4-e2f2-4586-82c6-067967cdd5ad,ea92fb5f-ef97-46d4-8919-4b778f933a6a",
+        "flatHierarchy:0cae01dc-bf5e-4724-b250-64a519560fba,2ac9284b-1f66-4d5c-a80a-531d4a745b58,572e0348-6327-4bed-b1e7-f3063c70a3c8,581ad090-a018-42ad-aca4-b9b5e72f0a33,5b93284a-e00d-42ac-b27a-8f416330775e,7d4a4059-73ed-4678-982d-31b47458f34b,9f8a49c8-c749-49c8-9232-cf8e1618ab4d,aad683c5-f865-411a-9eaa-17530b9a1c6a,b69323ca-6ea6-4306-8b67-025ca150a9d8,b933ba08-c04d-4603-99e4-29f31d803850,bc3e5878-ad64-4995-b0ee-35c5ddb63632,d9f9abae-9937-4d2f-bb94-1b5643af1354,dab1f8c4-e2f2-4586-82c6-067967cdd5ad,ea92fb5f-ef97-46d4-8919-4b778f933a6a"
+      ]
+    }
+  },
+  "text": {
+    "metrics": [
+      {
+        "id": "572e0348-6327-4bed-b1e7-f3063c70a3c8",
+        "name": "品牌字标",
+        "text": "青禾",
+        "fontSize": 24,
+        "boxWidth": 0,
+        "width": 48,
+        "height": 30,
+        "estimatedLines": 1,
+        "measured": true,
+        "wrapped": false,
+        "overflowsParent": false,
+        "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0"
+      },
+      {
+        "id": "581ad090-a018-42ad-aca4-b9b5e72f0a33",
+        "name": "品牌地点",
+        "text": "杭州",
+        "fontSize": 12,
+        "boxWidth": 0,
+        "width": 24,
+        "height": 15,
+        "estimatedLines": 1,
+        "measured": true,
+        "wrapped": false,
+        "overflowsParent": false,
+        "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0"
+      },
+      {
+        "id": "5b93284a-e00d-42ac-b27a-8f416330775e",
+        "name": "页面标题",
+        "text": "今日好物",
+        "fontSize": 26,
+        "boxWidth": 0,
+        "width": 104,
+        "height": 33,
+        "estimatedLines": 1,
+        "measured": true,
+        "wrapped": false,
+        "overflowsParent": false,
+        "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0"
+      },
+      {
+        "id": "d9f9abae-9937-4d2f-bb94-1b5643af1354",
+        "name": "副标题",
+        "text": "手作青瓷 · 温润日常",
+        "fontSize": 14,
+        "boxWidth": 90,
+        "width": 90,
+        "height": 35,
+        "estimatedLines": 2,
+        "measured": true,
+        "wrapped": true,
+        "overflowsParent": false,
+        "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0"
+      },
+      {
+        "id": "7d4a4059-73ed-4678-982d-31b47458f34b",
+        "name": "徽章文字",
+        "text": "新品",
+        "fontSize": 12,
+        "boxWidth": 0,
+        "width": 24,
+        "height": 15,
+        "estimatedLines": 1,
+        "measured": true,
+        "wrapped": false,
+        "overflowsParent": false,
+        "parentId": "5ee4533d-49fe-4675-979c-022c0ed56a45"
+      },
+      {
+        "id": "b933ba08-c04d-4603-99e4-29f31d803850",
+        "name": "商品名",
+        "text": "青瓷盖碗",
+        "fontSize": 20,
+        "boxWidth": 0,
+        "width": 80,
+        "height": 25,
+        "estimatedLines": 1,
+        "measured": true,
+        "wrapped": false,
+        "overflowsParent": false,
+        "parentId": "3c14d4ff-2331-4a40-ac8d-da591c052af6"
+      },
+      {
+        "id": "bc3e5878-ad64-4995-b0ee-35c5ddb63632",
+        "name": "价格",
+        "text": "¥1280",
+        "fontSize": 18,
+        "boxWidth": 0,
+        "width": 53,
+        "height": 23,
+        "estimatedLines": 1,
+        "measured": true,
+        "wrapped": false,
+        "overflowsParent": true,
+        "parentId": "3c14d4ff-2331-4a40-ac8d-da591c052af6"
+      },
+      {
+        "id": "9f8a49c8-c749-49c8-9232-cf8e1618ab4d",
+        "name": "分区标题",
+        "text": "精选茶器",
+        "fontSize": 18,
+        "boxWidth": 0,
+        "width": 72,
+        "height": 23,
+        "estimatedLines": 1,
+        "measured": true,
+        "wrapped": false,
+        "overflowsParent": false,
+        "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0"
+      },
+      {
+        "id": "aad683c5-f865-411a-9eaa-17530b9a1c6a",
+        "name": "商品名 A",
+        "text": "汝窑杯",
+        "fontSize": 14,
+        "boxWidth": 0,
+        "width": 42,
+        "height": 18,
+        "estimatedLines": 1,
+        "measured": true,
+        "wrapped": false,
+        "overflowsParent": false,
+        "parentId": "edd39526-fcc2-442d-92f9-04c661f7a30c"
+      },
+      {
+        "id": "dab1f8c4-e2f2-4586-82c6-067967cdd5ad",
+        "name": "价格 A",
+        "text": "¥89",
+        "fontSize": 12,
+        "boxWidth": 0,
+        "width": 22,
+        "height": 15,
+        "estimatedLines": 1,
+        "measured": true,
+        "wrapped": false,
+        "overflowsParent": false,
+        "parentId": "edd39526-fcc2-442d-92f9-04c661f7a30c"
+      },
+      {
+        "id": "0cae01dc-bf5e-4724-b250-64a519560fba",
+        "name": "商品名 B",
+        "text": "紫砂壶",
+        "fontSize": 14,
+        "boxWidth": 0,
+        "width": 42,
+        "height": 18,
+        "estimatedLines": 1,
+        "measured": true,
+        "wrapped": false,
+        "overflowsParent": false,
+        "parentId": "ed98d942-fc31-4795-910e-977c58fade1d"
+      },
+      {
+        "id": "ea92fb5f-ef97-46d4-8919-4b778f933a6a",
+        "name": "价格 B",
+        "text": "¥168",
+        "fontSize": 12,
+        "boxWidth": 0,
+        "width": 29,
+        "height": 15,
+        "estimatedLines": 1,
+        "measured": true,
+        "wrapped": false,
+        "overflowsParent": false,
+        "parentId": "ed98d942-fc31-4795-910e-977c58fade1d"
+      },
+      {
+        "id": "2ac9284b-1f66-4d5c-a80a-531d4a745b58",
+        "name": "按钮文字",
+        "text": "立即选购",
+        "fontSize": 16,
+        "boxWidth": 0,
+        "width": 64,
+        "height": 20,
+        "estimatedLines": 1,
+        "measured": true,
+        "wrapped": false,
+        "overflowsParent": false,
+        "parentId": "63821900-9c46-4790-9744-aaf1fbebd897"
+      },
+      {
+        "id": "b69323ca-6ea6-4306-8b67-025ca150a9d8",
+        "name": "页脚",
+        "text": "青禾 · 杭州",
+        "fontSize": 12,
+        "boxWidth": 0,
+        "width": 58,
+        "height": 15,
+        "estimatedLines": 1,
+        "measured": true,
+        "wrapped": false,
+        "overflowsParent": false,
+        "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0"
+      }
+    ]
+  },
+  "overlaps": {},
+  "critique": {
+    "request": {
+      "schemaVersion": 1,
+      "revision": "h_1797062064546_40",
+      "task": {
+        "id": "zh-tea-shop-visual-feedback",
+        "locale": "zh-CN",
+        "frame": [
+          390,
+          844
+        ]
+      },
+      "mediaPolicy": "no-media-generation",
+      "images": [],
+      "context": {
+        "overview": {
+          "width": 390,
+          "height": 844,
+          "bytes": 28929,
+          "sha256": "b65427e7020589966d93b1400b8370693e1e08684dc5430bb63a5581ef7676ef"
+        },
+        "crops": [
+          {
+            "nodeId": "645c2c6c-439a-4539-9a04-9cd4b93e9bb6",
+            "width": 390,
+            "height": 64,
+            "bytes": 851,
+            "sha256": "6ec29daafd306854d34c9955c98240deaf3a401fac935d8c908967c67e392281"
+          },
+          {
+            "nodeId": "572e0348-6327-4bed-b1e7-f3063c70a3c8",
+            "width": 48,
+            "height": 30,
+            "bytes": 1431,
+            "sha256": "a1bfaeae5d8ab1b569d611c50e6baf31eba47e8f77c2dbd1c9ab1a5177313cac"
+          },
+          {
+            "nodeId": "ea2a66df-5071-4d7c-a11d-7d7418428bbf",
+            "width": 310,
+            "height": 104,
+            "bytes": 1376,
+            "sha256": "ab2146af0b612ad5646c3ccd2afcadcb82aff0a58f77fec1fcb8b5d35354abc4"
+          },
+          {
+            "nodeId": "5ee4533d-49fe-4675-979c-022c0ed56a45",
+            "width": 64,
+            "height": 24,
+            "bytes": 677,
+            "sha256": "01c6ca577ba6e882f08b7883501cbcd93c397a9ae0374165ac1a7b13edd27cad"
+          },
+          {
+            "nodeId": "bc3e5878-ad64-4995-b0ee-35c5ddb63632",
+            "width": 53,
+            "height": 23,
+            "bytes": 1122,
+            "sha256": "39d5ca9aa3cf3faad6cecb933220733f9aefb7b5367f96a8b0b5369b18bb7b6c"
+          },
+          {
+            "nodeId": "d9f9abae-9937-4d2f-bb94-1b5643af1354",
+            "width": 90,
+            "height": 35,
+            "bytes": 2043,
+            "sha256": "6782fa5003b3d676f68e1f27272ca0a2f3ad69383b801dc3ed84721ac438c865"
+          }
+        ],
+        "nearbyNodeIds": [
+          "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+          "3c14d4ff-2331-4a40-ac8d-da591c052af6",
+          "ea2a66df-5071-4d7c-a11d-7d7418428bbf",
+          "ed98d942-fc31-4795-910e-977c58fade1d",
+          "5ee4533d-49fe-4675-979c-022c0ed56a45",
+          "7d4a4059-73ed-4678-982d-31b47458f34b",
+          "5adc3778-020d-42cd-99f0-a22cc2f367e0"
+        ],
+        "priorRender": "before.png",
+        "userReferences": [],
+        "fonts": [
+          {
+            "family": "Intel One Mono",
+            "weight": "400",
+            "style": "normal"
+          },
+          {
+            "family": "Intel One Mono",
+            "weight": "500",
+            "style": "normal"
+          },
+          {
+            "family": "Intel One Mono",
+            "weight": "700",
+            "style": "normal"
+          }
+        ],
+        "assets": []
+      },
+      "nodes": [
+        {
+          "id": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+          "name": "中文产品页",
+          "kind": "group",
+          "parentId": null,
+          "bounds": [
+            0,
+            0,
+            390,
+            844
+          ],
+          "role": null
+        },
+        {
+          "id": "645c2c6c-439a-4539-9a04-9cd4b93e9bb6",
+          "name": "品牌栏",
+          "kind": "rect",
+          "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+          "bounds": [
+            0,
+            0,
+            390,
+            64
+          ],
+          "role": null
+        },
+        {
+          "id": "572e0348-6327-4bed-b1e7-f3063c70a3c8",
+          "name": "品牌字标",
+          "kind": "text",
+          "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+          "bounds": [
+            24,
+            18,
+            48,
+            30
+          ],
+          "role": null
+        },
+        {
+          "id": "581ad090-a018-42ad-aca4-b9b5e72f0a33",
+          "name": "品牌地点",
+          "kind": "text",
+          "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+          "bounds": [
+            300,
+            26,
+            24,
+            15
+          ],
+          "role": null
+        },
+        {
+          "id": "5b93284a-e00d-42ac-b27a-8f416330775e",
+          "name": "页面标题",
+          "kind": "text",
+          "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+          "bounds": [
+            24,
+            84,
+            104,
+            33
+          ],
+          "role": null
+        },
+        {
+          "id": "d9f9abae-9937-4d2f-bb94-1b5643af1354",
+          "name": "副标题",
+          "kind": "text",
+          "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+          "bounds": [
+            24,
+            120,
+            90,
+            35
+          ],
+          "role": null
+        },
+        {
+          "id": "3c14d4ff-2331-4a40-ac8d-da591c052af6",
+          "name": "主推商品卡",
+          "kind": "group",
+          "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+          "bounds": [
+            24,
+            160,
+            342,
+            196
+          ],
+          "role": null
+        },
+        {
+          "id": "ea2a66df-5071-4d7c-a11d-7d7418428bbf",
+          "name": "主推商品图",
+          "kind": "rect",
+          "parentId": "3c14d4ff-2331-4a40-ac8d-da591c052af6",
+          "bounds": [
+            40,
+            176,
+            310,
+            104
+          ],
+          "role": null
+        },
+        {
+          "id": "5ee4533d-49fe-4675-979c-022c0ed56a45",
+          "name": "新品徽章",
+          "kind": "group",
+          "parentId": "3c14d4ff-2331-4a40-ac8d-da591c052af6",
+          "bounds": [
+            300,
+            168,
+            64,
+            24
+          ],
+          "role": null
+        },
+        {
+          "id": "7d4a4059-73ed-4678-982d-31b47458f34b",
+          "name": "徽章文字",
+          "kind": "text",
+          "parentId": "5ee4533d-49fe-4675-979c-022c0ed56a45",
+          "bounds": [
+            312,
+            171,
+            24,
+            15
+          ],
+          "role": null
+        },
+        {
+          "id": "b933ba08-c04d-4603-99e4-29f31d803850",
+          "name": "商品名",
+          "kind": "text",
+          "parentId": "3c14d4ff-2331-4a40-ac8d-da591c052af6",
+          "bounds": [
+            42,
+            292,
+            80,
+            25
+          ],
+          "role": null
+        },
+        {
+          "id": "bc3e5878-ad64-4995-b0ee-35c5ddb63632",
+          "name": "价格",
+          "kind": "text",
+          "parentId": "3c14d4ff-2331-4a40-ac8d-da591c052af6",
+          "bounds": [
+            336,
+            292,
+            53,
+            23
+          ],
+          "role": null
+        },
+        {
+          "id": "9f8a49c8-c749-49c8-9232-cf8e1618ab4d",
+          "name": "分区标题",
+          "kind": "text",
+          "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+          "bounds": [
+            24,
+            380,
+            72,
+            23
+          ],
+          "role": null
+        },
+        {
+          "id": "edd39526-fcc2-442d-92f9-04c661f7a30c",
+          "name": "商品卡 A",
+          "kind": "group",
+          "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+          "bounds": [
+            24,
+            412,
+            165,
+            150
+          ],
+          "role": null
+        },
+        {
+          "id": "5e937e6d-f572-4a88-9bc8-135e563edae2",
+          "name": "商品图 A",
+          "kind": "rect",
+          "parentId": "edd39526-fcc2-442d-92f9-04c661f7a30c",
+          "bounds": [
+            36,
+            424,
+            141,
+            86
+          ],
+          "role": null
+        },
+        {
+          "id": "aad683c5-f865-411a-9eaa-17530b9a1c6a",
+          "name": "商品名 A",
+          "kind": "text",
+          "parentId": "edd39526-fcc2-442d-92f9-04c661f7a30c",
+          "bounds": [
+            36,
+            520,
+            42,
+            18
+          ],
+          "role": null
+        },
+        {
+          "id": "dab1f8c4-e2f2-4586-82c6-067967cdd5ad",
+          "name": "价格 A",
+          "kind": "text",
+          "parentId": "edd39526-fcc2-442d-92f9-04c661f7a30c",
+          "bounds": [
+            36,
+            540,
+            22,
+            15
+          ],
+          "role": null
+        },
+        {
+          "id": "ed98d942-fc31-4795-910e-977c58fade1d",
+          "name": "商品卡 B",
+          "kind": "group",
+          "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+          "bounds": [
+            201,
+            412,
+            165,
+            150
+          ],
+          "role": null
+        },
+        {
+          "id": "5adc3778-020d-42cd-99f0-a22cc2f367e0",
+          "name": "商品图 B",
+          "kind": "rect",
+          "parentId": "ed98d942-fc31-4795-910e-977c58fade1d",
+          "bounds": [
+            213,
+            424,
+            141,
+            86
+          ],
+          "role": null
+        },
+        {
+          "id": "0cae01dc-bf5e-4724-b250-64a519560fba",
+          "name": "商品名 B",
+          "kind": "text",
+          "parentId": "ed98d942-fc31-4795-910e-977c58fade1d",
+          "bounds": [
+            213,
+            520,
+            42,
+            18
+          ],
+          "role": null
+        },
+        {
+          "id": "ea92fb5f-ef97-46d4-8919-4b778f933a6a",
+          "name": "价格 B",
+          "kind": "text",
+          "parentId": "ed98d942-fc31-4795-910e-977c58fade1d",
+          "bounds": [
+            213,
+            540,
+            29,
+            15
+          ],
+          "role": null
+        },
+        {
+          "id": "63821900-9c46-4790-9744-aaf1fbebd897",
+          "name": "行动按钮",
+          "kind": "group",
+          "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+          "bounds": [
+            24,
+            700,
+            342,
+            48
+          ],
+          "role": null
+        },
+        {
+          "id": "2ac9284b-1f66-4d5c-a80a-531d4a745b58",
+          "name": "按钮文字",
+          "kind": "text",
+          "parentId": "63821900-9c46-4790-9744-aaf1fbebd897",
+          "bounds": [
+            156,
+            714,
+            64,
+            20
+          ],
+          "role": null
+        },
+        {
+          "id": "b69323ca-6ea6-4306-8b67-025ca150a9d8",
+          "name": "页脚",
+          "kind": "text",
+          "parentId": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+          "bounds": [
+            24,
+            780,
+            58,
+            15
+          ],
+          "role": null
+        }
+      ],
+      "issues": [
+        {
+          "rule": "overflow",
+          "severity": "error",
+          "nodeIds": [
+            "bc3e5878-ad64-4995-b0ee-35c5ddb63632",
+            "3c14d4ff-2331-4a40-ac8d-da591c052af6"
+          ],
+          "message": "Child extends 23px outside its parent bounds."
+        }
+      ],
+      "constraints": {
+        "maxIssues": 5,
+        "maxEdits": 1,
+        "allowedTools": [
+          "mutate_layer_layout",
+          "mutate_layer_style",
+          "mutate_layer_text"
+        ],
+        "protectedBrandNodeIds": [
+          "645c2c6c-439a-4539-9a04-9cd4b93e9bb6",
+          "572e0348-6327-4bed-b1e7-f3063c70a3c8"
+        ],
+        "intentionalOverlapPairs": [
+          [
+            "5ee4533d-49fe-4675-979c-022c0ed56a45",
+            "ea2a66df-5071-4d7c-a11d-7d7418428bbf"
+          ]
+        ]
+      }
+    },
+    "requestBytes": 6377,
+    "imageBytesTransmitted": 0,
+    "imageDisclosures": [],
+    "fixtures": [
+      {
+        "name": "brand.json",
+        "ok": false,
+        "codes": [
+          "protected-brand"
+        ],
+        "expected": [
+          "protected-brand"
+        ],
+        "matched": true,
+        "errors": [
+          {
+            "code": "protected-brand",
+            "path": "$.edits[0].nodeId",
+            "message": "Brand layers are not editable by a critique."
+          }
+        ]
+      },
+      {
+        "name": "locked.json",
+        "ok": false,
+        "codes": [
+          "locked-node"
+        ],
+        "expected": [
+          "locked-node"
+        ],
+        "matched": true,
+        "errors": [
+          {
+            "code": "locked-node",
+            "path": "$.edits[0].nodeId",
+            "message": "The layer is locked."
+          }
+        ]
+      },
+      {
+        "name": "malformed.txt",
+        "ok": false,
+        "codes": [
+          "malformed-json"
+        ],
+        "expected": [
+          "malformed-json"
+        ],
+        "matched": true,
+        "errors": [
+          {
+            "code": "malformed-json",
+            "path": "$",
+            "message": "Expected ',' or '}' after property value in JSON at position 77 (line 2 column 1)"
+          }
+        ]
+      },
+      {
+        "name": "media.json",
+        "ok": false,
+        "codes": [
+          "media-generation-not-allowed",
+          "unbounded-patch-key"
+        ],
+        "expected": [
+          "media-generation-not-allowed"
+        ],
+        "matched": true,
+        "errors": [
+          {
+            "code": "media-generation-not-allowed",
+            "path": "$.edits[0].tool",
+            "message": "Media tool \"generate_image\" is never allowed here."
+          },
+          {
+            "code": "unbounded-patch-key",
+            "path": "$.edits[0].patch.prompt",
+            "message": "\"prompt\" is not allowed for generate_image."
+          }
+        ]
+      },
+      {
+        "name": "overlap.json",
+        "ok": false,
+        "codes": [
+          "protected-intentional-overlap"
+        ],
+        "expected": [
+          "protected-intentional-overlap"
+        ],
+        "matched": true,
+        "errors": [
+          {
+            "code": "protected-intentional-overlap",
+            "path": "$.edits[0].nodeId",
+            "message": "The layer participates in a declared intentional overlap."
+          }
+        ]
+      },
+      {
+        "name": "stale.json",
+        "ok": false,
+        "codes": [
+          "stale-revision"
+        ],
+        "expected": [
+          "stale-revision"
+        ],
+        "matched": true,
+        "errors": [
+          {
+            "code": "stale-revision",
+            "path": "$.revision",
+            "message": "Critique targets revision rev-stale-000, current revision is h_1797062064546_40."
+          }
+        ]
+      },
+      {
+        "name": "unbounded-patch.json",
+        "ok": false,
+        "codes": [
+          "image-disclosure",
+          "unbounded-patch-key"
+        ],
+        "expected": [
+          "unbounded-patch-key"
+        ],
+        "matched": true,
+        "errors": [
+          {
+            "code": "image-disclosure",
+            "path": "$",
+            "message": "Critique contains embedded image data."
+          },
+          {
+            "code": "image-disclosure",
+            "path": "$",
+            "message": "Critique contains embedded image data."
+          },
+          {
+            "code": "unbounded-patch-key",
+            "path": "$.edits[0].patch.src",
+            "message": "\"src\" is not allowed for mutate_layer_layout."
+          }
+        ]
+      },
+      {
+        "name": "unbounded.json",
+        "ok": false,
+        "codes": [
+          "too-many-issues"
+        ],
+        "expected": [
+          "too-many-issues"
+        ],
+        "matched": true,
+        "errors": [
+          {
+            "code": "too-many-issues",
+            "path": "$.issues",
+            "message": "At most 5 issues are allowed, got 6."
+          }
+        ]
+      },
+      {
+        "name": "unknown-id.json",
+        "ok": false,
+        "codes": [
+          "unknown-id"
+        ],
+        "expected": [
+          "unknown-id"
+        ],
+        "matched": true,
+        "errors": [
+          {
+            "code": "unknown-id",
+            "path": "$.issues[0].nodeId",
+            "message": "Unknown node id \"ghost-node\"."
+          },
+          {
+            "code": "unknown-id",
+            "path": "$.edits[0].nodeId",
+            "message": "Unknown node id \"ghost-node\"."
+          }
+        ]
+      },
+      {
+        "name": "valid.json",
+        "ok": true,
+        "codes": [],
+        "expected": [],
+        "matched": true,
+        "errors": []
+      },
+      {
+        "name": "wrong-kind.json",
+        "ok": false,
+        "codes": [
+          "protected-intentional-overlap",
+          "wrong-node-kind"
+        ],
+        "expected": [
+          "wrong-node-kind"
+        ],
+        "matched": true,
+        "errors": [
+          {
+            "code": "protected-intentional-overlap",
+            "path": "$.edits[0].nodeId",
+            "message": "The layer participates in a declared intentional overlap."
+          },
+          {
+            "code": "wrong-node-kind",
+            "path": "$.edits[0].nodeId",
+            "message": "mutate_layer_text only applies to text layers."
+          }
+        ]
+      }
+    ]
+  },
+  "tools": {},
+  "correction": {
+    "documentDiff": {
+      "added": [],
+      "removed": [],
+      "changed": [
+        "bc3e5878-ad64-4995-b0ee-35c5ddb63632"
+      ],
+      "preserved": [
+        "0cae01dc-bf5e-4724-b250-64a519560fba",
+        "2ac9284b-1f66-4d5c-a80a-531d4a745b58",
+        "3c14d4ff-2331-4a40-ac8d-da591c052af6",
+        "572e0348-6327-4bed-b1e7-f3063c70a3c8",
+        "581ad090-a018-42ad-aca4-b9b5e72f0a33",
+        "5adc3778-020d-42cd-99f0-a22cc2f367e0",
+        "5b93284a-e00d-42ac-b27a-8f416330775e",
+        "5e937e6d-f572-4a88-9bc8-135e563edae2",
+        "5ee4533d-49fe-4675-979c-022c0ed56a45",
+        "63821900-9c46-4790-9744-aaf1fbebd897",
+        "645c2c6c-439a-4539-9a04-9cd4b93e9bb6",
+        "7d4a4059-73ed-4678-982d-31b47458f34b",
+        "9f8a49c8-c749-49c8-9232-cf8e1618ab4d",
+        "aad683c5-f865-411a-9eaa-17530b9a1c6a",
+        "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+        "b69323ca-6ea6-4306-8b67-025ca150a9d8",
+        "b933ba08-c04d-4603-99e4-29f31d803850",
+        "d9f9abae-9937-4d2f-bb94-1b5643af1354",
+        "dab1f8c4-e2f2-4586-82c6-067967cdd5ad",
+        "ea2a66df-5071-4d7c-a11d-7d7418428bbf",
+        "ea92fb5f-ef97-46d4-8919-4b778f933a6a",
+        "ed98d942-fc31-4795-910e-977c58fade1d",
+        "edd39526-fcc2-442d-92f9-04c661f7a30c"
+      ]
+    },
+    "renderDiff": {
+      "ok": true,
+      "changedInside": 666,
+      "changedOutside": 0,
+      "total": 329160,
+      "region": {
+        "x": 292,
+        "y": 284,
+        "width": 105,
+        "height": 39
+      },
+      "tolerance": 8,
+      "changedPoints": []
+    }
+  },
+  "undo": {
+    "history": {
+      "before": 41,
+      "after": 40
+    },
+    "revisionBefore": "h_1797062064546_40",
+    "revisionAfter": "h_1797062064546_40",
+    "documentSignatureEqual": true,
+    "renderDiff": {
+      "ok": true,
+      "changedInside": 0,
+      "changedOutside": 0,
+      "total": 329160,
+      "region": null,
+      "tolerance": 8,
+      "changedPoints": []
+    }
+  },
+  "largeCanvas": {
+    "documentSize": {
+      "width": 2400,
+      "height": 1600
+    },
+    "captureSize": {
+      "width": 1024,
+      "height": 683
+    },
+    "scale": 0.4266666666666667,
+    "expectedShift": {
+      "x": 1005,
+      "y": 378
+    },
+    "brandBar": {
+      "x": 1005,
+      "y": 378,
+      "width": 390,
+      "height": 64
+    },
+    "sampleDocumentPoint": {
+      "x": 1200,
+      "y": 410
+    },
+    "samplePixelPoint": {
+      "x": 512,
+      "y": 174.93333333333334
+    },
+    "sampledPixel": [
+      178,
+      255,
+      214
+    ],
+    "expectedPixel": [
+      178,
+      255,
+      214
+    ],
+    "delta": 0,
+    "roundTrip": {
+      "documentSignatureEqual": true,
+      "size": {
+        "width": 390,
+        "height": 844
+      }
+    }
+  },
+  "checks": [
+    {
+      "id": "editor-mounted",
+      "status": "pass",
+      "detail": "window.__vooEditor is available",
+      "category": "product-integration"
+    },
+    {
+      "id": "design-seeded",
+      "status": "pass",
+      "detail": "24/24 fixture nodes created",
+      "category": "test-harness"
+    },
+    {
+      "id": "seeded-document-size",
+      "status": "pass",
+      "detail": "390x844",
+      "category": "test-harness"
+    },
+    {
+      "id": "seeded-node-count",
+      "status": "pass",
+      "detail": "24 nodes",
+      "category": "test-harness"
+    },
+    {
+      "id": "brand-bar-rendered-mint",
+      "status": "pass",
+      "detail": "dominant rgb 180,255,216",
+      "category": "test-harness"
+    },
+    {
+      "id": "crops-render-and-align",
+      "status": "pass",
+      "detail": "6/6 crops match their layer box",
+      "category": "test-harness"
+    },
+    {
+      "id": "crops-match-overview",
+      "status": "pass",
+      "detail": "brand-bar:0.975 brand-logo:1.000 hero-visual:0.976 badge-new:1.000 price:1.000 subtitle:1.000",
+      "category": "test-harness"
+    },
+    {
+      "id": "deterministic-price-overflow",
+      "status": "pass",
+      "detail": "{\"right\":23}",
+      "category": "test-harness"
+    },
+    {
+      "id": "text-bounds-measured",
+      "status": "pass",
+      "detail": "14/14 text layers measured",
+      "category": "test-harness"
+    },
+    {
+      "id": "text-wrap-measured",
+      "status": "pass",
+      "detail": "subtitle 90x35, ~2 lines",
+      "category": "test-harness"
+    },
+    {
+      "id": "text-overflow-measured",
+      "status": "pass",
+      "detail": "price right 389 > card right 366",
+      "category": "test-harness"
+    },
+    {
+      "id": "overflow-pixel-evidence",
+      "status": "pass",
+      "detail": "130 ink pixels outside the card (clipContent=false)",
+      "category": "test-harness"
+    },
+    {
+      "id": "intentional-overlap-classified",
+      "status": "pass",
+      "detail": "intentional",
+      "category": "test-harness"
+    },
+    {
+      "id": "overlap-pixels-follow-paint-order",
+      "status": "pass",
+      "detail": "pixel 255,122,69 expected 255,122,69",
+      "category": "test-harness"
+    },
+    {
+      "id": "pixel-to-node-mapping",
+      "status": "pass",
+      "detail": "10 mapped layers, 0 skipped",
+      "category": "test-harness"
+    },
+    {
+      "id": "mapping-crop-agrees",
+      "status": "pass",
+      "detail": "3/3 sampled layers agree with their crop",
+      "category": "test-harness"
+    },
+    {
+      "id": "critique-request-text-only",
+      "status": "pass",
+      "detail": "6377 bytes, 0 image bytes",
+      "category": "adapter-policy"
+    },
+    {
+      "id": "critique-fixtures-bounded",
+      "status": "pass",
+      "detail": "brand.json:protected-brand locked.json:locked-node malformed.txt:malformed-json media.json:media-generation-not-allowed+unbounded-patch-key overlap.json:protected-intentional-overlap stale.json:stale-revision unbounded-patch.json:image-disclosure+unbounded-patch-key unbounded.json:too-many-issues unknown-id.json:unknown-id valid.json:accepted wrong-kind.json:protected-intentional-overlap+wrong-node-kind",
+      "category": "adapter-policy"
+    },
+    {
+      "id": "critique-valid-accepted",
+      "status": "pass",
+      "detail": "bounded valid critique accepted",
+      "category": "adapter-policy"
+    },
+    {
+      "id": "benign-edit-committed",
+      "status": "pass",
+      "detail": "revision h_1797062064546_40 -> h_1797062066501_41",
+      "category": "product-integration"
+    },
+    {
+      "id": "stale-revision-rejected",
+      "status": "pass",
+      "detail": "agentStaleDocument",
+      "category": "product-integration"
+    },
+    {
+      "id": "undo-benign-restores",
+      "status": "pass",
+      "detail": "history 41->40, revision h_1797062064546_40",
+      "category": "product-integration"
+    },
+    {
+      "id": "locked-layer-rejected",
+      "status": "pass",
+      "detail": "locked",
+      "category": "product-integration"
+    },
+    {
+      "id": "unknown-id-rejected",
+      "status": "pass",
+      "detail": "agentNodeNotFound",
+      "category": "product-integration"
+    },
+    {
+      "id": "targeted-correction-applied",
+      "status": "pass",
+      "detail": "revision h_1797062064546_40 -> h_1797062066854_41",
+      "category": "product-integration"
+    },
+    {
+      "id": "correction-moved-target",
+      "status": "pass",
+      "detail": "price x 300",
+      "category": "product-integration"
+    },
+    {
+      "id": "correction-document-scope",
+      "status": "pass",
+      "detail": "changed price",
+      "category": "product-integration"
+    },
+    {
+      "id": "correction-render-scope",
+      "status": "pass",
+      "detail": "inside 666, outside 0",
+      "category": "test-harness"
+    },
+    {
+      "id": "overflow-fixed-in-pixels",
+      "status": "pass",
+      "detail": "0 ink pixels outside the card (was 130)",
+      "category": "test-harness"
+    },
+    {
+      "id": "mapping-stable-except-target",
+      "status": "pass",
+      "detail": "10 layers re-mapped",
+      "category": "test-harness"
+    },
+    {
+      "id": "brand-preserved",
+      "status": "pass",
+      "detail": "brand bar and wordmark unchanged",
+      "category": "test-harness"
+    },
+    {
+      "id": "no-extra-media",
+      "status": "pass",
+      "detail": "media layers before 0, after 0",
+      "category": "adapter-policy"
+    },
+    {
+      "id": "one-step-undo-restores-document",
+      "status": "pass",
+      "detail": "history 41->40, revision h_1797062064546_40",
+      "category": "product-integration"
+    },
+    {
+      "id": "one-step-undo-restores-render",
+      "status": "pass",
+      "detail": "0 changed pixels",
+      "category": "test-harness"
+    },
+    {
+      "id": "large-canvas-coordinate-mapping",
+      "status": "pass",
+      "detail": "doc 1200,410 -> px 512,175 = 178,255,214",
+      "category": "test-harness"
+    },
+    {
+      "id": "large-canvas-resize-roundtrip",
+      "status": "pass",
+      "detail": "390x844",
+      "category": "test-harness"
+    },
+    {
+      "id": "no-page-script-errors",
+      "status": "pass",
+      "detail": "",
+      "category": "product-integration"
+    },
+    {
+      "id": "no-failed-app-requests",
+      "status": "pass",
+      "detail": "no same-origin failures",
+      "category": "product-integration"
+    }
+  ],
+  "gaps": [
+    "The critique model response is an offline fixture; no live model was called, so model quality is unverified.",
+    "The prototype drives the editor's export APIs and the real canvas tool executor from a Playwright page, not the full agent loop or its prompt assembly.",
+    "Image bytes are deliberately not sent to any model; only the text-only bounded request was measured.",
+    "User references and non-vector assets were not part of this synthetic run.",
+    "Environment request failure (not an app script error): net::ERR_BLOCKED_BY_ORB https://fonts.googleapis.com/css2?family=Segoe%20UI&display=swap"
+  ],
+  "ids": {
+    "screen": "afa39f11-9ed0-4ba3-b775-1c92f03abff0",
+    "brand-bar": "645c2c6c-439a-4539-9a04-9cd4b93e9bb6",
+    "brand-logo": "572e0348-6327-4bed-b1e7-f3063c70a3c8",
+    "brand-tag": "581ad090-a018-42ad-aca4-b9b5e72f0a33",
+    "title": "5b93284a-e00d-42ac-b27a-8f416330775e",
+    "subtitle": "d9f9abae-9937-4d2f-bb94-1b5643af1354",
+    "hero-card": "3c14d4ff-2331-4a40-ac8d-da591c052af6",
+    "hero-visual": "ea2a66df-5071-4d7c-a11d-7d7418428bbf",
+    "badge-new": "5ee4533d-49fe-4675-979c-022c0ed56a45",
+    "badge-text": "7d4a4059-73ed-4678-982d-31b47458f34b",
+    "hero-name": "b933ba08-c04d-4603-99e4-29f31d803850",
+    "price": "bc3e5878-ad64-4995-b0ee-35c5ddb63632",
+    "section-title": "9f8a49c8-c749-49c8-9232-cf8e1618ab4d",
+    "card-a": "edd39526-fcc2-442d-92f9-04c661f7a30c",
+    "visual-a": "5e937e6d-f572-4a88-9bc8-135e563edae2",
+    "name-a": "aad683c5-f865-411a-9eaa-17530b9a1c6a",
+    "price-a": "dab1f8c4-e2f2-4586-82c6-067967cdd5ad",
+    "card-b": "ed98d942-fc31-4795-910e-977c58fade1d",
+    "visual-b": "5adc3778-020d-42cd-99f0-a22cc2f367e0",
+    "name-b": "0cae01dc-bf5e-4724-b250-64a519560fba",
+    "price-b": "ea92fb5f-ef97-46d4-8919-4b778f933a6a",
+    "cta": "63821900-9c46-4790-9744-aaf1fbebd897",
+    "cta-text": "2ac9284b-1f66-4d5c-a80a-531d4a745b58",
+    "footer": "b69323ca-6ea6-4306-8b67-025ca150a9d8"
+  },
+  "consoleErrors": [
+    "WebSocket connection to 'ws://127.0.0.1:4179/' failed: HTTP Authentication failed; no valid credentials available"
+  ],
+  "pageErrors": [],
+  "failedRequests": [
+    {
+      "url": "https://fonts.googleapis.com/css2?family=Segoe%20UI&display=swap",
+      "failure": "net::ERR_BLOCKED_BY_ORB"
+    }
+  ],
+  "summary": {
+    "pass": 38,
+    "fail": 0,
+    "unverified": 0,
+    "byCategory": {
+      "product-integration": {
+        "pass": 12,
+        "fail": 0,
+        "unverified": 0
+      },
+      "test-harness": {
+        "pass": 22,
+        "fail": 0,
+        "unverified": 0
+      },
+      "adapter-policy": {
+        "pass": 4,
+        "fail": 0,
+        "unverified": 0
+      }
+    }
+  },
+  "capabilities": {
+    "productIntegration": [
+      "Real editor mounted from the shipped Vite app at ?voo-test=1.",
+      "Real document revision module (src/canvas/agent/document_revision.js) in the page.",
+      "Real canvas tool executor (executeCanvasTool) for stale, locked, unknown-ID and correction runs.",
+      "Real export APIs (exportPngCanvas, exportSelectionPng) for overview and layer crops."
+    ],
+    "testHarness": [
+      "Synthetic Chinese product design built through the editor drawing API.",
+      "Pixel decoding, crop/canvas comparison, node mapping and render diffs in Node.",
+      "Offline critique fixtures and the bounded adapter.",
+      "Large-canvas probe and evidence/report output."
+    ],
+    "unverifiedLive": [
+      "Live model critique quality (the response is an offline fixture).",
+      "Sending any image bytes to a model (deliberately zero bytes).",
+      "A real user project, user references or non-vector assets.",
+      "Google Fonts network access (blocked in this environment; local fallback rendered)."
+    ]
+  }
+}

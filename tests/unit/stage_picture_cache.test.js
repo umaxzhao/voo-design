@@ -101,6 +101,20 @@ it('composites drag layers below, moving rectangle, above, then live overlays', 
   } finally { vi.unstubAllGlobals(); }
 });
 
+it('repaints when the cached root run carries no top-level node list', () => {
+  const ctx = { canvas: { width: 800, height: 600 } };
+  const paint = vi.fn();
+  const base = { doc: { isCanvasRoot: true, width: 800, height: 600, nodes: [] },
+    viewport: { zoom: 1, panX: 0, panY: 0 }, dpr: 1, stageWidth: 800, stageHeight: 600,
+    cullOffscreen: true, docVersion: '1:1' };
+  drawCachedStage(ctx, { ...base, artworkOnly: true, pageBackground: false }, paint);
+  expect(paint).toHaveBeenCalledTimes(1);
+  // Leaving the canvas-root mode makes the root-run entry ineligible; it holds
+  // nodes only under rootRun, so the tile path must not read prior.nodes.
+  drawCachedStage(ctx, { ...base, doc: { ...base.doc, isCanvasRoot: false }, previewMotion: true }, paint);
+  expect(paint).toHaveBeenCalledTimes(2);
+});
+
 it('repaints small preview damage directly instead of allocating full-stage layers', () => {
   const ctx = {};
   const paint = vi.fn();

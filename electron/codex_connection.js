@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawnCli } from "./cli_spawn.js";
 
 /** A long-lived Codex app-server connection. Credentials remain owned by Codex. */
 export function createCodexConnection({
@@ -6,7 +6,7 @@ export function createCodexConnection({
   env = process.env,
   onClose = () => {},
 }) {
-  const child = spawn(bin, ["app-server", "--stdio"], {
+  const child = spawnCli(bin, ["app-server", "--stdio"], {
     stdio: ["pipe", "pipe", "pipe"],
     env: { ...env, NO_COLOR: "1" },
   });

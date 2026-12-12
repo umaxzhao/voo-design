@@ -36,6 +36,18 @@ vi.mock("react", async (original) => {
 vi.mock("../../src/canvas/use_i18n.js", () => ({
   useI18n: () => ({ t: (key) => key }),
 }));
+// The taskbar subscribes to the design store, and that hook's
+// use-sync-external-store shim needs a React dispatcher the partial React mock
+// above does not provide. Keep the real store state and actions, but evaluate
+// selectors directly so the component under test still sees real store data.
+vi.mock("../../src/store/design_store.js", async (importOriginal) => {
+  const actual = await importOriginal();
+  const useDesignStore = (selector) => selector(actual.useDesignStore.getState());
+  useDesignStore.getState = actual.useDesignStore.getState;
+  useDesignStore.setState = actual.useDesignStore.setState;
+  useDesignStore.subscribe = actual.useDesignStore.subscribe;
+  return { ...actual, useDesignStore };
+});
 
 vi.mock("../../src/canvas/components/editor_hooks/use_mobile_quickbar_portal.js", () => ({
   useMobileQuickbarPortal: () => null,
@@ -65,28 +77,21 @@ beforeEach(() => {
   cursor = 0;
 });
 
-describe("AI split button", () => {
-  it("keeps the AI prompt on the main button and the menu on its chevron", () => {
+describe("AI entry", () => {
+  it("keeps the AI prompt on its button and moves the AI actions into More", () => {
     const props = { selected: { id: "txt-1", kind: "text" } };
     let tree = render(props);
     const main = find(tree, "editor-taskbar-ai-tools");
-    const chevron = find(tree, "editor-taskbar-ai-menu");
     expect(main).toBeTruthy();
-    expect(chevron).toBeTruthy();
     expect(main.props["aria-label"]).toBe("editor.bottomBar.askAi");
-    expect(chevron.props["aria-label"]).toBe("editor.bottomBar.aiMenu");
-    expect(chevron.props["aria-haspopup"]).toBe("menu");
-    expect(chevron.props["aria-expanded"]).toBe(false);
     expect(main.props["aria-haspopup"]).toBeUndefined();
+    const html = renderToStaticMarkup(tree);
+    expect(html).not.toContain('data-testid="editor-taskbar-ai-menu"');
+    expect(html).toContain('data-testid="editor-taskbar-more"');
+    expect(html).toContain('data-testid="editor-taskbar-ai-tools-menu"');
 
-    chevron.props.onClick();
+    main.props.onClick();
     tree = render(props);
-    expect(find(tree, "editor-taskbar-ai-menu").props["aria-expanded"]).toBe(
-      true,
-    );
-
-    find(tree, "editor-taskbar-ai-tools").props.onClick();
-    tree = render(props);
-    expect(renderToStaticMarkup(tree)).toContain('data-testid="editor-taskbar-ai-input"');
+    expect(find(tree, "editor-taskbar-ai-popover")).toBeTruthy();
   });
 });

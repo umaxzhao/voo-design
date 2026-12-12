@@ -48,3 +48,18 @@ export function zoomCameraAt(camera, factor, point) {
     panY: point.y - (point.y - camera.panY) * ratio,
   };
 }
+
+/**
+ * Composes one pinch step: the content that was under the previous midpoint
+ * must land under the new midpoint, scaled by `factor`. Anchoring the zoom at
+ * the new midpoint and then panning by the midpoint delta would move the
+ * content by delta * (1 + factor) instead of delta, so it over-follows the
+ * fingers while zooming.
+ */
+export function pinchCameraAt(camera, { factor, point, deltaX = 0, deltaY = 0 }) {
+  const zoomed = zoomCameraAt(camera, factor, {
+    x: point.x - deltaX,
+    y: point.y - deltaY,
+  });
+  return { ...zoomed, panX: zoomed.panX + deltaX, panY: zoomed.panY + deltaY };
+}

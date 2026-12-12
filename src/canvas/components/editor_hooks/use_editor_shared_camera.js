@@ -5,6 +5,7 @@ import { artboardContentBounds } from "../../editor/content-bounds.js";
 import { zoomCameraAt } from "../image_editor_helpers.js";
 import { editorPanelLayout, fitEditorPageCamera, shouldReserveBothPanelInsets } from "../editor_panel_layout.js";
 import { cameraFitDecision } from "./editor_camera_restore.js";
+import { createCameraRafBatcher } from "../../camera_raf.js";
 
 export const CANVAS_DOT_GRID_IMAGE =
   "radial-gradient(circle, rgba(255, 255, 255, 0.16) 0.75px, transparent 0.75px)";
@@ -175,25 +176,28 @@ export function useEditorSharedCamera({
     if (!multi || !visible) return undefined;
     const stage = freeStageRef.current;
     if (!stage) return undefined;
+    // Commit one complete camera per frame while preserving each cursor anchor.
+    const wheel = createCameraRafBatcher({
+      getCamera: () => useDesignStore.getState().editorCamera,
+      setCamera: setEditorCamera,
+    });
     const onWheel = (event) => {
       event.preventDefault();
       if (event.ctrlKey || event.metaKey) {
         const bounds = stage.getBoundingClientRect();
-        setEditorCamera((prev) =>
-          zoomCameraAt(prev, wheelZoomFactor(event.deltaY), {
-            x: event.clientX - bounds.left,
-            y: event.clientY - bounds.top,
-          }),
-        );
+        const anchor = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+        const factor = wheelZoomFactor(event.deltaY, event.deltaMode);
+        if (factor !== 1) wheel.zoom(prev => zoomCameraAt(prev, factor, anchor));
         return;
       }
+      wheel.flush();
       const { dx, dy } = wheelPanDelta(event);
       panEditorCamera(dx, dy);
     };
     stage.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       stage.removeEventListener("wheel", onWheel);
-
+      wheel.dispose();
     };
   }, [multi, visible, panEditorCamera, setEditorCamera, freeStageRef]);
 

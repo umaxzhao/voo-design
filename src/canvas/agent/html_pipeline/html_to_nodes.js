@@ -152,6 +152,8 @@ export function htmlToNodes(doc, frame = {}) {
       hasAbsoluteChildren;
     const isActionEl = ['BUTTON', 'A'].includes(el.tagName);
     const classStr = typeof el.className === 'string' ? el.className : '';
+    // w-full is a used width of 100% of the parent, even when the computed width is px.
+    const hasFullWidthClass = el !== doc.body && /(?:^|\s)w-full(?:\s|$)/.test(classStr);
     const hasExplicitBoxWidth =
       !isActionEl &&
       el !== doc.body &&
@@ -165,7 +167,7 @@ export function htmlToNodes(doc, frame = {}) {
       (/(?:^|\s)(?:h-(?:\d+(?:\.\d+)?|\d+\/\d+|\[[^\]]+\]|screen|full)|min-h-\[[^\]]+\]|aspect-\S+)(?:\s|$)/.test(classStr) ||
         Boolean(el.style?.height && !/^(?:auto|fit-content|max-content|min-content)$/i.test(String(el.style.height).trim())));
     Object.assign(base, { parentKey, layoutPosition: overlay ? 'absolute' : 'auto',
-      layoutWidth: number(css.flexGrow) > 0 || css.alignSelf === 'stretch' || css.width === '100%' ? 'fill' : hasExplicitBoxWidth ? 'fixed' : 'hug',
+      layoutWidth: number(css.flexGrow) > 0 || css.alignSelf === 'stretch' || css.width === '100%' || hasFullWidthClass ? 'fill' : hasExplicitBoxWidth ? 'fixed' : 'hug',
       layoutHeight: css.height === '100%' ? 'fill' : (isFixedHeightSection || hasExplicitBoxHeight) ? 'fixed' : 'hug' });
     el.setAttribute?.('data-voo-src', key);
     const gradient = gradientPaint(css.backgroundImage, parseColor);
@@ -380,10 +382,12 @@ export function htmlToNodes(doc, frame = {}) {
           !isFixedHeightSection &&
           !hasExplicitBoxHeight &&
           base.layoutHeight !== 'fill';
+        // CSS padding sits inside the border; Auto Layout padding is measured from
+        // the frame edge, so the border width is added to keep content offsets equal.
         node.autoLayout = { direction: vertical ? 'vertical' : 'horizontal',
           gap: isSingleTextBox ? 6 : isAutoLayoutBlock ? inferredBlockGap : number(vertical ? css.rowGap : css.columnGap, number(css.gap)),
           crossGap: isSingleTextBox ? 0 : isAutoLayoutBlock ? 0 : number(vertical ? css.columnGap : css.rowGap, number(css.gap)),
-          padding: Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].map(side => [side.toLowerCase(), number(css[`padding${side}`])])),
+          padding: Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].map((side, index) => [side.toLowerCase(), number(css[`padding${side}`]) + (sides[index]?.width || 0)])),
           alignItems: isSingleTextBox || isActionEl ? 'center' : alignItemsMap(css.alignItems),
           justifyContent: isSingleTextBox ? badgeJustify : justifyMap(css.justifyContent),
           widthMode: hugAutoWidth ? 'hug' : 'fixed',
@@ -525,6 +529,22 @@ export function htmlToNodes(doc, frame = {}) {
   return nodes;
 }
 
+// Serialize document-space points (in/out are handle deltas) back to path data.
+function pathDataFromPoints(points, closed) {
+  const n = value => Number(value.toFixed(3));
+  let d = `M ${n(points[0].x)} ${n(points[0].y)}`;
+  const count = closed ? points.length : points.length - 1;
+  for (let i = 0; i < count; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    if (a.out || b.in) {
+      const c1 = a.out ? { x: a.x + a.out[0], y: a.y + a.out[1] } : a;
+      const c2 = b.in ? { x: b.x + b.in[0], y: b.y + b.in[1] } : b;
+      d += ` C ${n(c1.x)} ${n(c1.y)} ${n(c2.x)} ${n(c2.y)} ${n(b.x)} ${n(b.y)}`;
+    } else d += ` L ${n(b.x)} ${n(b.y)}`;
+  }
+  return closed ? `${d} Z` : d;
+}
+
 // Reuse create_path's parser, including its cubic approximation of SVG arcs.
 function emitSvg(svg, base, key, view, parseColor, nodes) {
   const attr = (el, name) => el.getAttribute?.(name);
@@ -604,20 +624,26 @@ function emitSvg(svg, base, key, view, parseColor, nodes) {
         if (raw.at(-1).close && grouped.at(-1)?.at(-1).close) grouped[grouped.length - 1].push(...raw);
         else grouped.push(raw);
       }
-      const converted = grouped.map(raw => raw.map(p => ({ x: X(p.x), y: Y(p.y), in: p.in ? [p.in[0] * sx, p.in[1] * sy] : null, out: p.out ? [p.out[0] * sx, p.out[1] * sy] : null, close: !!p.close })));
+      // SVG user units are relative to the svg element: translate into document
+      // space like the ellipse branch, otherwise createPathNode derives its
+      // bounds from viewBox coordinates and the shape lands at the wrong place.
+      const converted = grouped.map(raw => raw.map(p => ({ x: base.x + X(p.x), y: base.y + Y(p.y), in: p.in ? [p.in[0] * sx, p.in[1] * sy] : null, out: p.out ? [p.out[0] * sx, p.out[1] * sy] : null, close: !!p.close })));
       if (converted.flat().some(p => ![p.x, p.y, ...(p.in || []), ...(p.out || [])].every(Number.isFinite))) return;
       converted.forEach((points, i) => {
       if (points.length < 2 || points.some(p => ![p.x, p.y, ...(p.in || []), ...(p.out || [])].every(Number.isFinite))) return;
-      emitted.push({ ...style, key: `${childKey}/contour:${i}`, htmlKey: `${childKey}/contour:${i}`, type: 'path', d, points, baseWidth: base.width, baseHeight: base.height });
+      // create_path only reads `d`, and expects absolute canvas coordinates; a
+      // contour must not carry its sibling subpaths either.
+      emitted.push({ ...style, key: `${childKey}/contour:${i}`, htmlKey: `${childKey}/contour:${i}`, type: 'path', d: pathDataFromPoints(points, points.at(-1)?.close), points, baseWidth: base.width, baseHeight: base.height });
       });
     } catch { /* Malformed icons have no fallback box. */ }
   }
   visit(svg, { fill: 'black', stroke: 'none', color: 'black', strokeWidth: '1', fillOpacity: '1', strokeOpacity: '1' }, key, base.opacity);
-  if (emitted.length === 1 || !base.parentKey) {
+  if (!base.parentKey) {
     for (const child of emitted) nodes.push(child);
-  } else if (emitted.length > 1) {
-    // Wrap multi-primitive SVG icons (e.g. Lucide arrows with shaft + head) in a fixed-size non-autoLayout frame
-    // so parent Auto Layout buttons treat the entire icon as one atomic box instead of splitting its strokes apart.
+  } else if (emitted.length) {
+    // Wrap SVG icons (e.g. Lucide arrows with shaft + head, or a lone check mark) in a fixed-size non-autoLayout frame
+    // so parent Auto Layout treats the entire icon as one atomic box: a bare path carries only its tight geometry
+    // bounds, which would shrink centred icons to the drawn strokes instead of reserving the SVG viewport box.
     nodes.push({
       ...base,
       key,

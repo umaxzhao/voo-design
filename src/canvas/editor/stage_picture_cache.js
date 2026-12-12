@@ -167,7 +167,8 @@ export function drawCachedStage(ctx, options, paint) {
   cache = valid ? { ...cache } : { key, nodes: options.doc.nodes };
   let selected = options.selectionNode?.id;
   const prior = caches.get(ctx);
-  if (!selected && prior && prior.nodes !== options.doc.nodes && prior.nodes.length === options.doc.nodes.length) {
+  // A root-run cache entry stores no node list; only compare when one exists.
+  if (!selected && Array.isArray(prior?.nodes) && prior.nodes !== options.doc.nodes && prior.nodes.length === options.doc.nodes.length) {
     let changed = -1;
     for (let i = 0; i < prior.nodes.length; i++) {
       if (prior.nodes[i] === options.doc.nodes[i]) continue;

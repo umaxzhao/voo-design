@@ -38,12 +38,20 @@ describe("Ctrl/wheel zoom step matches Figma", () => {
     viewport.dispose();
   });
 
-  it("does not depend on the raw wheel delta of the device", () => {
-    expect(wheelZoomFactor(1)).toBe(WHEEL_ZOOM_STEP);
+  it("keeps normal notches and line-mode events at one step", () => {
+    expect(wheelZoomFactor(1, 1)).toBe(WHEEL_ZOOM_STEP);
     expect(wheelZoomFactor(20)).toBe(WHEEL_ZOOM_STEP);
     expect(wheelZoomFactor(120)).toBe(WHEEL_ZOOM_STEP);
     expect(wheelZoomFactor(-20)).toBeCloseTo(1 / WHEEL_ZOOM_STEP, 12);
     expect(wheelZoomFactor(0)).toBe(1);
+  });
+
+  it("does not turn tiny wheel reversals into a full step away and back", () => {
+    const factor = wheelZoomFactor(-0.25);
+    expect(factor).toBeGreaterThan(1);
+    expect(373 * (factor - 1)).toBeLessThan(1);
+    expect(factor * wheelZoomFactor(0.25)).toBeCloseTo(1, 12);
+    expect(wheelZoomFactor(1) ** 20).toBeCloseTo(WHEEL_ZOOM_STEP, 12);
   });
 
   it("is symmetric: 16 events in then 16 events out return to 100%", () => {

@@ -1,0 +1,48 @@
+{
+  "title": "NOIR perfume",
+  "format": "16:9",
+  "durationSeconds": 15,
+  "style": "noir, high-contrast black and white, perfume commercial",
+  "shots": [
+    {
+      "file": "noir-01.mp4",
+      "duration": 3,
+      "action": "A glass perfume bottle emerges from black smoke.",
+      "imagePrompt": "NOIR perfume bottle, black smoke, hard key light, monochrome",
+      "motionPrompt": "slow push in on the bottle",
+      "caption": "NOIR"
+    },
+    {
+      "file": "noir-02.mp4",
+      "duration": 3,
+      "action": "A hand turns the bottle; light grazes the glass edge.",
+      "imagePrompt": "hand turning the NOIR bottle, rim light, monochrome",
+      "motionPrompt": "camera orbits the bottle",
+      "caption": "Made of shadow."
+    },
+    {
+      "file": "noir-03.mp4",
+      "duration": 3,
+      "action": "A single drop falls in slow motion.",
+      "imagePrompt": "one drop of perfume, macro, black background",
+      "motionPrompt": "macro static camera, drop falls",
+      "caption": "One drop."
+    },
+    {
+      "file": "noir-04.mp4",
+      "duration": 3,
+      "action": "Fabric moves through the frame and reveals the cap.",
+      "imagePrompt": "black fabric, perfume cap, monochrome",
+      "motionPrompt": "camera trucks right",
+      "caption": "Held in the dark."
+    },
+    {
+      "file": "noir-05.mp4",
+      "duration": 3,
+      "action": "The bottle settles in a pool of light as the title appears.",
+      "imagePrompt": "NOIR bottle on a black plinth, pool of light",
+      "motionPrompt": "slow pull out",
+      "caption": "NOIR. Wear the night."
+    }
+  ]
+}

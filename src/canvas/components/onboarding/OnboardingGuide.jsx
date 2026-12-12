@@ -57,9 +57,9 @@ export function applyDefaultWorkspaceOnboarding(isElectron = false, customAgent 
   setSetting("voo.workspace.lastScannedAt", Date.now());
 
   if (!getSetting("voo.agent.llmProvider")) {
-    setSetting("voo.agent.llmProvider", customAgent || "claude");
+    setSetting("voo.agent.llmProvider", customAgent || "codex");
   }
-  applyAgentModel(customAgent || "claude");
+  applyAgentModel(customAgent || "codex");
 
   markOnboardingCompleted();
 
@@ -97,8 +97,8 @@ export function persistOnboardingConfig({
   } else if (mode === ONBOARDING_MODE.LOCAL) {
     setSetting("voo.aiModels.preferredMode", "local");
   } else {
-    setSetting("voo.agent.llmProvider", agent || "claude");
-    applyAgentModel(agent || "claude");
+    setSetting("voo.agent.llmProvider", agent || "codex");
+    applyAgentModel(agent || "codex");
   }
   if (workspaceConfig?.path) {
     const finalType = workspaceConfig.type || (isElectron ? "electron" : "web-idb");
@@ -154,7 +154,7 @@ export default function OnboardingGuide({ open, onClose, steps }) {
     const draft = loadDraft();
     // The first-run dialog writes the same choice; prefer the persisted value
     // so the two entry points show ONE agent selection, not two.
-    return getSetting("voo.agent.llmProvider") || draft?.selectedAgent || "claude";
+    return getSetting("voo.agent.llmProvider") || draft?.selectedAgent || "codex";
   });
   const [finishing, setFinishing] = useState(false);
   const finishingRef = useRef(false);

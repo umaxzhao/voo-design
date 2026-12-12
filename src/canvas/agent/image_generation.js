@@ -21,6 +21,12 @@ export const IMAGE_GENERATION_ERROR = Object.freeze({
   NO_RESULT: "generateImageNoResult",
 });
 
+export const MEDIA_JOB_ERROR = Object.freeze({
+  FAILED: "mediaJobFailed",
+  TIMEOUT: "mediaJobTimeout",
+  NO_RESULT: "mediaJobNoResult",
+});
+
 function generationError(code, detail) {
   const error = new Error(detail ? `${code}: ${detail}` : code);
   error.code = code;
@@ -30,41 +36,61 @@ function generationError(code, detail) {
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Submits one image job and polls until it completes. Fails fast on a provider
- * failure, a job that never finishes, or a completed job with no image.
+ * Submits one media job (image, video, ...) and polls until it completes.
+ * Fails fast on a provider failure, a job that never finishes, or a completed
+ * job with no result URL. The job is submitted exactly once, so a caller can
+ * never be charged twice for one call.
  */
-export async function runImageJob({
+export async function runMediaJob({
+  mediaType,
   providerId,
   request,
+  approval,
   submit = submitRegisteredProviderJob,
   fetch = fetchRegisteredProviderJob,
   maxPolls = DEFAULT_MAX_POLLS,
   intervalMs = DEFAULT_POLL_INTERVAL_MS,
   sleep = wait,
   signal,
+  errors = MEDIA_JOB_ERROR,
 }) {
-  const submitted = await abortable(() => submit({ mediaType: "image", providerId, request, ...(signal ? { signal } : {}) }), signal);
+  const submitted = await abortable(() => submit({
+    mediaType,
+    providerId,
+    request,
+    ...(approval ? { approval } : {}),
+    ...(signal ? { signal } : {}),
+  }), signal);
   const taskId = submitted?.taskId ?? null;
   let state = submitted;
   for (let attempt = 0; attempt < maxPolls; attempt += 1) {
     signal?.throwIfAborted();
     if (state?.status === REMOTE_JOB_STATUS.FAILED) {
-      throw generationError(IMAGE_GENERATION_ERROR.FAILED, state.error ?? "");
+      throw generationError(errors.FAILED, state.error ?? "");
     }
     if (state?.status === REMOTE_JOB_STATUS.COMPLETED) {
       const urls = Array.isArray(state.urls) ? state.urls.filter(Boolean) : [];
       if (urls.length === 0) {
-        throw generationError(IMAGE_GENERATION_ERROR.NO_RESULT);
+        throw generationError(errors.NO_RESULT);
       }
       return { taskId, urls };
     }
     if (!taskId) {
-      throw generationError(IMAGE_GENERATION_ERROR.NO_RESULT);
+      throw generationError(errors.NO_RESULT);
     }
     await abortable(() => sleep(intervalMs), signal);
-    state = await abortable(() => fetch({ mediaType: "image", providerId, taskId, ...(signal ? { signal } : {}) }), signal);
+    state = await abortable(() => fetch({ mediaType, providerId, taskId, ...(signal ? { signal } : {}) }), signal);
   }
-  throw generationError(IMAGE_GENERATION_ERROR.TIMEOUT, taskId);
+  throw generationError(errors.TIMEOUT, taskId);
+}
+
+/** Image job: the provider-neutral runner with the image error codes. */
+export function runImageJob(options) {
+  return runMediaJob({
+    ...options,
+    mediaType: "image",
+    errors: IMAGE_GENERATION_ERROR,
+  });
 }
 
 /**

@@ -1,7 +1,7 @@
 {
   "name": "voo-create",
-  "version": "0.2.1",
-  "description": "VOO Create MCP server, /voo command, and Design Bot subagents for Claude Code, Codex, and Antigravity",
+  "version": "0.2.3",
+  "description": "VOO Create MCP server, /voo command (Claude Code), $voo skill (Codex), and Design Bot subagents for Claude Code, Codex, and Antigravity",
   "type": "module",
   "license": "MIT",
   "homepage": "https://voo.run",
@@ -22,7 +22,8 @@
     "bin",
     "scripts",
     "electron",
-    "src/shared",
+    "src",
+    "engine",
     "README.md",
     "LICENSE"
   ]

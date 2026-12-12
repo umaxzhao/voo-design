@@ -74,6 +74,7 @@ export async function writeDraftSnapshot({ store, enginesRef, snapshotsRef, skip
       editorArtboardLayouts: store.editorArtboardLayouts || {},
       editorCamera: store.editorCamera || { panX: 0, panY: 0, zoom: 1 },
       editingNodeId: focusedId,
+      storyboard: store.storyboardBoard ?? null,
     };
     const vooFile = await buildVooFile({ document, kind: "design", version: 2 });
     const coverLayers = primary?.sceneDoc?.nodes?.length ?? 0;

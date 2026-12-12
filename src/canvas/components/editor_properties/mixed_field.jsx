@@ -22,6 +22,7 @@ export default function MixedField({
   precision = 0,
   ariaLabel = undefined,
   commitNow = undefined,
+  trailing = null,
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState("");
@@ -153,6 +154,7 @@ export default function MixedField({
         <span className="ml-auto text-neutral-400 italic">{placeholderText}</span>
       )}
       {suffix ? <span className="sr-only" aria-hidden="true">—{suffix}</span> : null}
+      {trailing ? <span data-inspector-part="motion" className="flex shrink-0 pr-1.5">{trailing}</span> : null}
     </div>
   );
 }
@@ -168,4 +170,5 @@ MixedField.propTypes = {
   precision: PropTypes.number,
   ariaLabel: PropTypes.string,
   commitNow: PropTypes.func,
+  trailing: PropTypes.node,
 };

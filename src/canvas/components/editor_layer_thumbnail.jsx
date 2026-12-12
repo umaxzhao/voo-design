@@ -69,7 +69,7 @@ export default function EditorLayerThumbnail({
         getBitmap={getBitmap}
       />}
     </button>
-    {!grouped && object.imageId ? <LayerAssetReload
+    {!grouped && object.imageId && !object.paint ? <LayerAssetReload
       assetKey={object.imageId}
     /> : null}
     {/* Photoshop-style side-by-side Mask thumbnail */}

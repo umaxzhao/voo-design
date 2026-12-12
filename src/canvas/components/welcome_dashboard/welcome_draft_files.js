@@ -1,4 +1,7 @@
-/** Root-level or otherwise unfiled documents appear in Drafts by default. */
+/**
+ * Drafts are local unsaved copies, never workspace files. A saved file stays
+ * discoverable in Recents even when it lives at the workspace root.
+ */
 export function collectDraftFiles(workspaceFiles, recentDrafts) {
   const workspacePaths = new Set();
   const workspaceIds = new Set();
@@ -10,12 +13,15 @@ export function collectDraftFiles(workspaceFiles, recentDrafts) {
     if (file.name) workspaceNames.add(file.name);
   }
 
-  const drafts = workspaceFiles
-    .filter((file) => !file.folder)
-    .map((file) => ({ ...file, folder: null, isDraft: true }));
+  const drafts = [];
 
   for (const recent of recentDrafts) {
     if (recent.folder) continue;
+    // A recent entry explicitly marked as saved is not a draft, even when the
+    // host has no path for it (for example a browser download). Legacy rows
+    // without the marker are drafts only when they have no path.
+    if (recent.isDraft === false) continue;
+    if (recent.isDraft == null && recent.path) continue;
     if (recent.path && (workspacePaths.has(recent.path) || workspaceIds.has(recent.path))) continue;
     if (recent.id && workspaceIds.has(recent.id)) continue;
     if (!recent.path && recent.name && workspaceNames.has(recent.name)) continue;

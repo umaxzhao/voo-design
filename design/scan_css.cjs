@@ -468,4 +468,9 @@ function scanCss(source, { generated = false } = {}) {
   return out.sort((a, b) => a.line - b.line);
 }
 
-module.exports = { scanCss, selectorAt, CAPSULE, RADIUS_PX };
+/** Whether a path is the generated offline Tailwind sheet, whatever the separator. */
+function isGeneratedStylesheet(filePath) {
+  return /(^|\/)tailwind_lite\.css$/.test(String(filePath).replace(/\\/g, "/"));
+}
+
+module.exports = { scanCss, selectorAt, CAPSULE, RADIUS_PX, isGeneratedStylesheet };

@@ -152,7 +152,7 @@ export default function EditorLayerRow({
           event.stopPropagation();
         }}
         className={`group/layer relative flex h-8 select-none items-center gap-1.5 overflow-visible rounded-lg py-1 transition-colors ${dragId === object.id ? "opacity-40 " : ""}${
-        overId === object.id ? "bg-[#a7ffd4]/15 text-neutral-100" : rowSelected ? "bg-neutral-800 text-neutral-100 shadow-[inset_2px_0_0_#a7ffd4]" : "bg-transparent text-neutral-300 hover:bg-white/[0.06]"} ${draggable ? (dragId ? "touch-none " : "touch-pan-y ") + "cursor-default" : ""}`}
+        overId === object.id ? "bg-[#a7ffd4]/15 text-neutral-100" : rowSelected ? "bg-neutral-800 text-neutral-100" : "bg-transparent text-neutral-300 hover:bg-white/[0.06]"} ${draggable ? (dragId ? "touch-none " : "touch-pan-y ") + "cursor-default" : ""}`}
         style={{
           paddingLeft: layerIndentPx(depth),
           paddingRight: 8

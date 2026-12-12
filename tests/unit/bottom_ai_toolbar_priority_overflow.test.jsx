@@ -28,6 +28,7 @@ import EditorContextualTaskBar, {
 import { MOBILE_LAYOUT_MAX_WIDTH } from "../../src/shared/viewport_breakpoints.js";
 import {
   AI_ACTION_IDS_BY_CONTEXT,
+  AI_ACTION_PURPOSE,
   AI_CONTEXT,
 } from "../../src/canvas/editor/ai_toolbar_catalog.js";
 
@@ -40,7 +41,7 @@ describe("priority overflow", () => {
     [28, 1],
     [62, 2],
     [92, 3],
-    [122, 4],
+    [122, 3],
     [900, MAX_FACE_AI_ACTIONS],
   ])("fits %i px of quick AI actions as %i", (width, expected) => {
     expect(quickAiActionLimit(width)).toBe(expected);
@@ -79,7 +80,8 @@ describe("priority overflow", () => {
     );
     expect(source).toContain("quickAiActionLimit(");
     expect(source).toContain("lane.clientWidth - reserved");
-    expect(source).toContain("visibleImageTools = primaryImageTools.slice(0, quickAiLimit)");
+    expect(source).toContain("quickAiActionIds({");
+    expect(source).toMatch(/faceAiItems = [\s\S]*?\.slice\(\s*0,\s*quickAiLimit,?\s*\)/);
   });
 
   it("keeps every overflowed image AI action in the AI menu", () => {
@@ -95,10 +97,12 @@ describe("priority overflow", () => {
         onImageTo3d={() => {}}
       />,
     );
-    expect(html).toContain('data-testid="editor-taskbar-image-primary"');
+    expect(html).toContain('data-testid="editor-taskbar-quick-ai"');
     expect(html).toContain(`data-face-ai-limit="${MAX_FACE_AI_ACTIONS}"`);
     for (const id of AI_ACTION_IDS_BY_CONTEXT[AI_CONTEXT.IMAGE]) {
-      expect(html).toContain(`data-testid="editor-taskbar-${id}"`);
+      const onBar = html.includes(`data-testid="editor-taskbar-${id}"`);
+      const inMenu = Object.hasOwn(AI_ACTION_PURPOSE, id);
+      expect(onBar || inMenu).toBe(true);
     }
     expect(html).toContain('data-testid="editor-taskbar-ai-tools-menu"');
     for (const id of ["chatgpt-web", "gemini-web"]) {

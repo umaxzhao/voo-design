@@ -5,6 +5,7 @@ import { FRAME_TYPE_ICON_TONES } from "./editor_page_constants.js";
 import { editorPagePropTypes } from "./editor_page_contract.js";
 import { suggestOutpaintPlanForNode } from "./editor_page_outpaint.js";
 import { useEditorPageEngine } from "./editor_hooks/use_editor_page_engine.js";
+import { useStoryboardCanvasLink } from "./editor_hooks/use_storyboard_canvas_link.js";
 import { useEditorPageChrome, useEditorPageRefs } from "./editor_hooks/use_editor_page_chrome.js";
 import { editorPageInteractions } from "./editor_page_interactions.js";
 import EditorPageArtwork from "./editor_page_artwork.jsx";
@@ -104,6 +105,13 @@ export default function EditorPage({
   };
   const state = useEditorPageEngine({ props, refs, free, t });
   const { engine, selected } = state;
+  useStoryboardCanvasLink({
+    engine,
+    doc: state.doc,
+    active,
+    readOnly,
+    focused,
+  });
   // The layer being outpainted, while its grow-frame gesture is active.
   const [renaming, setRenaming] = useState(false);
   // Double-clicking the header renames the frame, except on its own controls.

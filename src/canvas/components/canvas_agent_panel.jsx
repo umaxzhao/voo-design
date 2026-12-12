@@ -41,7 +41,10 @@ import { CLI_MODEL_GROUPS, getModelDisplayLabel, getModelDisplayParts } from "./
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
 import { useUserStore } from "../store/user_store.js";
 import { PROVIDER_ID } from "../../shared/providers.js";
-import { VOO_CLOUD_DEFAULT_AGENT_MODEL } from "./onboarding/account_defaults.js";
+import {
+  VOO_CLOUD_DEFAULT_AGENT_MODEL,
+  vooCloudDefaultAgentModel,
+} from "./onboarding/account_defaults.js";
 import {
   LIGHTWEIGHT_WEB_PLATFORM_KEY,
   ONBOARDING_MODE,
@@ -167,6 +170,13 @@ export default function CanvasAgentPanel({ onClose }) {
   const { attachments, clearAttachments } = references;
   const isVooCloudSignedIn = useUserStore((state) => Boolean(state.user?.isLoggedIn));
   const modelGroups = useModelGroups();
+  // The VOO Cloud catalog decides whether the preferred text model is really
+  // offered; without it the existing default stays and is shown as-is.
+  const cloudAgentModel = vooCloudDefaultAgentModel(
+    modelGroups
+      .filter((group) => group.cliId === PROVIDER_ID.CREDITS)
+      .flatMap((group) => group.models.map((model) => model.id)),
+  );
   useEffect(() => {
     const sync = () => setSelectedModel(getModelForBot(activeBot.id) || DEFAULT_AGENT_MODEL);
     sync();
@@ -185,14 +195,15 @@ export default function CanvasAgentPanel({ onClose }) {
     const unsetOrPreviousDefault =
       !current ||
       current === DEFAULT_AGENT_MODEL ||
+      current === VOO_CLOUD_DEFAULT_AGENT_MODEL ||
       current === `${PROVIDER_ID.CREDITS}::deepseek-flash`;
     if (
       hosted &&
       unsetOrPreviousDefault &&
-      current !== VOO_CLOUD_DEFAULT_AGENT_MODEL
+      current !== cloudAgentModel
     ) {
-      void setModelForBot(activeBot.id, VOO_CLOUD_DEFAULT_AGENT_MODEL);
-      setSelectedModel(VOO_CLOUD_DEFAULT_AGENT_MODEL);
+      void setModelForBot(activeBot.id, cloudAgentModel);
+      setSelectedModel(cloudAgentModel);
       return;
     }
     if (!isVooCloudSignedIn) return;
@@ -206,10 +217,10 @@ export default function CanvasAgentPanel({ onClose }) {
       (inLightweightVooCloud || hasOnlyVooCloud) &&
       !current
     ) {
-      void setModelForBot(activeBot.id, VOO_CLOUD_DEFAULT_AGENT_MODEL);
-      setSelectedModel(VOO_CLOUD_DEFAULT_AGENT_MODEL);
+      void setModelForBot(activeBot.id, cloudAgentModel);
+      setSelectedModel(cloudAgentModel);
     }
-  }, [activeBot.id, isVooCloudSignedIn, modelGroups, selectedModel]);
+  }, [activeBot.id, cloudAgentModel, isVooCloudSignedIn, modelGroups, selectedModel]);
   useEffect(() => {
     const onStaleDocument = (event) => setStaleNotice(event.detail ?? {});
     window.addEventListener("voo:agent-stale-document", onStaleDocument);
@@ -366,7 +377,7 @@ export default function CanvasAgentPanel({ onClose }) {
         getSetting(ONBOARDING_MODE_KEY, null) === ONBOARDING_MODE.LIGHTWEIGHT &&
         hasLightweightVooCloud(getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, null))
       ) {
-        model = VOO_CLOUD_DEFAULT_AGENT_MODEL;
+        model = cloudAgentModel;
         void setModelForBot(activeBot.id, model);
         setSelectedModel(model);
       }
@@ -654,7 +665,7 @@ export default function CanvasAgentPanel({ onClose }) {
         setDirections([]);
       }
     },
-    [busy, input, activeId, activeContext, selectedModel, activeBot, locale, t, attachments, clearAttachments, references.isReading],
+    [busy, input, activeId, activeContext, selectedModel, activeBot, locale, t, attachments, clearAttachments, references.isReading, cloudAgentModel],
   );
   const continuePartial = useCallback(() => {
     if (!partialReplyRef.current || !lastRequest) return false;

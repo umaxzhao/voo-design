@@ -13,7 +13,7 @@ await withEditorBrowser(async ({
   for (const [format, label] of [["png", "PNG"], ["jpeg", "JPEG"], ["webp", "WebP"], ["svg", "SVG"], ["fig", "Figma"], ["psd", "PSD"], ["pdf", "PDF"]]) {
     await audit.record(format, async () => {
       const node = await audit.seed();
-      if (format === "fig") {
+      if (format === "fig" || format === "psd") {
         await page.getByTestId("titlebar-export").click();
       } else {
         await page.keyboard.press("Control+k");
@@ -34,7 +34,7 @@ await withEditorBrowser(async ({
         const { useDesignStore } = await import("/src/store/design_store.js");
         return { fileName: useDesignStore.getState().fileName, isDirty: useDesignStore.getState().isDirty };
       }) : null;
-      if (format === "fig") {
+      if (format === "fig" || format === "psd") {
         await page.evaluate(() => Object.defineProperty(window, "showSaveFilePicker", {
           configurable: true, value: undefined,
         }));
@@ -48,7 +48,7 @@ await withEditorBrowser(async ({
       if (await one.count()) await one.click();
       const ready = page.waitForEvent("download");
       await dialog.getByRole("button", {
-        name: "Export",
+        name: ["fig", "psd"].includes(format) ? "Save" : "Export",
         exact: true
       }).click();
       const download = await ready;

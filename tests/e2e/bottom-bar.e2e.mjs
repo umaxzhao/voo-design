@@ -3,6 +3,7 @@ import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
 await withEditorBrowser(async ({ page }) => {
   await page.getByTestId("editor-zoom-percent").waitFor();
+  assert.equal(await page.getByTestId("editor-status-bar").count(), 0, "cursor and status readouts are hidden from the canvas corner");
   const percent = page.getByTestId("editor-zoom-percent");
   const initial = await percent.innerText();
   assert.match(initial, /^\d+%$/);
@@ -24,12 +25,6 @@ await withEditorBrowser(async ({ page }) => {
   await page.keyboard.press("Enter");
   await page.waitForTimeout(200);
   assert.equal(await percent.innerText(), "100%");
-  const board = await page.evaluate(() => document.querySelector("[data-editor-artboard]").getBoundingClientRect().toJSON());
-  const expected = await page.evaluate(({ x, y }) => { const point = window.__vooEditor.toDocPoint(x, y); return `${Math.round(point.x)}, ${Math.round(point.y)}`; }, { x: board.x + board.width / 2, y: board.y + board.height / 2 });
-  await page.mouse.move(board.x + board.width / 2, board.y + board.height / 2);
-  await page.waitForTimeout(120);
-  assert.equal(await page.getByTestId("editor-cursor-position").innerText(), expected, "cursor readout matches document coordinates");
-
   await page.evaluate(async () => {
     const { createRectNode } = await import("/src/canvas/editor/scene_model.js");
     const e = window.__vooEditor;
@@ -37,18 +32,13 @@ await withEditorBrowser(async ({ page }) => {
     e.selectExactly(["status-node"]);
   });
   await page.waitForTimeout(200);
-  assert.match(await page.getByTestId("editor-selection-status").innerText(), /Status node/);
   await page.evaluate(() => window.__vooEditor.selectExactly([]));
   await page.waitForTimeout(200);
-  assert.equal(await page.getByTestId("editor-selection-status").innerText(), "No selection");
   await page.evaluate(() => window.__vooEditor.selectExactly(["status-node", "other-node"]));
   await page.waitForTimeout(200);
-  assert.match(await page.getByTestId("editor-selection-status").innerText(), /2 selected/);
 
-  // A real document edit, not a store poke, must flip the dirty indicator.
+  // A real document edit followed by file-save must still produce bytes.
   await page.evaluate(() => window.__vooEditor.moveNodeBy("status-node", 10, 0, { commit: true }));
-  await page.waitForFunction(() => document.querySelector('[data-testid="editor-save-status"]')?.textContent === "Unsaved", null, { timeout: 5000 });
-  assert.equal(await page.getByTestId("editor-save-status").getAttribute("aria-live"), "polite");
   // Drive the real save path: a fake File System Access handle captures the
   // written bytes, and the save action clears the dirty flag.
   await page.evaluate(() => {
@@ -62,10 +52,8 @@ await withEditorBrowser(async ({ page }) => {
     });
     window.dispatchEvent(new CustomEvent("voo:file-save"));
   });
-  await page.waitForFunction(() => document.querySelector('[data-testid="editor-save-status"]')?.textContent === "Saved", null, { timeout: 15000 });
+  await page.waitForFunction(() => (window.__savedBytes ?? 0) > 0, null, { timeout: 15000 });
   assert.ok(await page.evaluate(() => window.__savedBytes) > 0, "save wrote bytes");
-  await page.waitForTimeout(1000);
-  assert.equal(await page.getByTestId("editor-save-status").innerText(), "Saved", "Saved state persists");
 
-  console.log(JSON.stringify({ passed: ["zoom percent text", "aria-live", "keyboard zoom", "keyboard reset", "cursor coordinates", "selection status", "multi-selection", "real dirty indicator", "real save clears it"], initial, zoom: [before, after], cursor: expected }));
+  console.log(JSON.stringify({ passed: ["hidden canvas corner status", "zoom percent text", "aria-live", "keyboard zoom", "keyboard reset", "real file save"], initial, zoom: [before, after] }));
 });

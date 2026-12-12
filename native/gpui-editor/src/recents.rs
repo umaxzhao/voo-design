@@ -46,6 +46,10 @@ impl Recents {
 }
 
 fn config_path() -> Option<PathBuf> {
+    // An isolated profile (tests, portable installs) keeps its own list.
+    if let Some(custom) = std::env::var_os("VOO_USER_DATA_DIR") {
+        return Some(PathBuf::from(custom).join("recents.json"));
+    }
     let home = std::env::var_os("HOME").map(PathBuf::from);
     #[cfg(target_os = "macos")]
     {

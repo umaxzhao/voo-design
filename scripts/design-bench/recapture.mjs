@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
 import { access, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { ready, browserOptions, awaitKill } from './runtime.mjs';
+import { ready, browserOptions, awaitKill, spawnNpm, openEditor } from './runtime.mjs';
 
 const cwd = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -24,7 +23,7 @@ export async function recapture({ label, tasks, scoreOnly = false, repaint = fal
   async function render(doc, maxSize) {
     if (!vite) {
       ({ chromium } = await import('playwright'));
-      vite = spawn('npm', ['run', 'dev', '--', '--host', '127.0.0.1', '--port', port, '--strictPort'], {
+      vite = spawnNpm(['run', 'dev', '--', '--host', '127.0.0.1', '--port', port, '--strictPort'], {
         cwd, env: process.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
       });
       vite.on('error', error => { vite.startError = error; });
@@ -35,7 +34,7 @@ export async function recapture({ label, tasks, scoreOnly = false, repaint = fal
     try {
       const page = await browser.newPage({ viewport: { width: 1600, height: 1100 } });
       await page.goto(`${url}/?voo-test=1`, { waitUntil: 'domcontentloaded', timeout: 180000 });
-      await page.waitForFunction(() => !!window.__vooEditor, null, { timeout: 60000 });
+      await openEditor(page);
       await page.evaluate(async doc => {
         const { createDocument } = await import('/src/canvas/editor/scene_model.js');
         window.__vooEditor.updateDocument(createDocument());

@@ -233,6 +233,9 @@ const STATE_TONE = {
   generated: "bg-[#E5B2FF]/15 text-[#E5B2FF]",
   failed: "bg-rose-500/15 text-rose-300",
   approved: "bg-[#a7ffd4]/15 text-[#a7ffd4]",
+  ready: "bg-white/[0.06] text-neutral-300",
+  completed: "bg-[#E5B2FF]/15 text-[#E5B2FF]",
+  outdated: "bg-amber-500/10 text-amber-200",
 };
 
 /** Review and edit the shot list before any video generation is dispatched. */
@@ -261,6 +264,8 @@ export default function StoryboardReview({
   onCancelRender,
   output = DEFAULT_VIDEO_OUTPUT,
   onOutputChange,
+  mode = null,
+  onModeChange,
   busy = false,
   error = null,
 }) {
@@ -313,6 +318,36 @@ export default function StoryboardReview({
         <span className="ml-auto font-mono text-neutral-400">
           {outputDims.width}×{outputDims.height}
         </span>
+      </div>
+      <div
+        className="flex items-center gap-1 px-1 text-[9px] text-neutral-500"
+        data-testid="storyboard-mode"
+        data-mode={mode ?? "unset"}
+      >
+        <span>{t("storyboard.mode")}</span>
+        {[
+          ["llm_animation", t("storyboard.mode.llm"), t("storyboard.mode.llmHint")],
+          ["video_model", t("storyboard.mode.video"), t("storyboard.mode.videoHint")],
+        ].map(([value, label, hint]) => (
+          <button
+            key={value}
+            type="button"
+            title={hint}
+            aria-pressed={mode === value}
+            data-testid={`storyboard-mode-${value}`}
+            onClick={() => onModeChange?.(value)}
+            className={`rounded-md px-1.5 py-0.5 transition-colors ${
+              mode === value
+                ? "bg-[#a7ffd4]/15 text-[#a7ffd4]"
+                : "hover:bg-white/10 hover:text-neutral-200"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+        {!mode ? (
+          <span className="ml-auto text-amber-300/80">{t("storyboard.mode.hint")}</span>
+        ) : null}
       </div>
       <div className="flex items-center gap-2 px-1">
         <div className="flex h-14 w-24 items-center justify-center rounded-md bg-black">
@@ -1013,6 +1048,8 @@ StoryboardReview.propTypes = {
   onCancelRender: PropTypes.func,
   output: PropTypes.shape({ aspect: PropTypes.string, quality: PropTypes.string }),
   onOutputChange: PropTypes.func,
+  mode: PropTypes.oneOf(["llm_animation", "video_model"]),
+  onModeChange: PropTypes.func,
   busy: PropTypes.bool,
   error: PropTypes.string,
 };

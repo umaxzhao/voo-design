@@ -119,6 +119,13 @@ pub struct EditorView {
     last_draft_revision: Option<u64>,
     last_draft_at: std::time::Instant,
     draft_header: crate::voo::HeaderBuffer,
+    /// Durable autosave of the project file itself (not the crash draft).
+    autosave: crate::autosave::Autosave,
+    /// This pathless document's own draft slot, created on first use so two
+    /// open documents never share recovery data.
+    untitled: Option<crate::autosave::UntitledDraft>,
+    /// The window close hook is registered once, on the first render.
+    close_hook: bool,
     recents: Recents,
     /// Imported documents may carry unmeasured (zero-sized) text nodes.
     needs_text_measure: bool,
@@ -127,7 +134,12 @@ pub struct EditorView {
     /// Pending debounced high-resolution redraw; replaced on every camera change.
     raster_settle: RefCell<Option<gpui::Task<()>>>,
     /// Key the pending redraw is for, so unchanged frames do not restart it.
-    raster_pending: RefCell<Option<RasterKey>>,
+    raster_pending: RefCell<RasterPending>,
+    /// Content identity of the installed assets; see `asset_fingerprint`.
+    assets_fingerprint: std::cell::Cell<u64>,
+    /// One parsed SVG scene, reused while document content, assets and page
+    /// stay the same. Camera-only changes never rebuild it.
+    raster_scene: RefCell<Option<RasterScene>>,
     /// Camera identity of the current tiles; a completed task with an older
     /// generation must never overwrite the newer camera.
     raster_key: RefCell<Option<RasterKey>>,
@@ -136,9 +148,14 @@ pub struct EditorView {
     expanded_cache: crate::document::RevisionCache<std::rc::Rc<Document>>,
     image_cache: RefCell<HashMap<String, Arc<RenderImage>>>,
     shape_cache: ShapeCache,
+    /// Cross-frame cache for the plain canvas text lines; separate so editing,
+    /// shadow and stroke shaping keep the smaller shared cache.
+    plain_shape_cache: ShapeCache,
     ellipses: EllipseCache,
     clip_cache: ClipCache,
     line_cache: LineCache,
+    /// Direct-window text paint counters, reported by the frame benchmark.
+    text_stats: TextStats,
     tree_rows_cache: TreeRowsCache,
     segment_cache: SegmentCache,
     playing: bool,
@@ -147,6 +164,10 @@ pub struct EditorView {
     playback_task: Option<gpui::Task<()>>,
     zoom: f32,
     pan: Point<Pixels>,
+    /// Zoom of the last paint. The plain text cache is bypassed for a frame
+    /// after it changes, so zooming never churns the cache at new sizes.
+    last_text_zoom: Option<f32>,
+    plain_text_cache_active: bool,
     stage_origin: Option<Bounds<Pixels>>,
     fitted: bool,
     drag: Option<Drag>,
@@ -230,6 +251,9 @@ struct FrameCosts {
     paint_us: u128,
     cull_us: u128,
     text_ns: u64,
+    path_ns: u64,
+    /// Quad geometry and paint for every non-text, non-path, non-ellipse node.
+    quad_ns: u64,
     ellipse_ns: u64,
     ellipses: usize,
     hits: usize,
@@ -238,6 +262,19 @@ struct FrameCosts {
     culled: usize,
     dragging: bool,
     revision: u64,
+    // Cumulative direct-window text counters at the end of this frame; the
+    // analysis derives per-frame deltas. GPUI font lookup, glyph raster and
+    // submission are internal and not observable here.
+    text_lines: usize,
+    zoom_bypass: usize,
+    wrap_hits: usize,
+    wrap_misses: usize,
+    plain_hits: usize,
+    plain_misses: usize,
+    shape_clears: usize,
+    layout_ns: u64,
+    text_shape_ns: u64,
+    text_paint_ns: u64,
 }
 
 struct WindowBench {
@@ -256,6 +293,9 @@ struct WindowBench {
     last_stretch: std::cell::Cell<f32>,
     /// Completed background raster redraws: (frame, scale, tiles, milliseconds).
     raster_renders: std::cell::RefCell<Vec<(usize, f32, usize, f64)>>,
+    /// Parsed scenes built from scratch and reused across camera changes.
+    scene_builds: std::cell::Cell<usize>,
+    scene_reuses: std::cell::Cell<usize>,
 }
 
 fn input_phase(index: usize, total: usize) -> &'static str {
@@ -354,6 +394,24 @@ enum Field {
     Italic,
 }
 
+/// Whether this thread's test created its own profile directory. The process
+/// environment is shared by parallel tests, so a `VOO_USER_DATA_DIR` another
+/// test set cannot decide whether startup scans for crash drafts.
+#[cfg(test)]
+thread_local! {
+    static TEST_PROFILE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn test_profile_created() -> bool {
+    TEST_PROFILE.with(|profile| profile.get())
+}
+
+#[cfg(not(test))]
+fn test_profile_created() -> bool {
+    true
+}
+
 impl EditorView {
     pub fn new(cx: &mut Context<Self>, path: Option<PathBuf>) -> Self {
         let (document, path, assets, status) = match path {
@@ -367,6 +425,26 @@ impl EditorView {
         let images = decode_images(&assets);
         let selected = document.nodes.iter().find(|node| node.is_frame)
             .map(|node| node.id.clone()).into_iter().collect();
+        // A path opened at startup is guarded against external edits and is
+        // not autosaved again until it actually changes.
+        let disk_fingerprint = path.as_ref().and_then(crate::voo::FileFingerprint::read);
+        let mut autosave = crate::autosave::Autosave::new(crate::autosave::enabled_from_env());
+        autosave.mark_opened(document.revision(), std::time::Instant::now());
+        // A crash leaves a newer draft beside the file, or a draft for a
+        // document that never got a file: offer it on startup, exactly like
+        // opening a file later does.
+        let recovery = match &path {
+            Some(source) => crate::voo::draft_is_newer(source).then(|| source.clone()),
+            None => {
+                // Unit tests must not pick up a developer's real drafts: they
+                // only scan a profile they created themselves.
+                let isolated = !cfg!(test) || test_profile_created();
+                if isolated { crate::autosave::recoverable().into_iter().next() } else { None }
+            }
+        };
+        let status = if recovery.is_some() {
+            "Autosaved draft is newer · R recover · D discard".into()
+        } else { status };
         Self {
             history: History::new(document),
             focus_handle: cx.focus_handle(),
@@ -411,25 +489,32 @@ impl EditorView {
             palette_open: false,
             palette_query: String::new(),
             palette_index: 0,
-            disk_fingerprint: None,
+            disk_fingerprint,
             save_conflict: None,
-            recovery: None,
+            recovery,
             last_draft_revision: None,
             last_draft_at: std::time::Instant::now(),
             draft_header: crate::voo::HeaderBuffer::default(),
+            autosave,
+            untitled: None,
+            close_hook: false,
             recents: Recents::load(),
             needs_text_measure: false,
             raster_tiles: RefCell::new(None),
             raster_settle: RefCell::new(None),
-            raster_pending: RefCell::new(None),
+            raster_pending: RefCell::new(RasterPending::default()),
+            assets_fingerprint: std::cell::Cell::new(asset_fingerprint(&[])),
+            raster_scene: RefCell::new(None),
             raster_key: RefCell::new(None),
             raster_generation: std::cell::Cell::new(0),
             expanded_cache: crate::document::RevisionCache::default(),
             image_cache: RefCell::new(HashMap::new()),
             shape_cache: ShapeCache::default(),
+            plain_shape_cache: ShapeCache::with_limit(PLAIN_SHAPE_CACHE_LIMIT),
             ellipses: EllipseCache::default(),
             clip_cache: ClipCache::default(),
             line_cache: LineCache::default(),
+            text_stats: TextStats::default(),
             tree_rows_cache: TreeRowsCache::default(),
             segment_cache: SegmentCache::default(),
             playing: false,
@@ -438,6 +523,8 @@ impl EditorView {
             playback_task: None,
             zoom: 1.0,
             pan: point(px(0.0), px(0.0)),
+            last_text_zoom: None,
+            plain_text_cache_active: false,
             stage_origin: None,
             fitted: false,
             drag: None,
@@ -481,6 +568,7 @@ impl EditorView {
                     self.path = None;
                     self.images = decode_images(&assets);
                     self.assets = assets;
+                    self.assets_fingerprint.set(asset_fingerprint(&self.assets));
                     self.fitted = false;
                     self.needs_text_measure = true;
                     format!("Imported {}", path.display())
@@ -500,12 +588,14 @@ impl EditorView {
                 self.path = Some(project.path.clone());
                 self.images = decode_images(&project.assets);
                 self.assets = project.assets;
+                self.assets_fingerprint.set(asset_fingerprint(&self.assets));
                 self.drag = None;
                 self.fitted = false;
                 self.needs_text_measure = true;
                 self.status = format!("Opened {}", path.display());
                 self.disk_fingerprint = crate::voo::FileFingerprint::read(&path);
                 self.last_draft_revision = None;
+                self.autosave.mark_opened(self.history.document().revision(), std::time::Instant::now());
                 if crate::voo::draft_is_newer(&path) {
                     self.recovery = Some(path.clone());
                     self.status = "Autosaved draft is newer · R recover · D discard".into();
@@ -536,6 +626,7 @@ impl EditorView {
                 self.disk_fingerprint = crate::voo::FileFingerprint::read(&path);
                 self.save_conflict = None;
                 self.last_draft_revision = None;
+                self.autosave.mark_saved(self.history.document().revision(), std::time::Instant::now());
                 crate::voo::clear_draft(&path);
                 self.status = format!("Saved {}", path.display());
                 self.recents.record(&path);
@@ -561,6 +652,7 @@ impl EditorView {
             Ok(()) => {
                 self.path = Some(path.clone());
                 self.disk_fingerprint = crate::voo::FileFingerprint::read(&path);
+                self.autosave.mark_saved(self.history.document().revision(), std::time::Instant::now());
                 format!("Saved {}", path.display())
             }
             Err(error) => error,
@@ -974,27 +1066,48 @@ impl EditorView {
     fn paint_tiles(&self, bounds: Bounds<Pixels>, needed: &[(i32, i32)],
         key: &RasterKey, dpr: f32, window: &mut Window) -> (bool, bool)
     {
-        let (painted, stretch) = {
+        let (painted, sharp, stretch) = {
             let tiles = self.raster_tiles.borrow();
             let Some(set) = tiles.as_ref() else { return (false, false) };
-            for ((column, row), image) in &set.tiles {
-                let half = TILE_SIZE as f32 / set.scale;
-                let rect = Bounds::new(
-                    point(bounds.origin.x + self.pan.x + px(*column as f32 * half * self.zoom),
-                        bounds.origin.y + self.pan.y + px(*row as f32 * half * self.zoom)),
-                    size(px(half * self.zoom), px(half * self.zoom)));
-                let _ = window.paint_image(rect, Default::default(), image.clone(), 0, false);
-            }
             let stretch = dpr * self.zoom / set.scale.max(f32::EPSILON);
-            let sharp = set.key == *key && !set.tiles.is_empty()
-                && needed.iter().all(|index| set.tiles.contains_key(index));
-            (!set.tiles.is_empty(), if sharp { 1.0 } else { stretch })
+            // Old tiles may stand in for a camera change only. A content, asset
+            // or page change must never paint the previous page.
+            let same_content = set.key.same_view(key);
+            let mut visible = Vec::new();
+            let any_visible = if same_content {
+                let (left, top) = (bounds.origin.x, bounds.origin.y);
+                let (right, bottom) = (left + bounds.size.width, top + bounds.size.height);
+                for ((column, row), image) in &set.tiles {
+                    let half = TILE_SIZE as f32 / set.scale;
+                    let rect = Bounds::new(
+                        point(left + self.pan.x + px(*column as f32 * half * self.zoom),
+                            top + self.pan.y + px(*row as f32 * half * self.zoom)),
+                        size(px(half * self.zoom), px(half * self.zoom)));
+                    // Offscreen tiles still cost a paint call and an image clone.
+                    if rect.origin.x >= right || rect.origin.y >= bottom
+                        || rect.origin.x + rect.size.width <= left
+                        || rect.origin.y + rect.size.height <= top { continue; }
+                    visible.push((rect, image.clone()));
+                }
+                !visible.is_empty()
+            } else { false };
+            let present = needed.iter().filter(|index| set.tiles.contains_key(index)).count();
+            let coverage = if !same_content { TileCoverage::None }
+                else if set.key == *key { tile_coverage(any_visible, present, needed.len()) }
+                else if any_visible { TileCoverage::Partial } else { TileCoverage::None };
+            let (painted, sharp) = tile_frame(coverage, set.key == *key);
+            if painted {
+                for (rect, image) in visible {
+                    let _ = window.paint_image(rect, Default::default(), image, 0, false);
+                }
+            }
+            (painted, sharp, stretch)
         };
         if let Some(bench) = self.window_bench.as_ref() {
             bench.max_stretch.set(bench.max_stretch.get().max(stretch));
             bench.last_stretch.set(stretch);
         }
-        (painted, (stretch - 1.0).abs() < 0.001)
+        (painted, sharp && (stretch - 1.0).abs() < 0.001)
     }
 
     /// Preview the page from high-resolution tiles. Gesture frames reuse the
@@ -1004,7 +1117,7 @@ impl EditorView {
         window: &mut Window, cx: &mut App) -> bool
     {
         let dpr = window.scale_factor().clamp(1.0, 2.0);
-        let key = RasterKey::new(document, &self.assets, dpr, self.zoom);
+        let key = RasterKey::new(document, self.assets_fingerprint.get(), dpr, self.zoom);
         if self.raster_key.borrow().as_ref() != Some(&key) {
             self.raster_key.replace(Some(key.clone()));
             self.raster_generation.set(self.raster_generation.get() + 1);
@@ -1021,14 +1134,13 @@ impl EditorView {
     /// Debounced tile render. A call for the same camera key does not restart
     /// the timer, and a task that finishes for an older generation is dropped.
     fn schedule_tiles(&self, dpr: f32, key: RasterKey, _needed: Vec<(i32, i32)>, cx: &mut App) {
-        if self.raster_pending.borrow().as_ref() == Some(&key) { return; }
-        self.raster_pending.replace(Some(key.clone()));
+        if !self.raster_pending.borrow_mut().begin(&key) { return; }
         let generation = self.raster_generation.get();
         let weak = self.entity.clone();
         let task = cx.spawn(async move |cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(150)).await;
             // Snapshot only after the debounce, so gesture frames allocate nothing.
-            let Some((document, assets, scale, needed)) = weak.update(cx, |view, _| {
+            let Some((document, assets, scale, needed, cached)) = weak.update(cx, |view, _| {
                 if view.raster_generation.get() != generation { return None; }
                 let bounds = view.stage_origin?;
                 let key = view.raster_key.borrow().clone()?;
@@ -1042,16 +1154,34 @@ impl EditorView {
                         .map(|set| set.key != key || !set.tiles.contains_key(index))
                         .unwrap_or(true))
                     .collect();
-                if needed.is_empty() { return None; }
-                Some((document.clone(), view.assets.clone(), scale, needed))
+                if needed.is_empty() {
+                    view.raster_pending.borrow_mut()
+                        .finish(&key, generation, generation, TileOutcome::Empty);
+                    return None;
+                }
+                let cached = cached_scene_tree(view.raster_scene.borrow().as_ref(), &key);
+                let (document, assets) = if cached.is_some() {
+                    (None, None)
+                } else {
+                    (Some(document.clone()), Some(view.assets.clone()))
+                };
+                Some((document, assets, scale, needed, cached))
             }).ok().flatten() else { return };
             let started = std::time::Instant::now();
             let rendered = cx.background_executor().spawn(async move {
-                let measurer = crate::text_measure::TextMeasurer::new();
-                let svg = document_to_svg_with_text(&document, &assets, Some(&measurer), true);
-                let mut options = resvg::usvg::Options::default();
-                *options.fontdb_mut() = measurer.database().clone();
-                let tree = resvg::usvg::Tree::from_str(&svg, &options).map_err(|error| error.to_string())?;
+                let reused = cached.is_some();
+                let tree = if let Some(tree) = cached {
+                    tree
+                } else {
+                    let document = document.expect("document cloned for a new scene");
+                    let assets = assets.expect("assets cloned for a new scene");
+                    let measurer = crate::text_measure::TextMeasurer::new();
+                    let svg = document_to_svg_with_text(&document, &assets, Some(&measurer), true);
+                    let mut options = resvg::usvg::Options::default();
+                    *options.fontdb_mut() = measurer.database().clone();
+                    let tree = resvg::usvg::Tree::from_str(&svg, &options).map_err(|error| error.to_string())?;
+                    std::sync::Arc::new(tree)
+                };
                 let mut tiles = Vec::new();
                 for (column, row) in needed {
                     let mut pixmap = resvg::tiny_skia::Pixmap::new(TILE_SIZE, TILE_SIZE)
@@ -1064,10 +1194,21 @@ impl EditorView {
                     for pixel in rgba.pixels_mut() { pixel.0.swap(0, 2); }
                     tiles.push(((column, row), rgba));
                 }
-                Ok::<_, String>(tiles)
+                Ok::<_, String>((tiles, tree, reused))
             }).await;
             let elapsed = started.elapsed().as_secs_f64() * 1000.0;
-            let Ok(rendered) = rendered else { return; };
+            let Ok((rendered, tree, reused)) = rendered else {
+                weak.update(cx, |view, cx| {
+                    if view.raster_generation.get() != generation { return; }
+                    let Some(key) = view.raster_key.borrow().clone() else { return };
+                    // Stale tiles must not keep the direct painter suppressed.
+                    view.raster_tiles.replace(None);
+                    view.raster_pending.borrow_mut()
+                        .finish(&key, generation, generation, TileOutcome::Failed);
+                    cx.notify();
+                }).ok();
+                return;
+            };
             weak.update(cx, |view, cx| {
                 // A newer camera owns the view now; never overwrite it.
                 if view.raster_generation.get() != generation { return; }
@@ -1089,13 +1230,17 @@ impl EditorView {
                 }
                 let tile_count = entry.tiles.len();
                 drop(set);
+                if !reused {
+                    view.raster_scene.replace(Some(RasterScene { key: key.clone(), tree }));
+                }
                 if let Some(bench) = view.window_bench.as_ref() {
+                    if reused { bench.scene_reuses.set(bench.scene_reuses.get() + 1); }
+                    else { bench.scene_builds.set(bench.scene_builds.get() + 1); }
                     bench.raster_renders.borrow_mut().push(
                         (bench.intervals.len(), scale, tile_count, elapsed));
                 }
-                if view.raster_pending.borrow().as_ref() == Some(&key) {
-                    view.raster_pending.replace(None);
-                }
+                view.raster_pending.borrow_mut().finish(
+                    &key, generation, view.raster_generation.get(), TileOutcome::Installed);
                 cx.notify();
             }).ok();
         });
@@ -1142,36 +1287,158 @@ impl EditorView {
         cx.notify();
     }
 
+    /// The pathless document's own draft slot, created on first use.
+    fn untitled_draft(&mut self) -> &mut crate::autosave::UntitledDraft {
+        self.untitled.get_or_insert_with(crate::autosave::UntitledDraft::start)
+    }
+
     /// Write a crash-recovery draft at most every few seconds, and only when
     /// the document actually changed.
     fn maybe_autosave(&mut self) {
-        if self.moving() { return; }
-        let Some(path) = self.path.clone() else { return };
+        // A live gesture is a preview: it must not reach the draft either, or
+        // recovering the draft would restore a transient state.
+        if self.drag.is_some() { return; }
         let revision = self.history.document().revision();
         if !should_autosave(self.last_draft_revision, revision, self.last_draft_at.elapsed()) {
             return;
         }
-        if crate::voo::write_draft_with(&path, self.history.document(), &self.assets, &mut self.draft_header).is_ok() {
+        let source = match self.path.clone() {
+            Some(path) => path,
+            // A pathless document keeps its draft in its own slot in the
+            // profile until its first committed edit creates a real file.
+            None if self.history.can_undo() => self.untitled_draft().source().to_path_buf(),
+            None => return,
+        };
+        if crate::voo::write_draft_with(&source, self.history.document(), &self.assets, &mut self.draft_header).is_ok() {
             self.last_draft_revision = Some(revision);
             self.last_draft_at = std::time::Instant::now();
+        }
+        self.autosave_project_file(false);
+    }
+
+    /// A live gesture keeps a preview mutation in the document; it must never
+    /// reach the project file, because cancelling restores the snapshot.
+    fn autosave_gesture(&self) -> crate::autosave::Gesture {
+        if self.drag.is_some() { crate::autosave::Gesture::Active } else { crate::autosave::Gesture::Idle }
+    }
+
+    /// Update the real project file. `force` is the close path: it skips the
+    /// debounce but still refuses to persist a live gesture. A pending recovery
+    /// keeps the draft untouched, and a failed write keeps it for recovery.
+    fn autosave_project_file(&mut self, force: bool) {
+        if self.recovery.is_some() { return; }
+        let revision = self.history.document().revision();
+        let gesture = self.autosave_gesture();
+        let now = std::time::Instant::now();
+        let ready = if force {
+            self.autosave.needs_flush(revision, gesture)
+        } else {
+            self.autosave.due(revision, gesture, now)
+        };
+        if !ready { return; }
+        let Some(path) = self.path.clone() else {
+            self.create_untitled(revision, now);
+            return;
+        };
+        // Guard against external edits: only overwrite bytes that still match
+        // what this editor last read or wrote.
+        let on_disk = crate::voo::FileFingerprint::read(&path);
+        let expected = match (&self.disk_fingerprint, &on_disk) {
+            (Some(known), Some(current)) if known.same_content(current) => Some(known.clone()),
+            (None, None) => None,
+            _ => {
+                self.autosave.record(revision, crate::autosave::Outcome::Conflict, now);
+                self.status = "File changed on disk · autosave paused".into();
+                return;
+            }
+        };
+        match crate::autosave::write_guarded(&path, self.history.document(), &self.assets, expected.as_ref()) {
+            Ok(fingerprint) => {
+                self.disk_fingerprint = Some(fingerprint);
+                self.autosave.record(revision, crate::autosave::Outcome::Saved, now);
+                // The file now holds this revision, so the draft is retired.
+                if self.last_draft_revision.map_or(true, |draft| draft <= revision) {
+                    self.last_draft_revision = None;
+                    crate::voo::clear_draft(&path);
+                }
+            }
+            Err(crate::autosave::WriteError::Conflict) => {
+                self.autosave.record(revision, crate::autosave::Outcome::Conflict, now);
+                self.status = "File changed on disk · autosave paused".into();
+            }
+            Err(crate::autosave::WriteError::Failed(error)) => {
+                // Never lose the draft on a failed write: it is the recovery copy.
+                self.autosave.record(revision, crate::autosave::Outcome::Failed, now);
+                self.status = format!("Autosave failed · draft kept: {error}");
+            }
+        }
+    }
+
+    /// Writes the first file for a pathless document, once a committed edit
+    /// exists. The file is claimed exclusively, so an existing project is
+    /// never replaced, and the path becomes the document's stable identity.
+    fn create_untitled(&mut self, revision: u64, now: std::time::Instant) {
+        if !self.history.can_undo() { return; }
+        match crate::autosave::save_new_document(
+            self.history.document(), &self.assets, true, self.autosave_gesture(), "Untitled",
+        ) {
+            Ok(Some(path)) => {
+                self.path = Some(path.clone());
+                self.disk_fingerprint = crate::voo::FileFingerprint::read(&path);
+                self.autosave.mark_saved(revision, now);
+                self.last_draft_revision = None;
+                // Retire only the draft of the document that was just saved.
+                if let Some(draft) = &self.untitled {
+                    draft.retire();
+                }
+                self.recents.record(&path);
+                self.status = format!("Saved {}", path.display());
+            }
+            Ok(None) => {}
+            Err(error) => {
+                // Keep recoverable data even if the file could not be created.
+                let source = self.untitled_draft().source().to_path_buf();
+                if crate::voo::write_draft_with(
+                    &source, self.history.document(), &self.assets, &mut self.draft_header,
+                ).is_ok() {
+                    self.last_draft_revision = Some(revision);
+                }
+                self.autosave.record(revision, crate::autosave::Outcome::Failed, now);
+                self.status = format!("Autosave failed · draft kept: {error}");
+            }
         }
     }
 
     fn recover_draft(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.recovery.clone() else { return };
+        // A pathless document recovers into memory only: it gets a file on its
+        // first committed edit, not by recovering.
+        let pathless = self.path.is_none();
         match crate::voo::read_draft(&path) {
             Ok(Some(draft)) => {
                 self.selected.clear();
                 self.history = History::new(draft.document);
                 self.assets = draft.assets;
+                self.assets_fingerprint.set(asset_fingerprint(&self.assets));
                 self.images = decode_images(&self.assets);
-                self.path = Some(path.clone());
-                self.disk_fingerprint = crate::voo::FileFingerprint::read(&path);
+                if !pathless {
+                    self.path = Some(path.clone());
+                    self.disk_fingerprint = crate::voo::FileFingerprint::read(&path);
+                } else if let Some(draft) = crate::autosave::UntitledDraft::adopt(path.clone()) {
+                    // Keep writing to the recovered slot: one draft per
+                    // document, retired when the recovered document is saved.
+                    self.untitled = Some(draft);
+                }
                 self.fitted = false;
                 self.needs_text_measure = true;
                 self.recovery = None;
                 self.last_draft_revision = None;
-                self.status = format!("Recovered autosave for {}", path.display());
+                self.autosave.mark_opened(self.history.document().revision(), std::time::Instant::now());
+                self.status = if pathless {
+                    "Recovered unsaved draft".into()
+                } else {
+                    format!("Recovered autosave for {}", path.display())
+                };
             }
             Ok(None) => { self.recovery = None; }
             Err(error) => self.status = error,
@@ -1485,6 +1752,8 @@ impl EditorView {
             first_frame_ms: None, intervals: Vec::new(), profile: PaintProfile::default(),
             max_stretch: std::cell::Cell::new(1.0), last_stretch: std::cell::Cell::new(1.0),
             raster_renders: std::cell::RefCell::new(Vec::new()),
+            scene_builds: std::cell::Cell::new(0),
+            scene_reuses: std::cell::Cell::new(0),
         });
     }
 
@@ -1522,10 +1791,29 @@ impl EditorView {
                 "rasterRenders": bench.raster_renders.borrow().iter()
                     .map(|(frame, scale, tiles, ms)| serde_json::json!({ "frame": frame, "scale": scale, "tiles": tiles, "ms": ms }))
                     .collect::<Vec<_>>(),
+                "rasterScene": {
+                    "builds": bench.scene_builds.get(),
+                    "reuses": bench.scene_reuses.get(),
+                    "retained": self.raster_scene.borrow().is_some(),
+                },
                 "paint": bench.profile.to_json(),
                 "shapeCache": {
                     "hits": self.shape_cache.hits.get(),
                     "misses": self.shape_cache.misses.get(),
+                    "plainHits": self.plain_shape_cache.hits.get(),
+                    "plainMisses": self.plain_shape_cache.misses.get(),
+                    "clears": self.shape_cache.clears.get() + self.plain_shape_cache.clears.get(),
+                },
+                "lineCache": {
+                    "hits": self.line_cache.hits.get(),
+                    "misses": self.line_cache.misses.get(),
+                },
+                "textStats": {
+                    "plainLines": self.text_stats.plain_lines.get(),
+                    "zoomBypass": self.text_stats.zoom_bypass.get(),
+                    "layoutMs": self.text_stats.layout_ns.get() as f64 / 1_000_000.0,
+                    "shapeMs": self.text_stats.shape_ns.get() as f64 / 1_000_000.0,
+                    "paintMs": self.text_stats.paint_ns.get() as f64 / 1_000_000.0,
                 },
                 "intervals": bench.intervals,
             });
@@ -1982,17 +2270,32 @@ impl EditorView {
 
     fn cancel_move(&mut self, cx: &mut Context<Self>) {
         if !self.moving() { return; }
-        if let Some(drag) = self.drag.take() {
-            move_drag::finish(drag, &mut self.history, &mut self.selected, true);
-            self.end_drag_state();
-            cx.notify();
+        self.cancel_drag(cx);
+    }
+
+    /// Abandon the active gesture, restoring the document snapshot a live
+    /// resize, rotate, anchor or move preview started from. Every drag owns at
+    /// most one undo step, so nothing is recorded for a cancelled gesture.
+    fn cancel_drag(&mut self, cx: &mut Context<Self>) {
+        let Some(drag) = self.drag.take() else { return };
+        match drag.mode {
+            DragMode::Move(_) => move_drag::finish(drag, &mut self.history, &mut self.selected, true),
+            _ => if let Some(snapshot) = drag.snapshot {
+                *self.history.document_mut() = snapshot;
+            },
         }
+        self.end_drag_state();
+        cx.notify();
     }
 
     fn on_modifiers_changed(&mut self, event: &gpui::ModifiersChangedEvent, _: &mut Window, cx: &mut Context<Self>) {
         if !self.moving() { return; }
+        let Some(drag) = self.drag.as_ref() else { return };
+        let last = drag.last;
+        let Some(origin) = self.stage_origin else { return };
+        let pointer = self.screen_to_document(last, origin);
         if let Some(drag) = self.drag.as_mut() {
-            move_drag::modifiers_changed(drag, &mut self.history, &mut self.selected, event, self.zoom, &mut self.alt_measures);
+            move_drag::modifiers_changed(drag, &mut self.history, &mut self.selected, event, pointer, self.zoom, &mut self.alt_measures);
             cx.notify();
         }
     }
@@ -2013,7 +2316,7 @@ impl EditorView {
     }
 
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        self.cancel_move(cx);
+        self.cancel_drag(cx);
         self.focus_handle.focus(window);
         if self.editing_name.is_some() {
             self.commit_name(cx);
@@ -2154,7 +2457,8 @@ impl EditorView {
         } else if additive || self.selected.is_empty() {
             None
         } else {
-            let mut drag = move_drag::start(&self.selected, event);
+            let anchor = self.screen_to_document(event.position, origin);
+            let mut drag = move_drag::start(&self.selected, event, anchor);
             if let DragMode::Move(state) = &mut drag.mode {
                 state.activation = Some(cx.observe_window_activation(window, |view, window, cx| {
                     if !window.is_window_active() { view.cancel_move(cx); }
@@ -2185,7 +2489,7 @@ impl EditorView {
             return;
         }
         if !event.dragging() {
-            if event.pressed_button.is_none() { self.cancel_move(cx); }
+            if event.pressed_button.is_none() { self.cancel_drag(cx); }
             return;
         }
         if matches!(self.drag.as_ref().map(|drag| &drag.mode), Some(DragMode::TextSelect)) {
@@ -2203,12 +2507,13 @@ impl EditorView {
             }
             return;
         }
+        let pointer = self.stage_origin.map(|origin| self.screen_to_document(event.position, origin));
         if let Some(drag @ Drag { mode: DragMode::Move(_), .. }) = self.drag.as_mut() {
-            move_drag::update(drag, &mut self.history, &mut self.selected, event, self.zoom, &mut self.alt_measures);
+            let Some(pointer) = pointer else { return };
+            move_drag::update(drag, &mut self.history, &mut self.selected, event, pointer, self.zoom, &mut self.alt_measures);
             cx.notify();
             return;
         }
-        let selection = self.selection_bounds();
         let Some(drag) = self.drag.as_mut() else { return };
         let delta = event.position - drag.last;
         if delta.x == px(0.0) && delta.y == px(0.0) { return; }
@@ -2227,9 +2532,26 @@ impl EditorView {
             }
             DragMode::TextSelect | DragMode::Move(_) => {}
             DragMode::Resize(handle) => {
-                let Some((left, top, width, height)) = selection else { return };
+                // Resize from the press bounds and the total pointer delta, not
+                // from the last event: an out-and-back drag then lands exactly
+                // on the original box instead of accumulating float error.
+                let Some((left, top, width, height)) = drag.snapshot.as_ref()
+                    .and_then(|document| selection_bounds(document, &self.selected)) else { return };
+                let dx = f32::from(event.position.x - drag.start.x) / self.zoom;
+                let dy = f32::from(event.position.y - drag.start.y) / self.zoom;
                 let (x, y, w, h) = resize_box(handle, left, top, width, height,
                     dx, dy, event.modifiers.alt, event.modifiers.shift);
+                let unchanged = (x, y, w, h) == (left, top, width, height);
+                if unchanged {
+                    // Exact equality is the only no-op: any nonzero delta is a
+                    // real (possibly sub-pixel) edit and must still commit.
+                    if let Some(snapshot) = drag.snapshot.as_ref() {
+                        *self.history.document_mut() = snapshot.clone();
+                    }
+                    drag.moved = false;
+                    cx.notify();
+                    return;
+                }
                 let ids: HashSet<String> = self.selected.iter().cloned().collect();
                 if self.history.document_mut().resize_selection(&ids, x, y, w, h).is_ok() {
                     drag.moved = true;
@@ -2307,7 +2629,7 @@ impl EditorView {
             DragMode::Rotate(mut state) => {
                 let angle = (f32::from(event.position.y) - state.center_y)
                     .atan2(f32::from(event.position.x) - state.center_x).to_degrees();
-                let mut rotation = state.start_rotation + angle - state.start_angle;
+                let mut rotation = state.start_rotation + (angle - state.start_angle);
                 if event.modifiers.shift { rotation = (rotation / 15.0).round() * 15.0; }
                 if state.multi {
                     // Apply only the delta since the last move event; the
@@ -2317,13 +2639,18 @@ impl EditorView {
                     if self.history.document_mut().rotate_selection(&ids, delta).is_ok() {
                         state.applied = rotation;
                         drag.mode = DragMode::Rotate(state);
-                        drag.moved = true;
+                        drag.moved = state.applied != 0.0;
+                        if !drag.moved {
+                            if let Some(snapshot) = drag.snapshot.as_ref() {
+                                *self.history.document_mut() = snapshot.clone();
+                            }
+                        }
                         cx.notify();
                     }
                 } else {
                     let Some(selected) = self.selected.first().cloned() else { return };
                     if self.history.document_mut().set_rotation(&selected, rotation).is_ok() {
-                        drag.moved = true;
+                        drag.moved = rotation != state.start_rotation;
                         cx.notify();
                     }
                 }
@@ -2337,7 +2664,12 @@ impl EditorView {
         let Some(drag) = self.drag.take() else { return };
         match drag.mode {
             DragMode::Move(_) => {
-                move_drag::release(drag, &mut self.history, &mut self.selected, event, self.zoom);
+                if let Some(origin) = self.stage_origin {
+                    let pointer = self.screen_to_document(event.position, origin);
+                    move_drag::release(drag, &mut self.history, &mut self.selected, event, pointer, self.zoom);
+                } else {
+                    move_drag::finish(drag, &mut self.history, &mut self.selected, true);
+                }
                 cx.notify();
             }
             DragMode::Marquee => {
@@ -2700,9 +3032,8 @@ impl EditorView {
             "down" => self.nudge(0.0, if modifiers.shift { 10.0 } else { 1.0 }, cx),
             "escape" => {
                 if self.drag.is_some() {
-                    self.drag = None;
                     self.drop_intent = None;
-                    self.end_drag_state();
+                    self.cancel_drag(cx);
                 }
                 else if self.context_menu.is_some() { self.context_menu = None; }
                 else if self.pen_mode { self.pen_mode = false; self.pen_target = None; self.selected_anchors.clear(); }
@@ -2840,21 +3171,28 @@ impl EditorView {
 
     fn paint_text(&self, node: &Node, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
         let editing = self.editing_text.as_deref() == Some(node.id.as_str());
-        let raw_owned = if editing {
-            self.text_draft.clone()
+        // Borrow the stored text instead of cloning it every frame; only the
+        // live draft needs an owned copy.
+        let draft;
+        let raw: &str = if editing {
+            draft = self.text_draft.clone();
+            draft.as_str()
         } else {
-            node.extra.get("text").and_then(Value::as_str).unwrap_or("").to_owned()
+            node.extra.get("text").and_then(Value::as_str).unwrap_or("")
         };
-        let raw = raw_owned.as_str();
         if raw.is_empty() && !editing { return; }
         let runs = node.text_runs();
         // While editing, show the raw draft so the caret and selection offsets
         // line up with the stored text; the committed preview applies textCase.
         // Inline runs also use raw offsets, so a case transform would break them.
-        let content = if editing || !runs.is_empty() {
-            raw_owned.clone()
+        let cased;
+        let content: &str = if editing || !runs.is_empty() {
+            raw
         } else {
-            apply_text_case(raw, node.extra.get("textCase").and_then(|value| value.as_str()))
+            match node.extra.get("textCase").and_then(|value| value.as_str()) {
+                Some(case) => { cased = apply_text_case(raw, Some(case)); cased.as_str() }
+                None => raw,
+            }
         };
         if content.is_empty() { return; }
         let font_size = node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0) as f32 * self.zoom;
@@ -2906,6 +3244,7 @@ impl EditorView {
             serde_json::to_string(&run.style).unwrap_or_default().hash(&mut line_key);
         }
         let line_key = std::hash::Hasher::finish(&line_key);
+        let layout_started = std::time::Instant::now();
         let lines = self.line_cache.get_or_insert(line_key, || {
         let mut lines: Vec<(String, usize)> = Vec::new();
         let mut source = 0;
@@ -2938,6 +3277,8 @@ impl EditorView {
         }
         lines
         });
+        self.text_stats.layout_ns.set(self.text_stats.layout_ns.get()
+            + layout_started.elapsed().as_nanos() as u64);
         if node.extra.get("direction").and_then(Value::as_str) == Some("vertical") {
             let glyphs = vertical_glyphs(&lines, font_size,
                 f32::from(line_height),
@@ -2995,26 +3336,52 @@ impl EditorView {
             };
 
             if runs.is_empty() {
-                let mut edges = vec![0usize, line_text.len()];
-                if let Some((start, end)) = selected {
-                    for edge in [start, end] { if edge > 0 && edge < line_text.len() { edges.push(edge); } }
-                }
-                if let Some(range) = self.marked_range.as_ref() {
-                    for edge in [range.start, range.end] { if edge > 0 && edge < line_text.len() { edges.push(edge); } }
-                }
-                edges.sort_unstable();
-                edges.dedup();
-                let line_runs: Vec<TextRun> = edges.windows(2).map(|pair| {
-                    let source = line_start + pair[0];
-                    let marked = self.marked_range.as_ref()
-                        .map(|range| source >= range.start && source < range.end).unwrap_or(false);
-                    let selected_here = selected
-                        .map(|(start, end)| source >= start && source < end).unwrap_or(false);
-                    base_run(pair[1] - pair[0],
-                        if marked { Some(marked_color) } else if selected_here { Some(selection_color) } else { None })
-                }).collect();
-                let line = window.text_system().shape_line(
-                    SharedString::from(line_text.to_owned()), px(font_size), &line_runs, None);
+                let plain = selected.is_none() && self.marked_range.is_none();
+                let line = if plain {
+                    // One undecorated run: reuse the shaped line across frames.
+                    // The variant covers colour and decorations; text, size,
+                    // family, weight and italic are part of shape_key.
+                    let run = base_run(line_text.len(), None);
+                    let shape_started = std::time::Instant::now();
+                    let shaped = if self.plain_text_cache_active {
+                        let variant = plain_text_variant(text_color, underline, strikethrough, window.scale_factor());
+                        let key = shape_key(line_text, font_size, family_key, font_weight(node),
+                            node.extra.get("italic").and_then(Value::as_bool) == Some(true), variant);
+                        self.plain_shape_cache.get_or_insert(key, || window.text_system().shape_line(
+                            SharedString::from(line_text.to_owned()), px(font_size),
+                            std::slice::from_ref(&run), None))
+                    } else {
+                        self.text_stats.zoom_bypass.set(self.text_stats.zoom_bypass.get() + 1);
+                        window.text_system().shape_line(
+                            SharedString::from(line_text.to_owned()), px(font_size),
+                            std::slice::from_ref(&run), None)
+                    };
+                    self.text_stats.plain_lines.set(self.text_stats.plain_lines.get() + 1);
+                    self.text_stats.shape_ns.set(self.text_stats.shape_ns.get()
+                        + shape_started.elapsed().as_nanos() as u64);
+                    shaped
+                } else {
+                    let mut edges = vec![0usize, line_text.len()];
+                    if let Some((start, end)) = selected {
+                        for edge in [start, end] { if edge > 0 && edge < line_text.len() { edges.push(edge); } }
+                    }
+                    if let Some(range) = self.marked_range.as_ref() {
+                        for edge in [range.start, range.end] { if edge > 0 && edge < line_text.len() { edges.push(edge); } }
+                    }
+                    edges.sort_unstable();
+                    edges.dedup();
+                    let line_runs: Vec<TextRun> = edges.windows(2).map(|pair| {
+                        let source = line_start + pair[0];
+                        let marked = self.marked_range.as_ref()
+                            .map(|range| source >= range.start && source < range.end).unwrap_or(false);
+                        let selected_here = selected
+                            .map(|(start, end)| source >= start && source < end).unwrap_or(false);
+                        base_run(pair[1] - pair[0],
+                            if marked { Some(marked_color) } else if selected_here { Some(selection_color) } else { None })
+                    }).collect();
+                    window.text_system().shape_line(
+                        SharedString::from(line_text.to_owned()), px(font_size), &line_runs, None)
+                };
                 let x = match align {
                     "center" => px((box_width - f32::from(line.width)) / 2.0),
                     "right" => px(box_width - f32::from(line.width)),
@@ -3052,7 +3419,10 @@ impl EditorView {
                             line_height, window, cx);
                     }
                 }
+                let paint_started = std::time::Instant::now();
                 let _ = line.paint(origin, line_height, window, cx);
+                self.text_stats.paint_ns.set(self.text_stats.paint_ns.get()
+                    + paint_started.elapsed().as_nanos() as u64);
                 if editing && caret_line(&lines, self.text_caret) == Some(index) {
                     let prefix = content.get(line_start..self.text_caret).unwrap_or("");
                     let run = TextRun {
@@ -3215,6 +3585,9 @@ impl EditorView {
             self.needs_text_measure = false;
         }
         self.stage_origin = Some(bounds);
+        let zoom_changed = self.last_text_zoom != Some(self.zoom);
+        self.last_text_zoom = Some(self.zoom);
+        self.plain_text_cache_active = !zoom_changed;
         if !self.fitted {
             self.fit(f32::from(bounds.size.width), f32::from(bounds.size.height));
         }
@@ -3322,6 +3695,7 @@ impl EditorView {
         if !rastered {
         self.ellipses.begin_frame(page.origin, self.zoom,
             self.window_bench.as_mut().and_then(|bench| bench.costs.last_mut()));
+        let clip_generation = clip_generation(paint_document, bounds, self.pan, self.zoom);
         for (node, skip) in paint_document.nodes.iter().zip(skipped) {
             if skip || document.is_mask_related(node) { continue; }
             let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
@@ -3329,7 +3703,7 @@ impl EditorView {
             let node_bounds = self.node_bounds(node, bounds);
             if node_bounds.size.width <= px(0.0) || node_bounds.size.height <= px(0.0) { continue; }
             let loop_started = self.window_bench.is_some().then(std::time::Instant::now);
-            let clip = clip_bounds(node, paint_document, bounds, self);
+            let clip = clip_bounds(node, paint_document, bounds, self, clip_generation);
             let paint_started = self.window_bench.is_some().then(std::time::Instant::now);
             match node.kind.as_str() {
                 "text" => {
@@ -3397,11 +3771,12 @@ impl EditorView {
                 if let Some(cost) = bench.costs.last_mut() {
                     match node.kind.as_str() {
                         "text" => cost.text_ns += elapsed,
+                        "path" => cost.path_ns += elapsed,
                         "ellipse" => {
                             cost.ellipse_ns += elapsed;
                             cost.ellipses += 1;
                         }
-                        _ => {}
+                        _ => cost.quad_ns += elapsed,
                     }
                 }
             }
@@ -3409,6 +3784,20 @@ impl EditorView {
                 bench.profile.loop_ns += started.elapsed().as_nanos() as u64;
             }
         }
+        }
+        if let Some(bench) = self.window_bench.as_mut() {
+            if let Some(cost) = bench.costs.last_mut() {
+                cost.text_lines = self.text_stats.plain_lines.get();
+                cost.zoom_bypass = self.text_stats.zoom_bypass.get();
+                cost.wrap_hits = self.line_cache.hits.get();
+                cost.wrap_misses = self.line_cache.misses.get();
+                cost.plain_hits = self.plain_shape_cache.hits.get();
+                cost.plain_misses = self.plain_shape_cache.misses.get();
+                cost.shape_clears = self.plain_shape_cache.clears.get() + self.shape_cache.clears.get();
+                cost.layout_ns = self.text_stats.layout_ns.get();
+                cost.text_shape_ns = self.text_stats.shape_ns.get();
+                cost.text_paint_ns = self.text_stats.paint_ns.get();
+            }
         }
 
         for id in &self.selected {
@@ -3663,6 +4052,23 @@ impl gpui::EntityInputHandler for EditorView {
 
 impl Render for EditorView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.close_hook {
+            self.close_hook = true;
+            let entity = self.entity.clone();
+            window.on_window_should_close(cx, move |_, cx| {
+                if let Some(view) = entity.upgrade() {
+                    view.update(cx, |view, cx| {
+                        // A live gesture is only a preview: drop it first, then
+                        // flush the committed document.
+                        if view.drag.is_some() {
+                            view.cancel_drag(cx);
+                        }
+                        view.autosave_project_file(true);
+                    });
+                }
+                true
+            });
+        }
         if !self.focus_handle.is_focused(window) {
             self.focus_handle.focus(window);
         }
@@ -4519,16 +4925,14 @@ fn culled_nodes(document: &Document, viewport: Bounds<Pixels>, margin: impl Fn(&
     culled_ids(document, &cull_flags(document, viewport, margin))
 }
 
-fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &EditorView) -> Option<Bounds<Pixels>> {
-    inherited_clip(node, document, origin, view.pan, view.zoom, &view.clip_cache,
+fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &EditorView, generation: u64) -> Option<Bounds<Pixels>> {
+    inherited_clip(node, document, generation, &view.clip_cache,
         |frame| view.node_bounds(frame, origin))
 }
 
-fn inherited_clip(node: &Node, document: &Document, origin: Bounds<Pixels>, pan: Point<Pixels>,
-                  zoom: f32, cache: &ClipCache, bounds_for: impl Fn(&Node) -> Bounds<Pixels>) -> Option<Bounds<Pixels>> {
-    // A root has no inherited clip. Siblings share the entire ancestor chain.
-    let parent_id = node.parent_id.as_deref()?;
-    // The generation folds everything that moves the clip: content, viewport.
+/// Everything that can move an inherited clip: document content, viewport
+/// origin, pan and zoom. Computed once per frame instead of per node.
+fn clip_generation(document: &Document, origin: Bounds<Pixels>, pan: Point<Pixels>, zoom: f32) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     document.revision().hash(&mut hasher);
     f32::from(origin.origin.x).to_bits().hash(&mut hasher);
@@ -4536,7 +4940,13 @@ fn inherited_clip(node: &Node, document: &Document, origin: Bounds<Pixels>, pan:
     f32::from(pan.x).to_bits().hash(&mut hasher);
     f32::from(pan.y).to_bits().hash(&mut hasher);
     zoom.to_bits().hash(&mut hasher);
-    let generation = std::hash::Hasher::finish(&hasher);
+    hasher.finish()
+}
+
+fn inherited_clip(node: &Node, document: &Document, generation: u64,
+                  cache: &ClipCache, bounds_for: impl Fn(&Node) -> Bounds<Pixels>) -> Option<Bounds<Pixels>> {
+    // A root has no inherited clip. Siblings share the entire ancestor chain.
+    let parent_id = node.parent_id.as_deref()?;
     let mut key_hasher = std::collections::hash_map::DefaultHasher::new();
     parent_id.hash(&mut key_hasher);
     let key = std::hash::Hasher::finish(&key_hasher);
@@ -4976,9 +5386,13 @@ fn paint_node_quad(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoo
     }
     let fill_opacity = node.extra.get("fillOpacity").and_then(Value::as_f64).unwrap_or(1.0) as f32;
     let alpha = node.opacity * fill_opacity.clamp(0.0, 1.0);
-    let paints = node_paints(node);
-    let gradient = paints.iter().find_map(|paint| parse_linear_gradient(paint));
-    let solid = paints.iter().find_map(|paint| try_color(paint)).unwrap_or_else(|| color("#808080"));
+    let mut gradient = None;
+    let mut solid = None;
+    visit_node_paints(node, |paint| {
+        if gradient.is_none() { gradient = parse_linear_gradient(paint); }
+        if solid.is_none() { solid = try_color(paint); }
+    });
+    let solid = solid.unwrap_or_else(|| color("#808080"));
     if rotation != 0.0 {
         paint_rotated_quad(window, bounds, with_opacity(solid, alpha), rotation);
         return;
@@ -5087,18 +5501,28 @@ pub(crate) fn node_gradient(node: &Node) -> Option<(f32, (f32, Rgba), (f32, Rgba
 }
 
 /// Every visible paint of a node, from the fill stack or the legacy fill.
-fn node_paints(node: &Node) -> Vec<String> {
-    let mut paints: Vec<String> = node.extra.get("fills").and_then(Value::as_array).map(|fills| {
-        fills.iter()
-            .filter(|paint| paint.get("visible").and_then(Value::as_bool) != Some(false))
-            .filter_map(|paint| paint.get("fill").and_then(Value::as_str).map(str::to_owned))
-            .collect()
-    }).unwrap_or_default();
-    if paints.is_empty() {
-        if let Some(fill) = node.fill.as_deref() {
-            paints.push(fill.to_owned());
+/// Visit the node's paint stack in order without allocating: the common case
+/// is one solid colour, and paint_node_quad only needs the first gradient and
+/// the first solid colour. Falls back to the legacy fill when the stack is empty.
+fn visit_node_paints(node: &Node, mut visit: impl FnMut(&str)) {
+    let mut any = false;
+    if let Some(fills) = node.extra.get("fills").and_then(Value::as_array) {
+        for paint in fills {
+            if paint.get("visible").and_then(Value::as_bool) == Some(false) { continue; }
+            if let Some(fill) = paint.get("fill").and_then(Value::as_str) {
+                any = true;
+                visit(fill);
+            }
         }
     }
+    if !any {
+        if let Some(fill) = node.fill.as_deref() { visit(fill); }
+    }
+}
+
+fn node_paints(node: &Node) -> Vec<String> {
+    let mut paints = Vec::new();
+    visit_node_paints(node, |paint| paints.push(paint.to_owned()));
     paints
 }
 
@@ -5856,15 +6280,57 @@ fn shape_key(text: &str, font_size: f32, family: &str, weight: f32, italic: bool
     hasher.finish()
 }
 
+/// Variant half of the cache key for an unsegmented canvas text line. The text,
+/// font size, family, weight and italic flag are shape_key arguments, so this
+/// covers what is left: the resolved colour and the decoration flags. A zoom,
+/// an edit, a colour change or toggling underline therefore all invalidate it.
+fn plain_text_variant(color: Hsla, underline: bool, strikethrough: bool, scale: f32) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    "plain".hash(&mut hasher);
+    for part in [color.h, color.s, color.l, color.a] { part.to_bits().hash(&mut hasher); }
+    underline.hash(&mut hasher);
+    strikethrough.hash(&mut hasher);
+    // A shaped line is tied to the window's text system, so a scale change
+    // (DPI move) must miss instead of painting an old rasterization.
+    scale.to_bits().hash(&mut hasher);
+    hasher.finish()
+}
+
 /// Bounded cache of shaped lines so a repaint does not re-shape unchanged text.
-#[derive(Default)]
 struct ShapeCache {
     entries: RefCell<HashMap<u64, gpui::ShapedLine>>,
     hits: std::cell::Cell<usize>,
     misses: std::cell::Cell<usize>,
+    /// Full-map clears caused by the size limit; each clear forces reshaping.
+    clears: std::cell::Cell<usize>,
+    limit: usize,
+}
+
+/// Counters of the direct-window text path. Only what the editor can see is
+/// counted: GPUI's font lookup, glyph raster and submission are internal.
+#[derive(Default)]
+struct TextStats {
+    /// Lines painted through the plain (undecorated, unselected) path.
+    plain_lines: std::cell::Cell<usize>,
+    /// Plain lines shaped without the cache because zoom had just changed.
+    zoom_bypass: std::cell::Cell<usize>,
+    /// Line-cache lookups (wrapped layout) and their measured time.
+    layout_ns: std::cell::Cell<u64>,
+    /// Time spent obtaining a shaped line for the plain text path (cache hit
+    /// or a fresh shape_line).
+    shape_ns: std::cell::Cell<u64>,
+    /// Time spent in GPUI's line paint (glyph placement, raster and submit).
+    paint_ns: std::cell::Cell<u64>,
+}
+
+impl Default for ShapeCache {
+    fn default() -> Self { Self::with_limit(SHAPE_CACHE_LIMIT) }
 }
 
 const SHAPE_CACHE_LIMIT: usize = 512;
+/// The plain canvas text path can cache every visible line, so a pan frame is
+/// all hits; the editing/shadow/stroke caches stay at the smaller limit.
+const PLAIN_SHAPE_CACHE_LIMIT: usize = 4096;
 
 /// Identity of a cached page raster. Zoom is part of the key, so a stretched
 /// preview can never pass as the settled image.
@@ -5877,27 +6343,39 @@ struct RasterKey {
     zoom: u32,
 }
 
+/// Content identity of the installed assets. Hashing happens when assets are
+/// installed, never on a paint.
+fn asset_fingerprint(assets: &[Asset]) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for asset in assets {
+        asset.id.hash(&mut hasher);
+        asset.mime.hash(&mut hasher);
+        asset.bytes.hash(&mut hasher);
+    }
+    std::hash::Hasher::finish(&hasher)
+}
+
 impl RasterKey {
-    fn new(document: &Document, assets: &[Asset], dpr: f32, zoom: f32) -> Self {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        for asset in assets {
-            asset.id.hash(&mut hasher);
-            asset.bytes.len().hash(&mut hasher);
-        }
+    fn new(document: &Document, assets: u64, dpr: f32, zoom: f32) -> Self {
         Self {
             revision: document.revision(),
-            assets: std::hash::Hasher::finish(&hasher),
+            assets,
             dpr: dpr.to_bits(),
             page: document.active_page_id(),
             zoom: zoom.to_bits(),
         }
     }
 
+    /// Same document content, assets and page: a parsed scene survives zoom,
+    /// pan and display-density changes.
+    fn same_scene(&self, other: &Self) -> bool {
+        self.revision == other.revision && self.assets == other.assets && self.page == other.page
+    }
+
     /// Same document, page and display density, only the zoom differs.
     #[allow(dead_code)] // used by the preview tests
     fn same_view(&self, other: &Self) -> bool {
-        self.revision == other.revision && self.assets == other.assets
-            && self.dpr == other.dpr && self.page == other.page
+        self.same_scene(other) && self.dpr == other.dpr
     }
 }
 
@@ -5932,6 +6410,75 @@ fn visible_tiles(width: f32, height: f32, viewport: (f32, f32, f32, f32), scale:
         }
     }
     tiles
+}
+
+/// Scheduling state for the debounced tile renderer. At most one render is in
+/// flight; a failed key is not retried until the camera or content changes.
+#[derive(Default)]
+struct RasterPending {
+    pending: Option<RasterKey>,
+    failed: Option<RasterKey>,
+}
+
+impl RasterPending {
+    /// Reserve the key for one render. `false` means a render is already in
+    /// flight or the last attempt for this key failed.
+    fn begin(&mut self, key: &RasterKey) -> bool {
+        if self.pending.as_ref() == Some(key) { return false; }
+        if self.failed.as_ref() == Some(key) { return false; }
+        self.failed = None;
+        self.pending = Some(key.clone());
+        true
+    }
+
+    /// Release the reservation. A stale task (older generation) must not clear
+    /// a newer reservation, even when an A-B-A camera sequence reuses the key.
+    fn finish(&mut self, key: &RasterKey, task_generation: u64, current_generation: u64, outcome: TileOutcome) -> bool {
+        if task_generation != current_generation { return false; }
+        if self.pending.as_ref() == Some(key) { self.pending = None; }
+        match outcome {
+            TileOutcome::Failed => self.failed = Some(key.clone()),
+            TileOutcome::Empty | TileOutcome::Installed => {
+                if self.failed.as_ref() == Some(key) { self.failed = None; }
+            }
+        }
+        true
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum TileOutcome { Installed, Empty, Failed }
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum TileCoverage { None, Partial, Full }
+
+/// What the cached tiles cover of the current viewport. `any_visible` is a
+/// cached tile intersecting the viewport; `needed_present` counts current
+/// camera tiles already cached.
+fn tile_coverage(any_visible: bool, needed_present: usize, needed_total: usize) -> TileCoverage {
+    if !any_visible { TileCoverage::None }
+    else if needed_present == needed_total { TileCoverage::Full }
+    else { TileCoverage::Partial }
+}
+
+/// Whether cached tiles may be shown this frame, and whether they are sharp.
+/// At the exact camera a partial set leaves holes, so the direct painter takes
+/// over; a stretched set may show partial coverage while zooming.
+fn tile_frame(coverage: TileCoverage, exact_camera: bool) -> (bool, bool) {
+    let painted = coverage == TileCoverage::Full
+        || (coverage == TileCoverage::Partial && !exact_camera);
+    (painted, coverage == TileCoverage::Full)
+}
+
+/// One parsed SVG scene, valid for a document revision, asset set and page.
+struct RasterScene {
+    key: RasterKey,
+    tree: std::sync::Arc<resvg::usvg::Tree>,
+}
+
+/// The cached scene when it still matches this camera's content identity.
+fn cached_scene_tree(scene: Option<&RasterScene>, key: &RasterKey) -> Option<std::sync::Arc<resvg::usvg::Tree>> {
+    scene.filter(|scene| scene.key.same_scene(key)).map(|scene| scene.tree.clone())
 }
 
 /// One-entry cache for the flattened layer tree. Keyed by document revision,
@@ -6061,20 +6608,20 @@ impl SegmentCache {
 
 #[derive(Default)]
 struct LineCache {
-    entries: RefCell<HashMap<u64, Vec<(String, usize)>>>,
+    entries: RefCell<HashMap<u64, std::rc::Rc<Vec<(String, usize)>>>>,
     order: RefCell<std::collections::VecDeque<u64>>,
     hits: std::cell::Cell<usize>,
     misses: std::cell::Cell<usize>,
 }
 
 impl LineCache {
-    fn get_or_insert(&self, key: u64, build: impl FnOnce() -> Vec<(String, usize)>) -> Vec<(String, usize)> {
+    fn get_or_insert(&self, key: u64, build: impl FnOnce() -> Vec<(String, usize)>) -> std::rc::Rc<Vec<(String, usize)>> {
         if let Some(cached) = self.entries.borrow().get(&key) {
             self.hits.set(self.hits.get() + 1);
             return cached.clone();
         }
         self.misses.set(self.misses.get() + 1);
-        let value = build();
+        let value = std::rc::Rc::new(build());
         let mut entries = self.entries.borrow_mut();
         let mut order = self.order.borrow_mut();
         if entries.len() >= LINE_CACHE_LIMIT {
@@ -6114,6 +6661,16 @@ impl ClipCache {
 }
 
 impl ShapeCache {
+    fn with_limit(limit: usize) -> Self {
+        Self {
+            entries: RefCell::new(HashMap::new()),
+            hits: std::cell::Cell::new(0),
+            misses: std::cell::Cell::new(0),
+            clears: std::cell::Cell::new(0),
+            limit,
+        }
+    }
+
     fn get_or_insert(&self, key: u64, shape: impl FnOnce() -> gpui::ShapedLine) -> gpui::ShapedLine {
         if let Some(cached) = self.entries.borrow().get(&key) {
             self.hits.set(self.hits.get() + 1);
@@ -6122,8 +6679,9 @@ impl ShapeCache {
         self.misses.set(self.misses.get() + 1);
         let line = shape();
         let mut entries = self.entries.borrow_mut();
-        if entries.len() >= SHAPE_CACHE_LIMIT {
+        if entries.len() >= self.limit {
             entries.clear();
+            self.clears.set(self.clears.get() + 1);
         }
         entries.insert(key, line.clone());
         line
@@ -8645,6 +9203,31 @@ mod tests {
     }
 
     #[test]
+    fn plain_text_variant_tracks_color_and_decorations() {
+        let white: Hsla = rgb(0xffffff).into();
+        let red: Hsla = rgb(0xff0000).into();
+        let base = plain_text_variant(white, false, false, 1.0);
+        assert_eq!(base, plain_text_variant(white, false, false, 1.0));
+        assert_ne!(base, plain_text_variant(red, false, false, 1.0));
+        assert_ne!(base, plain_text_variant(white, true, false, 1.0));
+        assert_ne!(base, plain_text_variant(white, false, true, 1.0));
+        assert_ne!(base, plain_text_variant(white, false, false, 2.0));
+    }
+
+    #[test]
+    fn clip_generation_tracks_revision_zoom_and_viewport() {
+        let mut doc = Document::new(800.0, 600.0);
+        let origin = Bounds::new(point(px(0.0), px(0.0)), size(px(100.0), px(100.0)));
+        let first = clip_generation(&doc, origin, point(px(1.0), px(2.0)), 1.0);
+        assert_eq!(first, clip_generation(&doc, origin, point(px(1.0), px(2.0)), 1.0));
+        assert_ne!(first, clip_generation(&doc, origin, point(px(1.0), px(2.0)), 2.0));
+        assert_ne!(first, clip_generation(&doc, origin, point(px(2.0), px(2.0)), 1.0));
+        doc.add(Node::rect(0.0, 0.0, 1.0, 1.0));
+        doc.touch();
+        assert_ne!(first, clip_generation(&doc, origin, point(px(1.0), px(2.0)), 1.0));
+    }
+
+    #[test]
     fn zooming_keeps_the_document_point_under_the_cursor() {
         let origin = (10.0, 20.0);
         let position = (110.0, 120.0);
@@ -9156,7 +9739,8 @@ mod tests {
         let clip = |history: &History, id: &str, scale: f32| {
             let doc = history.document();
             let node = doc.nodes.iter().find(|n| n.id == id).unwrap();
-            inherited_clip(node, doc, Bounds::default(), Point::default(), scale, &cache, |frame| {
+            inherited_clip(node, doc,
+                clip_generation(doc, Bounds::default(), Point::default(), scale), &cache, |frame| {
                 Bounds::new(point(px(frame.x * scale), px(frame.y * scale)),
                     size(px(frame.width * scale), px(frame.height * scale)))
             })
@@ -9277,21 +9861,265 @@ mod tests {
     fn raster_keys_track_content_density_page_and_zoom() {
         let document = Document::new(100.0, 50.0);
         let assets = vec![Asset { id: "a".into(), mime: "image/png".into(), bytes: vec![1, 2, 3] }];
-        let base = RasterKey::new(&document, &assets, 2.0, 1.0);
-        assert_eq!(base, RasterKey::new(&document, &assets, 2.0, 1.0));
+        let fingerprint = asset_fingerprint(&assets);
+        let base = RasterKey::new(&document, fingerprint, 2.0, 1.0);
+        assert_eq!(base, RasterKey::new(&document, fingerprint, 2.0, 1.0));
         // A document edit (any revision change) invalidates.
         let mut edited = document.clone();
         edited.touch();
-        assert_ne!(base, RasterKey::new(&edited, &assets, 2.0, 1.0));
+        assert_ne!(base, RasterKey::new(&edited, fingerprint, 2.0, 1.0));
         // Asset payload changes are outside the document but invalidate.
         let changed = vec![Asset { id: "a".into(), mime: "image/png".into(), bytes: vec![1, 2, 3, 4] }];
-        assert_ne!(base, RasterKey::new(&document, &changed, 2.0, 1.0));
+        assert_ne!(base, RasterKey::new(&document, asset_fingerprint(&changed), 2.0, 1.0));
         // Display density and zoom are part of the identity.
-        assert_ne!(base, RasterKey::new(&document, &assets, 1.0, 1.0));
-        assert_ne!(base, RasterKey::new(&document, &assets, 2.0, 2.0));
+        assert_ne!(base, RasterKey::new(&document, fingerprint, 1.0, 1.0));
+        assert_ne!(base, RasterKey::new(&document, fingerprint, 2.0, 2.0));
         // A zoom-only change is still the same view, so it can reuse the bitmap.
-        assert!(base.same_view(&RasterKey::new(&document, &assets, 2.0, 2.0)));
-        assert!(!base.same_view(&RasterKey::new(&edited, &assets, 2.0, 1.0)));
+        assert!(base.same_view(&RasterKey::new(&document, fingerprint, 2.0, 2.0)));
+        assert!(!base.same_view(&RasterKey::new(&edited, fingerprint, 2.0, 1.0)));
+    }
+
+    #[test]
+    fn a_page_switch_is_a_content_change_not_a_camera_change() {
+        let value = serde_json::json!({
+            "width": 100, "height": 100, "editingNodeId": "page-1",
+            "nodes": [{"id": "a", "kind": "rect", "x": 0, "y": 0, "width": 10, "height": 10}],
+            "pages": [
+                { "id": "page-1", "name": "One", "sceneDoc": {
+                    "width": 100, "height": 100,
+                    "nodes": [{ "id": "a", "kind": "rect", "x": 0, "y": 0, "width": 10, "height": 10 }] } },
+                { "id": "page-2", "name": "Two", "sceneDoc": {
+                    "width": 200, "height": 200,
+                    "nodes": [{ "id": "b", "kind": "rect", "x": 5, "y": 5, "width": 20, "height": 20 }] } }
+            ]
+        });
+        let mut document: Document = serde_json::from_value(value).unwrap();
+        let fingerprint = asset_fingerprint(&[]);
+        let one = RasterKey::new(&document, fingerprint, 2.0, 1.0);
+        assert!(document.activate_page("page-2"));
+        let two = RasterKey::new(&document, fingerprint, 2.0, 1.0);
+        assert_ne!(one, two);
+        assert!(!one.same_view(&two), "the previous page must not be painted");
+    }
+
+    #[test]
+    fn tiles_compose_to_the_full_page_render_without_seams_or_double_blends() {
+        let mut document = Document::new(1000.0, 700.0);
+        document.background_color = "#ffffff".into();
+        // Content deliberately crosses the 512 px tile boundaries.
+        let frame = document.add(Node::frame(450.0, 100.0, 200.0, 200.0));
+        let mut clipped = Node::rect(480.0, 130.0, 300.0, 300.0);
+        clipped.fill = Some("#00ff00".into());
+        clipped.extra.insert("clipTo".into(), Value::String(frame));
+        document.add(clipped);
+        let mut blended = Node::rect(400.0, 400.0, 300.0, 200.0);
+        blended.fill = Some("#ff0000".into());
+        blended.extra.insert("opacity".into(), serde_json::json!(0.5));
+        blended.extra.insert("blendMode".into(), Value::String("multiply".into()));
+        document.add(blended);
+        let mut masked = Node::rect(100.0, 450.0, 200.0, 150.0);
+        masked.fill = Some("#0000ff".into());
+        masked.extra.insert("maskId".into(), Value::String("mask-asset".into()));
+        masked.extra.insert("maskBox".into(), serde_json::json!({"dx": 20, "dy": 20, "width": 60, "height": 40}));
+        document.add(masked);
+        document.add(Node::text(520.0, 520.0, "Seam"));
+        let assets = [Asset { id: "mask-asset".into(), mime: "image/png".into(), bytes: mask_png() }];
+        let tree = parse_scene(&document, &assets);
+        let full = rasterize(&tree, 1.0, 1000, 700);
+        let mut mismatches = 0;
+        let mut max_diff = 0u8;
+        for (column, row) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let mut tile = resvg::tiny_skia::Pixmap::new(512, 512).unwrap();
+            let transform = resvg::tiny_skia::Transform::from_scale(1.0, 1.0)
+                .post_translate(-(column as f32 * 512.0), -(row as f32 * 512.0));
+            resvg::render(&tree, transform, &mut tile.as_mut());
+            let (ox, oy) = (column * 512, row * 512);
+            let w = (1000 - ox).min(512);
+            let h = (700 - oy).min(512);
+            // Skip a 2 px border: the rasterizer antialiases tile edges.
+            for y in 2..h - 2 {
+                for x in 2..w - 2 {
+                    let a = full.pixel(x + ox, y + oy).unwrap();
+                    let b = tile.pixel(x, y).unwrap();
+                    for diff in [a.red().abs_diff(b.red()), a.green().abs_diff(b.green()),
+                        a.blue().abs_diff(b.blue()), a.alpha().abs_diff(b.alpha())] {
+                        max_diff = max_diff.max(diff);
+                        if diff > 0 { mismatches += 1; break; }
+                    }
+                }
+            }
+        }
+        assert_eq!(mismatches, 0, "max channel difference {max_diff}");
+    }
+
+    fn parse_scene(document: &Document, assets: &[Asset]) -> resvg::usvg::Tree {
+        let measurer = crate::text_measure::TextMeasurer::new();
+        let svg = document_to_svg_with_text(document, assets, Some(&measurer), true);
+        let mut options = resvg::usvg::Options::default();
+        *options.fontdb_mut() = measurer.database().clone();
+        resvg::usvg::Tree::from_str(&svg, &options).unwrap()
+    }
+
+    fn rasterize(tree: &resvg::usvg::Tree, scale: f32, width: u32, height: u32) -> resvg::tiny_skia::Pixmap {
+        let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height).unwrap();
+        resvg::render(tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+        pixmap
+    }
+
+    fn mask_png() -> Vec<u8> {
+        let mut mask = image::RgbaImage::new(2, 2);
+        mask.put_pixel(0, 0, image::Rgba([0, 0, 0, 0]));
+        mask.put_pixel(1, 0, image::Rgba([255, 0, 0, 128]));
+        mask.put_pixel(0, 1, image::Rgba([0, 0, 0, 0]));
+        mask.put_pixel(1, 1, image::Rgba([255, 255, 255, 255]));
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(mask)
+            .write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+        bytes.into_inner()
+    }
+
+    #[test]
+    fn the_scene_cache_survives_camera_changes_and_invalidates_on_content() {
+        let mut document = Document::new(120.0, 90.0);
+        document.background_color = "#ffffff".into();
+        let frame = document.add(Node::frame(10.0, 10.0, 80.0, 60.0));
+        let mut clipped = Node::rect(0.0, 0.0, 60.0, 40.0);
+        clipped.extra.insert("clipTo".into(), Value::String(frame));
+        document.add(clipped);
+        let mut blended = Node::rect(20.0, 20.0, 70.0, 50.0);
+        blended.fill = Some("#ff0000".into());
+        blended.extra.insert("opacity".into(), serde_json::json!(0.5));
+        blended.extra.insert("blendMode".into(), Value::String("multiply".into()));
+        document.add(blended);
+        let mut masked = Node::rect(5.0, 5.0, 40.0, 30.0);
+        masked.extra.insert("maskId".into(), Value::String("mask-asset".into()));
+        masked.extra.insert("maskBox".into(), serde_json::json!({"dx": 2, "dy": 2, "width": 10, "height": 8}));
+        document.add(masked);
+        document.add(Node::text(15.0, 70.0, "Hi"));
+        let assets = [Asset { id: "mask-asset".into(), mime: "image/png".into(), bytes: mask_png() }];
+        let key = RasterKey::new(&document, asset_fingerprint(&assets), 2.0, 1.0);
+        let scene = RasterScene { key: key.clone(), tree: std::sync::Arc::new(parse_scene(&document, &assets)) };
+        // Zoom and display density are camera, not content: the parsed scene survives.
+        for camera in [RasterKey { zoom: 3.0f32.to_bits(), ..key.clone() },
+            RasterKey { dpr: 1.5f32.to_bits(), ..key.clone() }] {
+            let reused = cached_scene_tree(Some(&scene), &camera).expect("camera-only change reuses the scene");
+            assert!(std::sync::Arc::ptr_eq(&reused, &scene.tree));
+        }
+        // Reusing the scene paints exactly what an independent parse paints.
+        let independent = parse_scene(&document, &assets);
+        let reused = rasterize(&scene.tree, 2.0, 240, 180);
+        let fresh = rasterize(&independent, 2.0, 240, 180);
+        assert_eq!(reused.data(), fresh.data());
+        // An edit, an asset swap or a page switch must rebuild.
+        for stale in [RasterKey { revision: key.revision + 1, ..key.clone() },
+            RasterKey { assets: key.assets ^ 1, ..key.clone() },
+            RasterKey { page: Some("page-2".into()), ..key.clone() }] {
+            assert!(cached_scene_tree(Some(&scene), &stale).is_none());
+        }
+    }
+
+    #[test]
+    fn font_edits_undo_and_document_replacement_invalidate_the_parsed_scene() {
+        let mut document = Document::new(100.0, 80.0);
+        let id = document.add(Node::text(10.0, 30.0, "Aa"));
+        document.nodes.iter_mut().find(|node| node.id == id).unwrap()
+            .extra.insert("fontSize".into(), serde_json::json!(16));
+        let assets: [Asset; 0] = [];
+        let mut history = History::new(document);
+        let key_of = |history: &History| {
+            RasterKey::new(history.document(), asset_fingerprint(&assets), 2.0, 1.0)
+        };
+        let base = key_of(&history);
+        let scene = RasterScene {
+            key: base.clone(),
+            tree: std::sync::Arc::new(parse_scene(history.document(), &assets)),
+        };
+        // A font change is an ordinary document edit: the parsed scene is stale.
+        history.commit(|document| {
+            document.nodes.iter_mut().find(|node| node.id == id).unwrap()
+                .extra.insert("fontSize".into(), serde_json::json!(40));
+            Ok(())
+        }).unwrap();
+        let bigger = key_of(&history);
+        assert_ne!(base, bigger, "a font edit changes the document identity");
+        assert!(cached_scene_tree(Some(&scene), &bigger).is_none());
+        // Undo restores the content but never an old revision.
+        assert!(history.undo());
+        let undone = key_of(&history);
+        assert_ne!(bigger, undone, "undo must not reuse the undone revision");
+        assert!(cached_scene_tree(Some(&scene), &undone).is_none());
+        // Replacing the document through `document_mut` bumps the revision, but
+        // the assignment overwrites it with the replacement's own revision, so
+        // the identity only moves once the caller touches it again. Restore
+        // paths rely on this: their snapshot is exactly the content that
+        // revision denotes.
+        let replacement = history.document().clone();
+        assert_eq!(replacement.revision(), undone.revision);
+        *history.document_mut() = replacement;
+        assert_eq!(key_of(&history), undone, "the assignment restores the snapshot's identity");
+        history.document_mut().touch();
+        let replaced = key_of(&history);
+        assert_ne!(undone, replaced, "a touched replacement invalidates");
+        assert!(cached_scene_tree(Some(&scene), &replaced).is_none());
+    }
+
+    fn raster_key(revision: u64, assets: u64, zoom: f32, page: &str) -> RasterKey {
+        RasterKey { revision, assets, dpr: 2.0f32.to_bits(), page: Some(page.into()), zoom: zoom.to_bits() }
+    }
+
+    #[test]
+    fn raster_key_distinguishes_same_length_asset_payloads() {
+        let document = Document::new(10.0, 10.0);
+        let one = vec![Asset { id: "a".into(), mime: "image/png".into(), bytes: vec![1, 2, 3] }];
+        let two = vec![Asset { id: "a".into(), mime: "image/png".into(), bytes: vec![1, 2, 4] }];
+        let (one, two) = (asset_fingerprint(&one), asset_fingerprint(&two));
+        assert_ne!(one, two);
+        assert_ne!(RasterKey::new(&document, one, 2.0, 1.0), RasterKey::new(&document, two, 2.0, 1.0));
+        assert!(!RasterKey::new(&document, one, 2.0, 1.0).same_view(&RasterKey::new(&document, two, 2.0, 1.0)));
+    }
+
+    #[test]
+    fn failed_tile_key_is_not_retried_until_it_changes() {
+        let a = raster_key(1, 1, 1.0, "p");
+        let b = raster_key(1, 1, 2.0, "p");
+        let mut pending = RasterPending::default();
+        assert!(pending.begin(&a));
+        assert!(!pending.begin(&a));
+        pending.finish(&a, 1, 1, TileOutcome::Failed);
+        assert!(!pending.begin(&a), "a failed key retries forever");
+        assert!(pending.begin(&b), "a new key is a new attempt");
+        assert!(pending.begin(&a), "A-B-A after another key retries A");
+    }
+
+    #[test]
+    fn stale_task_cannot_clear_newer_pending_after_a_b_a() {
+        let a = raster_key(1, 1, 1.0, "p");
+        let b = raster_key(1, 1, 2.0, "p");
+        let mut pending = RasterPending::default();
+        assert!(pending.begin(&a));
+        assert!(pending.begin(&b));
+        assert!(pending.begin(&a));
+        pending.finish(&a, 1, 3, TileOutcome::Failed);
+        assert!(!pending.begin(&a), "the stale A task cleared the newer A reservation");
+    }
+
+    #[test]
+    fn empty_tile_set_falls_back_to_the_direct_painter() {
+        assert_eq!(tile_coverage(false, 0, 4), TileCoverage::None);
+        assert_eq!(tile_coverage(true, 0, 4), TileCoverage::Partial);
+        assert_eq!(tile_coverage(true, 4, 4), TileCoverage::Full);
+        // Nothing is missing, so an unchanged camera must not reschedule.
+        assert_eq!(tile_coverage(true, 0, 0), TileCoverage::Full);
+    }
+
+    #[test]
+    fn partial_tiles_at_the_exact_camera_yield_to_the_direct_painter() {
+        // A hole at the exact camera would show as a blank region.
+        assert_eq!(tile_frame(TileCoverage::Partial, true), (false, false));
+        // While zooming, partial stretched tiles are better than nothing.
+        assert_eq!(tile_frame(TileCoverage::Partial, false), (true, false));
+        assert_eq!(tile_frame(TileCoverage::Full, true), (true, true));
+        assert_eq!(tile_frame(TileCoverage::None, false), (false, false));
     }
 
     #[test]
@@ -9637,6 +10465,25 @@ mod tests {
     }
 
     #[test]
+    fn input_phase_splits_replay_into_five_equal_phases() {
+        for (index, expected) in [(0, "settle"), (47, "settle"), (48, "pan"), (95, "pan"),
+            (96, "zoom"), (143, "zoom"), (144, "drag"), (191, "drag"),
+            (192, "after"), (239, "after")] {
+            assert_eq!(input_phase(index, 240), expected, "240-frame index {index}");
+        }
+        for (index, expected) in [(0, "settle"), (39, "settle"), (40, "pan"), (79, "pan"),
+            (80, "zoom"), (119, "zoom"), (120, "drag"), (159, "drag"),
+            (160, "after"), (199, "after")] {
+            assert_eq!(input_phase(index, 200), expected, "200-frame index {index}");
+        }
+        // Degenerate totals never panic and always name a real phase.
+        let phases = ["settle", "pan", "zoom", "drag", "after"];
+        for total in 0..=5 {
+            for index in 0..=5 { assert!(phases.contains(&input_phase(index, total))); }
+        }
+    }
+
+    #[test]
     fn bench_summary_reports_median_and_p95() {
         let intervals: Vec<(String, f64)> = (0..100).map(|i| ("pan".to_string(), i as f64)).collect();
         let summary = bench_summary(&intervals, "pan");
@@ -9843,5 +10690,737 @@ mod tests {
         }));
         cx.simulate_keystrokes("escape");
         view.update(cx, |view, _| assert!(view.editing_field.is_none()));
+    }
+
+    #[gpui::test]
+    fn escape_restores_the_document_for_every_live_preview(cx: &mut gpui::TestAppContext) {
+        let modes = [
+            DragMode::Resize(Handle::SouthEast),
+            DragMode::Rotate(RotateState {
+                center_x: 70.0, center_y: 45.0, start_angle: 0.0, start_rotation: 0.0,
+                multi: false, applied: 0.0,
+            }),
+            DragMode::Anchor(0),
+            DragMode::AnchorHandle(0, false),
+        ];
+        for mode in modes {
+            let (view, cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+            let id = view.update(cx, |view, _| {
+                view.history.document_mut().add(Node::rect(20.0, 20.0, 100.0, 50.0))
+            });
+            view.update(cx, |view, _| {
+                view.selected = vec![id.clone()];
+                let snapshot = view.history.document().clone();
+                let ids: HashSet<String> = view.selected.iter().cloned().collect();
+                view.history.document_mut().resize_selection(&ids, 20.0, 20.0, 140.0, 90.0).unwrap();
+                view.drag = Some(Drag {
+                    mode, start: point(px(120.0), px(70.0)), last: point(px(160.0), px(110.0)),
+                    snapshot: Some(snapshot), guides: Vec::new(), spacings: Vec::new(),
+                    additive: false, moved: true,
+                });
+            });
+            cx.simulate_keystrokes("escape");
+            view.update(cx, |view, _| {
+                assert!(view.drag.is_none());
+                let node = view.history.document().nodes.iter().find(|node| node.id == id).unwrap();
+                assert_eq!((node.width, node.height), (100.0, 50.0));
+                assert!(!view.history.undo(), "a cancelled preview must record nothing");
+            });
+        }
+    }
+
+    /// Disposable document and a real GPUI test window (the test window's
+    /// scale factor is 2.0, so this is a simulated DPR=2 replay).
+    fn gesture_view(cx: &mut gpui::TestAppContext) -> (gpui::Entity<EditorView>, &mut gpui::VisualTestContext) {
+        let (view, cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        view.update(cx, |view, cx| {
+            view.history = History::new(Document::new(400.0, 300.0));
+            let id = view.history.document_mut().add(Node::rect(40.0, 40.0, 100.0, 60.0));
+            view.selected = vec![id];
+            view.zoom = 1.0;
+            view.pan = point(px(0.0), px(0.0));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        (view, cx)
+    }
+
+    fn stage_origin(view: &gpui::Entity<EditorView>, cx: &mut gpui::VisualTestContext) -> Point<Pixels> {
+        view.update(cx, |view, _| view.stage_origin.expect("canvas laid out").origin)
+    }
+
+    fn selected_geometry(view: &gpui::Entity<EditorView>, cx: &mut gpui::VisualTestContext) -> (f32, f32, f32, f32) {
+        view.update(cx, |view, _| view.selection_bounds().unwrap())
+    }
+
+    fn east_handle(view: &gpui::Entity<EditorView>, cx: &mut gpui::VisualTestContext, origin: Point<Pixels>) -> Point<Pixels> {
+        let (x, y, width, height) = selected_geometry(view, cx);
+        point(origin.x + px(x + width), origin.y + px(y + height / 2.0))
+    }
+
+    fn rotation_handle(view: &gpui::Entity<EditorView>, cx: &mut gpui::VisualTestContext, origin: Point<Pixels>) -> Point<Pixels> {
+        let (x, y, width, _) = selected_geometry(view, cx);
+        point(origin.x + px(x + width / 2.0), origin.y + px(y - 20.0))
+    }
+
+    fn node_width(view: &gpui::Entity<EditorView>, cx: &mut gpui::VisualTestContext) -> f32 {
+        view.update(cx, |view, _| {
+            let id = view.selected[0].clone();
+            view.history.document().nodes.iter().find(|node| node.id == id).unwrap().width
+        })
+    }
+
+    fn node_rotation(view: &gpui::Entity<EditorView>, cx: &mut gpui::VisualTestContext) -> f32 {
+        view.update(cx, |view, _| {
+            let id = view.selected[0].clone();
+            view.history.document().nodes.iter().find(|node| node.id == id).unwrap().rotation()
+        })
+    }
+
+    #[gpui::test]
+    fn resize_replay_commits_once_and_an_out_and_back_drag_records_nothing(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = gesture_view(cx);
+        cx.update(|window, _| assert_eq!(window.scale_factor(), 2.0, "GPUI test window is DPR=2"));
+        let origin = stage_origin(&view, &mut cx);
+        let modifiers = gpui::Modifiers::default();
+        let handle = east_handle(&view, &mut cx, origin);
+        cx.simulate_mouse_down(handle, MouseButton::Left, modifiers);
+        cx.simulate_mouse_move(handle + point(px(20.0), px(0.0)), Some(MouseButton::Left), modifiers);
+        cx.simulate_mouse_up(handle + point(px(20.0), px(0.0)), MouseButton::Left, modifiers);
+        assert!((node_width(&view, &mut cx) - 120.0).abs() < 1e-3, "width {}", node_width(&view, &mut cx));
+        view.update(cx, |view, _| {
+            assert!(view.history.undo());
+        });
+        assert!((node_width(&view, &mut cx) - 100.0).abs() < 1e-3, "width {}", node_width(&view, &mut cx));
+        view.update(cx, |view, _| assert!(view.history.redo()));
+        assert!((node_width(&view, &mut cx) - 120.0).abs() < 1e-3, "width {}", node_width(&view, &mut cx));
+        view.update(cx, |view, _| assert!(view.history.undo()));
+        assert!((node_width(&view, &mut cx) - 100.0).abs() < 1e-3, "width {}", node_width(&view, &mut cx));
+
+        let handle = east_handle(&view, &mut cx, origin);
+        cx.simulate_mouse_down(handle, MouseButton::Left, modifiers);
+        cx.simulate_mouse_move(handle + point(px(30.0), px(0.0)), Some(MouseButton::Left), modifiers);
+        cx.simulate_mouse_move(handle, Some(MouseButton::Left), modifiers);
+        cx.simulate_mouse_up(handle, MouseButton::Left, modifiers);
+        assert!((node_width(&view, &mut cx) - 100.0).abs() < 1e-3, "width {}", node_width(&view, &mut cx));
+        view.update(cx, |view, _| {
+            assert!(!view.history.undo(), "an out-and-back resize must not record history");
+            assert!(view.history.redo(), "the earlier resize must stay redoable");
+        });
+    }
+
+    #[gpui::test]
+    fn rotate_replay_noop_records_nothing_and_a_tiny_rotation_commits(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = gesture_view(cx);
+        let origin = stage_origin(&view, &mut cx);
+        let modifiers = gpui::Modifiers::default();
+        let handle = rotation_handle(&view, &mut cx, origin);
+        cx.simulate_mouse_down(handle, MouseButton::Left, modifiers);
+        cx.simulate_mouse_move(handle + point(px(30.0), px(0.0)), Some(MouseButton::Left), modifiers);
+        cx.simulate_mouse_move(handle, Some(MouseButton::Left), modifiers);
+        cx.simulate_mouse_up(handle, MouseButton::Left, modifiers);
+        assert_eq!(node_rotation(&view, &mut cx), 0.0);
+        view.update(cx, |view, _| assert!(!view.history.undo(), "an out-and-back rotation must not record history"));
+
+        // One pixel at the 30px handle radius is a real, if small, rotation.
+        let handle = rotation_handle(&view, &mut cx, origin);
+        cx.simulate_mouse_down(handle, MouseButton::Left, modifiers);
+        cx.simulate_mouse_move(handle + point(px(1.0), px(0.0)), Some(MouseButton::Left), modifiers);
+        cx.simulate_mouse_up(handle + point(px(1.0), px(0.0)), MouseButton::Left, modifiers);
+        let rotation = node_rotation(&view, &mut cx);
+        assert!(rotation.abs() > 0.0, "a one-pixel rotation must commit, got {rotation}");
+        view.update(cx, |view, _| {
+            assert!(view.history.undo());
+        });
+        assert_eq!(node_rotation(&view, &mut cx), 0.0);
+    }
+
+    /// Informational only: it times input dispatch plus the test window's
+    /// frame work in a debug build, not GPU or real input latency.
+    #[gpui::test]
+    fn gesture_replay_latency_is_recorded(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = gesture_view(cx);
+        let origin = stage_origin(&view, &mut cx);
+        let modifiers = gpui::Modifiers::default();
+        let handle = east_handle(&view, &mut cx, origin);
+        cx.simulate_mouse_down(handle, MouseButton::Left, modifiers);
+        let steps = 50;
+        let started = std::time::Instant::now();
+        for step in 1..=steps {
+            cx.simulate_mouse_move(handle + point(px(step as f32), px(0.0)), Some(MouseButton::Left), modifiers);
+        }
+        let elapsed = started.elapsed();
+        cx.simulate_mouse_up(handle + point(px(steps as f32), px(0.0)), MouseButton::Left, modifiers);
+        println!(
+            "gesture replay latency: {} events in {:?} = {:.3} ms/event (debug build, includes frame work)",
+            steps, elapsed, elapsed.as_secs_f64() * 1000.0 / steps as f64
+        );
+    }
+
+    #[gpui::test]
+    fn a_sub_pixel_resize_is_not_treated_as_a_noop(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = gesture_view(cx);
+        let origin = stage_origin(&view, &mut cx);
+        let modifiers = gpui::Modifiers::default();
+        let handle = east_handle(&view, &mut cx, origin);
+        cx.simulate_mouse_down(handle, MouseButton::Left, modifiers);
+        cx.simulate_mouse_move(handle + point(px(0.25), px(0.0)), Some(MouseButton::Left), modifiers);
+        cx.simulate_mouse_up(handle + point(px(0.25), px(0.0)), MouseButton::Left, modifiers);
+        assert!((node_width(&view, &mut cx) - 100.25).abs() < 1e-3, "width {}", node_width(&view, &mut cx));
+        view.update(cx, |view, _| {
+            assert!(view.history.undo(), "a 0.25px intentional resize must commit");
+        });
+        assert!((node_width(&view, &mut cx) - 100.0).abs() < 1e-3, "width {}", node_width(&view, &mut cx));
+    }
+
+    #[gpui::test]
+    fn escape_and_pointer_loss_keep_unrelated_edits_and_history(cx: &mut gpui::TestAppContext) {
+        for pointer_loss in [false, true] {
+            let (view, mut cx) = gesture_view(cx);
+            let other = view.update(cx, |view, _| {
+                let other = view.history.document_mut().add(Node::rect(200.0, 40.0, 30.0, 30.0));
+                let ids = std::collections::HashSet::from([other.clone()]);
+                view.history.commit(|document| document.move_nodes(&ids, 10.0, 0.0)).unwrap();
+                other
+            });
+            let origin = stage_origin(&view, &mut cx);
+            let modifiers = gpui::Modifiers::default();
+            let handle = east_handle(&view, &mut cx, origin);
+            cx.simulate_mouse_down(handle, MouseButton::Left, modifiers);
+            cx.simulate_mouse_move(handle + point(px(20.0), px(0.0)), Some(MouseButton::Left), modifiers);
+            if pointer_loss {
+                cx.simulate_mouse_move(handle + point(px(20.0), px(0.0)), None, modifiers);
+            } else {
+                cx.simulate_keystrokes("escape");
+            }
+            assert!((node_width(&view, &mut cx) - 100.0).abs() < 1e-3, "width {}", node_width(&view, &mut cx));
+            view.update(cx, |view, _| {
+                let find = |document: &Document| document.nodes.iter().find(|node| node.id == other).map(|node| node.x);
+                assert_eq!(find(view.history.document()), Some(210.0), "the unrelated edit must survive cancellation");
+                assert!(view.history.undo(), "the unrelated edit's history entry must survive");
+                assert_eq!(find(view.history.document()), Some(200.0));
+                assert!(!view.history.undo(), "the cancelled gesture must not add history");
+            });
+        }
+    }
+
+
+    /// A project file on disk plus a view editing it, for autosave tests.
+    fn autosave_view<'a>(cx: &'a mut gpui::TestAppContext, name: &str)
+        -> (gpui::Entity<EditorView>, &'a mut gpui::VisualTestContext, std::path::PathBuf, String, std::path::PathBuf) {
+        let directory = std::env::temp_dir().join(format!("voo-autosave-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("doc.voo");
+        let mut document = Document::new(200.0, 150.0);
+        let id = document.add(Node::rect(20.0, 20.0, 100.0, 60.0));
+        Project { path: path.clone(), document, assets: Vec::new() }.save().unwrap();
+        let (view, cx) = cx.add_window_view(|_, cx| EditorView::new(cx, Some(path.clone())));
+        (view, cx, path, id, directory)
+    }
+
+    fn saved_width(path: &std::path::Path, id: &str) -> f32 {
+        Project::open(path).unwrap().document.nodes.iter().find(|node| node.id == id).unwrap().width
+    }
+
+
+    #[gpui::test]
+    fn a_newer_draft_is_offered_on_startup_and_recovery_keeps_the_file_untouched(cx: &mut gpui::TestAppContext) {
+        let directory = std::env::temp_dir().join(format!("voo-autosave-recovery-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("doc.voo");
+        let mut document = Document::new(200.0, 150.0);
+        document.add(Node::rect(20.0, 20.0, 100.0, 60.0));
+        Project { path: path.clone(), document: document.clone(), assets: Vec::new() }.save().unwrap();
+        let saved = std::fs::read(&path).unwrap();
+        let mut draft = document;
+        draft.nodes[0].width = 222.0;
+        crate::voo::write_draft(&path, &draft, &[]).unwrap();
+        // Make sure the draft is strictly newer than the file on every clock.
+        let newer = std::fs::metadata(crate::voo::draft_path(&path)).unwrap().modified().unwrap()
+            + std::time::Duration::from_secs(1);
+        std::fs::File::options().write(true).open(crate::voo::draft_path(&path)).unwrap().set_modified(newer).unwrap();
+
+        let (view, _cx) = cx.add_window_view(|_, cx| EditorView::new(cx, Some(path.clone())));
+        view.update(_cx, |view, _| {
+            assert_eq!(view.recovery.as_deref(), Some(path.as_path()));
+            assert!(view.status.contains("Autosaved draft is newer"));
+        });
+        view.update(_cx, |view, cx| view.recover_draft(cx));
+        view.update(_cx, |view, _| {
+            assert_eq!(view.history.document().nodes[0].width, 222.0);
+            assert!(view.recovery.is_none());
+        });
+        assert_eq!(std::fs::read(&path).unwrap(), saved, "recovery is in memory until saved");
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[gpui::test]
+    fn autosave_never_persists_a_live_or_cancelled_gesture(cx: &mut gpui::TestAppContext) {
+        use std::time::Duration;
+        let (view, mut cx, path, id, directory) = autosave_view(cx, "gesture");
+        let original = std::fs::read(&path).unwrap();
+        view.update(cx, |view, _| {
+            let snapshot = view.history.document().clone();
+            view.selected = vec![id.clone()];
+            let ids: HashSet<String> = view.selected.iter().cloned().collect();
+            view.history.document_mut().resize_selection(&ids, 0.0, 0.0, 180.0, 100.0).unwrap();
+            view.drag = Some(Drag {
+                mode: DragMode::Resize(Handle::SouthEast), start: point(px(100.0), px(60.0)),
+                last: point(px(180.0), px(100.0)), snapshot: Some(snapshot), guides: Vec::new(),
+                spacings: Vec::new(), additive: false, moved: true,
+            });
+            view.autosave.backdate(Duration::from_secs(60));
+            view.autosave_project_file(false);
+        });
+        assert_eq!(std::fs::read(&path).unwrap(), original, "a live preview must never reach the file");
+        cx.simulate_keystrokes("escape");
+        view.update(cx, |view, _| {
+            assert!(view.drag.is_none());
+            view.autosave.backdate(Duration::from_secs(60));
+            view.autosave_project_file(true);
+        });
+        assert_eq!(std::fs::read(&path).unwrap(), original, "a cancelled gesture must leave the file alone");
+        assert_eq!(saved_width(&path, &id), 100.0);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[gpui::test]
+    fn the_window_close_callback_saves_committed_edits_and_drops_a_preview(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx, path, id, directory) = autosave_view(cx, "close-callback");
+        view.update(cx, |view, _| {
+            view.history.commit(|document| {
+                document.nodes.iter_mut().find(|node| node.id == id).unwrap().width = 141.0;
+                Ok(())
+            }).unwrap();
+            // A live resize on top of the committed edit: only a preview.
+            let snapshot = view.history.document().clone();
+            view.selected = vec![id.clone()];
+            let ids: HashSet<String> = view.selected.iter().cloned().collect();
+            view.history.document_mut().resize_selection(&ids, 0.0, 0.0, 400.0, 300.0).unwrap();
+            view.drag = Some(Drag {
+                mode: DragMode::Resize(Handle::SouthEast), start: point(px(100.0), px(60.0)),
+                last: point(px(400.0), px(300.0)), snapshot: Some(snapshot), guides: Vec::new(),
+                spacings: Vec::new(), additive: false, moved: true,
+            });
+        });
+        // The real handler registered by render, driven by the platform-facing
+        // test window (never a user window).
+        assert!(cx.simulate_close(), "the close hook is registered and accepts the close");
+        view.update(cx, |view, _| assert!(view.drag.is_none(), "the preview is cancelled first"));
+        assert_eq!(saved_width(&path, &id), 141.0, "the committed edit is saved, the preview is not");
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[gpui::test]
+    fn autosave_writes_an_intentional_edit_on_close_before_the_debounce(cx: &mut gpui::TestAppContext) {
+        let (view, _cx, path, id, directory) = autosave_view(cx, "close");
+        view.update(_cx, |view, _| {
+            view.history.commit(|document| {
+                document.nodes.iter_mut().find(|node| node.id == id).unwrap().width = 137.0;
+                Ok(())
+            }).unwrap();
+            // No debounce elapsed: only the close flush may write this.
+            view.autosave_project_file(true);
+        });
+        assert_eq!(saved_width(&path, &id), 137.0);
+        let entries: Vec<_> = std::fs::read_dir(&directory).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        assert_eq!(entries, vec![std::ffi::OsString::from("doc.voo")], "one file, no temporary or duplicate");
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[gpui::test]
+    fn autosave_never_overwrites_an_external_change(cx: &mut gpui::TestAppContext) {
+        use std::time::Duration;
+        let (view, _cx, path, id, directory) = autosave_view(cx, "conflict");
+        let mut external = Project::open(&path).unwrap();
+        external.document.nodes.iter_mut().find(|node| node.id == id).unwrap().width = 55.0;
+        external.save().unwrap();
+        let external_bytes = std::fs::read(&path).unwrap();
+        view.update(_cx, |view, _| {
+            view.history.commit(|document| {
+                document.nodes.iter_mut().find(|node| node.id == id).unwrap().width = 90.0;
+                Ok(())
+            }).unwrap();
+            view.autosave.backdate(Duration::from_secs(60));
+            view.autosave_project_file(false);
+            assert!(view.autosave.failures() > 0, "a conflict is not a save");
+            // A second attempt right away waits for the retry delay.
+            view.autosave_project_file(false);
+        });
+        assert_eq!(std::fs::read(&path).unwrap(), external_bytes, "the external file is untouched");
+        view.update(_cx, |view, _| {
+            view.autosave.backdate(Duration::from_secs(60));
+            view.autosave_project_file(false);
+        });
+        assert_eq!(std::fs::read(&path).unwrap(), external_bytes, "a retry still refuses to overwrite");
+        assert_eq!(saved_width(&path, &id), 55.0);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[gpui::test]
+    fn a_failed_autosave_keeps_the_recovery_draft(cx: &mut gpui::TestAppContext) {
+        use std::time::Duration;
+        let (view, _cx, path, id, directory) = autosave_view(cx, "failure");
+        let blocker = directory.join("doc.voo.tmp");
+        std::fs::create_dir(&blocker).unwrap();
+        std::fs::write(crate::voo::draft_path(&path), b"recovery").unwrap();
+        view.update(_cx, |view, _| {
+            view.history.commit(|document| {
+                document.nodes.iter_mut().find(|node| node.id == id).unwrap().width = 77.0;
+                Ok(())
+            }).unwrap();
+            view.autosave.backdate(Duration::from_secs(60));
+            view.autosave_project_file(false);
+            assert!(view.autosave.failures() > 0);
+        });
+        assert!(crate::voo::draft_path(&path).exists(), "a failed write must keep the draft");
+        assert_eq!(saved_width(&path, &id), 100.0, "the file was not partially written");
+        std::fs::remove_dir(&blocker).unwrap();
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    /// Sets process environment for a test and restores it afterwards.
+    struct EnvGuard(Vec<(&'static str, Option<std::ffi::OsString>)>, bool);
+
+    impl EnvGuard {
+        fn set(pairs: &[(&'static str, std::path::PathBuf)]) -> Self {
+            // A test that points the profile somewhere owns that profile: mark
+            // this thread so startup may scan it for drafts even though the
+            // environment is shared with parallel tests.
+            let previous_profile = TEST_PROFILE.with(|profile| {
+                let previous = profile.get();
+                if pairs.iter().any(|(name, _)| *name == "VOO_USER_DATA_DIR") { profile.set(true); }
+                previous
+            });
+            // SAFETY: the gpui tests touching these variables run in one test
+            // function, so no other thread reads them while they are set.
+            unsafe {
+                let saved = pairs.iter().map(|(name, value)| {
+                    let previous = std::env::var_os(name);
+                    std::env::set_var(name, value);
+                    (*name, previous)
+                }).collect();
+                Self(saved, previous_profile)
+            }
+        }
+    }
+
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            TEST_PROFILE.with(|profile| profile.set(self.1));
+            // SAFETY: as in `set`, this test is the only writer.
+            unsafe {
+                for (name, previous) in self.0.drain(..) {
+                    match previous {
+                        Some(value) => std::env::set_var(name, value),
+                        None => std::env::remove_var(name),
+                    }
+                }
+            }
+        }
+    }
+
+    fn profile_dir(label: &str) -> std::path::PathBuf {
+        let directory = std::env::temp_dir().join(format!("voo-autosave-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        directory
+    }
+
+    #[gpui::test]
+    fn a_pathless_document_gets_one_collision_safe_file_after_its_first_committed_edit(cx: &mut gpui::TestAppContext) {
+        let directory = profile_dir("new");
+        let projects = directory.join("projects");
+        let profile = directory.join("profile");
+        std::fs::create_dir_all(&projects).unwrap();
+        std::fs::create_dir_all(&profile).unwrap();
+        let _env = EnvGuard::set(&[
+            ("VOO_PROJECTS_DIR", projects.clone()),
+            ("VOO_USER_DATA_DIR", profile.clone()),
+        ]);
+
+        let (view, cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        // A preview records no history: closing must not create a file.
+        view.update(cx, |view, _| {
+            view.history.document_mut().add(Node::rect(10.0, 10.0, 40.0, 40.0));
+            view.autosave_project_file(true);
+        });
+        assert_eq!(std::fs::read_dir(&projects).unwrap().count(), 0, "a preview must not create a file");
+
+        // The first committed edit creates exactly one file.
+        view.update(cx, |view, _| {
+            view.history.commit(|document| { document.add(Node::rect(20.0, 20.0, 50.0, 50.0)); Ok(()) }).unwrap();
+            view.autosave_project_file(true);
+        });
+        let first = view.update(cx, |view, _| view.path.clone()).expect("a path after the first edit");
+        assert_eq!(first.file_name().unwrap(), "Untitled.voo");
+        // Another edit keeps the same identity and does not duplicate recents.
+        view.update(cx, |view, _| {
+            view.history.commit(|document| {
+                document.nodes.last_mut().unwrap().width = 70.0;
+                Ok(())
+            }).unwrap();
+            view.autosave_project_file(true);
+        });
+        assert_eq!(std::fs::read_dir(&projects).unwrap().count(), 1, "one stable file");
+        assert_eq!(Project::open(&first).unwrap().document.nodes.last().unwrap().width, 70.0);
+        view.update(cx, |view, _| assert_eq!(view.recents.paths(), [first.clone()]));
+
+        // A second new document never replaces the first one.
+        let (second_view, _cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        second_view.update(_cx, |view, _| {
+            view.history.commit(|document| { document.add(Node::rect(0.0, 0.0, 10.0, 10.0)); Ok(()) }).unwrap();
+            view.autosave_project_file(true);
+        });
+        let second = second_view.update(_cx, |view, _| view.path.clone()).expect("a path for the second document");
+        assert_eq!(second.file_name().unwrap(), "Untitled 2.voo");
+        assert_eq!(Project::open(&first).unwrap().document.nodes.last().unwrap().width, 70.0, "the first file is untouched");
+        second_view.update(_cx, |view, _| assert_eq!(view.recents.paths(), [second.clone(), first.clone()]));
+
+        // A failed write keeps a recoverable draft; the next start offers it.
+        let blocker = directory.join("blocked");
+        std::fs::write(&blocker, b"not a directory").unwrap();
+        let _broken = EnvGuard::set(&[("VOO_PROJECTS_DIR", blocker.join("projects"))]);
+        let (failed, _cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        failed.update(_cx, |view, _| {
+            view.history.commit(|document| { document.add(Node::rect(0.0, 0.0, 12.0, 12.0)); Ok(()) }).unwrap();
+            view.autosave_project_file(true);
+            assert!(view.path.is_none());
+            assert!(view.status.contains("draft kept"), "{}", view.status);
+        });
+        let source = failed.update(_cx, |view, _| {
+            view.untitled.as_ref().expect("a draft slot").source().to_path_buf()
+        });
+        assert_ne!(source, crate::autosave::untitled_source(), "never the shared legacy slot");
+        assert!(crate::voo::draft_path(&source).exists(), "a failed write must keep the draft");
+        // A running session owns its draft: another start must not offer it.
+        assert!(!crate::autosave::recoverable().contains(&source));
+        drop(_broken);
+
+        // A crashed process releases its slot (the OS drops the lock), so the
+        // next start offers the draft. Emulate the crash with an unlocked copy.
+        let stale = profile.join("autosave").join("Untitled-crashed.voo");
+        std::fs::copy(crate::voo::draft_path(&source), crate::voo::draft_path(&stale)).unwrap();
+        let (recovered, _cx) = cx.add_window_view(|_, cx| EditorView::new(cx, None));
+        recovered.update(_cx, |view, cx| {
+            assert_eq!(view.recovery.as_deref(), Some(stale.as_path()));
+            assert!(view.status.contains("Autosaved draft is newer"));
+            view.recover_draft(cx);
+            assert!(view.path.is_none(), "recovery does not invent a file");
+            assert!(view.history.document().nodes.len() > 1);
+            assert!(view.recovery.is_none());
+        });
+        assert!(crate::voo::draft_path(&source).exists(), "the active session's draft is untouched");
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    struct WheelReplay {
+        cursor_drift: f32,
+        chrome_drift: f32,
+        text_drift: f32,
+        hit_misses: usize,
+        outside_hits: usize,
+        zoom: (f32, f32),
+        pan: ((f32, f32), (f32, f32)),
+    }
+
+    /// Replay real ctrl+wheel events at one fractional anchor and measure every
+    /// screen-space consumer against the document point under the cursor:
+    /// frame edge, selection chrome, text label size and the hit test on the
+    /// painted corner and just outside it.
+    fn wheel_replay(view: &gpui::Entity<EditorView>, cx: &mut gpui::VisualTestContext,
+        anchor: Point<Pixels>, node_id: &str, text_id: &str, steps: usize) -> WheelReplay
+    {
+        let stage_start = view.update(cx, |view, _| view.stage_origin.expect("canvas laid out"));
+        let cursor_start = view.update(cx, |view, _| view.screen_to_document(anchor, view.stage_origin.unwrap()));
+        let (zoom_start, pan_start) = view.update(cx, |view, _| (view.zoom, (f32::from(view.pan.x), f32::from(view.pan.y))));
+        let text_start = view.update(cx, |view, _| {
+            let node = view.history.document().nodes.iter().find(|node| node.id == text_id).unwrap();
+            (node.width, node.height)
+        });
+        let mut replay = WheelReplay {
+            cursor_drift: 0.0, chrome_drift: 0.0, text_drift: 0.0,
+            hit_misses: 0, outside_hits: 0,
+            zoom: (zoom_start, zoom_start), pan: (pan_start, pan_start),
+        };
+        for step in 0..2 * steps {
+            let delta = if step < steps { -4.0 } else { 4.0 };
+            cx.simulate_event(gpui::ScrollWheelEvent {
+                position: anchor,
+                delta: gpui::ScrollDelta::Pixels(point(px(0.0), px(delta))),
+                modifiers: gpui::Modifiers { control: true, ..Default::default() },
+                ..Default::default()
+            });
+            cx.run_until_parked();
+            let (stage, cursor, frame, chrome, text, inside, outside) = view.update(cx, |view, _| {
+                let stage = view.stage_origin.expect("canvas laid out");
+                let document = view.history.document();
+                let node = document.nodes.iter().find(|node| node.id == node_id).unwrap();
+                let frame = view.node_bounds(node, stage);
+                let selection = view.selection_bounds().unwrap();
+                let chrome = Bounds::new(
+                    point(stage.origin.x + view.pan.x + px(selection.0 * view.zoom),
+                          stage.origin.y + view.pan.y + px(selection.1 * view.zoom)),
+                    size(px(selection.2 * view.zoom), px(selection.3 * view.zoom)));
+                let text = document.nodes.iter().find(|node| node.id == text_id)
+                    .map(|node| (node.width, node.height)).unwrap();
+                let corner = point(frame.origin.x + frame.size.width - px(0.75),
+                                  frame.origin.y + frame.size.height - px(0.75));
+                let (x, y) = view.screen_to_document(corner, stage);
+                let inside = document.hit_test(x, y).map(|node| node.id.clone());
+                let (x, y) = view.screen_to_document(corner + point(px(1.5), px(1.5)), stage);
+                let outside = document.hit_test(x, y).map(|node| node.id.clone());
+                (stage, view.screen_to_document(anchor, stage), frame, chrome, text, inside, outside)
+            });
+            assert_eq!(stage.size, stage_start.size, "stage size changed at step {step}");
+            assert!((f32::from(stage.origin.y) - f32::from(stage_start.origin.y)).abs() < 0.01,
+                "stage origin moved vertically at step {step}: {} vs {}",
+                f32::from(stage.origin.y), f32::from(stage_start.origin.y));
+            replay.cursor_drift = replay.cursor_drift
+                .max((cursor.0 - cursor_start.0).abs())
+                .max((cursor.1 - cursor_start.1).abs());
+            replay.chrome_drift = replay.chrome_drift
+                .max((f32::from(chrome.origin.x) - f32::from(frame.origin.x)).abs())
+                .max((f32::from(chrome.origin.y) - f32::from(frame.origin.y)).abs())
+                .max((f32::from(chrome.size.width) - f32::from(frame.size.width)).abs())
+                .max((f32::from(chrome.size.height) - f32::from(frame.size.height)).abs());
+            replay.text_drift = replay.text_drift
+                .max((text.0 - text_start.0).abs())
+                .max((text.1 - text_start.1).abs());
+            if inside.as_deref() != Some(node_id) { replay.hit_misses += 1; }
+            if outside.as_deref() == Some(node_id) { replay.outside_hits += 1; }
+        }
+        let (zoom_end, pan_end) = view.update(cx, |view, _| (view.zoom, (f32::from(view.pan.x), f32::from(view.pan.y))));
+        replay.zoom.1 = zoom_end;
+        replay.pan.1 = pan_end;
+        replay
+    }
+
+    /// Synthetic internal replay (GPUI test window, DPR 2): three fractional,
+    /// off-center anchors, thirty ctrl+wheel zoom-in and thirty zoom-out steps
+    /// each, then the raster settle handoff. No real pointer or touch input.
+    #[gpui::test]
+    fn wheel_zoom_replay_keeps_anchor_frame_selection_and_hit_aligned(cx: &mut gpui::TestAppContext) {
+        let (view, mut cx) = gesture_view(cx);
+        let origin = stage_origin(&view, &mut cx);
+        let node_id = view.update(cx, |view, _| view.selected[0].clone());
+        let text_id = view.update(cx, |view, cx| {
+            let id = view.history.document_mut().add(Node::text(200.0, 120.0, "Label 标签"));
+            view.needs_text_measure = true;
+            cx.notify();
+            id
+        });
+        cx.run_until_parked();
+        let document_start = view.update(cx, |view, _| serde_json::to_value(view.history.document()).unwrap());
+        let stage = view.update(cx, |view, _| view.stage_origin.unwrap());
+        let anchors = [
+            point(origin.x + px(137.25), origin.y + px(83.75)),
+            point(origin.x + px(24.5), origin.y + px(211.75)),
+            point(origin.x + stage.size.width - px(31.25), origin.y + stage.size.height - px(19.5)),
+        ];
+        for anchor in anchors {
+            let replay = wheel_replay(&view, &mut cx, anchor, &node_id, &text_id, 30);
+            eprintln!(
+                "wheel replay at ({:.2},{:.2}): cursor {:.5} px, chrome {:.5} px, text {:.4} doc px, misses {}, outside {}, zoom {:.6} -> {:.6}, pan ({:.4},{:.4}) -> ({:.4},{:.4})",
+                f32::from(anchor.x), f32::from(anchor.y), replay.cursor_drift, replay.chrome_drift,
+                replay.text_drift, replay.hit_misses, replay.outside_hits,
+                replay.zoom.0, replay.zoom.1, replay.pan.0.0, replay.pan.0.1, replay.pan.1.0, replay.pan.1.1);
+            assert!(replay.cursor_drift < 0.05, "cursor point drifted {} px", replay.cursor_drift);
+            assert!(replay.chrome_drift < 0.05, "selection chrome drifted {} px from the frame edge", replay.chrome_drift);
+            assert!(replay.text_drift < 0.05, "text label size changed {} doc px across zoom", replay.text_drift);
+            assert_eq!(replay.hit_misses, 0, "the hit test missed the node at its painted corner");
+            assert_eq!(replay.outside_hits, 0, "the hit test found the node outside its painted edge");
+            assert!((replay.zoom.1 - replay.zoom.0).abs() < 1e-4,
+                "roundtrip zoom {} != {}", replay.zoom.1, replay.zoom.0);
+            assert!((replay.pan.1.0 - replay.pan.0.0).abs() < 1e-2 && (replay.pan.1.1 - replay.pan.0.1).abs() < 1e-2,
+                "roundtrip pan {:?} != {:?}", replay.pan.1, replay.pan.0);
+        }
+
+        // Raster handoff: a blend mode routes painting through the raster
+        // preview, so cached tiles are stretched during the gesture and
+        // replaced by sharp tiles at dpr*zoom after the debounce.
+        // A blend mode routes painting through the raster preview without an
+        // environment override, so the settle handoff is exercised in-process.
+        view.update(cx, |view, cx| {
+            let mut blended = Node::rect(260.0, 180.0, 60.0, 40.0);
+            blended.extra.insert("blendMode".into(), Value::String("multiply".into()));
+            view.history.document_mut().add(blended);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let document_before_raster = view.update(cx, |view, _| serde_json::to_value(view.history.document()).unwrap());
+        view.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        let executor = cx.update(|_, cx| cx.background_executor().clone());
+        executor.advance_clock(std::time::Duration::from_millis(300));
+        cx.run_until_parked();
+        let dpr = cx.update(|window, _| window.scale_factor());
+        let (key_zoom, key_matches, scale, zoom, tiles) = view.update(cx, |view, _| {
+            let key = view.raster_key.borrow().clone().expect("raster key after paint");
+            let set = view.raster_tiles.borrow();
+            let set = set.as_ref().expect("tiles installed");
+            (f32::from_bits(key.zoom), key == set.key, set.scale, view.zoom, set.tiles.len())
+        });
+        eprintln!("raster settle: dpr {dpr}, zoom {zoom:.6}, key zoom {key_zoom:.6}, scale {scale:.6}, tiles {tiles}, key matches {key_matches}");
+        assert!(key_matches, "installed tiles belong to the current camera");
+        assert!((key_zoom - zoom).abs() < 1e-5, "raster key zoom {key_zoom} != camera {zoom}");
+        assert!((scale - dpr * zoom).abs() < 1e-3, "settled tile scale {scale} != dpr*zoom {}", dpr * zoom);
+
+        let anchor = point(origin.x + px(77.5), origin.y + px(45.25));
+        let pan_before = view.update(cx, |view, _| (f32::from(view.pan.x), f32::from(view.pan.y)));
+        cx.simulate_event(gpui::ScrollWheelEvent {
+            position: anchor,
+            delta: gpui::ScrollDelta::Pixels(point(px(0.0), px(-4.0))),
+            modifiers: gpui::Modifiers { control: true, ..Default::default() },
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        let (stretch, pan_mid) = view.update(cx, |view, _| {
+            let set = view.raster_tiles.borrow();
+            let set = set.as_ref().unwrap();
+            (dpr * view.zoom / set.scale, (f32::from(view.pan.x), f32::from(view.pan.y)))
+        });
+        let executor = cx.update(|_, cx| cx.background_executor().clone());
+        executor.advance_clock(std::time::Duration::from_millis(300));
+        cx.run_until_parked();
+        let (sharp, settled_scale, settled_zoom, pending, pan_after) = view.update(cx, |view, _| {
+            let key = view.raster_key.borrow().clone().unwrap();
+            let set = view.raster_tiles.borrow();
+            let set = set.as_ref().unwrap();
+            (key == set.key, set.scale, view.zoom,
+             view.raster_pending.borrow().pending.is_none(),
+             (f32::from(view.pan.x), f32::from(view.pan.y)))
+        });
+        eprintln!("raster handoff: stretch {stretch:.4}, sharp {sharp}, scale {settled_scale:.6}, dpr*zoom {:.6}, pending released {pending}, pan {:?} -> {:?}", dpr * settled_zoom, pan_before, pan_after);
+        assert!((stretch - 1.0).abs() > 1e-4, "the gesture frame should show stretched tiles");
+        assert!(sharp, "the settled tiles must match the camera key");
+        assert!((settled_scale - dpr * settled_zoom).abs() < 1e-3, "settled scale {settled_scale} != dpr*zoom {}", dpr * settled_zoom);
+        assert!(pending, "the render reservation is released");
+        assert_ne!(pan_before, pan_mid, "the anchored zoom step must move the page origin");
+        assert_eq!(pan_mid, pan_after, "the raster handoff must not move the page origin");
+
+        let document_end = view.update(cx, |view, _| serde_json::to_value(view.history.document()).unwrap());
+        assert_eq!(document_before_raster, document_end, "zooming must not mutate the document");
+    }
+
+    #[test]
+    fn zoom_anchor_drift_stays_sub_pixel_across_a_long_sequence() {
+        let origin = (13.0, 27.0);
+        let position = (640.5, 360.25);
+        let (mut zoom, mut pan) = (1.0, (0.0, 0.0));
+        for step in 0..200 {
+            let factor = if step % 3 == 0 { 0.9 } else { 1.1 };
+            let before = ((position.0 - origin.0 - pan.0) / zoom,
+                (position.1 - origin.1 - pan.1) / zoom);
+            let (next_zoom, next_pan) = zoom_around(zoom, pan, position, origin, factor);
+            let after = ((position.0 - origin.0 - next_pan.0) / next_zoom,
+                (position.1 - origin.1 - next_pan.1) / next_zoom);
+            assert!((before.0 - after.0).abs() < 0.01, "step {step}: {before:?} vs {after:?}");
+            assert!((before.1 - after.1).abs() < 0.01, "step {step}: {before:?} vs {after:?}");
+            zoom = next_zoom;
+            pan = next_pan;
+        }
     }
 }

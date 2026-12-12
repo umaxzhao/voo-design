@@ -55,6 +55,71 @@ export function isVooTrialModel(modelId) {
 /** Default VOO Cloud models applied automatically after signing into VOO Cloud. */
 export const VOO_CLOUD_DEFAULT_LLM_MODEL_ID = VOO_TRIAL_MODEL_ID;
 export const VOO_CLOUD_DEFAULT_AGENT_MODEL = `${PROVIDER_ID.CREDITS}::${VOO_CLOUD_DEFAULT_LLM_MODEL_ID}`;
+
+/** The next VOO Cloud text model, used only when the catalog actually offers it. */
+export const VOO_CLOUD_PREFERRED_LLM_MODEL_ID = "gpt-6.3-astra";
+
+function bareCloudModelId(id) {
+  return String(id ?? "").replace(/^credits::/i, "");
+}
+
+/**
+ * Resolve the VOO Cloud text model without inventing availability.
+ *
+ * A stored VOO Cloud choice always wins, even when the catalog no longer
+ * offers it: silently routing an explicit selection to another model would
+ * run something the user did not pick. With a live catalog the preferred
+ * model is chosen only when it is present, otherwise the existing default is
+ * kept and `state` says the preference is unavailable. Without a catalog
+ * (offline) nothing is claimed about availability.
+ *
+ * @param {{ availableIds?: string[]|null, explicitModel?: string }} [options]
+ * @returns {{ modelId: string, state: "explicit"|"preferred"|"unavailable"|"offline", preferredModelId: string, preferredAvailable: boolean|null }}
+ */
+export function resolveVooCloudModelPreference({ availableIds, explicitModel } = {}) {
+  const explicit = bareCloudModelId(explicitModel);
+  const ids = Array.isArray(availableIds)
+    ? new Set(availableIds.map(bareCloudModelId))
+    : null;
+  const preferredAvailable = ids
+    ? ids.has(VOO_CLOUD_PREFERRED_LLM_MODEL_ID)
+    : null;
+  const isExplicit =
+    Boolean(explicit) &&
+    String(explicitModel).startsWith(`${PROVIDER_ID.CREDITS}::`) &&
+    explicit !== VOO_CLOUD_DEFAULT_LLM_MODEL_ID &&
+    !RETIRED_VOO_CLOUD_AGENT_MODELS.includes(
+      `${PROVIDER_ID.CREDITS}::${explicit}`,
+    );
+  const base = {
+    preferredModelId: VOO_CLOUD_PREFERRED_LLM_MODEL_ID,
+    preferredAvailable,
+  };
+  if (isExplicit) return { ...base, modelId: explicit, state: "explicit" };
+  if (!ids) {
+    return { ...base, modelId: VOO_CLOUD_DEFAULT_LLM_MODEL_ID, state: "offline" };
+  }
+  if (preferredAvailable) {
+    return {
+      ...base,
+      modelId: VOO_CLOUD_PREFERRED_LLM_MODEL_ID,
+      state: "preferred",
+    };
+  }
+  return {
+    ...base,
+    modelId: VOO_CLOUD_DEFAULT_LLM_MODEL_ID,
+    state: "unavailable",
+  };
+}
+
+/** The `credits::` route for the Cloud default the catalog currently justifies. */
+export function vooCloudDefaultAgentModel(availableModelIds) {
+  const { modelId } = resolveVooCloudModelPreference({
+    availableIds: availableModelIds,
+  });
+  return `${PROVIDER_ID.CREDITS}::${modelId}`;
+}
 /**
  * VOO Cloud agent ids that used to be the default and are no longer offered.
  *
@@ -67,8 +132,10 @@ export const RETIRED_VOO_CLOUD_AGENT_MODELS = Object.freeze([
   `${PROVIDER_ID.CREDITS}::deepseek-flash`,
 ]);
 
-export const VOO_CLOUD_DEFAULT_IMAGE_PROVIDER_ID = PROVIDER_ID.OPENAI;
-export const VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID = "gpt-image-2.5-sunburst";
+export const VOO_CLOUD_DEFAULT_IMAGE_PROVIDER_ID = PROVIDER_ID.GEMINI;
+export const VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID = "gemini-nano-banana-3";
+/** The image default this module used to write; a 302 route with it is a leftover. */
+export const RETIRED_VOO_CLOUD_IMAGE_MODEL_ID = "gpt-image-2.5-sunburst";
 export const VOO_CLOUD_DEFAULT_VIDEO_PROVIDER_ID = PROVIDER_ID.VOLCENGINE;
 export const VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID = "doubao-seedance-2-5-260628";
 
@@ -190,7 +257,8 @@ function shouldReplaceMediaProviderWithCloud(currentProviderId, currentModelId =
   // Heal legacy misrouted cloud defaults that sent OpenAI/Ark models to 302.AI.
   if (
     currentProviderId === DEFAULT_PROVIDER_ID &&
-    (currentModelId === VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID ||
+    (currentModelId === RETIRED_VOO_CLOUD_IMAGE_MODEL_ID ||
+      currentModelId === VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID ||
       currentModelId === VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID)
   ) {
     return true;
@@ -199,16 +267,24 @@ function shouldReplaceMediaProviderWithCloud(currentProviderId, currentModelId =
 }
 
 /**
- * Applies VOO Cloud default LLM (Test Model), Image (GPT Image 2.5
- * Sunburst via OpenAI), and Video (Volcengine Seedance 2.5 via Ark) settings
- * after signing in. Preserves explicit user overrides unless `force` is true.
+ * Applies VOO Cloud default LLM (Test Model or the preferred 6.3 Astra when
+ * offered), Image (Gemini Nano Banana 3 via Gemini), and Video (Volcengine
+ * Seedance 2.5 via Ark) settings after signing in. Preserves explicit user
+ * overrides unless `force` is true.
  */
-export async function applyAccountCloudDefaults({ force = false } = {}) {
+export async function applyAccountCloudDefaults({
+  force = false,
+  availableModelIds,
+} = {}) {
   const currentAgentModel = getActiveBotModel();
   if (force || shouldReplaceAgentModelWithCloud(currentAgentModel)) {
-    void setActiveBotModel(VOO_CLOUD_DEFAULT_AGENT_MODEL);
+    const { modelId } = resolveVooCloudModelPreference({
+      availableIds: availableModelIds,
+      explicitModel: currentAgentModel,
+    });
+    void setActiveBotModel(`${PROVIDER_ID.CREDITS}::${modelId}`);
     setSetting(AGENT_SETTING.LLM_PROVIDER_ID, PROVIDER_ID.CREDITS);
-    setSetting(AGENT_SETTING.LLM_MODEL_ID, VOO_CLOUD_DEFAULT_LLM_MODEL_ID);
+    setSetting(AGENT_SETTING.LLM_MODEL_ID, modelId);
     setSetting("voo.agent.llmProvider", "voo-cloud");
   }
 

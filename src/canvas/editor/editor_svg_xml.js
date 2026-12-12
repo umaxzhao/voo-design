@@ -15,7 +15,9 @@ export function escapeXml(value) {
 }
 
 export function number(value) {
-  return Number.isFinite(value) ? Math.round(value * 100) / 100 : 0;
+  // Sub-pixel geometry (rotation centres, transformed viewports, text anchors)
+  // must survive the export: two decimals visibly move pixels after a reopen.
+  return Number.isFinite(value) ? Math.round(value * 1e6) / 1e6 : 0;
 }
 
 export function svgNodeTransform(node) {

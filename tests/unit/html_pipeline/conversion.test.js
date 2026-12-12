@@ -65,6 +65,30 @@ it('imports UI flex and grid containers as nested native Auto Layout frames', ()
   });
 });
 
+it('adds the border width to Auto Layout padding so content keeps its CSS offset', () => {
+  const makeElement = (tagName, id, rect, css = {}, children = []) => ({
+    nodeType: 1, tagName, dataset: { vooId: id }, css: { opacity: '1', backgroundColor: 'transparent', ...css },
+    childNodes: children, children: children.filter((child) => child.nodeType === 1),
+    getAttribute: () => null, getBoundingClientRect: () => rect,
+  });
+  const child = makeElement('SPAN', 'label', { x: 17, y: 17, width: 60, height: 20 });
+  const panel = makeElement('SECTION', 'panel', { x: 0, y: 0, width: 320, height: 200 }, {
+    display: 'flex', flexDirection: 'column', padding: '16px',
+    paddingTop: '16px', paddingRight: '16px', paddingBottom: '16px', paddingLeft: '16px',
+    borderWidth: '1px', borderStyle: 'solid', borderColor: 'rgb(65, 72, 64)',
+  }, [child]);
+  child.parentElement = panel;
+  const doc = {
+    body: panel,
+    defaultView: { getComputedStyle: (element) => element.css },
+    createRange: () => ({ getClientRects: () => [], getBoundingClientRect: () => null }),
+  };
+  expect(htmlToNodes(doc).find((node) => node.key === 'panel')).toMatchObject({
+    strokeWidth: 1,
+    autoLayout: { padding: { top: 17, right: 17, bottom: 17, left: 17 } },
+  });
+});
+
 function fixture({ css = {}, children, rect = { x: 10.4, y: 20.6, width: 120.3, height: 40 }, textRect = { x: 14.2, y: 24.4, width: 80.2, height: 20 }, rects } = {}) {
   const element = (tagName, id, overrides = {}, childNodes = []) => ({
     nodeType: 1, tagName, dataset: { vooId: id },
@@ -546,4 +570,25 @@ it('preserves CSS transform rotation on vertical Swiss poster text and expands r
   expect(textNode).toMatchObject({ rotation: 90, boxWidth: 0 });
   expect(textNode.x + textNode.width / 2).toBeCloseTo(778, 0);
   expect(textNode.y + textNode.height / 2).toBeCloseTo(500, 0);
+});
+
+it('places SVG path points in document space like ellipses', () => {
+  const svg = {
+    nodeType: 1, tagName: 'SVG', dataset: { vooId: 'icon' }, parentElement: null,
+    css: { opacity: '1', backgroundColor: 'transparent', display: 'inline', visibility: 'visible', fill: 'none', stroke: 'none', strokeWidth: '0', color: 'white', fillOpacity: '1', strokeOpacity: '1' },
+    childNodes: [], children: [],
+    getAttribute: name => (name === 'viewBox' ? '0 0 10 10' : null),
+    getBoundingClientRect: () => ({ x: 100, y: 50, width: 20, height: 20 }),
+  };
+  const path = {
+    nodeType: 1, tagName: 'PATH', dataset: {}, parentElement: svg,
+    css: { opacity: '1', display: 'inline', visibility: 'visible', fill: 'rgb(255, 255, 255)', stroke: 'none', strokeWidth: '0', color: 'white', fillOpacity: '1', strokeOpacity: '1' },
+    childNodes: [], children: [],
+    getAttribute: name => (name === 'd' ? 'M 2 2 L 8 8' : null),
+    getBoundingClientRect: () => ({ x: 100, y: 50, width: 20, height: 20 }),
+  };
+  svg.childNodes = [path]; svg.children = [path];
+  const doc = { body: svg, defaultView: { getComputedStyle: el => el.css }, createRange: () => ({ getClientRects: () => [], getBoundingClientRect: () => null }) };
+  const node = htmlToNodes(doc).find(n => n.type === 'path');
+  expect(node.points.map(p => [p.x, p.y])).toEqual([[104, 54], [116, 66]]);
 });

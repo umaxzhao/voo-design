@@ -361,13 +361,13 @@ export function fitScale(stageWidth, stageHeight, docWidth, docHeight, { maxScal
 }
 
 /**
- * Figma-style wheel/pinch zoom: one exponential step per event, symmetric in
- * and out. Raw wheel deltas vary by device (a mouse notch is ~100-120px, a
- * trackpad tick ~20px); Figma zooms the same amount per event, so 16 events
- * always go 100% -> ~20%. `zoomAt`/`zoomCameraAt` apply the min/max clamp.
+ * Keep a full notch for line/page wheels and pixel deltas of 20 or more.
+ * Fractional pixel events use proportional log zoom, so a small reversal
+ * cannot displace artwork by a full notch.
  */
-export function wheelZoomFactor(deltaY) {
+export function wheelZoomFactor(deltaY, deltaMode = 0) {
   if (!Number.isFinite(deltaY) || deltaY === 0) return 1;
+  if (deltaMode === 0 && Math.abs(deltaY) < 20) return WHEEL_ZOOM_STEP ** (deltaY / 20);
   return deltaY < 0 ? 1 / WHEEL_ZOOM_STEP : WHEEL_ZOOM_STEP;
 }
 

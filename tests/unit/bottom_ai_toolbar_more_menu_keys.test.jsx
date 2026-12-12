@@ -36,6 +36,18 @@ vi.mock("react", async (original) => {
 vi.mock("../../src/canvas/use_i18n.js", () => ({
   useI18n: () => ({ t: (key) => key }),
 }));
+// The taskbar subscribes to the design store, and that hook's
+// use-sync-external-store shim needs a React dispatcher the partial React mock
+// above does not provide. Keep the real store state and actions, but evaluate
+// selectors directly so the component under test still sees real store data.
+vi.mock("../../src/store/design_store.js", async (importOriginal) => {
+  const actual = await importOriginal();
+  const useDesignStore = (selector) => selector(actual.useDesignStore.getState());
+  useDesignStore.getState = actual.useDesignStore.getState;
+  useDesignStore.setState = actual.useDesignStore.setState;
+  useDesignStore.subscribe = actual.useDesignStore.subscribe;
+  return { ...actual, useDesignStore };
+});
 
 vi.mock("../../src/canvas/components/editor_hooks/use_mobile_quickbar_portal.js", () => ({
   useMobileQuickbarPortal: () => null,

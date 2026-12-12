@@ -27,6 +27,7 @@ await withEditorBrowser(async ({ page }) => {
   const open = async () => {
     await page.getByTestId("titlebar-export").click();
     await dialog.waitFor();
+    await dialog.getByTestId("file-mode-export").click();
   };
   const start = () => dialog.getByRole("button", { name: "Export", exact: true }).click();
   const download = async () => {

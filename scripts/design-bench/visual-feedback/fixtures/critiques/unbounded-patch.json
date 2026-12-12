@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "revision": "{{REVISION}}",
+  "summary": "补丁夹带额外字段。",
+  "issues": [],
+  "edits": [
+    { "nodeId": "{{price}}", "tool": "mutate_layer_layout", "patch": { "x": 300, "src": "data:image/png;base64,AAAA" }, "reason": "移动价格。" }
+  ]
+}

@@ -42,14 +42,18 @@ export async function writeFsaFile(driver, name, bytes, options = {}) {
   if (!driver.dirHandle) throw new Error("No workspace directory chosen");
   if (!(await driver._verifyPermission(driver.dirHandle, true))) return { ok: false, error: "Permission denied" };
   const safeName = name.includes(".") ? name : `${name}.voo`;
-  const handle = await driver.dirHandle.getFileHandle(safeName, { create: true });
+  const folder = options.folder == null || options.folder === "" ? null : String(options.folder);
+  const dir = await driver._getProjectDir(folder, Boolean(folder));
+  if (!dir) return { ok: false, error: "folder_not_found" };
+  const handle = await dir.getFileHandle(safeName, { create: true });
   await writeFsaHandle(handle, bytes);
   const file = await handle.getFile();
+  const id = workspaceRelativeId(safeName, folder);
   const meta = { category: options.category || guessCategory(safeName), preview: options.preview || null };
-  driver._setMeta(safeName, meta);
-  driver._emitChange("create", safeName);
+  driver._setMeta(id, meta);
+  driver._emitChange("create", id);
   return {
-    ok: true, id: safeName, name: safeName, path: null,
+    ok: true, id, name: safeName, path: null, folder,
     extension: safeName.split(".").pop().toLowerCase(), size: file.size,
     updatedAt: file.lastModified, createdAt: file.lastModified,
     starred: false, trashed: false, trashedAt: null, ...meta,

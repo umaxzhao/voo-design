@@ -232,18 +232,22 @@ export function formatPrimitiveRoutingPrompt(classification) {
 
 const OPTIONAL_TOOL_GROUPS = Object.freeze([
   {
+    id: "model3d",
     pattern: /\b(?:3d|glb|gltf|mesh|hunyuan|forma|model3d)\b|(?:3D|三维|立体模型)/i,
     tools: new Set(["place_model3d", "generate_model3d"]),
   },
   {
+    id: "comments",
     pattern: /\b(?:comment|review note|annotation|feedback)\b|(?:评论|批注|留言)/i,
     tools: new Set(["list_comments", "add_comment", "reply_comment", "resolve_comment"]),
   },
   {
+    id: "paths",
     pattern: /\b(?:anchor|bezier|path node|boolean|union|subtract|intersect|exclude)\b|(?:锚点|贝塞尔|布尔|并集|差集|交集)/i,
     tools: new Set(["get_path_nodes", "edit_path_nodes", "boolean_combine"]),
   },
   {
+    id: "systems",
     pattern: /\b(?:variable|token|variant|component|instance|override|mode)\b|(?:变量|变体|组件库|实例|主题模式|设计系统)/i,
     tools: new Set([
       "create_variable_collection",
@@ -264,26 +268,106 @@ const OPTIONAL_TOOL_GROUPS = Object.freeze([
     ]),
   },
   {
+    id: "handoff",
     pattern: /\b(?:export|code|react|html|css|handoff|spec)\b|(?:导出|代码|交付)/i,
     tools: new Set(["export_code", "export_layers", "export_handoff"]),
   },
 ]);
 
+/** A tool name from either transport shape: API function schema or MCP tool. */
+export function toolSchemaName(tool) {
+  return tool?.function?.name ?? tool?.name ?? null;
+}
+
+/**
+ * A brief opts into task-scoped discovery only when it is one clear creation
+ * task. Edits, follow-ups, cancellations, several intents or a non-creation
+ * question stay ambiguous and recover the full eligible set.
+ */
+const CREATION_INTENT_RE =
+  /\b(?:design|create|build|make|draw|generate|add|place|insert|layout|render|export)\b|(?:设计|画|做|创建|生成|制作|添加|插入|放置|排版|渲染|导出)/i;
+const ACTION_VERB_RE =
+  /\b(?:design|create|build|make|draw|generate|add|place|insert|layout|render|export|edit|change|update|remove|delete|apply|set|adjust|fix|move|resize|rename)\b|(?:设计|画|做|创建|生成|制作|添加|插入|放置|排版|渲染|导出|修改|调整|删除|移除|应用|设置|移动|缩放|重命名|改)/gi;
+const FOLLOW_UP_RE =
+  /\b(?:again|also|then|now|next|continue|same|previous|last|this|that|it|them|those|these|instead|actually)\b|(?:再|继续|然后|接着|刚才|刚刚|这个|那个|它们|它|上面|之前|还是|改成|改为|调整|修改|优化)/i;
+const CANCEL_RE =
+  /\b(?:cancel|undo|never mind|stop|revert|discard)\b|(?:取消|撤销|算了|不要|停止|放弃|回退)/i;
+
+function countActionVerbs(text) {
+  const verbs = new Set();
+  for (const match of text.matchAll(ACTION_VERB_RE)) {
+    verbs.add(String(match[0]).toLowerCase());
+  }
+  return verbs.size;
+}
+
+/**
+ * Plans this turn's tool scope without touching permissions. `tools` is always
+ * a subset of the eligible input; `deniedTools` can only remove tools, never add
+ * one back. Ambiguous briefs recover to the full eligible set.
+ *
+ * @param {Array} tools eligible tool schemas (API function or MCP shape)
+ * @param {string} userText
+ * @param {{ deniedTools?: string[] }} [options]
+ */
+export function planToolSelection(tools = [], userText = "", options = {}) {
+  const eligible = Array.isArray(tools) ? tools.filter(Boolean) : [];
+  const denied = new Set(Array.isArray(options.deniedTools) ? options.deniedTools : []);
+  const text = String(userText ?? "");
+  const matchedGroups = OPTIONAL_TOOL_GROUPS.filter((group) => group.pattern.test(text));
+  const verbs = countActionVerbs(text);
+  const followUp = FOLLOW_UP_RE.test(text);
+  const cancellation = CANCEL_RE.test(text);
+  const creation = CREATION_INTENT_RE.test(text);
+
+  let scoped = false;
+  let reason = "not-a-task";
+  if (eligible.length > 12) {
+    if (cancellation) reason = "cancellation";
+    else if (matchedGroups.length > 1 || verbs > 1) reason = "multi-intent";
+    else if (followUp) reason = "follow-up";
+    else if (!creation) reason = "not-a-task";
+    else {
+      scoped = true;
+      reason = matchedGroups.length === 1 ? `scope:${matchedGroups[0].id}` : "scope:core";
+    }
+  } else {
+    reason = "small-toolset";
+  }
+
+  let selected = eligible;
+  if (scoped) {
+    const excluded = new Set();
+    for (const group of OPTIONAL_TOOL_GROUPS) {
+      if (!matchedGroups.includes(group)) {
+        for (const name of group.tools) excluded.add(name);
+      }
+    }
+    selected = excluded.size > 0 ? eligible.filter((tool) => !excluded.has(toolSchemaName(tool))) : eligible;
+  }
+  if (denied.size > 0) {
+    selected = selected.filter((tool) => !denied.has(toolSchemaName(tool)));
+  }
+
+  return {
+    tools: selected,
+    scoped,
+    recovered: eligible.length > 12 && !scoped,
+    reason,
+    matchedGroups: matchedGroups.map((group) => group.id),
+    eligibleCount: eligible.length,
+    selectedCount: selected.length,
+    deniedTools: [...denied],
+  };
+}
+
 /**
  * Trims specialized tool schemas that are irrelevant to the current user brief,
  * cutting per-turn input tokens by 35-50% without removing any core design tool.
+ * Ambiguous requests keep the full eligible set; see `planToolSelection`.
  */
-export function selectToolsForTurn(tools = [], userText = "") {
-  if (!Array.isArray(tools) || tools.length <= 12) return tools;
-  const text = String(userText ?? "");
-  const excluded = new Set();
-  for (const group of OPTIONAL_TOOL_GROUPS) {
-    if (!group.pattern.test(text)) {
-      for (const name of group.tools) excluded.add(name);
-    }
-  }
-  if (excluded.size === 0) return tools;
-  return tools.filter((tool) => !excluded.has(tool?.function?.name));
+export function selectToolsForTurn(tools = [], userText = "", options = {}) {
+  return planToolSelection(tools, userText, options).tools;
 }
 
 const STRAY_HELPER_FRAME_RE = /^(?:probe|scratch|temp|tmp|debug|test[\s_-]?frame)\b/i;

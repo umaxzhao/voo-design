@@ -5,7 +5,7 @@ import { CLI_BRIDGE_CHANNEL as C } from "../../src/shared/cli_bridge_protocol.js
 import { startEditorBrowserServer } from "./editor-browser-server.mjs";
 import { waitForStableEditor } from "./editor-readiness.mjs";
 
-const STARTUP_TIMEOUT_MS = 90_000;
+const STARTUP_TIMEOUT_MS = Number(process.env.VOO_E2E_STARTUP_TIMEOUT_MS) || 90_000;
 const BROWSER_TYPES = { chromium, firefox, webkit };
 
 /** Isolated real editor + private MCP relay; never changes the user's open document. */

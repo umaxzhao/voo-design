@@ -10,6 +10,7 @@ import { commitEditorDocument } from "../undo-action-contracts.js";
 import { ICONS } from "./html_pipeline/lucide.js";
 import { parseSvgToNodes } from "./svg_to_nodes.js";
 import { fromNodeLocal } from "../editor/scene_geometry.js";
+import { isLockedByGroup } from "../editor/scene_model.js";
 
 const strings = ["name", "fill", "stroke", "strokeAlign", "text", "fontFamily", "color", "d", "id", "backgroundColor"];
 const numbers = ["x", "y", "width", "height", "strokeWidth", "cornerRadius", "opacity", "fontSize", "lineHeight", "letterSpacing"];
@@ -68,6 +69,16 @@ export const BUILD_LAYOUT_SCHEMA = {
 
 function invalid(message) {
   throw Object.assign(new Error(`${TOOL_ERROR.INVALID_ARGS}: ${message}`), { code: TOOL_ERROR.INVALID_ARGS });
+}
+
+/** A parent target must still exist, stay unlocked and remain a frame/group. */
+function usableParent(editor, parentId) {
+  const parent = editor.getNode?.(parentId);
+  if (!parent) invalid(`parentId '${parentId}' was not found`);
+  const doc = editor.getDocument?.() ?? editor.getDoc?.();
+  if (parent.locked || isLockedByGroup(doc, parent)) invalid(`parentId '${parentId}' is locked`);
+  if (!(parent.kind === "group" || parent.type === "frame" || parent.isFrame || parent.frame || parent.containerType === "frame")) invalid("parentId must reference a frame or group");
+  return parent;
 }
 
 function validateAutoLayout(value, at) {
@@ -305,17 +316,46 @@ function restoreBuildContext(editor, context) {
 function* buildLayoutSteps(args = {}, editor = typeof window !== "undefined" ? window.__vooEditor : null) {
   validate(args);
   if (!editor) throw Object.assign(new Error(TOOL_ERROR.NO_EDITOR), { code: TOOL_ERROR.NO_EDITOR });
-  if (args.parentId) {
-    const parent = editor.getNode?.(args.parentId);
-    if (!parent) invalid(`parentId '${args.parentId}' was not found`);
-    if (!(parent.kind === "group" || parent.type === "frame" || parent.isFrame || parent.frame || parent.containerType === "frame")) invalid("parentId must reference a frame or group");
-  }
+  if (args.parentId) usableParent(editor, args.parentId);
   const release = acquireAuthoring(editor);
   const created = [];
   const restores = [];
   const readDocument = () => editor.getDocument?.() ?? editor.getDoc?.();
   const before = readDocument();
   const canRestoreDocument = before && typeof editor.setDoc === "function";
+  // Mutations are tracked per synchronous creation step. Anything that changes
+  // while the agent timeline awaits belongs to another actor and must survive
+  // a rollback, so only this build's own nodes and patches are reverted.
+  const tracked = { added: new Set(), original: new Map(), applied: new Map() };
+  function trackMutation(beforeDocument) {
+    const afterDocument = readDocument();
+    if (!afterDocument?.nodes) return;
+    const previous = new Map((beforeDocument?.nodes ?? []).map(node => [node.id, node]));
+    for (const node of afterDocument.nodes) {
+      if (!previous.has(node.id)) tracked.added.add(node.id);
+      else if (previous.get(node.id) !== node) {
+        if (!tracked.original.has(node.id)) tracked.original.set(node.id, previous.get(node.id));
+        tracked.applied.set(node.id, node);
+      }
+    }
+  }
+  function restoreTrackedDocument() {
+    if (!canRestoreDocument) return false;
+    const current = readDocument();
+    if (before.canvasId && current?.canvasId !== before.canvasId) return false;
+    if (!current?.nodes) return false;
+    const remove = new Set(tracked.added);
+    const nodes = [];
+    for (const node of current.nodes) {
+      if (remove.has(node.id)) continue;
+      const original = tracked.original.get(node.id);
+      // Keep a later concurrent edit; only revert the patch this build left.
+      nodes.push(original && tracked.applied.get(node.id) === node ? original : node);
+    }
+    if (nodes.length === current.nodes.length && nodes.every((node, index) => node === current.nodes[index])) return true;
+    editor.setDoc({ ...current, nodes }, { commit: false });
+    return true;
+  }
   const selectedGroup = editor.getSelectedGroup?.();
   const context = {
     ids: editor.getSelectedIds?.()?.slice(),
@@ -339,7 +379,17 @@ function* buildLayoutSteps(args = {}, editor = typeof window !== "undefined" ? w
         for (const node of nodes) {
           const { type, children } = node;
           yield node;
-          const id = createLayoutNode(editor, node, parentId);
+          // A parent may have been deleted or locked while the timeline waited.
+          if (parentId) usableParent(editor, parentId);
+          const previousDocument = readDocument();
+          let id;
+          try {
+            id = createLayoutNode(editor, node, parentId);
+          } catch (error) {
+            trackMutation(previousDocument);
+            throw error;
+          }
+          trackMutation(previousDocument);
           created.push({ id, name: node.name, type });
           yield { ...node, id };
           if (children?.length) yield* create(children, id);
@@ -366,8 +416,7 @@ function* buildLayoutSteps(args = {}, editor = typeof window !== "undefined" ? w
     // still fail mid-build. Never publish its partial nodes as a successful edit.
     if (canRestoreDocument && (!before.canvasId || readDocument()?.canvasId === before.canvasId)) {
       try {
-        editor.setDoc(before, { commit: false });
-        restoreBuildContext(editor, context);
+        if (restoreTrackedDocument()) restoreBuildContext(editor, context);
       } catch (rollbackError) {
         throw new AggregateError([error, rollbackError], "build-layout-rollback-failed");
       }

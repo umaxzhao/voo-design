@@ -32,7 +32,7 @@ function LayerAssetReload({
         className={retrying ? "animate-spin" : undefined}
       />
     </button>
-  return </EditorTooltip>;
+  </EditorTooltip>;
 }
 LayerAssetReload.propTypes = {
   assetKey: PropTypes.string.isRequired

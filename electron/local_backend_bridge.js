@@ -4,7 +4,8 @@
  */
 
 import { antigravityModelStatus } from "./antigravity_models.js";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
+import { spawnCli } from "./cli_spawn.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -95,9 +96,84 @@ const CLI_BINARY_CACHE_TTL_MS = 2000;
 const cliBinaryCache = new Map();
 let cachedLoginShellDirs = null;
 
+/**
+ * The official Codex desktop package ships its own app-server CLI, which is
+ * newer than an npm global install can be. Its location carries the package
+ * version, so it is resolved from package metadata instead of a fixed path.
+ */
+const WINDOWS_CODEX_PACKAGE_NAME = "OpenAI.Codex";
+const WINDOWS_CODEX_RELATIVE_PATHS = [
+  ["app", "resources", "codex.exe"],
+  ["resources", "codex.exe"],
+  ["codex.exe"],
+];
+const WINDOWS_CODEX_CACHE_TTL_MS = 60_000;
+let windowsCodexCache = { path: null, expiresAt: 0 };
+
 export function clearCliBinaryCache() {
   cliBinaryCache.clear();
   cachedLoginShellDirs = null;
+  windowsCodexCache = { path: null, expiresAt: 0 };
+}
+
+/**
+ * Resolves the official Codex CLI bundled with the Windows desktop package.
+ *
+ * `Get-AppxPackage` is the installed package metadata: it follows package
+ * updates and reports the real install location, including paths with spaces.
+ * Any failure (PowerShell missing, package absent, restricted WindowsApps,
+ * stale cache) simply returns null so the normal PATH search still runs.
+ *
+ * @param {{ platform?: string, execFile?: Function, fsImpl?: object, now?: () => number }} [options]
+ * @returns {string|null}
+ */
+export function findWindowsCodexExecutable(options = {}) {
+  const {
+    platform = process.platform,
+    execFile = execFileSync,
+    fsImpl = fs,
+    now = Date.now,
+  } = options;
+  if (platform !== "win32") return null;
+  const current = now();
+  if (windowsCodexCache.expiresAt > current) return windowsCodexCache.path;
+
+  let found = null;
+  try {
+    const script = [
+      "$ErrorActionPreference='SilentlyContinue'",
+      `$p = Get-AppxPackage -Name '${WINDOWS_CODEX_PACKAGE_NAME}' | Sort-Object Version -Descending | Select-Object -First 1`,
+      "if ($p -and $p.InstallLocation) { [Console]::Out.Write($p.InstallLocation) }",
+    ].join("; ");
+    const raw = execFile(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", script],
+      {
+        encoding: "utf8",
+        timeout: 2500,
+        stdio: ["ignore", "pipe", "ignore"],
+        windowsHide: true,
+      },
+    );
+    const installLocation = String(raw ?? "").trim();
+    if (installLocation) {
+      for (const parts of WINDOWS_CODEX_RELATIVE_PATHS) {
+        const candidate = path.join(installLocation, ...parts);
+        try {
+          if (fsImpl.statSync(candidate).isFile()) {
+            found = candidate;
+            break;
+          }
+        } catch {
+          // Try the next layout; the package may change its inner structure.
+        }
+      }
+    }
+  } catch {
+    // WindowsApps unavailable: keep PATH/npm discovery as the fallback.
+  }
+  windowsCodexCache = { path: found, expiresAt: current + WINDOWS_CODEX_CACHE_TTL_MS };
+  return found;
 }
 
 /** Reads custom npm global bin dirs from env or `~/.npmrc` (`prefix=...`). */
@@ -173,8 +249,30 @@ export function findCliBinary(names = [], options = {}) {
   const cached = cliBinaryCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.binPath;
 
-  const isWin = process.platform === "win32";
+  const isWin = (opts.platform ?? process.platform) === "win32";
   const userHome = env.HOME || os.homedir();
+  // Prefer the official bundled Codex CLI over an outdated npm shim. Only in
+  // production (no injected env): tests pass a synthetic environment and must
+  // not pick up the machine's real package. An injected package query is the
+  // explicit opt-in used by the discovery tests.
+  if (
+    isWin &&
+    binaryNames.includes("codex") &&
+    (!opts.env || typeof opts.execFileSyncImpl === "function")
+  ) {
+    const bundled = findWindowsCodexExecutable({
+      platform: opts.platform ?? process.platform,
+      execFile: opts.execFileSyncImpl,
+      fsImpl: opts.fsImpl,
+    });
+    if (bundled) {
+      cliBinaryCache.set(key, {
+        binPath: bundled,
+        expiresAt: Date.now() + CLI_BINARY_CACHE_TTL_MS,
+      });
+      return bundled;
+    }
+  }
   const shellDirs = opts.env ? [] : loginShellPathDirs(env);
   const searchDirs = [
     ...new Set([
@@ -464,17 +562,20 @@ export async function runCodexExec(bin, { prompt, model, cwd }) {
     "read-only",
     "--json",
     ...(model ? ["-m", model] : []),
-    prompt,
+    // The prompt goes over stdin: on Windows the `.cmd` shim runs through
+    // cmd.exe, and user text must never reach a command line.
+    "-",
   ];
 
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, args, {
+    const child = spawnCli(bin, args, {
       cwd,
       stdio: ["pipe", "pipe", "pipe"],
       env: { ...process.env, NO_COLOR: "1" },
     });
-    // Immediately close stdin so codex exec does not block on stdin pipe
-    child.stdin.end();
+    // `-` reads the prompt from stdin; closing it afterwards keeps codex from
+    // waiting on the pipe.
+    child.stdin.end(String(prompt ?? ""));
 
     let output = "";
     let errorOutput = "";
@@ -531,7 +632,7 @@ export async function runCodexMcpSession(bin, { prompt, model, cwd }) {
   const { createMcpClient, codexSessionArgs, textFromToolResult } =
     await import("../src/shared/mcp_client.js");
 
-  const child = spawn(bin, ["mcp-server"], {
+  const child = spawnCli(bin, ["mcp-server"], {
     cwd,
     stdio: ["pipe", "pipe", "pipe"],
     env: { ...process.env, NO_COLOR: "1" },

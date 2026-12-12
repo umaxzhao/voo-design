@@ -125,6 +125,8 @@ async function exerciseEditor(page, scenario) {
   await page.getByTestId("titlebar-export").click();
   const dialog = page.getByTestId("design-export-dialog");
   await dialog.waitFor();
+  await dialog.getByTestId("file-mode-export").click();
+  await dialog.getByRole("button", { name: /^PNG/ }).click();
   const downloadReady = page.waitForEvent("download", { timeout: 60_000 });
   await dialog.getByRole("button", { name: "Export", exact: true }).click();
   const download = await downloadReady;
@@ -137,7 +139,7 @@ async function exerciseEditor(page, scenario) {
   if (scenario === "no-file-system-access") {
     // The native picker is gone, so import must use the file-input fallback.
     const chooserReady = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: /^Import project file/ }).click();
+    await page.getByRole("button", { name: /^Open file/ }).click();
     const chooser = await chooserReady;
     await chooser.setFiles(join(ROOT, "tests/fixtures/roundtrip/layout-1.fig"));
     await page.waitForFunction(() => window.__vooEditor?.getDocument().nodes.some((node) => node.name === "Card"), null, { timeout: 60_000 });

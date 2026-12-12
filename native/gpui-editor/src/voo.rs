@@ -193,6 +193,42 @@ impl Project {
         self.save_with(&mut buffer)
     }
 
+    /// Write under the first free name in `directory`. The name is claimed
+    /// with an exclusive create, so a concurrent process can never be
+    /// overwritten and a failed write leaves no empty file behind.
+    pub fn save_new_in(&self, directory: &Path, stem: &str) -> Result<PathBuf, String> {
+        let mut buffer = HeaderBuffer::default();
+        self.encode_header_into(&mut buffer)?;
+        let header = buffer.bytes();
+        let header_length = u32::try_from(header.len()).map_err(|_| "voo header too large")?;
+        for index in 1..=10_000u32 {
+            let name = if index == 1 { format!("{stem}.voo") } else { format!("{stem} {index}.voo") };
+            let path = directory.join(name);
+            let mut file = match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(file) => file,
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(format!("{}: {error}", path.display())),
+            };
+            let write = (|| -> Result<(), String> {
+                let write_error = |error: std::io::Error| format!("{}: {error}", path.display());
+                file.write_all(MAGIC).map_err(write_error)?;
+                file.write_all(&header_length.to_le_bytes()).map_err(write_error)?;
+                file.write_all(header).map_err(write_error)?;
+                for asset in &self.assets {
+                    file.write_all(&asset.bytes).map_err(write_error)?;
+                }
+                file.flush().map_err(write_error)
+            })();
+            if let Err(error) = write {
+                drop(file);
+                let _ = fs::remove_file(&path);
+                return Err(error);
+            }
+            return Ok(path);
+        }
+        Err(format!("{}: too many \"{stem}\" files", directory.display()))
+    }
+
     /// Save reusing `buffer` for the header serialization.
     pub fn save_with(&self, buffer: &mut HeaderBuffer) -> Result<(), String> {
         self.encode_header_into(buffer)?;
@@ -311,6 +347,26 @@ mod tests {
         assert_eq!(project.document.height, 900.0);
         assert_eq!(project.document.nodes.len(), 75);
         assert_eq!(project.assets.len(), 1);
+    }
+
+    #[test]
+    fn new_files_claim_free_names_and_never_replace_an_existing_file() {
+        let directory = std::env::temp_dir().join(format!("voo-new-files-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&directory);
+        fs::create_dir_all(&directory).unwrap();
+        let mut document = Document::new(200.0, 100.0);
+        document.add(Node::rect(10.0, 10.0, 50.0, 50.0));
+        let project = Project { path: directory.join("unused.voo"), document, assets: Vec::new() };
+        let first = project.save_new_in(&directory, "Untitled").unwrap();
+        let second = project.save_new_in(&directory, "Untitled").unwrap();
+        assert_eq!(first.file_name().unwrap(), "Untitled.voo");
+        assert_eq!(second.file_name().unwrap(), "Untitled 2.voo");
+        assert_eq!(Project::open(&first).unwrap().document.nodes.len(), 1);
+        // A missing directory is a clean error and leaves nothing behind.
+        let missing = directory.join("missing");
+        assert!(project.save_new_in(&missing, "Untitled").is_err());
+        assert!(!missing.exists());
+        let _ = fs::remove_dir_all(&directory);
     }
 
     #[test]

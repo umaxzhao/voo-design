@@ -182,7 +182,14 @@ export async function assembleStoryboardMp4({
       code: "STORYBOARD_DRAW_FRAME_REQUIRED",
     });
   }
-  if (!shots.some((shot) => shot?.videoAsset?.url)) {
+  const hasVisual = shots.some(
+    (shot) =>
+      shot?.videoAsset?.url ||
+      shot?.thumbnail ||
+      shot?.animation ||
+      (Array.isArray(shot?.animationTracks) && shot.animationTracks.length > 0),
+  );
+  if (!hasVisual) {
     throw Object.assign(new Error("STORYBOARD_NO_VISUAL"), {
       code: "STORYBOARD_NO_VISUAL",
     });

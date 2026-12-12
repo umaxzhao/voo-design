@@ -221,7 +221,7 @@ describe("cli agent path gets the same tool list", () => {
     expect(isCliAgentModel("codex:gpt-6-astra")).toBe(true);
   });
 
-  it("exposes the full canvas tool registry even when the caller forgets tools", async () => {
+  it("keeps a structured text step tool-free when the caller passes no tools", async () => {
     const advanced = [];
     setBridge({
       advance: async (opts) => {
@@ -233,28 +233,39 @@ describe("cli agent path gets the same tool list", () => {
 
     const step = await streamCliStep({
       config: { model: "codex:gpt-6-astra" },
-      messages: [{ role: "user", content: "inspect the canvas" }],
+      messages: [{ role: "user", content: "write the directions JSON" }],
       tools: undefined,
       signal: new AbortController().signal,
     });
 
     expect(step.toolCalls).toEqual([]);
     expect(advanced.length).toBe(1);
+    // The HTML pipeline's structured text steps must not inherit the canvas
+    // tool surface: the native session would switch to tool-first MCP mode.
+    expect(advanced[0].tools).toEqual([]);
+  });
+
+  it("forwards the full canvas tool registry from the canvas loop", async () => {
+    const advanced = [];
+    setBridge({
+      advance: async (opts) => {
+        advanced.push(opts);
+        return { ok: true, threadId: opts.threadId, done: true, text: "Done." };
+      },
+      cancel: vi.fn().mockResolvedValue({ ok: true }),
+    });
+
+    await streamCliStep({
+      config: { model: "codex:gpt-6-astra" },
+      messages: [{ role: "user", content: "inspect the canvas" }],
+      tools: CANVAS_TOOL_SCHEMAS,
+      signal: new AbortController().signal,
+    });
+
+    expect(advanced[0].tools).toBe(CANVAS_TOOL_SCHEMAS);
     const forwarded = advanced[0].tools.map((schema) => schema.function.name);
     expect(forwarded).toContain("inspect_layer_tree");
     expect(forwarded).toContain("create_shape");
-    expect(forwarded).toContain("mutate_layer_layout");
-    expect(forwarded).toContain("mutate_layer_style");
-    expect(forwarded).toContain("mutate_layer_text");
     expect(forwarded).toContain("mutate_auto_layout");
-    expect(forwarded).toContain("batch_mutate_layers");
-    expect(forwarded).toContain("delete_layers");
-    expect(forwarded).toContain("duplicate_layer");
-    expect(forwarded).toContain("select_layers");
-    expect(forwarded).toContain("group_layers");
-    expect(forwarded).toContain("reorder_layer");
-    expect(forwarded).toContain("rename_layer");
-    expect(forwarded).toContain("generate_image");
-    expect(forwarded).toContain("describe_selection");
   });
 });

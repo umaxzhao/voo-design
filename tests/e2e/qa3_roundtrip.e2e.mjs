@@ -39,9 +39,9 @@ await withEditorBrowser(async ({ page, origin, errors }) => {
     console.log(`STEP ${name}`);
   };
   await page.goto(`${origin}/?voo-test=1`);
-  await page.getByRole('button', { name: 'New', exact: true }).waitFor();
+  await page.getByTestId('editor-top-bar').getByRole('button', { name: 'New File', exact: true }).waitFor();
   await screenshot('01-open');
-  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByTestId('editor-top-bar').getByRole('button', { name: 'New File', exact: true }).click();
   await page.waitForFunction(() => !!window.__vooEditor);
   await page.getByTestId('design-editor').waitFor();
   await screenshot('02-new-document');
@@ -127,6 +127,10 @@ await withEditorBrowser(async ({ page, origin, errors }) => {
   const projectPath = `${shots}/roundtrip.voo`;
   await saved.saveAs(projectPath);
   await screenshot('07-save');
+  assert.equal(await page.evaluate(async () => {
+    const { useDesignStore } = await import('/src/store/design_store.js');
+    return useDesignStore.getState().isDirty;
+  }), false, 'Save must leave the document clean');
   await canvas.click({ position: { x: 10, y: 10 } });
   await page.keyboard.press('Control+a');
   await page.keyboard.press('Backspace');
@@ -134,9 +138,19 @@ await withEditorBrowser(async ({ page, origin, errors }) => {
   assert.deepEqual(await page.evaluate(() => window.__vooEditor.getDocument().nodes), initialNodes);
   page.on('dialog', dialog => dialog.accept());
   const chooserPromise = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Import project file (⌘O / Ctrl+O)', exact: true }).click();
+  await page.getByRole('button', { name: 'Open file (⌘O / Ctrl+O)', exact: true }).click();
   await (await chooserPromise).setFiles(projectPath);
-  await page.locator('.app-title-bar').getByRole('tab', { name: 'roundtrip', exact: true }).waitFor();
+  await page.evaluate(async () => {
+    window.__qa3Store = (await import('/src/store/design_store.js')).useDesignStore;
+  });
+  await page.waitForFunction(() => {
+    const state = window.__qa3Store.getState();
+    return state.fileName === 'roundtrip.voo' && state.isDirty === false && state.welcomeOpen === false;
+  });
+  // The title is set by an App effect after the store settles; poll it.
+  await page.waitForFunction(() => document.title.startsWith('roundtrip'), null, { timeout: 10000 });
+  assert.match(await page.title(), /^roundtrip\b/, 'Active document identity must be visible');
+  await page.getByRole('group', { name: 'Open projects' }).waitFor();
   await page.getByTestId('design-editor').waitFor();
   await page.waitForFunction(() => window.__vooEditor?.getDocument().nodes.some(n => n.name === 'Agent card') && document.querySelector('[data-open-guard]')?.getAttribute('data-open-guard') === 'off');
   const after = await page.evaluate(() => window.__vooEditor.serialise().nodes);

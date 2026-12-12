@@ -61,7 +61,7 @@ await withEditorBrowser(async ({ page }) => {
     assert.ok(archive && expected);
     await page.evaluate(() => { delete window.showOpenFilePicker; });
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"),
-      page.getByRole("button", { name: /^Import project file/ }).click()]);
+      page.getByRole("button", { name: /^Open file/ }).click()]);
     await chooser.setFiles({ name: "NestedFrames.zip", mimeType: "application/zip", buffer: archive });
     await page.waitForFunction(id => {
       const e = window.__vooEditor;

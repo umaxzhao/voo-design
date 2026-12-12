@@ -64,7 +64,7 @@ export default {
   "editor.instance.layout": "Layout",
   "editor.instance.fixed": "Fixed size",
   "editor.instance.fill": "Fullscreen",
-  "editor.exportGroup.artwork": "Images and design files",
+  "editor.exportGroup.artwork": "Images and documents",
   "editor.exportGroup.video": "Video",
   "editor.exportGroup.web": "Web",
   "editor.exportMoreFormats": "More formats…",

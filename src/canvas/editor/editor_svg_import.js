@@ -13,6 +13,7 @@ import {
   createPenNode,
   createRectNode,
   createTextNode,
+  DEFAULT_FONT_FAMILY,
   NODE_KIND,
 } from "./scene_model.js";
 import { createImageNode } from "./scene_doc_factory.js";
@@ -23,6 +24,7 @@ import { parseSvgPath } from "./editor_svg_parse.js";
 import {
   measureSvgTextWidth,
   calculateSvgTextAnchorOffset,
+  verticalTextTopOffset,
 } from "./editor_svg_text.js";
 import { VERTICAL_TEXT_RASTER_OFFSET, estimatedBaselineOffset } from "./text_baseline.js";
 import { parseLineHeight, parseTextDecoration } from "./text_fidelity.js";
@@ -1904,7 +1906,11 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       if (needsRuns && tspanRuns.length > 0) {
         // Runs flow from the previous one: x advances by its width, and dx/dy
         // shift the current position for this and every later run.
-        let cursorX = attrs.x !== undefined ? parseNum(attrs.x, 0) : 0;
+        const parentVertical = isVerticalWriting(
+          attrs["writing-mode"] ?? parseInlineStyle(attrs.style)["writing-mode"],
+        );
+        const verticalXOffset = parentVertical ? VERTICAL_TEXT_RASTER_OFFSET : 0;
+        let cursorX = (attrs.x !== undefined ? parseNum(attrs.x, 0) : 0) + verticalXOffset;
         let lastParagraph = null;
         let cursorY = attrs.y !== undefined ? parseNum(attrs.y, 0) : 0;
         for (const run of tspanRuns) {
@@ -1917,11 +1923,11 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           const tx = run.own.x !== undefined ? parseNum(run.own.x, 0) : cursorX;
           // A vertical-rl column shift is not an along-line advance, so it
           // must not move the flow cursor; keep the anchor for later columns.
-          const verticalAnchorX = attrs.x !== undefined ? parseNum(attrs.x, 0) : 0;
+          const verticalAnchorX = (attrs.x !== undefined ? parseNum(attrs.x, 0) : 0) + verticalXOffset;
           const ty = run.own.y !== undefined ? parseNum(run.own.y, 0) : cursorY;
           const tFontSize = parseNum(tStyle["font-size"] ?? tStyle.fontSize ?? tAttrs["font-size"] ?? tAttrs.fontSize, 16);
           const tFontFamily = tAttrs["font-family"] ?? tAttrs.fontFamily ?? tStyle["font-family"] ?? tStyle.fontFamily;
-          const cleanTFontFamily = tFontFamily ? tFontFamily.replace(/['"]/g, "").trim() : "sans-serif";
+          const cleanTFontFamily = tFontFamily ? tFontFamily.replace(/['"]/g, "").trim() : DEFAULT_FONT_FAMILY;
           const rawTFontWeight = tAttrs["font-weight"] ?? tAttrs.fontWeight ?? tStyle["font-weight"] ?? tStyle.fontWeight;
           const tFontWeight = normalizeSvgFontWeight(rawTFontWeight);
           const tFontStyle = tAttrs["font-style"] ?? tAttrs.fontStyle ?? tStyle["font-style"] ?? tStyle.fontStyle;
@@ -2003,10 +2009,18 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             cursorX = tx + prefix;
             continue;
           }
-          const anchorOffsetX = calculateSvgTextAnchorOffset(textAnchor, adjustedWidth);
-
           const tDominant = tAttrs.dominantBaseline ?? tAttrs["dominant-baseline"] ?? tStyle.dominantBaseline ?? tStyle["dominant-baseline"];
-          const tpt = applyTransformToPoint(tx + anchorOffsetX, ty - baselineTopOffset(tDominant, tFontSize), matrix);
+          const tVertical = isVerticalWriting(
+            tAttrs["writing-mode"] ?? tStyle["writing-mode"] ?? attrs["writing-mode"] ?? parseInlineStyle(attrs.style)["writing-mode"],
+          );
+          const nodeWidth = Math.ceil(Math.round(adjustedWidth * 1000) / 1000);
+          // Anchor the box the editor actually paints: its width is rounded up.
+          const anchorOffsetX = calculateSvgTextAnchorOffset(textAnchor, tVertical ? adjustedWidth : nodeWidth);
+          const tpt = applyTransformToPoint(
+            tx + anchorOffsetX,
+            ty - (tVertical ? verticalTextTopOffset(tFontSize) : baselineTopOffset(tDominant, tFontSize)),
+            matrix,
+          );
           const textNode = createTextNode({
             x: tpt.x,
             y: tpt.y,
@@ -2014,7 +2028,6 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             fontSize: tFontSize,
             fill: tPaint.fill !== "transparent" && tPaint.fill !== "none" ? tPaint.fill : "#000000",
           });
-          const nodeWidth = Math.ceil(Math.round(adjustedWidth * 1000) / 1000);
           textNode.width = nodeWidth;
           textNode.height = Math.ceil(tFontSize * 1.25);
           if (tFontFamily) textNode.fontFamily = cleanTFontFamily;
@@ -2123,7 +2136,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       const style = parseInlineStyle(attrs.style);
       const fontSize = parseNum(attrs["font-size"] ?? attrs.fontSize ?? style["font-size"] ?? style.fontSize, 16);
       const fontFamily = attrs["font-family"] ?? attrs.fontFamily ?? style["font-family"] ?? style.fontFamily;
-      const cleanFontFamily = fontFamily ? fontFamily.replace(/['"]/g, "").trim() : "sans-serif";
+      const cleanFontFamily = fontFamily ? fontFamily.replace(/['"]/g, "").trim() : DEFAULT_FONT_FAMILY;
       const rawFontWeight = attrs["font-weight"] ?? attrs.fontWeight ?? style["font-weight"] ?? style.fontWeight;
       const fontWeight = normalizeSvgFontWeight(rawFontWeight);
       const fontStyle = attrs["font-style"] ?? attrs.fontStyle ?? style["font-style"] ?? style.fontStyle;
@@ -2137,11 +2150,20 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
         style.textanchor;
 
       const textWidth = measureSvgTextWidth(content, fontSize, cleanFontFamily, fontWeight, letterSpacing);
-      const anchorOffsetX = calculateSvgTextAnchorOffset(textAnchor, textWidth);
+      const vertical = isVerticalWriting(attrs["writing-mode"] ?? style["writing-mode"]);
+      const nodeWidth = Math.ceil(Math.round(textWidth * 1000) / 1000);
+      // Anchor the box the editor actually paints: its width is rounded up.
+      const anchorOffsetX = calculateSvgTextAnchorOffset(textAnchor, vertical ? textWidth : nodeWidth);
 
       // SVG y is a baseline; editor text positions are the top of the box.
+      // Vertical writing is the exception: y is the inline start (em-box top).
       const dominant = attrs.dominantBaseline ?? attrs["dominant-baseline"] ?? style.dominantBaseline ?? style["dominant-baseline"];
-      const pt = applyTransformToPoint(x + anchorOffsetX, y - baselineTopOffset(dominant, fontSize), matrix);
+      const topOffset = vertical ? verticalTextTopOffset(fontSize) : baselineTopOffset(dominant, fontSize);
+      const pt = applyTransformToPoint(
+        x + anchorOffsetX + (vertical ? VERTICAL_TEXT_RASTER_OFFSET : 0),
+        y - topOffset,
+        matrix,
+      );
       const textNode = createTextNode({
         x: pt.x,
         y: pt.y,
@@ -2150,11 +2172,11 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
         fill: paint.fill !== "transparent" && paint.fill !== "none" ? paint.fill : "#000000",
       });
       // A vertical block is one column pitch wide and as tall as its ink.
-      if (attrs["writing-mode"] && isVerticalWriting(attrs["writing-mode"] ?? style["writing-mode"])) {
+      if (vertical) {
         textNode.width = Math.ceil(fontSize * 1.25);
         textNode.height = Math.ceil(Math.max(20, textWidth));
       } else {
-        textNode.width = Math.ceil(Math.round(textWidth * 1000) / 1000);
+        textNode.width = nodeWidth;
         textNode.height = Math.ceil(fontSize * 1.25);
       }
       if (fontFamily) textNode.fontFamily = cleanFontFamily;
@@ -2169,7 +2191,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       if (parseTextDecoration(attrs["text-decoration"] ?? style["text-decoration"]).underline) {
         textNode.underline = true;
       }
-      if (isVerticalWriting(attrs["writing-mode"] ?? style["writing-mode"])) {
+      if (vertical) {
         textNode.direction = "vertical";
       }
       textNode.opacity = paint.opacity;

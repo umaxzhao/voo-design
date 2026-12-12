@@ -8,6 +8,7 @@ import { CANVAS_TOOL_SCHEMAS } from "../../src/canvas/agent/canvas_tools.js";
 const EXCLUDED_TOOLS = new Set([
   "generate_image",
   "generate_image_web",
+  "generate_video",
   "update_plan",
   "get_plan",
 ]);

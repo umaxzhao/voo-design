@@ -1,7 +1,8 @@
 import { hasBlendModes } from "../editor/scene_model_core.js";
 import { needsSvgRaster } from "../editor/svg-raster-support.js";
 import { sceneVideoFormatSupported } from "../editor/scene-video-export.js";
-import { exportFilename } from "../editor/export_filename.js";
+import { replaceDocumentExtension } from "../store/save_formats.js";
+import { exportFilename, isSourceFormat } from "../editor/export_filename.js";
 import PropTypes from "prop-types";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -236,10 +237,16 @@ export default function EditorExportDialog({
   const [rasterHintOpen, setRasterHintOpen] = useState(false);
   const video = isVideo(format);
   const htmlProject = format === "zip";
-  const range = video || (htmlProject && exportRange === "slices") ? "frame" : exportRange;
+  const project = isSourceFormat(format);
+  const range = project || video || (htmlProject && exportRange === "slices") ? "frame" : exportRange;
   const availableVideo = VIDEO_FORMATS.filter(([id]) => sceneVideoFormatSupported(id));
-  const formatGroups = [
-    ["editor.exportGroup.artwork", FORMATS],
+  const formatGroups = project ? [
+    ["editor.saveProject", [
+      ["voo", "editor.saveVooFormat"], ["pen", "Pencil (.pen)"],
+      ...FORMATS.filter(([id]) => isSourceFormat(id)),
+    ]],
+  ] : [
+    ["editor.exportGroup.artwork", FORMATS.filter(([id]) => !isSourceFormat(id))],
     ["editor.exportGroup.video", availableVideo],
     ["editor.exportGroup.web", [["zip", "editor.exportHtmlProject"]]],
   ];
@@ -285,10 +292,25 @@ export default function EditorExportDialog({
         data-testid="design-export-dialog"
         className="ui-scroll flex max-h-full w-64 max-w-full flex-col gap-3 overflow-y-auto rounded-3xl bg-neutral-900 p-4 font-mono shadow-menu"
       >
-        <h2 id="design-export-title" className="text-xs text-neutral-200">
-          {t("editor.exportTitle")}
+        <h2 id="design-export-title" className="sr-only">
+          {t(project ? "editor.saveSource" : "editor.exportTitle")}
         </h2>
-        {onExportRange && !video && format !== "fig" ? (
+        <div role="group" aria-label={t("editor.fileAction")} className="flex shrink-0 gap-1 rounded-xl bg-neutral-950 p-1">
+          {[[true, "editor.saveSource", "voo"], [false, "editor.exportTitle", "png"]].map(([source, label, initial]) => (
+            <button
+              type="button"
+              key={label}
+              data-testid={source ? "file-mode-source" : "file-mode-export"}
+              aria-pressed={project === source}
+              disabled={busy}
+              onClick={() => { if (project !== source) onFormat(initial); }}
+              className={`min-h-8 flex-1 rounded-lg text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 [@media(pointer:coarse)]:min-h-[44px] ${project === source ? "bg-neutral-800 text-white" : "text-neutral-400 hover:text-white"}`}
+            >
+              {t(label)}
+            </button>
+          ))}
+        </div>
+        {onExportRange && !project && !video ? (
           <ExportRangeToggle
             range={range}
             onRange={onExportRange}
@@ -339,7 +361,7 @@ export default function EditorExportDialog({
               />
             </div>
           )}
-          {!video && !htmlProject && !["svg", "fig", "psd"].includes(format) && (
+          {!project && !video && !htmlProject && format !== "svg" && (
             <div className="flex gap-2" role="group" aria-label={t("editor.exportScale")}>
               {[1, 2, 3].map((value) => (
                 <button
@@ -371,13 +393,15 @@ export default function EditorExportDialog({
         ) : null}
         {range !== "slices" && (
           <p className="break-all text-[11px] text-neutral-300" aria-live="polite" data-testid="design-export-filename">
-            {exportFilename(exportName, format, scale)}
+            {project ? replaceDocumentExtension(exportName || "Untitled", "." + format) : exportFilename(exportName, format, scale)}
           </p>
         )}
-        <EditorExportSummary
-          dimensions={dimensions}
-          canChooseSaveLocation={canChooseSaveLocation}
-        />
+        {!project && (
+          <EditorExportSummary
+            dimensions={dimensions}
+            canChooseSaveLocation={canChooseSaveLocation}
+          />
+        )}
         {["png", "jpeg", "webp", "svg", "pdf"].includes(format) && (
           <label className="flex items-center gap-2 text-[11px] text-neutral-300">
             <input
@@ -446,13 +470,13 @@ export default function EditorExportDialog({
           </button>
           <button
             type="button"
-            disabled={busy || (video && !sceneVideoFormatSupported(format)) || (!dimensions && range !== "slices")}
+            disabled={busy || (video && !sceneVideoFormatSupported(format)) || (!project && !dimensions && range !== "slices")}
             onClick={() => onExport({ transparent: format !== "jpeg" && transparent })}
             className="min-h-8 [@media(pointer:coarse)]:min-h-[44px] flex-1 rounded-lg bg-white px-3 text-[11px] font-semibold text-black hover:bg-neutral-200 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
           >
             {range === "slices"
               ? t("editor.exportSlicesAction", { count: slicesCount })
-              : t("editor.export")}
+              : t(project ? "common.save" : "editor.export")}
           </button>
         </div>
       </div>

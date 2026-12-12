@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "revision": "{{REVISION}}",
+  "summary": "引用了不存在的图层。",
+  "issues": [
+    { "id": "VF-1", "nodeId": "{{unknown}}", "rule": "other", "severity": "warn", "message": "图层不存在。" }
+  ],
+  "edits": [
+    { "nodeId": "{{unknown}}", "tool": "mutate_layer_layout", "patch": { "x": 10 }, "reason": "移动不存在的图层。" }
+  ]
+}

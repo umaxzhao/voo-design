@@ -22,6 +22,7 @@ const button = (root, name) => root.getByRole("button", { name, exact: true });
 async function sampleExport(page, format, shape) {
   await page.getByTestId("titlebar-export").click();
   const dialog = page.getByTestId("design-export-dialog");
+  await dialog.getByTestId("file-mode-export").click();
   await dialog.getByRole("radio", { name: "Selected layers" }).click();
   await button(dialog, format === "PNG" ? "PNG (lossless)" : format).click();
   const [download] = await Promise.all([page.waitForEvent("download"), button(dialog, "Export").click()]);
@@ -73,6 +74,7 @@ await withEditorBrowser(async ({ page }) => {
   await capture(page, "empty");
   await page.getByTestId("titlebar-export").click();
   const dialog = page.getByTestId("design-export-dialog");
+  await dialog.getByTestId("file-mode-export").click();
   await dialog.waitFor();
   await capture(dialog, "export");
   assert.ok(await dialog.getByRole("radio", { name: "Selected layers" }).isDisabled());
@@ -203,6 +205,7 @@ await withEditorBrowser(async ({ page }) => {
   await capture(page, "narrow");
   await page.getByTestId("titlebar-export-menu-item").click();
   const dialog = page.getByTestId("design-export-dialog");
+  await dialog.getByTestId("file-mode-export").click();
   await dialog.waitFor();
   await button(dialog, "Cancel").click();
   await dialog.waitFor({ state: "hidden" });

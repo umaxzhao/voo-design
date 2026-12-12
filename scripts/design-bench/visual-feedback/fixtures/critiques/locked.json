@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "revision": "{{REVISION}}",
+  "summary": "尝试修改锁定页脚。",
+  "issues": [
+    { "id": "VF-1", "nodeId": "{{footer}}", "rule": "readability", "severity": "info", "message": "页脚偏淡。" }
+  ],
+  "edits": [
+    { "nodeId": "{{footer}}", "tool": "mutate_layer_text", "patch": { "text": "青禾 · 杭州 · 中国" }, "reason": "补充页脚。" }
+  ]
+}

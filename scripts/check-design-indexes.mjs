@@ -275,6 +275,17 @@ function pathKey(value) {
   return value.replace(/\\/g, "/").replace(/\/+/g, "/").replace(/^\/([A-Za-z]:)/, "$1");
 }
 
+/** fileURLToPath, but a POSIX-style URL stays readable on Windows. */
+function modulePath(moduleUrl) {
+  try {
+    return fileURLToPath(moduleUrl);
+  } catch {
+    // `file:///repo/...` has no drive letter, which Windows rejects as a
+    // non-absolute file URL; its pathname is still the path the caller meant.
+    return decodeURIComponent(new URL(moduleUrl).pathname);
+  }
+}
+
 /** Whether this module is the file node was asked to run. */
 export function isMainModule(entry = process.argv[1], moduleUrl = import.meta.url) {
   if (!entry) return false;
@@ -282,7 +293,7 @@ export function isMainModule(entry = process.argv[1], moduleUrl = import.meta.ur
   // when this module is read on POSIX (and the reverse for a leading slash).
   const absolute = /^(?:[A-Za-z]:[\\/]|[\\/])/.test(entry);
   const entryPath = absolute ? entry : resolve(entry);
-  return pathKey(entryPath) === pathKey(fileURLToPath(moduleUrl));
+  return pathKey(entryPath) === pathKey(modulePath(moduleUrl));
 }
 
 if (isMainModule()) {

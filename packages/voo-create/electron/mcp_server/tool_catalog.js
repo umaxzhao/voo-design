@@ -1,7 +1,7 @@
 const tools = [
   {
     "name": "build_layout",
-    "description": "Create a complete tree of up to 200 editable layers in one undoable batch. Supported types: frame, rect, ellipse, text, line, path (path requires SVG d data) and icon (Lucide icon name). For one poster, screen or composed page, make one top-level frame and put its artwork, vector paths, icons and text in that frame's children so the result moves as one composition; use type=text for editable copy. CONTAINERS ARE FRAMES, NEVER ROUNDED RECTS: build every card, panel, button, nav row, badge, list row and section band as type=frame (fill, cornerRadius and stroke live on the frame) and nest its text, icons and controls as children — never layer text or icons on top of a sibling rect. Nest sections inside the screen frame too, so the tree mirrors the real DOM and each component moves, clips and resizes as one unit. Prefer frame autoLayout (direction, gap, padding, alignItems) with child layoutWidth/layoutHeight fill or hug for those containers. Text defaults to auto sizing from its content; set textSizing:'fixed' only when a text layer should wrap to its width. Text lineHeight supports font-size multiplier (e.g. 1.5) or pixel values (e.g. 24). Use separate top-level nodes only when they should be independent. All x/y coordinates are absolute canvas coordinates, including children (parentId establishes ownership, not a coordinate offset). Frame autoLayout supports direction, wrapping, item/cross gaps, per-side padding, alignment, distribution, fixed/hug sizing and min/max. Child layoutWidth/layoutHeight accept fixed, hug or fill; layoutPosition accepts flow or absolute. Text is measured after its typography is applied. Lines run from (x,y) to (x+width,y+height). After creating a composition, call capture_canvas and inspect_layout before finishing. Returns {created:[{id,name,type}],count}. You may batch multiple tool calls in one step.",
+    "description": "Create a complete tree of up to 200 editable layers in one undoable batch. Supported types: frame, rect, ellipse, text, line, path (path requires SVG d data) and icon (Lucide icon name). For one poster, screen or composed page, make one top-level frame and put its artwork, vector paths, icons and text in that frame's children so the result moves as one composition; use type=text for editable copy. CONTAINERS ARE FRAMES, NEVER ROUNDED RECTS: build every card, panel, button, nav row, badge, list row and section band as type=frame (fill, cornerRadius and stroke live on the frame) and nest its text, icons and controls as children — never layer text or icons on top of a sibling rect. Nest sections inside the screen frame too, so the tree mirrors the real DOM and each component moves, clips and resizes as one unit. Prefer frame autoLayout (direction, gap, padding, alignItems) with child layoutWidth/layoutHeight fill or hug for those containers. Text defaults to auto sizing from its content; set textSizing:'fixed' only when a text layer should wrap to its width. Text lineHeight supports font-size multiplier (e.g. 1.5) or pixel values (e.g. 24). Use separate top-level nodes only when they should be independent. All x/y coordinates are absolute canvas coordinates, including children (parentId establishes ownership, not a coordinate offset). Frame autoLayout supports direction, wrapping, item/cross gaps, per-side padding, alignment, distribution, fixed/hug sizing and min/max. Child layoutWidth/layoutHeight accept fixed, hug or fill; layoutPosition accepts flow or absolute. A frame, rect, ellipse, text or icon may carry shadow:{enabled,color,blur,offsetX,offsetY,opacity}; opacity is 0–100. It is stored on the layer effect stack and renders as a drop shadow. Text is measured after its typography is applied. Lines run from (x,y) to (x+width,y+height). After creating a composition, call capture_canvas and inspect_layout before finishing. Returns {created:[{id,name,type}],count}. You may batch multiple tool calls in one step.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -56,6 +56,9 @@ const tools = [
               "type": "string"
             },
             "stroke": {
+              "type": "string"
+            },
+            "strokeAlign": {
               "type": "string"
             },
             "text": {
@@ -174,6 +177,22 @@ const tools = [
                 },
                 "opacity": {
                   "type": "number"
+                }
+              },
+              "additionalProperties": false
+            },
+            "propertyRefs": {
+              "type": "object",
+              "description": "Binds this layer to a component property. text names a text property, visible a boolean, instance an instance swap.",
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "visible": {
+                  "type": "string"
+                },
+                "instance": {
+                  "type": "string"
                 }
               },
               "additionalProperties": false
@@ -312,6 +331,10 @@ const tools = [
           "additionalProperties": false
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -341,6 +364,10 @@ const tools = [
           "description": "Optional target page or frame node ID to place elements into."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -349,6 +376,10 @@ const tools = [
     "inputSchema": {
       "type": "object",
       "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
     }
   },
   {
@@ -366,6 +397,10 @@ const tools = [
           "description": "Optional max traversal depth below the target (default 4)."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
     }
   },
   {
@@ -425,6 +460,10 @@ const tools = [
         "layerId",
         "patch"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1172,6 +1211,10 @@ const tools = [
         "layerId",
         "patch"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1294,6 +1337,10 @@ const tools = [
         "layerId",
         "patch"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1461,6 +1508,10 @@ const tools = [
         "layerId",
         "config"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1501,6 +1552,10 @@ const tools = [
       "required": [
         "mutations"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1547,6 +1602,10 @@ const tools = [
         "width",
         "height"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1565,6 +1624,10 @@ const tools = [
       "required": [
         "layerIds"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1580,6 +1643,10 @@ const tools = [
       "required": [
         "layerId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1612,6 +1679,10 @@ const tools = [
       "required": [
         "frameId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1630,6 +1701,10 @@ const tools = [
       "required": [
         "layerIds"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1655,6 +1730,10 @@ const tools = [
       "required": [
         "layerIds"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1685,6 +1764,10 @@ const tools = [
         "layerId",
         "position"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1704,6 +1787,10 @@ const tools = [
         "layerId",
         "name"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1723,6 +1810,10 @@ const tools = [
       "required": [
         "layerId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1755,6 +1846,10 @@ const tools = [
         "x",
         "y"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1773,6 +1868,10 @@ const tools = [
           "description": "Optional style type to list."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
     }
   },
   {
@@ -1811,6 +1910,10 @@ const tools = [
         "type",
         "name"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1841,6 +1944,10 @@ const tools = [
         "type",
         "styleId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1854,6 +1961,10 @@ const tools = [
           "description": "Optional collection filter."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
     }
   },
   {
@@ -1887,6 +1998,10 @@ const tools = [
         "variableId",
         "target"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1923,6 +2038,10 @@ const tools = [
       "required": [
         "d"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1957,6 +2076,10 @@ const tools = [
       "required": [
         "url"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -1974,6 +2097,10 @@ const tools = [
           "description": "Max width/height in pixels for the returned capture (default 1024)."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
     }
   },
   {
@@ -2008,6 +2135,38 @@ const tools = [
           "description": "Optional anchor frame ID to place adjacent to."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
+    }
+  },
+  {
+    "name": "set_instance_property",
+    "description": "Set one typed component property on an instance. Text properties update the bound text layer, boolean properties show or hide the bound layer, and the layout reflows.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "description": "Property name, for example Label."
+        },
+        "value": {
+          "description": "String, boolean, or instance id, matching the property type."
+        }
+      },
+      "required": [
+        "instanceId",
+        "name",
+        "value"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2078,6 +2237,10 @@ const tools = [
         "instanceId",
         "patch"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2093,6 +2256,10 @@ const tools = [
       "required": [
         "instanceId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2112,6 +2279,10 @@ const tools = [
         "instanceId",
         "componentId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2137,6 +2308,10 @@ const tools = [
         "sourceComponentId",
         "variantName"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2164,6 +2339,71 @@ const tools = [
         "sourceComponentId",
         "variants"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "update_component_layers",
+    "description": "Patch layers inside a main component, including a variant that is not on the page. Each patch merges onto the matching layer. Use this to give Hover, Pressed or Disabled variants their own fills, strokes and copy after the variants are created.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "componentId": {
+          "type": "string",
+          "description": "Main component that owns the layers."
+        },
+        "patches": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "layerId": {
+                "type": "string"
+              },
+              "patch": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "layerId",
+              "patch"
+            ]
+          }
+        },
+        "componentPropertyDefinitions": {
+          "type": "object",
+          "description": "Text, boolean and instance-swap properties for this component. Layers point at them with propertyRefs.",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "boolean",
+                  "instanceSwap",
+                  "variant"
+                ]
+              },
+              "defaultValue": {}
+            },
+            "required": [
+              "type"
+            ]
+          }
+        }
+      },
+      "required": [
+        "componentId"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2181,6 +2421,10 @@ const tools = [
           "description": "Variant group id."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
     }
   },
   {
@@ -2207,6 +2451,10 @@ const tools = [
         "sourceComponentId",
         "axes"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2222,6 +2470,10 @@ const tools = [
       "required": [
         "instanceId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
     }
   },
   {
@@ -2247,6 +2499,10 @@ const tools = [
       "required": [
         "instanceId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2285,6 +2541,10 @@ const tools = [
       "required": [
         "name"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2306,6 +2566,10 @@ const tools = [
         "collectionId",
         "name"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2343,6 +2607,10 @@ const tools = [
         "type",
         "name"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2363,6 +2631,10 @@ const tools = [
         "variableId",
         "value"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2387,6 +2659,10 @@ const tools = [
       "required": [
         "modeId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2413,6 +2689,10 @@ const tools = [
       "required": [
         "frameId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2429,6 +2709,10 @@ const tools = [
       "required": [
         "frameId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
     }
   },
   {
@@ -2458,6 +2742,10 @@ const tools = [
         "layerId",
         "componentName"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2489,6 +2777,10 @@ const tools = [
         "end",
         "style"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2505,6 +2797,10 @@ const tools = [
       "required": [
         "layerId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
     }
   },
   {
@@ -2617,6 +2913,10 @@ const tools = [
         "layerId",
         "ops"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2659,6 +2959,10 @@ const tools = [
         "layerIds",
         "align"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2692,6 +2996,10 @@ const tools = [
         "layerIds",
         "axis"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2752,6 +3060,10 @@ const tools = [
         "width",
         "height"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2768,6 +3080,10 @@ const tools = [
       "required": [
         "groupId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2785,6 +3101,10 @@ const tools = [
           "description": "Optional layer kind (rect, text, image, group, frame, ...)."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
     }
   },
   {
@@ -2799,6 +3119,10 @@ const tools = [
           "description": "Optional number of undo steps (default 1)."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2813,6 +3137,10 @@ const tools = [
           "description": "Optional number of redo steps (default 1)."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2842,6 +3170,10 @@ const tools = [
       "required": [
         "operation"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2884,6 +3216,10 @@ const tools = [
           "description": "Remove all constraints from the layers instead of setting them."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2908,6 +3244,10 @@ const tools = [
           "description": "Return the full data URL instead of a short preview."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
     }
   },
   {
@@ -2937,6 +3277,10 @@ const tools = [
           "default": false
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2958,6 +3302,10 @@ const tools = [
         "width",
         "height"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -2971,6 +3319,10 @@ const tools = [
           "description": "Optional layer id to review only that subtree."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
     }
   },
   {
@@ -3008,11 +3360,15 @@ const tools = [
           "description": "Code budget before truncation (default 48000)."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
     }
   },
   {
     "name": "generate_vector",
-    "description": "Generate original vector artwork (logo, emblem, icon, editorial illustration, mascot) for a prompt and place it on the canvas as crisp editable vector paths. Automatically uses Unlimited-SVG (via flat concept raster + Unlimited-SVG local vector model) when installed for studio-grade curves and clean layers, falling back to LLM SVG when unavailable. Returns {layerIds, groupId, width, height, method, warnings}.",
+    "description": "Generate original vector artwork (logo, emblem, icon, editorial illustration, mascot) for a prompt and place it on the canvas as crisp editable vector paths. Automatically uses Unlimited-SVG (via flat concept raster + Unlimited-SVG local vector model) when installed for studio-grade curves and clean layers, falling back to LLM SVG when unavailable. Qwen-SVG (experimental, opt-in) can be chosen explicitly. Returns {layerIds, groupId, width, height, method, warnings}.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3045,19 +3401,24 @@ const tools = [
           "enum": [
             "auto",
             "unlimited-svg",
+            "qwen-svg",
             "llm"
           ],
-          "description": "Vector generation engine: 'auto' (default, prefers Unlimited-SVG when installed), 'unlimited-svg', or 'llm'."
+          "description": "Vector generation engine: 'auto' (default, prefers Unlimited-SVG when installed), 'unlimited-svg', 'qwen-svg' (experimental local model), or 'llm'."
         }
       },
       "required": [
         "prompt"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
     "name": "vectorize_image",
-    "description": "Convert a raster layer to editable vector artwork. Local tracing is the default for flat logos, marks, icons or posters. Method rustorizer runs the local Rustorizer WASM vectorizer for smooth curves, circles and gradients. Explicit unlimited-svg sends the image to the configured multimodal SVG provider.",
+    "description": "Convert a raster layer to editable vector artwork. Local tracing is the default for flat logos, marks, icons or posters. Method rustorizer runs the local Rustorizer WASM vectorizer for smooth curves, circles and gradients. Explicit unlimited-svg sends the image to the configured multimodal SVG provider. mode=line traces stroke centerlines (text, icons, line art) and emits editable stroked paths instead of filled outlines.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3073,6 +3434,26 @@ const tools = [
             "unlimited-svg"
           ],
           "description": "Vectorization method (default local)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "fill",
+            "line"
+          ],
+          "description": "fill (default) traces closed filled outlines; line traces stroke centerlines for text, icons and line art. Line mode uses the local tracer."
+        },
+        "threshold": {
+          "type": "number",
+          "description": "Line mode ink luminance cutoff 0-255 (default 128); transparent sources use alpha instead."
+        },
+        "detail": {
+          "type": "number",
+          "description": "Line mode detail 1-10 (default 5); higher keeps more vertices and shorter strokes."
+        },
+        "strokeWidth": {
+          "type": "number",
+          "description": "Line mode stroke width in bitmap pixels (default 1)."
         },
         "colors": {
           "type": "number",
@@ -3105,6 +3486,10 @@ const tools = [
       "required": [
         "layerId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -3136,6 +3521,10 @@ const tools = [
         "operation",
         "layerId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -3164,6 +3553,10 @@ const tools = [
       "required": [
         "layerId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -3196,6 +3589,10 @@ const tools = [
       "required": [
         "query"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -3236,6 +3633,10 @@ const tools = [
       "required": [
         "icon"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -3248,6 +3649,10 @@ const tools = [
           "type": "boolean"
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
     }
   },
   {
@@ -3274,6 +3679,10 @@ const tools = [
         "y",
         "body"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -3296,6 +3705,10 @@ const tools = [
         "commentId",
         "body"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -3315,6 +3728,10 @@ const tools = [
         "commentId",
         "resolved"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -3330,6 +3747,10 @@ const tools = [
       "required": [
         "commentId"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -3382,6 +3803,467 @@ const tools = [
           "type": "string"
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "edit_model3d",
+    "description": "Edit a native model3d layer: rotation, camera, material, colour, exposure, environment, wireframe or scale. Pass keyframe to write one animatable property at a time instead of changing the base model.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "nodeId": {
+          "type": "string",
+          "description": "Existing model3d layer id."
+        },
+        "rotation": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          }
+        },
+        "camera": {
+          "type": "object",
+          "properties": {
+            "azimuth": {
+              "type": "number"
+            },
+            "elevation": {
+              "type": "number"
+            },
+            "distance": {
+              "type": "number"
+            },
+            "fov": {
+              "type": "number"
+            }
+          }
+        },
+        "color": {
+          "type": "string",
+          "description": "#rrggbb"
+        },
+        "metalness": {
+          "type": "number",
+          "description": "0..1"
+        },
+        "roughness": {
+          "type": "number",
+          "description": "0..1"
+        },
+        "exposure": {
+          "type": "number"
+        },
+        "environment": {
+          "type": "string",
+          "enum": [
+            "studio",
+            "neutral"
+          ]
+        },
+        "wireframe": {
+          "type": "boolean"
+        },
+        "scale": {
+          "type": "number"
+        },
+        "materialGraph": {
+          "type": "object",
+          "description": "Full material graph { nodes: [{ id, type, value?, op?, inputs? }], output }. Types: color, texture, metalness, roughness, exposure, environment, math (add|multiply|mix|clamp)."
+        },
+        "keyframe": {
+          "type": "object",
+          "description": "Optional Motion keyframe instead of a base-model edit.",
+          "properties": {
+            "property": {
+              "type": "string",
+              "description": "e.g. modelRotationY, cameraAzimuth, cameraFov, metalness"
+            },
+            "time": {
+              "type": "number",
+              "description": "Seconds on the document timeline."
+            },
+            "value": {
+              "type": "number",
+              "description": "Defaults to the current model value for model properties."
+            }
+          },
+          "required": [
+            "property",
+            "time"
+          ]
+        }
+      },
+      "required": [
+        "nodeId"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "storyboard_edit",
+    "description": "Edit the Storyboard that is currently open in the editor. Operations: read, add a shot (optionally with a video URL), split at a source time, trim in/out, move a shot, ripple delete, set a transition, set the subtitle window, set volume/mute/fades, change caption text, undo or redo, export. Returns the current shots, SRT and history availability. Use this when the user asks to change shots, order, trims, transitions, subtitles or clip audio; all edits use the Storyboard's own undo history. Planning: For a complex video brief, plan before generating: script, shot composition and reference assets first, then stills through the existing image tool only after separate image-cost approval, and stop for user approval before any clip generation. The user must choose the mode explicitly (llm_animation or video_model); never switch silently and never submit paid media in llm_animation. Target edits by stable shot id, aspect ratio, duration, references and continuity impact. After clips exist, compare each shot with the approved board and flag mismatches; receipts are evidence only, so never resubmit a shot automatically.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "read",
+            "add",
+            "split",
+            "trim",
+            "move",
+            "ripple_delete",
+            "transition",
+            "subtitle",
+            "audio",
+            "caption",
+            "undo",
+            "redo",
+            "export",
+            "plan",
+            "revise",
+            "postcheck"
+          ]
+        },
+        "index": {
+          "type": "integer",
+          "description": "Shot index (0-based)."
+        },
+        "time": {
+          "type": "number",
+          "description": "Source time for split, in seconds."
+        },
+        "inPoint": {
+          "type": "number"
+        },
+        "outPoint": {
+          "type": "number"
+        },
+        "from": {
+          "type": "integer"
+        },
+        "to": {
+          "type": "integer"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "none",
+            "dissolve"
+          ]
+        },
+        "duration": {
+          "type": "number"
+        },
+        "subtitleIn": {
+          "type": "number"
+        },
+        "subtitleOut": {
+          "type": "number"
+        },
+        "volume": {
+          "type": "number"
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "fadeIn": {
+          "type": "number"
+        },
+        "fadeOut": {
+          "type": "number"
+        },
+        "text": {
+          "type": "string"
+        },
+        "videoUrl": {
+          "type": "string",
+          "description": "For add: a playable video URL for the new shot."
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "target": {
+          "type": "string",
+          "description": "Stable shot id for a targeted edit; resolved to its current index."
+        },
+        "brief": {
+          "type": "string"
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": [
+            "16:9",
+            "9:16",
+            "1:1",
+            "4:3",
+            "21:9"
+          ]
+        },
+        "totalSeconds": {
+          "type": "number"
+        },
+        "style": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "llm_animation",
+            "video_model"
+          ]
+        },
+        "shots": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "continuity": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "plan": {
+          "type": "object"
+        },
+        "capabilities": {
+          "type": "object"
+        },
+        "observations": {
+          "type": "object"
+        },
+        "durationTolerance": {
+          "type": "number"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "framing": {
+          "type": "string"
+        },
+        "brand": {
+          "type": "string"
+        },
+        "motion": {
+          "type": "string"
+        },
+        "objects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "op"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "clip_edit",
+    "description": "Edit the Storyboard that is currently open in the editor. Operations: read, add a shot (optionally with a video URL), split at a source time, trim in/out, move a shot, ripple delete, set a transition, set the subtitle window, set volume/mute/fades, change caption text, undo or redo, export. Returns the current shots, SRT and history availability. Use this when the user asks to change shots, order, trims, transitions, subtitles or clip audio; all edits use the Storyboard's own undo history. Planning: For a complex video brief, plan before generating: script, shot composition and reference assets first, then stills through the existing image tool only after separate image-cost approval, and stop for user approval before any clip generation. The user must choose the mode explicitly (llm_animation or video_model); never switch silently and never submit paid media in llm_animation. Target edits by stable shot id, aspect ratio, duration, references and continuity impact. After clips exist, compare each shot with the approved board and flag mismatches; receipts are evidence only, so never resubmit a shot automatically. This is the clip-level alias of storyboard_edit; prefer storyboard_edit when both are available.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "read",
+            "add",
+            "split",
+            "trim",
+            "move",
+            "ripple_delete",
+            "transition",
+            "subtitle",
+            "audio",
+            "caption",
+            "undo",
+            "redo",
+            "export",
+            "plan",
+            "revise",
+            "postcheck"
+          ]
+        },
+        "index": {
+          "type": "integer",
+          "description": "Shot index (0-based)."
+        },
+        "time": {
+          "type": "number",
+          "description": "Source time for split, in seconds."
+        },
+        "inPoint": {
+          "type": "number"
+        },
+        "outPoint": {
+          "type": "number"
+        },
+        "from": {
+          "type": "integer"
+        },
+        "to": {
+          "type": "integer"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "none",
+            "dissolve"
+          ]
+        },
+        "duration": {
+          "type": "number"
+        },
+        "subtitleIn": {
+          "type": "number"
+        },
+        "subtitleOut": {
+          "type": "number"
+        },
+        "volume": {
+          "type": "number"
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "fadeIn": {
+          "type": "number"
+        },
+        "fadeOut": {
+          "type": "number"
+        },
+        "text": {
+          "type": "string"
+        },
+        "videoUrl": {
+          "type": "string",
+          "description": "For add: a playable video URL for the new shot."
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "target": {
+          "type": "string",
+          "description": "Stable shot id for a targeted edit; resolved to its current index."
+        },
+        "brief": {
+          "type": "string"
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": [
+            "16:9",
+            "9:16",
+            "1:1",
+            "4:3",
+            "21:9"
+          ]
+        },
+        "totalSeconds": {
+          "type": "number"
+        },
+        "style": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "llm_animation",
+            "video_model"
+          ]
+        },
+        "shots": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "continuity": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "plan": {
+          "type": "object"
+        },
+        "capabilities": {
+          "type": "object"
+        },
+        "observations": {
+          "type": "object"
+        },
+        "durationTolerance": {
+          "type": "number"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "framing": {
+          "type": "string"
+        },
+        "brand": {
+          "type": "string"
+        },
+        "motion": {
+          "type": "string"
+        },
+        "objects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "op"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
     }
   },
   {
@@ -3394,6 +4276,10 @@ const tools = [
           "type": "string"
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
     }
   },
   {
@@ -3402,6 +4288,10 @@ const tools = [
     "inputSchema": {
       "type": "object",
       "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
     }
   }
 ];

@@ -217,7 +217,7 @@ await withEditorBrowser(async ({ page }) => {
   await f.step("cold-reopen-retains-created-text-paths-frames-and-mask", async () => {
     assert.ok(archive && expected);
     await page.evaluate(() => { delete window.showOpenFilePicker; });
-    const importButton = page.getByRole("button", { name: /^Import project file/ });
+    const importButton = page.getByRole("button", { name: /^Open file/ });
     await importButton.waitFor({ state: "visible" });
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), importButton.click()]);
     await chooser.setFiles({ name: "ContinuousCreation.zip", mimeType: "application/zip", buffer: archive });

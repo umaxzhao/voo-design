@@ -1,5 +1,5 @@
 /** Fixed prompts shared by labeled runs; no external asset dependencies. */
-export const DESIGN_BENCH_TASKS = [
+const TASK_ROWS = [
   ['product-card', 'product card', 640, 720, 'Design a premium product card for the Arc wireless headphones, $249, rated 4.8 from 128 reviews. Include a product illustration, color selection and Add to bag action.'],
   ['login-form', 'login form', 1440, 1000, 'Design a sign-in screen for Northstar project management. Include email, password, Google sign-in, recovery link and a branded supporting panel.'],
   ['signup', 'signup', 1440, 1000, 'Design an account creation screen for Forma, a creative collaboration service. Include name, work email, password, terms and a clear primary action.'],
@@ -30,6 +30,38 @@ export const DESIGN_BENCH_TASKS = [
   ['portfolio-home', 'portfolio homepage', 1440, 1200, 'Design the portfolio homepage of independent brand and digital designer Nora Ellis in Copenhagen. Include compact navigation, an expressive introduction, availability for spring 2027, selected case studies for Aster skincare identity, Mono architecture website and Drift audio packaging with original graphic previews, a short approach statement, and a contact footer with hello@noraellis.studio.'],
   ['conference-page', 'conference event page', 1440, 1400, 'Design the event page for Form & Future 2027, a design conference in Amsterdam on May 20–21 at Westergas. Include navigation, a bold hero and Get tickets CTA, early bird price €249, speaker cards for Leah Kim on creative systems, Mateo Ruiz on typography and Aisha Cole on accessible products, a two-day agenda preview with times, venue details, sponsor wordmarks and a closing ticket CTA.'],
   ['form-wizard', 'multi-step form wizard', 1440, 1000, 'Design step 2 of 4 in the Launchpad workspace setup wizard for a new customer. Show progress for Company, Team, Preferences and Review, a Team details form with workspace name Cedar Studio, team size 11–25, department selection and three invite-by-email rows with role selectors, an invitation preview panel, Back and Continue actions, and a Save and finish later link.'],
-].map(([id, kind, w, h, prompt]) => ({ id, kind, prompt, frame: { w, h } }));
+];
+
+/** The high-end evaluation is gated on the served model: only a run confirmed
+ * as gpt-6.3-astra counts (see run.mjs `counts`). Its revision phase is a
+ * targeted edit followed by an undo round-trip check. */
+/** One bounded 6.3 pilot: the exact brief is preserved here and is the same
+ * text handed to the experiment worker for its paired replay. */
+const KEYBOARD_EDITORIAL = {
+  id: 'keyboard-editorial',
+  kind: 'editorial mechanical keyboard landing',
+  frame: { w: 1920, h: 1800 },
+  requiresModel: 'gpt-6.3-astra',
+  prompt: 'Design a high-end editorial product landing page for 「墨轴 MOZHOU」, a hand-finished Chinese mechanical keyboard studio in Suzhou, for its 68-key gasket-mount board 「山影 SHANYING」 priced ¥1,680. Art direction: restrained editorial luxury, warm rice-paper background, oversized Chinese serif display type, one deep ink accent, thin rules and generous margins. The keyboard must be an original vector illustration built from editable shapes and paths (case, 68-key cluster, switches, brass weight, coiled cable), never an external image. All copy in Simplified Chinese. Include: a slim masthead with wordmark 墨轴 / MOZHOU, 产品系列 and 购物袋; an oversized hero headline 山影 with a short deck and a quiet text link; the keyboard illustration with a caption and three spec ticks (68 键 / Gasket 结构 / 黄铜配重); a numbered editorial section 关于轴体 about the linear switch with a pull quote from the designer; a materials strip; a purchase panel with price ¥1,680, finish selector (墨黑 / 宣纸白), quantity and one primary CTA 加入购物袋; a press quote row from 《键盘工艺》 and 《界面》; and a footer with studio address 苏州市平江路 88 号 and opening hours 周二至周日 11:00–19:00. Beside the 1440px desktop page include a compact 390px mobile version of the same page with the same content reflowed into one column and a sticky purchase bar. Use Auto Layout so sections reflow, editable text and vector shapes only, and give every frame a meaningful name.',
+};
+
+const EDITORIAL_LANDING = {
+  id: 'editorial-landing',
+  kind: 'editorial product landing',
+  frame: { w: 1920, h: 1800 },
+  requiresModel: 'gpt-6.3-astra',
+  prompt: 'Design a high-end editorial product landing page for Aperture, a handmade 35mm film camera from a small Copenhagen studio, priced €1,480. Art direction: gallery-like restraint, oversized serif display type on warm paper, an asymmetric editorial grid, one deep ink accent and generous margins. The camera must be an original vector illustration built from editable shapes and paths (body, lens rings, viewfinder, film window), never an external image. Include a slim masthead with wordmark, collection and cart; an oversized hero headline with a short deck and a quiet text link; the camera illustration with a caption and three spec ticks; a numbered editorial section about the lens with a pull quote from the designer; a materials strip; a purchase panel with price, finish selector, quantity and one primary CTA; a press quote row; and a footer with studio address and opening hours. Beside the 1440px desktop page include a compact 390px mobile version of the same page with the same content reflowed into one column and a sticky purchase bar. Use Auto Layout so sections reflow, editable text and vector shapes only, and give every frame a meaningful name.',
+  revision: {
+    prompt: 'Revise only the primary purchase call to action: change its label to \'Reserve a table\' in both the desktop and mobile purchase panels. Keep every other node\'s position, size, color, text and hierarchy unchanged.',
+    expect: { addedText: 'Reserve a table' },
+    maxUndo: 30,
+  },
+};
+
+export const DESIGN_BENCH_TASKS = [
+  ...TASK_ROWS.map(([id, kind, w, h, prompt]) => ({ id, kind, prompt, frame: { w, h } })),
+  KEYBOARD_EDITORIAL,
+  EDITORIAL_LANDING,
+];
 export const TASKS = DESIGN_BENCH_TASKS;
 export default DESIGN_BENCH_TASKS;

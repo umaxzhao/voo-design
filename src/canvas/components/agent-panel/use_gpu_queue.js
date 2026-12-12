@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { getConnectedVooEngineEndpoint } from "../../../shared/voo_engine_client.js";
+import { resolveVooEngineEndpoint } from "../../../shared/voo_engine_client.js";
+import { isLoopbackUrl } from "../../../shared/local_transport.js";
+import { isPairedRemoteServerUrl } from "../../../shared/remote_server_client.js";
 
 const EMPTY = Object.freeze({ known: false, running: null, queued: [], memory: null });
 
@@ -17,8 +19,13 @@ export function useGpuQueue({ active, pollMs = DEFAULT_GPU_QUEUE_POLL_MS, endpoi
     }
     let cancelled = false;
     let timer = null;
+    // Resolved once per activation: the queue may only go to the bound engine
+    // (or the supported default when nothing is configured), never to an
+    // arbitrary host.
+    let base = endpoint || null;
     const tick = async () => {
-      const base = endpoint || getConnectedVooEngineEndpoint();
+      if (!base) base = await resolveVooEngineEndpoint({ timeoutMs: 1500 });
+      if (base && !isLoopbackUrl(base) && !isPairedRemoteServerUrl(base)) base = null;
       if (!base) {
         if (!cancelled) setState((prev) => ({ ...prev, known: false }));
       } else {

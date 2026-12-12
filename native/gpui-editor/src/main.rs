@@ -1,3 +1,4 @@
+mod autosave;
 mod boolean;
 mod document;
 mod psd;
@@ -520,6 +521,110 @@ fn run_history(input: &str, output: &str, steps: &[String]) -> Result<String, St
     Ok(format!("saved {output} ({} nodes)", history.document().nodes.len()))
 }
 
+/// Headless pathless-editor session used by the process-level autosave
+/// checks. It drives the same creation and draft functions as the editor, in
+/// a separate process: `preview:<id>:<key>=<value>`, `cancel`, `set:<id>:<key>=<value>`,
+/// `draft`, `hold`, `list`, `crash`, `recover`, `close`.
+fn run_autosave_session(steps: &[String]) -> Result<String, String> {
+    let mut document = document::Document::new(400.0, 300.0);
+    let id = document.add(document::Node::rect(20.0, 20.0, 100.0, 60.0));
+    document.nodes.iter_mut().find(|node| node.id == id).unwrap().id = "rect".into();
+    let mut assets: Vec<voo::Asset> = Vec::new();
+    let mut history = document::History::new(document);
+    let mut preview: Option<document::Document> = None;
+    let mut buffer = voo::HeaderBuffer::default();
+    // This session's own draft slot: one per open pathless document.
+    let mut untitled: Option<autosave::UntitledDraft> = None;
+    let mut outcome = String::from("none");
+    for step in steps {
+        if let Some(rest) = step.strip_prefix("preview:") {
+            let (target, pair) = rest.split_once(':').ok_or("preview steps are preview:<id>:<key>=<value>")?;
+            let (key, value) = pair.split_once('=').ok_or("preview steps are preview:<id>:<key>=<value>")?;
+            if preview.is_none() {
+                preview = Some(history.document().clone());
+            }
+            apply_node_property(history.document_mut(), target, key, value)?;
+        } else if step == "cancel" {
+            if let Some(snapshot) = preview.take() {
+                *history.document_mut() = snapshot;
+            }
+        } else if let Some(rest) = step.strip_prefix("set:") {
+            let (target, pair) = rest.split_once(':').ok_or("set steps are set:<id>:<key>=<value>")?;
+            let (key, value) = pair.split_once('=').ok_or("set steps are set:<id>:<key>=<value>")?;
+            history.commit(|document| apply_node_property(document, target, key, value))?;
+        } else if step == "draft" {
+            let draft = untitled.get_or_insert_with(autosave::UntitledDraft::start);
+            voo::write_draft_with(draft.source(), history.document(), &assets, &mut buffer)?;
+            outcome = format!("drafted {}", draft.source().display());
+        } else if step == "hold" {
+            // Stay alive (and keep the draft slot locked) until the test kills
+            // this process: stdin reaches EOF or the process dies.
+            let mut line = String::new();
+            let _ = std::io::stdin().read_line(&mut line);
+            outcome = String::from("held");
+        } else if step == "list" {
+            let sources: Vec<String> = autosave::recoverable().iter()
+                .map(|path| path.display().to_string()).collect();
+            outcome = format!("recoverable {} {sources:?}", sources.len());
+        } else if step == "crash" {
+            // A crash keeps the draft and never serializes a live preview.
+            if preview.take().is_some() {
+                return Err("crashed during a preview".into());
+            }
+            if history.can_undo() {
+                let draft = untitled.get_or_insert_with(autosave::UntitledDraft::start);
+                voo::write_draft_with(draft.source(), history.document(), &assets, &mut buffer)?;
+                return Err("crashed with a draft".into());
+            }
+            return Err("crashed with nothing".into());
+        } else if step == "recover" {
+            if let Some(source) = autosave::recoverable().into_iter().next() {
+                // Adopt the slot so it is not offered twice and is retired
+                // only once this recovered document is saved.
+                if let Some(draft) = autosave::UntitledDraft::adopt(source.clone()) {
+                    untitled = Some(draft);
+                }
+                if let Some(draft) = voo::read_draft(&source)? {
+                    history = document::History::new(draft.document);
+                    assets = draft.assets;
+                    outcome = format!("recovered {}", source.display());
+                }
+            }
+        } else if step == "close" {
+            // Closing during a preview keeps the committed document only.
+            if let Some(snapshot) = preview.take() {
+                *history.document_mut() = snapshot;
+            }
+            if history.can_undo() {
+                match autosave::save_new_document(
+                    history.document(), &assets, true, autosave::Gesture::Idle, "Untitled",
+                ) {
+                    Ok(Some(path)) => {
+                        // Retire only this document's draft.
+                        if let Some(draft) = &untitled {
+                            draft.retire();
+                        }
+                        recents::Recents::load().record(&path);
+                        outcome = format!("saved {}", path.display());
+                    }
+                    Ok(None) => outcome = String::from("none"),
+                    Err(error) => {
+                        // A failed write keeps recoverable data.
+                        let draft = untitled.get_or_insert_with(autosave::UntitledDraft::start);
+                        voo::write_draft_with(draft.source(), history.document(), &assets, &mut buffer)?;
+                        return Err(format!("failed {error}"));
+                    }
+                }
+            } else {
+                outcome = String::from("none");
+            }
+        } else {
+            return Err(format!("unknown autosave step {step:?}"));
+        }
+    }
+    Ok(outcome)
+}
+
 /// Combine layers with a boolean operation and save the result.
 fn run_boolean(input: &str, output: &str, operation: &str, targets: &str) -> Result<String, String> {
     let ids: std::collections::HashSet<String> = targets.split(',').map(str::to_owned).collect();
@@ -1002,6 +1107,12 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         };
         return match run_history(input, output, &args[4..]) {
+            Ok(message) => { println!("{message}"); ExitCode::SUCCESS }
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
+    if args.get(1).map(String::as_str) == Some("--autosave-session") {
+        return match run_autosave_session(&args[2..]) {
             Ok(message) => { println!("{message}"); ExitCode::SUCCESS }
             Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
         };

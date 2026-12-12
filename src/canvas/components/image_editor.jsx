@@ -1,7 +1,7 @@
 import { WORKSPACE_BACKGROUND } from "../editor/render_canvas_base.js";
 import { canvasContextReturnTarget, isCanvasContextMenuTarget } from "../editor/canvas_context_target.js";
 import { isFolderSelectionRow } from "../editor/layer_selection.js";
-import { exportTargetName } from "../editor/export_filename.js";
+import { exportTargetName, isSourceFormat } from "../editor/export_filename.js";
 import { patchForMultiResize } from "../editor/multi_selection_patch.js";
 import { EDITOR_BETA_ENABLED } from "../editor-beta-features.js";
 import {
@@ -97,7 +97,7 @@ import { useEditorShortcuts } from "../use_editor_shortcuts.js";
 import { copyImageToClipboard } from "../download.js";
 import { copySelectionAsPng } from "../editor/copy_selection_png.js";
 import { EDITOR_MEDIA_ACCEPT } from "./editor_import_files.js";
-import { useEditorDnd } from "./use_editor_dnd.js";
+import { isImageFillTargetShape, useEditorDnd } from "./use_editor_dnd.js";
 import { useI18n } from "../use_i18n.js";
 import { useDesignStore } from "../../store/design_store.js";
 import { useWorkspaceSkia } from "../use_skia_page.js";
@@ -690,27 +690,6 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
    */
   const autoMaskSupported = true;
   const selectedIds = engine?.getSelectedIds() ?? [];
-  // Cursor readout updates the DOM directly: a React state write per pointer
-  // move would re-render the whole editor.
-  const cursorReadoutRef = useRef(null);
-  const cursorFrameRef = useRef(0);
-  const updateCursorReadout = useCallback(
-    (event) => {
-      if (cursorFrameRef.current) return;
-      const { clientX, clientY } = event;
-      cursorFrameRef.current = requestAnimationFrame(() => {
-        cursorFrameRef.current = 0;
-        const live = enginesRef.current.get(focusedId)?.engine ?? engine;
-        const point = live?.toDocPoint?.(clientX, clientY);
-        if (!cursorReadoutRef.current) return;
-        cursorReadoutRef.current.textContent =
-          point && Number.isFinite(point.x) && Number.isFinite(point.y)
-            ? `${Math.round(point.x)}, ${Math.round(point.y)}`
-            : "–";
-      });
-    },
-    [engine, enginesRef, focusedId],
-  );
   const canCombineSelection = engine?.canCombineSelection() ?? false;
   const backgroundSelected = engine?.isBackgroundSelected() ?? false;
   const isolationGroupId = engine?.getIsolationGroupId() ?? null;
@@ -1401,6 +1380,21 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     engine, enginesRef, focusedId, focusEditorPage, openVooDocument, t,
   });
 
+  // The media entry is a two-step placement flow: choose the rectangle tool,
+  // draw the destination bounds, then choose a file. Existing image-fill
+  // targets open the picker on the second activation.
+  const handlePlaceMedia = useCallback(() => {
+    const selectedNode = engine?.getSelected?.();
+    if (
+      engine?.getTool?.() === TOOL.RECT &&
+      isImageFillTargetShape(selectedNode)
+    ) {
+      openMediaPicker();
+      return;
+    }
+    runTool(TOOL.RECT);
+  }, [engine, openMediaPicker, runTool]);
+
   const handleCanvasTypeChanged = useCallback(
     (_id, type) => {
       if (_id === focusedId) {
@@ -1494,7 +1488,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     onSave: () => saveVooDocument({ saveAs: false }),
     onSaveAs: () => saveVooDocument({ saveAs: true }),
     onOpen: () => openVooDocument(),
-    onPlaceMedia: openMediaPicker,
+    onPlaceMedia: handlePlaceMedia,
     onNew: newVooDocument,
     onUndo: presentationHistory.undo,
     onRedo: presentationHistory.redo,
@@ -1643,7 +1637,6 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       onPointerMoveCapture={(event) => {
         mobileCanvasGestures.onPointerMoveCapture(event);
         onMobilePanelPointerMoveCapture(event);
-        updateCursorReadout(event);
       }}
       onPointerUpCapture={(event) => {
         mobileCanvasGestures.onPointerUpCapture(event);
@@ -2366,7 +2359,9 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           <Suspense fallback={null}>
             <EditorExportDialog
               doc={exportDocument}
-              exportName={exportTargetName(pageTitle(), (["fig", "mp4", "webm"].includes(exportFormat) || (exportFormat === "zip" && exportRange === "slices")) ? "frame" : exportRange, exportDocument?.nodes, selectedIds)}
+              exportName={isSourceFormat(exportFormat)
+                ? useDesignStore.getState().fileName || pageTitle()
+                : exportTargetName(pageTitle(), (["mp4", "webm"].includes(exportFormat) || (exportFormat === "zip" && exportRange === "slices")) ? "frame" : exportRange, exportDocument?.nodes, selectedIds)}
               format={exportFormat}
               quality={exportQuality}
               scale={exportScale}
@@ -2380,7 +2375,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               }
               selectionBounds={exportSelectionBounds}
               exportRange={exportRange}
-              onExportRange={exportFormat === "fig" ? null : setExportRange}
+              onExportRange={setExportRange}
               busy={busy}
               exportProgress={exportProgress}
               onFormat={setExportFormat}
@@ -2389,7 +2384,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               onAudioTrack={setExportAudioTrack}
               onScale={setExportScale}
               onExport={(options) => {
-                if (exportFormat === "fig") void exportProjectFormat("fig");
+                if (isSourceFormat(exportFormat)) void exportProjectFormat(exportFormat);
                 else void exportImage({ ...options, audioTrack: exportAudioTrack });
               }}
               onClose={cancelExport}
@@ -3374,7 +3369,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             variant={workbench.toolbar === "motion" ? "motion" : "design"}
             tool={tool}
             onTool={runTool}
-            onPlaceMedia={openMediaPicker}
+            onPlaceMedia={handlePlaceMedia}
             commentsEnabled={!isNarrow}
             onRemoveBackground={() => void removeBackground()}
             removeBackgroundBusy={maskBusy}
@@ -3470,7 +3465,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             onMarqueeMode={(mode) => engine?.setMarqueeMode(mode)}
             onBrushMode={(mode) => engine?.setBrushMode(mode)}
             onHealingMode={(mode) => engine?.setHealingMode(mode)}
-            onPlaceMedia={openMediaPicker}
+            onPlaceMedia={handlePlaceMedia}
             onClose={() => setPieMenu(null)}
           />
         ) : null}
@@ -3574,35 +3569,6 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           data-testid="editor-zoom-position"
           className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-0"
         >
-          <div
-            data-testid="editor-status-bar"
-            className="pointer-events-none absolute bottom-1 left-2 z-10 flex max-w-[45vw] items-center gap-3 overflow-hidden font-mono text-[10px] leading-none text-neutral-400"
-          >
-            <span
-              ref={cursorReadoutRef}
-              data-testid="editor-cursor-position"
-              aria-label={t("editor.status.cursor")}
-              title={t("editor.status.cursor")}
-              className="tabular-nums"
-            >
-              –
-            </span>
-            <span data-testid="editor-selection-status" className="truncate">
-              {selectedIds.length > 1
-                ? t("editor.props.multiSelected", { count: selectedIds.length })
-                : selected
-                  ? selected.name || selected.kind
-                  : t("editor.status.noSelection")}
-            </span>
-            <span
-              data-testid="editor-save-status"
-              role="status"
-              aria-live="polite"
-              className={documentDirty ? "text-amber-300" : ""}
-            >
-              {documentDirty ? t("editor.pages.unsaved") : t("common.saved")}
-            </span>
-          </div>
           <div className="pointer-events-auto relative h-0">
             <EditorZoom
               onAddCanvas={

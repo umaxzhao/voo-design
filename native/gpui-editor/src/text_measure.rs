@@ -225,26 +225,25 @@ impl TextMeasurer {
     {
         if text.is_empty() { return Some((String::new(), 0.0)); }
         let id = self.face_id_with(family, weight, italic, fontdb::Family::Serif)?;
-        self.database.with_face_data(id, |data, face_index| {
-            let face = rustybuzz::Face::from_slice(data, face_index)?;
-            let scale = size / face.units_per_em().max(1) as f32;
-            let run = self.shape_run(id, text)?;
-            let mut markup = String::with_capacity(text.len() * 24);
-            // The scale is the same for every glyph of this run.
-            let mut scale_attr = String::from(" scale(");
-            write_fixed(&mut scale_attr, scale, 5);
-            scale_attr.push(' ');
-            write_fixed(&mut scale_attr, -scale, 5);
-            scale_attr.push(')');
-            let mut pen = 0.0f32;
-            for &(glyph, x_offset, y_offset, x_advance) in &run.glyphs {
-                let glyph_x = x + (pen + x_offset as f32) * scale;
-                let glyph_y = baseline - y_offset as f32 * scale;
-                self.glyph_use(&mut markup, id, glyph, glyph_x, glyph_y, &scale_attr);
-                pen += x_advance as f32;
-            }
-            Some((markup, pen * scale))
-        }).flatten()
+        // The shaped run already carries the face's units per em, so outlining
+        // reuses it instead of parsing the face again for every text node.
+        let run = self.shape_run(id, text)?;
+        let scale = size / run.units.max(1.0);
+        let mut markup = String::with_capacity(text.len() * 24);
+        // The scale is the same for every glyph of this run.
+        let mut scale_attr = String::from(" scale(");
+        write_fixed(&mut scale_attr, scale, 5);
+        scale_attr.push(' ');
+        write_fixed(&mut scale_attr, -scale, 5);
+        scale_attr.push(')');
+        let mut pen = 0.0f32;
+        for &(glyph, x_offset, y_offset, x_advance) in &run.glyphs {
+            let glyph_x = x + (pen + x_offset as f32) * scale;
+            let glyph_y = baseline - y_offset as f32 * scale;
+            self.glyph_use(&mut markup, id, glyph, glyph_x, glyph_y, &scale_attr);
+            pen += x_advance as f32;
+        }
+        Some((markup, pen * scale))
     }
 }
 

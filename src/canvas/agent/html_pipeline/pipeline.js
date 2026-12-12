@@ -3,7 +3,8 @@ import { configuredImageGenerator, generateDesignReference, resolveConfiguredIma
 import { createDirections, pickDirection } from './directions.js';
 import { generateHtml, detectDesignFormat } from './generate_html.js';
 import { CanvasStreamer } from './incremental.js';
-import { critiqueHtml, repairHtml } from './critique.js';
+import { isAstraDesign, ASTRA_DIRECTION } from '../astra-design.js';
+import { critiqueHtml, repairHtml, reviewPlacedAssets } from './critique.js';
 import { setActiveDesignSystem } from '../design_system/store.js';
 import { classifyPrimitiveRequest } from '../design_prejudgment.js';
 import { fromStyleKit } from '../design_system/from_style_kit.js';
@@ -36,6 +37,7 @@ export function extractUserBrief(brief) {
 }
 
 export async function runHtmlPipeline({ brief, rawBrief = null, frame, styleKitId = null, designSystem = null, skipDirections = false, editor, streamStep, config, signal = new AbortController().signal, onProgress, chooseDirection, visualReferences = [] }) {
+  const astra = isAstraDesign(config?.model);
   const userBrief = String(rawBrief || '').trim() || extractUserBrief(brief);
   const progress = (stage, status) => onProgress?.({ stage, status });
   const trace = [];
@@ -95,7 +97,7 @@ export async function runHtmlPipeline({ brief, rawBrief = null, frame, styleKitI
         brandBoard: `Pentagram-style ${frame?.width || 1440}x${frame?.height || 1080} brand identity VI board for "${userBrief}": asymmetric bento specimen sheet featuring Unlimited-SVG primary & inverted brand emblem lockups, HEX/Pantone color swatches, typography specimen ladder, and 1–2 real-world packaging/signage photo tiles (ZERO website navbar or footer).`,
         card: `Compact self-contained ${frame?.width || 360}x${frame?.height || 460} tactile UI card for "${userBrief}" with clear visual focal point, sharp 1px border, and crisp controls.`,
       }[format];
-      const blueprint =
+      const blueprint = astra ? `${format} ${frame.width}x${frame.height}. ${ASTRA_DIRECTION}` :
         formatBlueprint ||
         FALLBACK_LAYOUT_BLUEPRINTS[autoKit.id] ||
         `6-band Awwwards layout for "${userBrief}": minimal rule-divided header -> monumental 104px display hero with asymmetric 55/45 split or full-bleed photo -> staggered 60/38 offset gallery plates (no equal 3-card row!) -> full-bleed polarity-inverted high-contrast pull-quote or 21:9 photo band -> 1px hairline-divided index/spec table with tabular numbers -> monumental 128px brand wordmark footer.`;
@@ -344,6 +346,26 @@ export async function runHtmlPipeline({ brief, rawBrief = null, frame, styleKitI
         }
       }
     }
+    let assetReview = '';
+    if (astra && (imageAssetsGenerated || vectorConcepts.length)) {
+      stage = 'critique';
+      progress(stage, 'in_progress');
+      try {
+        const review = await reviewPlacedAssets({
+          editor, frameId: streamer.frameId, brief: userBrief, streamStep, config, signal,
+        });
+        assetReview = review;
+        trace.push({ stage: 'asset-review', review });
+        progress(stage, 'completed');
+      } catch (error) {
+        signal.throwIfAborted();
+        trace.push({ stage: 'asset-review', errors: [error.message] });
+        progress(stage, 'failed');
+        assetReview = t('agent.htmlPipeline.reviewUnavailable');
+      }
+    }
+    const missing = imageAssetSlots - imageAssetsGenerated + vectorAssetSlots - vectorConcepts.length;
+    if (astra && missing > 0) assetReview = [t('agent.htmlPipeline.missingAssets', { count: missing }), assetReview].filter(Boolean).join(' ');
     editor.clearSelection?.();
     if (streamer?.frameId) {
       const finalDoc = editor?.getDocument?.() ?? editor?.getDoc?.();
@@ -356,7 +378,7 @@ export async function runHtmlPipeline({ brief, rawBrief = null, frame, styleKitI
     setActiveDesignSystem(editor, direction.designSystem);
     completed = true;
     const visualReferenceSource = generatedReference ? 'generated' : references.length ? 'provided' : 'none';
-    return { html: reviewed.html, directionId: direction.id, frameId: streamer.frameId ?? null, nodeCount: streamer.previous.size, verbosityPenalty: checks.verbosityPenalty, visualReferenceGenerated: Boolean(generatedReference), visualReferenceSource, visualReferences: references, imageAssetSlots, imageAssetsGenerated, imageAssetFailures, vectorAssetSlots, vectorAssetsGenerated, vectorAssetFailures, trace };
+    return { html: reviewed.html, assetReview, directionId: direction.id, frameId: streamer.frameId ?? null, nodeCount: streamer.previous.size, verbosityPenalty: checks.verbosityPenalty, visualReferenceGenerated: Boolean(generatedReference), visualReferenceSource, visualReferences: references, imageAssetSlots, imageAssetsGenerated, imageAssetFailures, vectorAssetSlots, vectorAssetsGenerated, vectorAssetFailures, trace };
   } catch (error) { progress(stage, signal?.aborted ? 'cancelled' : 'failed'); throw error; }
   finally {
     if (streamer) { try { await streamer.flush(); } finally { streamer.finish({ discard: !completed || signal?.aborted }); } }

@@ -17,6 +17,9 @@ import {
 import { getActiveDesignSystem, setActiveDesignSystem } from './design_system/store.js';
 import { fromStyleKit } from './design_system/from_style_kit.js';
 import { streamChatTurn } from "./chat_stream.js";
+import { ASTRA_WORKFLOW, actionableLint, briefSkills, isAstraDesign } from "./astra-design.js";
+import { UI_RULES } from "./html_pipeline/rules.js";
+import { designSystemPromptBlock } from "./design_system/apply.js";
 import { STYLE_KITS, buildDesignQualityPrompt, lintDesign, pickStyleKit } from "./design_quality/index.js";
 import { buildDocumentDesignContext } from "../editor/design_tokens.js";
 import { closeCodexSession } from "../components/agent-panel/codex_transport.js";
@@ -152,7 +155,7 @@ export function trimMessagesForLocalContext(messages, maxChars = 32000) {
   return messages;
 }
 
-export const SYSTEM_PROMPT = `You are a design agent inside a free-form design canvas (like Pencil/Figma). You change the document only by calling tools; every tool's schema documents its arguments.
+const TOOL_WORKFLOW = `You are a design agent inside a free-form design canvas (like Pencil/Figma). You change the document only by calling tools; every tool's schema documents its arguments.
 
 Workflow:
 0. Plan: for any task needing more than ~3 edits, call update_plan with short steps first, mark exactly one step in_progress while you work, and mark steps done as you finish them.
@@ -162,7 +165,8 @@ You may return multiple tool calls in a single step; all will execute. Use build
 3. Arrange: align_layers and distribute_layers instead of hand-computing coordinates. For responsive UI, use frame Auto Layout direction, wrap, per-side padding, item/line gaps, alignment, distribution and fixed/hug sizing; set child layoutWidth/layoutHeight to fixed/hug/fill and layoutPosition to flow/absolute. Use no Auto Layout for free-form posters. Use mutate_auto_layout for frames; mutate_layer_layout/style/text or batch_mutate_layers for edits; group_layers/ungroup_layers, reorder_layer, rename_layer (name every layer meaningfully).
 4. Reuse: create_component then create_instance; set_instance_override, reset_instance_overrides, swap_instance for variants. Design tokens: create_variable_collection, add_variable_mode, create_variable, set_variable_value, set_active_mode, bind_variable; styles via create_style/apply_style; set_text_range_style for rich text; get_path_nodes/edit_path_nodes for vector edits.
 5. Scene ops: boolean_combine merges shapes (union/subtract/intersect/exclude); set_constraints (left/right/center/scale, top/bottom/center/scale) so children follow frame resizes; export_layers rasterizes layers to base64 PNG for verification or handoff.
-6. Verify & finish cleanly: After multi-step edits check inspect_layer_tree or at most one capture_canvas pass (plus inspect_layout for clipped/overflow/overlap/contrast). Set clipsContent: true on cards, cover art containers, and frames holding decorative shapes or images so artwork stays cleanly inside bounds. NEVER create throwaway "Probe" or scratch test frames; if any temporary helper layer is ever created, delete it before finishing. Once the requested elements are visible and aligned, stop and reply concisely — do not keep micro-tweaking until hitting the step limit. If a step went wrong, use undo (and redo) rather than piling on fixes.
+`;
+export const SYSTEM_PROMPT = `${TOOL_WORKFLOW}6. Verify & finish cleanly: After multi-step edits check inspect_layer_tree or at most one capture_canvas pass (plus inspect_layout for clipped/overflow/overlap/contrast). Set clipsContent: true on cards, cover art containers, and frames holding decorative shapes or images so artwork stays cleanly inside bounds. NEVER create throwaway "Probe" or scratch test frames; if any temporary helper layer is ever created, delete it before finishing. Once the requested elements are visible and aligned, stop and reply concisely — do not keep micro-tweaking until hitting the step limit. If a step went wrong, use undo (and redo) rather than piling on fixes.
 Design quality: plan first. Default to auto-layout frames for UI and composed layouts; pass layout horizontal or vertical explicitly. Reserve layout: "none" for posters, free-form art, or intentional absolute placement. For UI, use nested Auto Layout frames for navigation/toolbars, card content, form controls, repeated list rows and button groups; keep children in flow and use absolute placement only for intentional overlays. Use spacing scale 4/8/12/16/24/32/48/64; establish typography hierarchy (display, heading, body, caption), consistent radius and clear contrast. Create color tokens/variables before use and bind them. Keep initial token setup small, then build the layout before expanding the palette. For a poster/layout brief, create visible canvas layers in this turn; plans and variables alone do not complete it. Prefer building the full component/card in 1-2 build_layout calls rather than dozens of one-off mutations. On tool failure inspect the error, correct arguments and retry once; report unresolved failures. Never claim that a lookup tool returned nothing unless its actual result was empty: if find_layers or inspect_layer_tree returns layer IDs, use those exact IDs with the mutation tools before concluding an edit is impossible. Do not stop after inspection without attempting the mutation.
 7. Design quality: honor the Design quality block below — one style kit, tokens first, clear hierarchy, no AI-template smells. For UI generation use Lucide icons (create_icon), never emoji as icons. Photography & hero visuals: ALWAYS call generate_image (powered by local Qwen Image 2.1 / FLUX.2) for real photography, product shots, portraits, and rich hero artwork — NEVER fake photography with plain colored rectangles or crude SVG shapes. Vector artwork & logos: call generate_vector (automatically powered by local Unlimited-SVG for smooth, studio-grade editable vector logos, emblems, and illustrations!) or vectorize_image (unlimited-svg / rustorizer) to trace an existing image layer; use upscale_image for 2x/4x super-resolution, and edit_image for background removal/replacement. For HTML generation use Tailwind utility classes for layout and styling. Use short copy for on-canvas UI text: prefer concise labels, headlines and body text; avoid chatty paragraphs. When the user asks for code, call export_code (html | react | css) and report the file name plus warnings.
 Keep replies short.`;
@@ -235,7 +239,7 @@ function suppressPerCallCommits(editor) {
 export async function runAgentTurn({
   config, history, userText, tools, executeTool, signal, onText, onToolEvent,
   maxSteps = AGENT_DEFAULTS.maxSteps, styleNote = "", personaPrompt = "", styleId = null, sceneKind = null,
-  designSystem = null, streamStep = streamChatTurn, htmlPipeline = true, onProgress,
+  designSystem = null, streamStep = streamChatTurn, htmlPipeline, onProgress,
   chooseDirection, onVariant, variantCount = 1, frame, visualReferences = [],
   editor: targetEditor = null, targetContext = null, turnGuard = null,
 }) {
@@ -244,11 +248,17 @@ export async function runAgentTurn({
   // fabricated answer is worse than an honest boundary.
   const outOfScope = detectOutOfScopeRequest(userText);
   if (outOfScope) return formatOutOfScopeRefusal(outOfScope, t);
-  const promptParts = [SYSTEM_PROMPT];
+  const astra = isAstraDesign(config?.model);
+  const skills = resolveAgentSkills(getSetting(AGENT_SKILLS_KEY));
+  const turnSkills = astra ? briefSkills(skills) : skills;
+  const promptParts = [astra ? ASTRA_WORKFLOW : SYSTEM_PROMPT];
   const primitiveRouting = formatPrimitiveRoutingPrompt(classifyPrimitiveRequest(userText));
   if (primitiveRouting) promptParts.push(primitiveRouting);
   if (personaPrompt && personaPrompt.trim()) promptParts.push(personaPrompt.trim());
   if (styleNote && styleNote.trim()) promptParts.push(`Style notes from the user: ${styleNote.trim()}`);
+  if (astra && frame?.width > 0 && frame?.height > 0) {
+    promptParts.push(`Requested frame: ${frame.width}x${frame.height} at (${frame.x ?? 0}, ${frame.y ?? 0}).`);
+  }
   const base = promptParts.join("\n\n");
   let qualityOff = globalThis.__VOO_DESIGN_QUALITY_OFF__ === true;
   try { qualityOff ||= globalThis.localStorage?.getItem("voo.designQuality") === "off"; } catch {}
@@ -260,7 +270,11 @@ export async function runAgentTurn({
   // One signal per turn: CLI transports key their session on it and the HTML
   // pipeline aborts through it, so it must exist before the pipeline branch.
   const turnSignal = signal ?? new AbortController().signal;
-  if (!guard.scoped && !qualityOff && shouldUseHtmlPipeline({ editor, userText, enabled: htmlPipeline })) {
+  // HTML generation calls the model without canvas tools. Keep it for explicit
+  // HTML workflows and the multi-direction comparison flow.
+  const useHtml = htmlPipeline ?? (!astra || variantCount > 1
+    || !tools.length || /\bhtml\b/i.test(stripInjectedSelectionContext(userText)));
+  if (!guard.scoped && !qualityOff && shouldUseHtmlPipeline({ editor, userText, enabled: useHtml })) {
     const doc = initialDoc;
     const cleanUserText = stripInjectedSelectionContext(userText);
     const posMatch = cleanUserText.match(/x\s*[:=]\s*(-?\d+)\s*[,，\s]+y\s*[:=]\s*(-?\d+)/i);
@@ -277,7 +291,7 @@ export async function runAgentTurn({
     const baseFrame = frame ?? { width: defaultWidth, height: defaultHeight, x: defaultX, y: defaultY };
     const briefParts = [cleanUserText];
     const enabledSkillsBrief = formatEnabledSkillsPrompt(
-      resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)),
+      turnSkills,
       { userText, archetype: prejudgment.archetype },
     );
     if (enabledSkillsBrief) briefParts.push(enabledSkillsBrief);
@@ -302,7 +316,7 @@ export async function runAgentTurn({
         frame: variantFrame,
         styleKitId: styleId,
         designSystem,
-        skipDirections: prejudgment.archetype === DESIGN_ARCHETYPE.CARD,
+        skipDirections: !astra && prejudgment.archetype === DESIGN_ARCHETYPE.CARD,
         editor, streamStep, config, signal: turnSignal,
         onProgress,
         visualReferences: sharedVisualReferences,
@@ -323,34 +337,37 @@ export async function runAgentTurn({
     }
     if (count === 1) {
       const first = results[0];
+      const review = first.assetReview ? "\n" + first.assetReview : "";
       if (first.imageAssetsGenerated > 0) {
         const key = "agent.htmlPipeline.createdWithImages";
         const msg = t(key, { layers: first.nodeCount, images: first.imageAssetsGenerated });
-        return msg === key
+        return (msg === key
           ? `Created editable page on canvas (${first.nodeCount} layers, ${first.imageAssetsGenerated} generated images).`
-          : msg;
+          : msg) + review;
       }
       const key = "agent.htmlPipeline.created";
       const msg = t(key, { layers: first.nodeCount });
-      return msg === key ? `Created editable page on canvas (${first.nodeCount} layers).` : msg;
+      return (msg === key ? `Created editable page on canvas (${first.nodeCount} layers).` : msg) + review;
     }
     const framesText = variants.map((variant) => `${variant.index + 1}:${variant.frameId ?? "?"}`).join(", ");
     const vKey = "agent.htmlPipeline.createdVariants";
     const vMsg = t(vKey, { count: variants.length, frames: framesText });
-    return vMsg === vKey
+    const notes = results.flatMap((item, i) => item.assetReview ? [`${i + 1}. ${item.assetReview}`] : []);
+    const summary = vMsg === vKey
       ? `Created ${variants.length} variants side by side (frames ${framesText}). Compare them, keep the best one and delete the others.`
       : vMsg;
+    return [summary, ...notes].join("\n");
   }
   const before = documentFingerprint(editor);
   const modelSupportsVision = supportsVision(config?.model);
   const isKnownTextOnlyModel = Boolean(config?.model) && !modelSupportsVision;
   const explicitKit = styleId ? STYLE_KITS[styleId] : null;
-  const kit = explicitKit && explicitKit.id ? explicitKit : pickStyleKit(userText);
+  const kit = explicitKit?.id ? explicitKit : astra ? null : pickStyleKit(userText);
   let activeDesignSystem = null;
   if (!qualityOff) {
     const doc = editor?.getDocument?.() ?? editor?.getDoc?.();
     // An explicit welcome-screen choice wins over the document's stored system.
-    activeDesignSystem = designSystem ?? getActiveDesignSystem(doc) ?? fromStyleKit(kit);
+    activeDesignSystem = designSystem ?? (astra && kit ? fromStyleKit(kit) : getActiveDesignSystem(doc)) ?? (kit && fromStyleKit(kit));
     // A prompt fallback must not mutate the document or create an undo entry.
   }
   const isLocalModel =
@@ -358,19 +375,21 @@ export async function runAgentTurn({
     String(config?.model || "").startsWith("local::") ||
     String(config?.baseUrl || "").includes("127.0.0.1:1234") ||
     String(config?.baseUrl || "").includes("localhost:1234");
-  const rawDocumentContext = buildDocumentDesignContext(editor?.getDocument?.());
+  const rawDocumentContext = buildDocumentDesignContext(editor?.getDocument?.(), { userText, history });
   const documentContext =
     isLocalModel && rawDocumentContext.length > 3000
       ? `${rawDocumentContext.slice(0, 3000)}\n...(document summary truncated for local 32k context)`
       : rawDocumentContext;
   const skillsContext = formatEnabledSkillsPrompt(
-    resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)),
+    turnSkills,
     { userText, archetype: prejudgment.archetype },
   );
-  const prejudgmentContext = qualityOff
-    ? ""
+  const prejudgmentContext = qualityOff ? "" : astra
+    ? `\nCanvas ${prejudgment.docWidth}x${prejudgment.docHeight}, ${prejudgment.nodeCount} layers.`
     : formatDesignPrejudgmentPrompt(prejudgment, { supportsVision: modelSupportsVision });
-  const designPrompt = qualityOff ? base : `${base}\n\n${buildDesignQualityPrompt({ userText, kit, designSystem: activeDesignSystem, sceneKind })}`;
+  const designPrompt = qualityOff ? base : astra
+    ? [base, activeDesignSystem && designSystemPromptBlock(activeDesignSystem).replace(UI_RULES, "")].filter(Boolean).join("\n\n")
+    : `${base}\n\n${buildDesignQualityPrompt({ userText, kit, designSystem: activeDesignSystem, sceneKind })}`;
   const system = designPrompt + prejudgmentContext + documentContext + skillsContext;
   const referenceImages = visualReferences.filter((image) => typeof image?.dataUrl === "string" && image.dataUrl.startsWith("data:image/"));
   const userContent = referenceImages.length && modelSupportsVision
@@ -407,6 +426,7 @@ export async function runAgentTurn({
   const writeErrors = new Map();
   let creationNudged = false, lintReport = null, lintNudged = false;
   let selectionEdited = false;
+  let visibleErrors = null;
   const creationTools = new Set([
     "build_layout", "create_frame", "create_shape", "create_path", "place_image", "place_model3d",
     "generate_image", "generate_image_web", "generate_vector", "vectorize_image", "upscale_image",
@@ -444,7 +464,7 @@ export async function runAgentTurn({
     ...(turnRevision !== null ? { documentRevision: turnRevision } : {}),
   };
 
-  const turnTools = selectToolsForTurn(tools, userText);
+  const turnTools = astra ? tools : selectToolsForTurn(tools, userText);
   const runSteps = async () => {
     for (let step = 0; step < maxSteps; step += 1) {
       if (turnSignal.aborted) {
@@ -558,10 +578,10 @@ export async function runAgentTurn({
           lintReport &&
           !lintNudged &&
           (lintReport.metrics?.nodeCount ?? 0) >= 3 &&
-          lintReport.score < 60
+          lintReport.score < 60 && (!astra || visibleErrors?.length)
         ) {
           lintNudged = true;
-          const issues = (lintReport.issues ?? [])
+          const issues = (visibleErrors ?? lintReport.issues ?? [])
             .filter((issue) => issue.severity === "error")
             .slice(0, 5)
             .map((issue) => `${issue.rule}: ${issue.message}`)
@@ -649,13 +669,14 @@ export async function runAgentTurn({
             try {
               const doc = editor.getDocument?.() ?? editor.getDoc?.();
               if (doc) {
-                lintReport = lintDesign(doc);
-                const top = (lintReport.issues ?? [])
+                lintReport = lintDesign(doc, astra ? { rootId: args.layerId } : undefined);
+                visibleErrors = astra ? actionableLint(lintReport, doc) : null;
+                const top = (visibleErrors ?? lintReport.issues ?? [])
                   .filter((issue) => issue.severity === "error")
                   .concat((lintReport.issues ?? []).filter((issue) => issue.severity !== "error"))
                   .slice(0, 6)
                   .map((issue) => ({ rule: issue.rule, severity: issue.severity, message: issue.message, fix: issue.fix }));
-                lintSummary = { score: lintReport.score, nodeCount: lintReport.metrics?.nodeCount ?? 0, issues: top };
+                lintSummary = { ...(astra ? {} : { score: lintReport.score }), nodeCount: lintReport.metrics?.nodeCount ?? 0, issues: top };
               }
             } catch {
               lintReport = null;

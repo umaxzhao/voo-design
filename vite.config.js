@@ -20,6 +20,12 @@ export default defineConfig(({ mode }) => ({
     port: 5173,
     host: true,
   },
+  // On Windows the Rust build writes freshly compiled binaries into
+  // src-tauri/target; watching those transient files can crash the dev
+  // server with EBUSY, so keep the watcher out of the Rust build output.
+  watch: {
+    ignored: ["**/src-tauri/target/**", "**/node_modules/**"],
+  },
   // Discover the lazy inference-worker dependency before an editing session starts.
   optimizeDeps: { include: ["onnxruntime-web/webgpu"] },
   build: {

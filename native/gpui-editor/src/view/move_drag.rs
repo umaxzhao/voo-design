@@ -8,9 +8,13 @@ pub(super) struct MoveState {
     allow_copy: bool,
     copying: bool,
     applied: (f32, f32),
+    /// Document point under the pointer at press time. Keeping it lets the
+    /// drag follow the pointer through a zoom or pan instead of mistaking the
+    /// new camera for pointer motion.
+    anchor: (f32, f32),
 }
 
-pub(super) fn start(selected: &[String], event: &MouseDownEvent) -> Drag {
+pub(super) fn start(selected: &[String], event: &MouseDownEvent, anchor: (f32, f32)) -> Drag {
     Drag {
         mode: DragMode::Move(MoveState {
             activation: None,
@@ -19,6 +23,7 @@ pub(super) fn start(selected: &[String], event: &MouseDownEvent) -> Drag {
             allow_copy: !(event.modifiers.platform || event.modifiers.control),
             copying: false,
             applied: (0.0, 0.0),
+            anchor,
         }),
         start: event.position,
         last: event.position,
@@ -30,13 +35,17 @@ pub(super) fn start(selected: &[String], event: &MouseDownEvent) -> Drag {
     }
 }
 
+/// `pointer` is the pointer position in document space under the current
+/// camera. The slop stays in screen pixels, so it is compared on the screen
+/// delta before the camera can change the document delta.
 pub(super) fn update(drag: &mut Drag, history: &mut History, selected: &mut Vec<String>,
-    event: &MouseMoveEvent, zoom: f32, measures: &mut Vec<MeasureGuide>) {
+    event: &MouseMoveEvent, pointer: (f32, f32), zoom: f32, measures: &mut Vec<MeasureGuide>) {
     let DragMode::Move(state) = &mut drag.mode else { return };
     drag.last = event.position;
     let delta = event.position - drag.start;
-    let (x, y) = (f32::from(delta.x), f32::from(delta.y));
-    if !drag.moved && x.hypot(y) < DRAG_SLOP_PX { return; }
+    let (screen_x, screen_y) = (f32::from(delta.x), f32::from(delta.y));
+    if !drag.moved && screen_x.hypot(screen_y) < DRAG_SLOP_PX { return; }
+    let (x, y) = (pointer.0 - state.anchor.0, pointer.1 - state.anchor.1);
     // A click or small tremor should not clone a large document.
     let original = drag.snapshot.get_or_insert_with(|| history.document().clone());
 
@@ -67,8 +76,8 @@ pub(super) fn update(drag: &mut Drag, history: &mut History, selected: &mut Vec<
     let document = history.document();
     let roots = document.selection_roots(&ids);
     let grid = if event.modifiers.control || event.modifiers.platform { 0.0 } else { 8.0 };
-    let snap = document.snap_move_to_grid(&ids, x / zoom - state.applied.0,
-        y / zoom - state.applied.1, 6.0 / zoom, grid);
+    let snap = document.snap_move_to_grid(&ids, x - state.applied.0,
+        y - state.applied.1, 6.0 / zoom, grid);
     if history.document_mut().move_nodes(&roots, snap.dx, snap.dy).is_err() {
         // A locked descendant can reject translation after the copy succeeded.
         *history.document_mut() = original.clone();
@@ -98,22 +107,22 @@ pub(super) fn update(drag: &mut Drag, history: &mut History, selected: &mut Vec<
 }
 
 pub(super) fn modifiers_changed(drag: &mut Drag, history: &mut History, selected: &mut Vec<String>,
-    event: &gpui::ModifiersChangedEvent, zoom: f32, measures: &mut Vec<MeasureGuide>) {
+    event: &gpui::ModifiersChangedEvent, pointer: (f32, f32), zoom: f32, measures: &mut Vec<MeasureGuide>) {
     let motion = MouseMoveEvent {
         position: drag.last, pressed_button: Some(MouseButton::Left), modifiers: event.modifiers,
     };
-    update(drag, history, selected, &motion, zoom, measures);
+    update(drag, history, selected, &motion, pointer, zoom, measures);
 }
 
 // A platform can coalesce the last motion or modifier transition with mouse-up.
 pub(super) fn release(mut drag: Drag, history: &mut History, selected: &mut Vec<String>,
-    event: &gpui::MouseUpEvent, zoom: f32) {
+    event: &gpui::MouseUpEvent, pointer: (f32, f32), zoom: f32) {
     let DragMode::Move(state) = &drag.mode else { return };
     if event.position != drag.last || state.copying != (state.allow_copy && event.modifiers.alt) {
         let motion = MouseMoveEvent {
             position: event.position, pressed_button: Some(MouseButton::Left), modifiers: event.modifiers,
         };
-        update(&mut drag, history, selected, &motion, zoom, &mut Vec::new());
+        update(&mut drag, history, selected, &motion, pointer, zoom, &mut Vec::new());
     }
     finish(drag, history, selected, false);
 }

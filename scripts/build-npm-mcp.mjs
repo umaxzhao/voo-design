@@ -1,4 +1,5 @@
 import { chmod, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +9,7 @@ import { BUILTIN_PERSONAS } from "../src/shared/agent_persona.js";
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const OUT_DIR = path.join(REPO_ROOT, "packages/voo-create");
 
-const RUNTIME_FILES = [
+const RUNTIME_SEEDS = [
   "scripts/mcp-server.mjs",
   "electron/mcp_server/stdio_server.js",
   "electron/mcp_server/embedded_bridge.js",
@@ -21,6 +22,31 @@ const RUNTIME_FILES = [
   "src/shared/cli_bridge_protocol.js",
   "src/shared/cli_bridge_token.js",
 ];
+
+// Ship the full local import closure so the packed stdio server never misses a module.
+const RUNTIME_FILES = await collectImportClosure(RUNTIME_SEEDS);
+
+async function collectImportClosure(seeds) {
+  const seen = new Set();
+  const queue = [...seeds];
+  while (queue.length) {
+    const rel = queue.shift();
+    if (seen.has(rel)) continue;
+    let source;
+    try {
+      source = await readFile(path.join(REPO_ROOT, rel), "utf8");
+    } catch {
+      throw new Error(`Runtime file is missing: ${rel}`);
+    }
+    seen.add(rel);
+    for (const match of source.matchAll(/from\s+["'](\.[^"']+)["']/g)) {
+      let resolved = path.posix.normalize(path.posix.join(path.posix.dirname(rel), match[1]));
+      if (!resolved.endsWith(".js") && !resolved.endsWith(".mjs")) resolved += ".js";
+      queue.push(resolved);
+    }
+  }
+  return [...seen].sort();
+}
 
 const BOT_SUBAGENTS = BUILTIN_PERSONAS.filter((p) => p.bot?.inRoster).map((p) => {
   const slug = `voo-${p.bot.codename.toLowerCase()}`;
@@ -51,167 +77,46 @@ const VOO_SLASH_COMMAND_CONTENT = [
   "",
 ].join("\n");
 
-const BIN_ENTRY = `#!/usr/bin/env node
-import { spawnSync } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
+const BIN_TEMPLATE = await readFile(path.join(REPO_ROOT, "scripts/npm-mcp/cli.mjs"), "utf8");
+const BIN_ENTRY = BIN_TEMPLATE
+  .replace("__VOO_SLASH_COMMAND_MD__", JSON.stringify(VOO_SLASH_COMMAND_CONTENT))
+  .replace("__BOT_SUBAGENTS__", JSON.stringify(BOT_SUBAGENTS, null, 2));
 
-const args = process.argv.slice(2);
-const cmd = args[0] || "mcp";
-
-const VOO_SLASH_COMMAND_MD = ${JSON.stringify(VOO_SLASH_COMMAND_CONTENT)};
-const BOT_SUBAGENTS = ${JSON.stringify(BOT_SUBAGENTS, null, 2)};
-
-function hasCommand(name) {
-  const res = spawnSync(process.platform === "win32" ? "where" : "which", [name], { stdio: "ignore" });
-  return res.status === 0;
-}
-
-function renderSubagentMd(bot) {
-  return [
-    "---",
-    \`name: \${bot.slug}\`,
-    \`description: VOO Create \${bot.codename} Design Bot subagent operating on the live VOO canvas via MCP.\`,
-    "---",
-    "",
-    \`# \${bot.codename} (\${bot.slug})\`,
-    "",
-    bot.voice,
-    "",
-    "## Canvas craft instructions",
-    bot.instructions,
-    "",
-    "Always inspect the live VOO canvas with \`inspect_layer_tree\` first, keep all edits as clean named editable vector layers via the \`voo\` MCP server, and verify with \`capture_canvas\`.",
-    "",
-  ].join("\\n");
-}
-
-function writeFileSafe(filePath, content) {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, content, "utf8");
-  return filePath;
-}
-
-function printHelp() {
-  process.stdout.write([
-    "voo-create — Connect VOO Create canvas & Design Bot subagents to Claude Code, Codex, and Antigravity via MCP",
-    "",
-    "Usage:",
-    "  npx -y voo-create install   Register VOO MCP, /voo command, and 7 Design Bot subagents",
-    "  npx -y voo-create           Start the VOO MCP stdio server",
-    "",
-    "Manual setup:",
-    "  Claude Code:  claude mcp add voo -- npx -y voo-create",
-    "  Codex:        codex mcp add voo -- npx -y voo-create",
-    "  Antigravity:  Add server \\"voo\\" with command \\"npx\\" and args [\\"-y\\", \\"voo-create\\"]",
-    "",
-    "Web companion canvas (no duplicate AI panel): https://voo.run/editor/?mcp=1",
-    "",
-  ].join("\\n"));
-}
-
-function writeMcpEntry(cfgPath) {
-  let data = { mcpServers: {} };
-  if (fs.existsSync(cfgPath)) {
-    try {
-      data = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
-      if (!data || typeof data !== "object") data = {};
-      if (!data.mcpServers || typeof data.mcpServers !== "object") data.mcpServers = {};
-    } catch {
-      return false;
-    }
-  }
-  data.mcpServers.voo = { command: "npx", args: ["-y", "voo-create"] };
-  writeFileSafe(cfgPath, JSON.stringify(data, null, 2) + "\\n");
-  return true;
-}
-
-function registerAntigravity() {
-  const home = os.homedir();
-  const agyDir = path.join(home, ".gemini", "antigravity");
-  const cfgDir = path.join(home, ".gemini", "config");
-  if (!fs.existsSync(agyDir) && !fs.existsSync(cfgDir)) {
-    return { installed: false, reason: "not-detected" };
-  }
-  const written = [];
-  if (fs.existsSync(cfgDir)) {
-    const modernCfg = path.join(cfgDir, "mcp_config.json");
-    if (writeMcpEntry(modernCfg)) written.push(modernCfg);
-  }
-  if (fs.existsSync(agyDir)) {
-    const legacyCfg = path.join(agyDir, "mcp_config.json");
-    if (writeMcpEntry(legacyCfg)) written.push(legacyCfg);
-  }
-  if (written.length === 0) return { installed: false, reason: "invalid-json" };
-  const cmdPath = writeFileSafe(path.join(agyDir, "global_workflows", "voo.md"), VOO_SLASH_COMMAND_MD);
-  for (const bot of BOT_SUBAGENTS) {
-    writeFileSafe(path.join(cfgDir, "skills", bot.slug, "SKILL.md"), renderSubagentMd(bot));
-  }
-  return { installed: true, path: written.join(", "), cmdPath };
-}
-
-function runInstall() {
-  let count = 0;
-  const home = os.homedir();
-  if (hasCommand("claude") || fs.existsSync(path.join(home, ".claude"))) {
-    if (hasCommand("claude")) {
-      spawnSync("claude", ["mcp", "add", "voo", "--", "npx", "-y", "voo-create"], { stdio: "inherit" });
-    }
-    const cmdPath = writeFileSafe(path.join(home, ".claude", "commands", "voo.md"), VOO_SLASH_COMMAND_MD);
-    for (const bot of BOT_SUBAGENTS) {
-      writeFileSafe(path.join(home, ".claude", "agents", \`\${bot.slug}.md\`), renderSubagentMd(bot));
-    }
-    process.stdout.write(\`✓ Installed /voo, \${BOT_SUBAGENTS.length} subagents & VOO MCP for Claude Code (\${cmdPath})\\n\`);
-    count += 1;
-  }
-  if (hasCommand("codex") || fs.existsSync(path.join(home, ".codex"))) {
-    if (hasCommand("codex")) {
-      spawnSync("codex", ["mcp", "add", "voo", "--", "npx", "-y", "voo-create"], { stdio: "inherit" });
-    }
-    const cmdPath = writeFileSafe(path.join(home, ".codex", "prompts", "voo.md"), VOO_SLASH_COMMAND_MD);
-    for (const bot of BOT_SUBAGENTS) {
-      writeFileSafe(path.join(home, ".codex", "skills", bot.slug, "SKILL.md"), renderSubagentMd(bot));
-    }
-    process.stdout.write(\`✓ Installed /voo, \${BOT_SUBAGENTS.length} Bot skills & VOO MCP for Codex (\${cmdPath})\\n\`);
-    count += 1;
-  }
-  const agy = registerAntigravity();
-  if (agy.installed) {
-    process.stdout.write(\`✓ Installed /voo, \${BOT_SUBAGENTS.length} Bot skills & VOO MCP for Antigravity (\${agy.cmdPath})\\n\`);
-    count += 1;
-  }
-  if (count === 0) {
-    process.stdout.write("No supported CLI editor detected automatically.\\n\\n");
-    printHelp();
-  } else {
-    process.stdout.write("\\nDone. Type /voo in Claude Code, Codex, or Antigravity to drive VOO Create (https://voo.run/editor/?mcp=1).\\n");
-  }
-}
-
-if (cmd === "-h" || cmd === "--help" || cmd === "help") {
-  printHelp();
-} else if (cmd === "install" || cmd === "--install") {
-  runInstall();
-} else {
-  process.env.VOO_MCP_EMBED_BRIDGE ??= "1";
-  process.env.VOO_MCP_AUTO_OPEN_CANVAS ??= "1";
-  await import("../scripts/mcp-server.mjs");
-}
-`;
-
-const README_MD = `# voo-create
-
-Connect **VOO Create** to **Claude Code**, **Codex**, and **Antigravity** over MCP — including \`/voo\` and all VOO Design Bot subagents (\`voo-voo\`, \`voo-hex\`, \`voo-milo\`, \`voo-pip\`, \`voo-mint\`, \`voo-mono\`, \`voo-blue\`).
-
-## Quick install
-
-\`\`\`sh
-npx -y voo-create install
-\`\`\`
-
-Then open VOO Create (desktop app or \`https://voo.run/editor/?mcp=1\` for pure companion canvas mode without the duplicate AI chat panel) and type \`/voo\` in your editor.
-`;
+const README_MD = [
+  "# voo-create",
+  "",
+  "Connect **VOO Create** to **Claude Code**, **Codex**, and **Antigravity** over MCP, with the `/voo` command (Claude Code), the `$voo` skill (Codex), and all VOO Design Bot subagents (`voo-voo`, `voo-hex`, `voo-milo`, `voo-pip`, `voo-mint`, `voo-mono`, `voo-blue`).",
+  "",
+  "## Quick install",
+  "",
+  "```sh",
+  "npx -y voo-create install",
+  "```",
+  "",
+  "This writes a self-contained stdio runtime to `~/.voo-create`, registers the `voo` MCP server, installs `/voo`, and adds the Design Bot subagents. Re-run the same command to upgrade; it replaces only voo-create files and entries.",
+  "",
+  "Then open VOO Create (desktop app or `https://voo.run/editor/?mcp=1` for companion canvas mode) and invoke voo: `/voo` in Claude Code, `$voo` in Codex.",
+  "",
+  "## Codex",
+  "",
+  "Codex 0.173+ loads skills from `$CODEX_HOME/skills`. voo-create installs `$CODEX_HOME/skills/voo/SKILL.md`. Codex has no literal `/voo` command: invoke the skill as `$voo` or pick it from the `/skills` menu, while Claude Code uses `/voo`. The MCP server entry is written to `$CODEX_HOME/config.toml`.",
+  "",
+  "## Standalone documents",
+  "",
+  "When the server starts, it defaults to standalone mode, with no desktop app or browser canvas. A folder that contains exactly one `.voo` file opens that file; otherwise the current folder is the workspace and documents are created on demand, never eagerly. Set `VOO_MCP_DOCUMENT` to a document or workspace directory, or `VOO_MCP_MODE=connected` to keep the live canvas. The package includes the headless `voo-gpui-editor` engine for the platform it was built on; `VOO_MCP_ENGINE_BIN` overrides it.",
+  "",
+  "## Uninstall",
+  "",
+  "```sh",
+  "npx -y voo-create uninstall",
+  "```",
+  "",
+  "Removes only the MCP entry, skills, commands, and runtime created by voo-create. Other MCP servers and settings are preserved.",
+  "",
+  "## Windows and WSL",
+  "",
+  "Paths with spaces stay separate argument-array entries. In WSL, install and run Codex in the same environment; VOO Create must be reachable at `127.0.0.1` (enable WSL mirrored networking when the app runs on Windows).",
+].join("\n") + "\n";
 
 const require = createRequire(path.join(REPO_ROOT, "package.json"));
 const wsVersion = JSON.parse(await readFile(require.resolve("ws/package.json"), "utf8")).version;
@@ -230,12 +135,23 @@ await writeFile(path.join(OUT_DIR, "electron/mcp_server/tool_catalog.js"), catal
 await writeFile(path.join(OUT_DIR, "bin/voo-create.mjs"), BIN_ENTRY);
 await chmod(path.join(OUT_DIR, "bin/voo-create.mjs"), 0o755);
 await cp(path.join(REPO_ROOT, "LICENSE"), path.join(OUT_DIR, "LICENSE"));
+
+const ENGINE_NAME = process.platform === "win32" ? "voo-gpui-editor.exe" : "voo-gpui-editor";
+const ENGINE_SOURCE = path.join(REPO_ROOT, "native", "gpui-editor", "target", "release", ENGINE_NAME);
+let engineStaged = false;
+if (existsSync(ENGINE_SOURCE)) {
+  await mkdir(path.join(OUT_DIR, "engine"), { recursive: true });
+  await cp(ENGINE_SOURCE, path.join(OUT_DIR, "engine", ENGINE_NAME));
+  engineStaged = true;
+} else {
+  process.stdout.write(`warning: no ${ENGINE_NAME} engine build found; the package will not include a headless engine\n`);
+}
 await writeFile(path.join(OUT_DIR, "README.md"), README_MD);
 
 const pkg = {
   name: "voo-create",
-  version: "0.2.1",
-  description: "VOO Create MCP server, /voo command, and Design Bot subagents for Claude Code, Codex, and Antigravity",
+  version: "0.2.3",
+  description: "VOO Create MCP server, /voo command (Claude Code), $voo skill (Codex), and Design Bot subagents for Claude Code, Codex, and Antigravity",
   type: "module",
   license: "MIT",
   homepage: "https://voo.run",
@@ -256,7 +172,8 @@ const pkg = {
     "bin",
     "scripts",
     "electron",
-    "src/shared",
+    "src",
+    ...(engineStaged ? ["engine"] : []),
     "README.md",
     "LICENSE",
   ],

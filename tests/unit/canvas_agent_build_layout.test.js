@@ -7,12 +7,14 @@ import { documentToSvg } from "../../src/canvas/editor/editor_svg.js";
 import { reflowAutoLayout } from "../../src/canvas/editor/auto-layout-reflow.js";
 
 const node = (type = "rect", extra = {}) => ({ type, name: type, x: 100, y: 200, width: 240, height: 80, ...extra });
+const plan = (count, extra = {}) => Array.from({ length: count }, (_, index) => node("rect", { name: `Node ${index}`, x: index, y: index, width: 10, height: 10, ...extra }));
 
 describe("build_layout", () => {
-  let doc, editor, history, measured;
+  let doc, editor, history, measured, selectedIds;
   beforeEach(() => {
     globalThis.window ??= new EventTarget();
     doc = { nodes: [] };
+    selectedIds = [];
     history = createHistory();
     history.reset({ doc: JSON.stringify(doc) });
     const ctx = { save() {}, restore() {}, measureText: vi.fn(text => ({ width: text.length * 8 })) };
@@ -29,6 +31,17 @@ describe("build_layout", () => {
       setDoc,
       getNode: id => doc.nodes.find(n => n.id === id),
       updateNode: vi.fn((id, patch) => setDoc({ ...doc, nodes: doc.nodes.map(n => n.id === id ? { ...n, ...patch } : n) })),
+      getSelectedIds: vi.fn(() => selectedIds.slice()),
+      getSelection: vi.fn(() => (selectedIds.length ? { kind: "layers", ids: selectedIds.slice() } : { kind: null })),
+      getSelectedGroup: vi.fn(() => null),
+      getIsolationGroupId: vi.fn(() => null),
+      getTool: vi.fn(() => "select"),
+      setTool: vi.fn(),
+      selectExactly: vi.fn(ids => { selectedIds = [...ids]; }),
+      select: vi.fn(id => { selectedIds = [id]; }),
+      selectGroup: vi.fn(),
+      selectBackground: vi.fn(),
+      requestRender: vi.fn(),
       beginBatch: vi.fn(() => history.beginBatch()),
       endBatch: vi.fn(() => history.endBatch()),
       // The current editor keeps this optional legacy alias, but it does not
@@ -203,5 +216,135 @@ describe("build_layout", () => {
     await executeCanvasTool("build_layout", { nodes: [node()] });
     expect(history.getCurrentIndex()).toBe(beforeIndex + 1);
     expect(JSON.parse(history.undo().doc).nodes).toEqual([]);
+  });
+
+  it("builds a synthetic 100-node plan as one bounded history entry with unique receipts", async () => {
+    const started = performance.now();
+    const result = await executeCanvasTool("build_layout", { nodes: plan(100) });
+    const elapsed = performance.now() - started;
+    expect(result.count).toBe(100);
+    expect(new Set(result.created.map(item => item.id)).size).toBe(100);
+    expect(doc.nodes).toHaveLength(100);
+    expect(editor.beginBatch).toHaveBeenCalledOnce();
+    expect(editor.endBatch).toHaveBeenCalledOnce();
+    expect(history.getCurrentIndex()).toBe(1);
+    expect(JSON.parse(history.undo().doc).nodes).toEqual([]);
+    expect(history.undo()).toBeNull();
+    expect(JSON.parse(history.redo().doc).nodes).toHaveLength(100);
+    expect(elapsed).toBeLessThan(5000);
+  });
+
+  it("rejects a synthetic 500-node plan before any write or history batch", async () => {
+    await expect(executeCanvasTool("build_layout", { nodes: plan(500) })).rejects.toThrow(/at most 200/);
+    expect(doc.nodes).toHaveLength(0);
+    expect(editor.beginBatch).not.toHaveBeenCalled();
+    expect(history.getCurrentIndex()).toBe(0);
+  });
+
+  it("rolls back a 100-node plan when an operation fails midway", async () => {
+    const before = JSON.stringify(doc), beforeIndex = history.getCurrentIndex();
+    const original = editor.updateNode; let calls = 0;
+    editor.updateNode = (...args) => {
+      if (++calls === 50) throw new Error("injected-midway-failure");
+      return original(...args);
+    };
+    try {
+      await expect(executeCanvasTool("build_layout", { nodes: plan(100) })).rejects.toThrow("injected-midway-failure");
+    } finally { editor.updateNode = original; }
+    expect(JSON.stringify(doc)).toBe(before);
+    expect(history.getCurrentIndex()).toBe(beforeIndex);
+    expect(history.isMuted()).toBe(false);
+    await executeCanvasTool("build_layout", { nodes: [node()] });
+    expect(history.getCurrentIndex()).toBe(beforeIndex + 1);
+  });
+
+  it("refuses a locked parent before creating a batch", async () => {
+    const parent = await executeCanvasTool("create_frame", node("frame"));
+    doc = { ...doc, nodes: doc.nodes.map(item => item.id === parent.layerId ? { ...item, locked: true } : item) };
+    const before = JSON.stringify(doc), beforeIndex = history.getCurrentIndex();
+    await expect(executeCanvasTool("build_layout", { parentId: parent.layerId, nodes: [node()] })).rejects.toThrow(/locked/);
+    expect(JSON.stringify(doc)).toBe(before);
+    expect(history.getCurrentIndex()).toBe(beforeIndex);
+    expect(doc.nodes).toHaveLength(1);
+  });
+
+  it("revalidates a parent that disappears during the build and preserves the deletion", async () => {
+    const parent = await executeCanvasTool("create_frame", node("frame"));
+    const beforeIndex = history.getCurrentIndex();
+    let renders = 0;
+    editor.requestRender.mockImplementation(() => {
+      if (++renders === 1) doc = { ...doc, nodes: doc.nodes.filter(item => item.id !== parent.layerId) };
+    });
+    await expect(executeCanvasTool("build_layout", { parentId: parent.layerId, nodes: [node(), node()] })).rejects.toThrow(/parentId/);
+    expect(doc.nodes.some(item => item.id === parent.layerId)).toBe(false);
+    expect(doc.nodes.filter(item => item.parentId === parent.layerId)).toHaveLength(0);
+    expect(history.getCurrentIndex()).toBe(beforeIndex);
+    expect(history.isMuted()).toBe(false);
+  });
+
+  it("rolls back when the caller aborts between nodes and releases the batch", async () => {
+    const controller = new AbortController();
+    const before = JSON.stringify(doc), beforeIndex = history.getCurrentIndex();
+    let renders = 0;
+    editor.requestRender.mockImplementation(() => { if (++renders === 1) controller.abort(); });
+    await expect(executeCanvasTool("build_layout", { nodes: plan(5) }, { signal: controller.signal }))
+      .rejects.toMatchObject({ name: "AbortError" });
+    expect(JSON.stringify(doc)).toBe(before);
+    expect(history.getCurrentIndex()).toBe(beforeIndex);
+    expect(history.isMuted()).toBe(false);
+    editor.requestRender.mockImplementation(() => {});
+    await executeCanvasTool("build_layout", { nodes: [node()] });
+    expect(history.getCurrentIndex()).toBe(beforeIndex + 1);
+  });
+
+  it("restores the exact selection after a mid-build failure", async () => {
+    await executeCanvasTool("build_layout", { nodes: [node(), node()] });
+    const existing = doc.nodes.map(item => item.id);
+    editor.selectExactly(existing);
+    const before = JSON.stringify(doc), beforeIndex = history.getCurrentIndex();
+    const original = editor.updateNode; let calls = 0;
+    editor.updateNode = (...args) => {
+      if (++calls === 3) throw new Error("injected-selection-failure");
+      return original(...args);
+    };
+    try {
+      await expect(executeCanvasTool("build_layout", { nodes: [node(), node()] })).rejects.toThrow("injected-selection-failure");
+    } finally { editor.updateNode = original; }
+    expect(editor.getSelectedIds()).toEqual(existing);
+    expect(JSON.stringify(doc)).toBe(before);
+    expect(history.getCurrentIndex()).toBe(beforeIndex);
+  });
+
+  it("rolls back only this build and keeps a concurrent edit to an existing sibling", async () => {
+    await executeCanvasTool("build_layout", { nodes: [node("rect", { name: "Sibling" })] });
+    const sibling = doc.nodes[0];
+    const beforeIndex = history.getCurrentIndex();
+    let renders = 0;
+    editor.requestRender.mockImplementation(() => {
+      if (++renders === 1) {
+        doc = { ...doc, nodes: doc.nodes.map(item => item.id === sibling.id ? { ...item, x: 777, fill: "#123456" } : item) };
+      }
+    });
+    const original = editor.updateNode; let calls = 0;
+    editor.updateNode = (...args) => {
+      if (++calls === 2) throw new Error("injected-sibling-failure");
+      return original(...args);
+    };
+    try {
+      await expect(executeCanvasTool("build_layout", { nodes: [node(), node()] })).rejects.toThrow("injected-sibling-failure");
+    } finally { editor.updateNode = original; }
+    expect(doc.nodes).toHaveLength(1);
+    expect(doc.nodes[0]).toMatchObject({ id: sibling.id, x: 777, fill: "#123456" });
+    expect(history.getCurrentIndex()).toBe(beforeIndex);
+  });
+
+  it("keeps receipts unique when the same plan is built twice", async () => {
+    const args = { nodes: plan(10) };
+    const first = await executeCanvasTool("build_layout", args);
+    const second = await executeCanvasTool("build_layout", args);
+    const ids = [...first.created, ...second.created].map(item => item.id);
+    expect(new Set(ids).size).toBe(20);
+    expect(doc.nodes).toHaveLength(20);
+    expect(history.getCurrentIndex()).toBe(2);
   });
 });

@@ -1,5 +1,10 @@
 import { mediaExportFormat } from "../../shared/media-export.js";
 
+/** Formats offered in the editable source section of the file dialog. */
+export function isSourceFormat(format) {
+  return ["voo", "pen", "fig", "psd"].includes(format);
+}
+
 /** Choose the same source name for the preview and the eventual export. */
 export function exportTargetName(documentName, range, nodes = [], selectedIds = []) {
   if (range !== "selection") return documentName;

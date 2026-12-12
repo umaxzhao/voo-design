@@ -4,7 +4,7 @@
  */
 import { textLines } from "./scene_model.js";
 import { getTextLayout, layoutTextLines, textLineHeight } from "./text_metrics.js";
-import { VERTICAL_TEXT_RASTER_OFFSET, estimatedBaselineOffset } from "./text_baseline.js";
+import { VERTICAL_TEXT_RASTER_OFFSET, DEFAULT_ASCENT_RATIO, DEFAULT_DESCENT_RATIO, estimatedBaselineOffset } from "./text_baseline.js";
 import { textDirectionOf } from "./text_fidelity.js";
 import { escapeXml, number, svgNodeTransform } from "./editor_svg_xml.js";
 import { textOnPathToSvg } from "./text_on_path.js";
@@ -33,6 +33,20 @@ function getMeasurementContext() {
     }
   }
   return null;
+}
+
+/**
+ * Distance from a vertical text node's box top to the SVG inline start.
+ * Shared by the exporter and both importers so save/reopen is an exact inverse.
+ * Uses the same 0.8em/0.2em estimate on every side: real font metrics differ
+ * between the export canvas and the importer's measuring canvas.
+ */
+export function verticalTextTopOffset(fontSize, lineHeightRatio = 1.25) {
+  const size = Number(fontSize) > 0 ? Number(fontSize) : 16;
+  const ratio = Number(lineHeightRatio) > 0 ? Number(lineHeightRatio) : 1.25;
+  const ascent = size * DEFAULT_ASCENT_RATIO;
+  const descent = size * DEFAULT_DESCENT_RATIO;
+  return (size * ratio - ascent - descent) / 2 - VERTICAL_TEXT_RASTER_OFFSET;
 }
 
 /**
@@ -210,12 +224,9 @@ export function textElement(node, measureCtx, idOf = () => null) {
   const layout = measureCtx ? getTextLayout(measureCtx, node) : null;
   const baseline = layout?.baseline ?? estimatedBaselineOffset(node.fontSize, textLineHeight(node) / node.fontSize);
   // Horizontal SVG y is a baseline. In vertical writing it is the inline
-  // start (top of the em box), so use the line-box top instead.
-  const metrics = measureCtx?.measureText?.("M");
-  const ascent = metrics?.fontBoundingBoxAscent ?? node.fontSize * 0.8;
-  const descent = metrics?.fontBoundingBoxDescent ?? node.fontSize * 0.2;
+  // start (top of the em box); the importer applies the same offset.
   const textY = vertical
-    ? node.y + (textLineHeight(node) - ascent - descent) / 2 - VERTICAL_TEXT_RASTER_OFFSET
+    ? node.y + verticalTextTopOffset(node.fontSize, textLineHeight(node) / node.fontSize)
     : node.y + baseline;
 
   const head =

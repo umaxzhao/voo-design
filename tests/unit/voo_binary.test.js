@@ -4,6 +4,7 @@ import {
   encodeVooBinary,
   isVooBinary,
   sniffImageMime,
+  sniffMediaMime,
   VOO_BINARY_MAGIC,
 } from "../../src/canvas/store/voo_binary.js";
 import { base64ToBytes, bytesToBase64 } from "../../src/shared/base64.js";
@@ -209,6 +210,37 @@ describe("binary .voo container", () => {
     expect(sniffImageMime(pngBytes(16))).toBe("image/png");
     expect(sniffImageMime(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");
     expect(sniffImageMime(Uint8Array.from([1, 2, 3, 4]))).toBe("application/octet-stream");
+  });
+
+  it("recognises video containers in the media path without changing image sniffing", () => {
+    const ftyp = (brand) => Uint8Array.from([
+      0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70,
+      ...brand.split("").map((char) => char.charCodeAt(0)), 0, 0, 0, 0,
+    ]);
+    const ebml = (doctype) => Uint8Array.from([
+      0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x86, 0x81, 0x01,
+      ...doctype.split("").map((char) => char.charCodeAt(0)),
+    ]);
+    expect(sniffMediaMime(pngBytes(16))).toBe("image/png");
+    expect(sniffImageMime(ftyp("isom"))).toBe("application/octet-stream");
+    expect(sniffMediaMime(ftyp("isom"))).toBe("video/mp4");
+    expect(sniffMediaMime(ftyp("qt  "))).toBe("video/quicktime");
+    expect(sniffMediaMime(ebml("webm"))).toBe("video/webm");
+    expect(sniffMediaMime(ebml("matroska"))).toBe("video/x-matroska");
+    expect(sniffMediaMime(Uint8Array.from([1, 2, 3, 4]))).toBe("application/octet-stream");
+  });
+
+  it("round-trips a raw video asset with its container MIME type", () => {
+    const clip = Uint8Array.from([
+      0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d,
+      0, 0, 0, 0, 0x6d, 0x64, 0x61, 0x74, 0xde, 0xad, 0xbe, 0xef,
+    ]);
+    const decoded = decodeVooBinary(encodeVooBinary({
+      format: "voo-editor", version: 2, kind: "design",
+      document: { width: 10, height: 10, nodes: [] },
+      assets: { "video-1": clip },
+    }));
+    expect(decoded.assets["video-1"]).toBe(`data:video/mp4;base64,${bytesToBase64(clip)}`);
   });
 });
 

@@ -223,7 +223,7 @@ await withEditorBrowser(async ({
       delete window.showOpenFilePicker;
     });
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", {
-      name: /^Import project file/
+      name: /^Open file/
     }).click()]);
     await chooser.setFiles({
       name: "GeneratedEdit.zip",

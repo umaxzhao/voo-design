@@ -4,7 +4,7 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import "./canvas/components/editor_mobile_layout.css";
 import "./welcome_settings.css";
 import CanvasTabBar from "./canvas/components/canvas_tab_bar.jsx";
-import { Bolt, Bot, Download, FolderOpen, Globe, MoreHorizontal, SlidersHorizontal } from "lucide-react";
+import { Bolt, Bot, Download, FolderOpen, Save, Globe, MoreHorizontal, SlidersHorizontal } from "lucide-react";
 import { useDesignStore } from "./store/design_store.js";
 import { useI18n } from "./canvas/use_i18n.js";
 import CollabAvatars from "./canvas/components/collab_avatars.jsx";
@@ -70,7 +70,7 @@ export default function AppTitleBar() {
   const moreRef = useRef(null);
   const moreScope = useId();
   // Home is lazy and has no editor event listeners until a document is opened.
-  const handleImport = () =>
+  const handleOpenFile = () =>
     window.dispatchEvent(
       new CustomEvent(
         welcomeOpen ? WELCOME_MENU_ACTION_EVENT : "voo:file-open",
@@ -78,9 +78,9 @@ export default function AppTitleBar() {
       ),
     );
 
-  const handleNewOrExport = () => {
+  const handleNewOrSave = () => {
     if (welcomeOpen) requestWelcomeNew();
-    else window.dispatchEvent(new CustomEvent("voo:editor-export"));
+    else window.dispatchEvent(new CustomEvent("voo:editor-export", { detail: { format: "voo" } }));
   };
 
   useEffect(() => {
@@ -194,31 +194,31 @@ export default function AppTitleBar() {
             type="button"
             data-testid="titlebar-import"
             disabled={welcomeActionsPending}
-            onClick={handleImport}
+            onClick={handleOpenFile}
             title={t("titlebar.openTitle")}
             aria-label={t("titlebar.openTitle")}
           >
             <span className="app-title-action-label">{t("titlebar.open")}</span>
           </button>
-          {/* Documents autosave; export opens the supported design-file formats. */}
+          {/* Autosave stays active while Save lets the user choose a file format. */}
           <button
             className="app-title-desktop-action disabled:cursor-wait disabled:opacity-40 inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap leading-none cursor-pointer rounded-lg bg-white px-3 py-1 font-medium text-black transition-opacity hover:opacity-90"
             type="button"
             data-testid="titlebar-export"
-            onClick={handleNewOrExport}
+            onClick={handleNewOrSave}
             title={
               welcomeOpen
                 ? t("welcome.actions.newFile")
-                : t("editor.export")
+                : t("common.save")
             }
             aria-label={
               welcomeOpen
                 ? t("welcome.actions.newFile")
-                : t("editor.export")
+                : t("common.save")
             }
           >
             <span className="app-title-action-label">
-              {welcomeOpen ? t("welcome.header.new") : t("editor.export")}
+              {welcomeOpen ? t("welcome.header.new") : t("common.save")}
             </span>
           </button>
           {/* Embedded Web Browser Action (desktop only; hidden on mobile) */}
@@ -269,7 +269,7 @@ export default function AppTitleBar() {
                   disabled={welcomeActionsPending}
                   onClick={() => {
                     setMoreOpen(false);
-                    handleImport();
+                    handleOpenFile();
                   }}
                   className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-neutral-200 hover:bg-white/10"
                 >
@@ -285,13 +285,13 @@ export default function AppTitleBar() {
                     // The menu item unmounts: focus the persistent trigger so
                     // the Export dialog has somewhere to return focus to.
                     moreRef.current?.querySelector("button")?.focus();
-                    handleNewOrExport();
+                    handleNewOrSave();
                   }}
                   className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-neutral-200 hover:bg-white/10"
                 >
-                  <Download size={16} aria-hidden="true" />
+                  {welcomeOpen ? <Download size={16} aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
                   <span>
-                    {welcomeOpen ? t("welcome.header.new") : t("editor.export")}
+                    {welcomeOpen ? t("welcome.header.new") : t("common.save")}
                   </span>
                 </button>
                 {welcomeOpen ? null : (

@@ -64,6 +64,11 @@ export function createCodexAgentSession({
   onFinish,
 }) {
   const id = randomUUID();
+  // The native thread's instructions and MCP configuration are fixed when it
+  // starts, so its tool mode is part of the session identity: a structured
+  // text step (no tools) must never continue a tool-first canvas thread, and
+  // a canvas step must never continue a text thread.
+  let toolMode = tools.length > 0 ? "canvas" : "text";
   const progressMarkers = new Set();
   let threadId = null;
   let turnId = null;
@@ -92,6 +97,7 @@ export function createCodexAgentSession({
     tools,
     async start({ model, messages, mcpUrl, cwd, reasoningEffort, mcpServers = [] }) {
       const canvasAgent = tools.length > 0;
+      toolMode = canvasAgent ? "canvas" : "text";
       const instructions = messages
         .filter((message) => message.role === "system")
         .map((message) => message.content)
@@ -171,6 +177,9 @@ export function createCodexAgentSession({
       return turn.requestTool(name, args);
     },
     advance({ messages, tools: nextTools }) {
+      const nextMode = (nextTools?.length ?? 0) > 0 ? "canvas" : "text";
+      if (nextMode !== toolMode)
+        return Promise.reject(new Error("cli.toolModeChanged"));
       return turn.advance({
         messages,
         isEnded: () => ended,

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "revision": "{{REVISION}}",
+  "summary": "价格文字超出主推商品卡右边界，建议左移。",
+  "issues": [
+    {
+      "id": "VF-1",
+      "nodeId": "{{price}}",
+      "rule": "overflow",
+      "severity": "error",
+      "message": "价格文字超出主推商品卡右边界约 15px。"
+    }
+  ],
+  "edits": [
+    {
+      "nodeId": "{{price}}",
+      "tool": "mutate_layer_layout",
+      "patch": { "x": 300 },
+      "reason": "把价格移回卡片内，保留字号与颜色。"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "revision": "{{REVISION}}",
+  "summary": "尝试生成额外图片。",
+  "issues": [
+    { "id": "VF-1", "nodeId": "{{hero-visual}}", "rule": "other", "severity": "info", "message": "商品图可以更丰富。" }
+  ],
+  "edits": [
+    { "nodeId": "{{hero-visual}}", "tool": "generate_image", "patch": { "prompt": "more tea" }, "reason": "生成新商品图。" }
+  ]
+}

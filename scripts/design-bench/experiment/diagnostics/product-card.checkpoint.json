@@ -1,0 +1,43 @@
+{
+  "schema": "voo.design-bench.experiment.checkpoint-ingest-request.v1",
+  "runId": "diagnostic-product-card-fidelity-render",
+  "stage": "render",
+  "status": "complete",
+  "viewport": { "w": 640, "h": 720 },
+  "source": { "kind": "fidelity-stage", "path": "tmp/design-bench/fidelity-stages" },
+  "model": null,
+  "claimsSuccess": false,
+  "artifacts": [
+    {
+      "kind": "render",
+      "path": "tmp/design-bench/fidelity-stages/product-card.canvas.png",
+      "sha256": "855377bece0d83780246471111ec95bcc1d17b3ef261c162048461799e7264ee",
+      "bytes": 46650
+    }
+  ],
+  "evidence": {
+    "source": "tmp/design-bench/fidelity-stages/product-card.diff.json (frame 640x720) and product-card.canvas.png",
+    "command": "sha256sum tmp/design-bench/fidelity-stages/product-card.canvas.png",
+    "observed": {
+      "frame": "640x720",
+      "pixelsChanged": 86252,
+      "pixelsTotal": 460800,
+      "reloadMismatches": 43
+    }
+  },
+  "producer": { "agent": "design-bench-experiment", "version": "1.0.0" },
+  "notes": "One real rendered product-card artifact, ingested as a diagnostic only. No model or benchmark success is claimed.",
+  "ingest": {
+    "artifactRoot": ".",
+    "expectedViewport": { "w": 640, "h": 720 },
+    "expectedSourceKind": "fidelity-stage",
+    "expectedStatus": "complete",
+    "expectedModel": null,
+    "diagnosticOnly": true
+  },
+  "expect": {
+    "ok": true,
+    "countsAsSuccess": false,
+    "diagnosticOnly": true
+  }
+}

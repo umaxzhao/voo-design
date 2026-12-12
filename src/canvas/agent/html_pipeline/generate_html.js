@@ -1,3 +1,4 @@
+import { ASTRA_DIRECTION, isAstraDesign } from '../astra-design.js';
 import { UI_RULES } from './rules.js';
 import { designSystemToCssVars } from '../design_system/apply.js';
 import { stripFences } from './json_call.js';
@@ -35,6 +36,10 @@ export function createSnapshotEmitter(onSnapshot, now = Date.now) {
 }
 const FIXED_RATIO_BRIEF_RE = /\b(?:poster|flyer|slide|deck|keynote|ppt|banner|cover|thumbnail|card|badge|widget|modal|dashboard|console|admin|brand\s+(?:board|sheet|identity|guidelines|manual)|vi\s*(?:board|sheet|manual)|album cover|vinyl sleeve)\b|(?:海报|展讯|幻灯片|演示文稿|PPT|横幅|通栏|封面|唱片|专辑|小红书|卡片|弹窗|仪表盘|看板|控制台|大屏|品牌\s*VI|视觉识别|品牌规范|品牌手册|规范板|发布会.*页)/i;
 const MOBILE_FORMAT_RE = /\b(?:mobile|ios|iphone|android|phone|app\s+(?:screen|home|ui|page|design))\b|(?:手机|移动端|小程序|App\s*(?:界面|首页|页面|端)|手机端)/i;
+// Standalone small components keep the card craft instructions; an explicit
+// mobile/phone brief still wins, and the width heuristic below stays for
+// everything else (a 360px poster is still treated as a mobile layout).
+const CARD_FORMAT_RE = /\b(?:card|widget|modal|dialog|popover|toast|tooltip|badge|button|form|login|sign\s*in|pricing|profile|player|component)\b|(?:卡片|卡面|小组件|小部件|弹窗|弹框|对话框|浮层|气泡|提示框|徽章|按钮|表单|登录|注册|定价|个人资料|播放器|组件)/i;
 const DASHBOARD_FORMAT_RE = /\b(?:dashboard|console|admin|analytics|telemetry|workspace ui|control panel)\b|(?:仪表盘|看板|控制台|大屏|后台|中控|监测面板)/i;
 const SLIDE_FORMAT_RE = /\b(?:slide|deck|presentation|pitch|keynote|ppt)\b|(?:幻灯片|演示文稿|PPT|汇报|发布会.*页|路演)/i;
 const BRAND_BOARD_FORMAT_RE = /\b(?:brand\s+(?:board|sheet|identity|guidelines|manual|system)|vi\s*(?:board|sheet|manual|system))\b|(?:品牌\s*VI|视觉识别|品牌规范|品牌手册|规范板|设计规范板|VI\s*规范)/i;
@@ -142,7 +147,9 @@ export function detectDesignFormat(brief, frame = {}) {
   const head = (cut >= 0 ? text.slice(0, cut) : text).trim();
   const w = Number(frame?.width) || 1440;
   const h = Number(frame?.height) || 960;
-  if (w <= 460 || MOBILE_FORMAT_RE.test(head)) return 'mobile';
+  if (MOBILE_FORMAT_RE.test(head)) return 'mobile';
+  if (CARD_FORMAT_RE.test(head) && w <= 640 && h <= 720) return 'card';
+  if (w <= 460) return 'mobile';
   if (BRAND_BOARD_FORMAT_RE.test(head)) return 'brandBoard';
   if (DASHBOARD_FORMAT_RE.test(head)) return 'dashboard';
   if (SLIDE_FORMAT_RE.test(head)) return 'slide';
@@ -153,14 +160,17 @@ export function detectDesignFormat(brief, frame = {}) {
 
 export async function generateHtml({ brief, frame, direction, streamStep, config, signal, onSnapshot = () => {}, visualReferences = [] }) {
   const vars = compactCssVars(designSystemToCssVars(direction.designSystem));
-  const slimDirection = compactDirectionForPrompt(direction);
+  const astra = isAstraDesign(config?.model);
+  const ds = direction.designSystem;
+  const slimDirection = compactDirectionForPrompt(astra && ds?.designMd
+    ? { ...direction, designSystem: { ...ds, designMd: ds.designMd.replace(UI_RULES, '') } } : direction);
   const references = visualReferences.filter((image) => typeof image?.dataUrl === 'string' && image.dataUrl.startsWith('data:image/'));
   const format = detectDesignFormat(brief, frame);
   const isFixedRatio =
     format !== 'website' && format !== 'mobile'
       ? (frame?.height || 0) <= 1600
       : FIXED_RATIO_BRIEF_RE.test(String(brief || '')) && (frame?.height || 0) <= 1600;
-  const craftSignatures = FORMAT_CRAFT_SIGNATURES[format] || AWWWARDS_CRAFT_SIGNATURES;
+  const craftSignatures = astra ? ASTRA_DIRECTION : FORMAT_CRAFT_SIGNATURES[format] || AWWWARDS_CRAFT_SIGNATURES;
   const lead = references.length
     ? 'Reconstruct the visual references as ONE complete self-contained HTML design, then refine it to match the written brief.'
     : 'You are an award-winning creative director and design engineer. Design and code ONE unforgettable, gallery-grade self-contained HTML design tailored strictly to the requested medium and written brief with unmistakable visual authority.';
@@ -170,7 +180,7 @@ export async function generateHtml({ brief, frame, direction, streamStep, config
       : isFixedRatio
         ? `Fixed print/frame viewport ${frame.width}x${frame.height}px (body: width:${frame.width}px; height:${frame.height}px; margin:0; overflow:hidden; display:flex; flex-direction:column). Keep every single element cleanly composed inside ${frame.width}x${frame.height}px with ZERO vertical overflow and ZERO website navbar/footer chrome.`
         : `Target width ${frame.width}px with Auto Layout vertical flow (body: width:${frame.width}px; height:auto; margin:0; display:flex; flex-direction:column). NEVER lock body, content sections, cards, footers, or buttons to rigid fixed pixel heights, min-height:2400px, min-h-screen, h-screen, 100vh, or overflow:hidden — let vertical Auto Layout hug content and flow downward naturally with generous spacing! Use explicit height/aspect ONLY on full-bleed hero frames (e.g. min-h-[680px] max-h-[860px]) and photo slots; keep every button, pill, nav link, and badge hug-sized via inline-flex + padding (zero hardcoded button width/height so labels never clip).`;
-  const system = `${lead} Output ONLY raw HTML starting with <!DOCTYPE html><html><head><style>...</style></head><body>...</body></html> — no prose or explanation before or after. Match ALL headings, navigation, body copy, specs, labels, buttons, and captions strictly to the user brief's language (if the brief is in Chinese, write natural Chinese copy; never switch the page into Japanese, Portuguese, or another language just because a place name is mentioned). Keep typography, layout, shapes, and controls editable. For photographs or complex illustrations that do not translate well to editable vectors, ALWAYS use empty <div data-image-prompt="..."> slots (NEVER use <img src="http...">, picsum.photos, unsplash, or CSS background-image:url(http...) — offline rendering blocks all external image URLs!) so they become independent PNG layers. ${VECTOR_AND_IMAGE_SLOTS_RULE} ${sizingRule} ${craftSignatures} Use Tailwind utility classes for layout, spacing, colors and typography. The offline utility stylesheet is provided by the renderer. Reserve <style> strictly for the compact :root CSS variables below and rare gradients/borders. ZERO <script> tags, JavaScript, Firebase, MathJax, network, CDN, @import, external fonts or external images. Core CSS variables: ${JSON.stringify(vars)}. Write real polished copy matching the exact format. Give EVERY element a unique stable data-voo-id. For UI, build containers, bars, cards, lists and button groups from nested flex (flex-col / flex-row) containers with gap-* and p-* (prefer flex + gap over CSS margins mt-/mb- or 2D grid); these are imported as native editable Auto Layout frames. Use normal flow, gap and padding for content; reserve absolute positioning for intentional overlays. Use Auto Layout for interface structure while letting graphic posters/covers compose boldly. ${UI_RULES} Direction: ${JSON.stringify(slimDirection)}.`;
+  const system = `${lead} Output ONLY raw HTML starting with <!DOCTYPE html><html><head><style>...</style></head><body>...</body></html> — no prose or explanation before or after. Match ALL headings, navigation, body copy, specs, labels, buttons, and captions strictly to the user brief's language (if the brief is in Chinese, write natural Chinese copy; never switch the page into Japanese, Portuguese, or another language just because a place name is mentioned). Keep typography, layout, shapes, and controls editable. For photographs or complex illustrations that do not translate well to editable vectors, ALWAYS use empty <div data-image-prompt="..."> slots (NEVER use <img src="http...">, picsum.photos, unsplash, or CSS background-image:url(http...) — offline rendering blocks all external image URLs!) so they become independent PNG layers. ${VECTOR_AND_IMAGE_SLOTS_RULE} ${sizingRule} ${craftSignatures} Use Tailwind utility classes for layout, spacing, colors and typography. The offline utility stylesheet is provided by the renderer. Reserve <style> strictly for the compact :root CSS variables below and rare gradients/borders. ZERO <script> tags, JavaScript, Firebase, MathJax, network, CDN, @import, external fonts or external images. Core CSS variables: ${JSON.stringify(vars)}. Write real polished copy matching the exact format. Give EVERY element a unique stable data-voo-id. For UI, build containers, bars, cards, lists and button groups from nested flex (flex-col / flex-row) containers with gap-* and p-* (prefer flex + gap over CSS margins mt-/mb- or 2D grid); these are imported as native editable Auto Layout frames. Use normal flow, gap and padding for content; reserve absolute positioning for intentional overlays. Use Auto Layout for interface structure while letting graphic posters/covers compose boldly. ${astra ? '' : UI_RULES} Direction: ${JSON.stringify(slimDirection)}.`;
   const emitter = createSnapshotEmitter(onSnapshot);
   let buffer = '';
   const userContent = references.length

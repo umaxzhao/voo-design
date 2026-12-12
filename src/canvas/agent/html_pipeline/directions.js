@@ -1,9 +1,10 @@
+import { isAstraDesign, ASTRA_DIRECTION } from '../astra-design.js';
 import { UI_RULES } from './rules.js';
 import { callJson } from './json_call.js';
 import { validateDesignSystem } from '../design_system/schema.js';
 import { DESIGN_SYSTEM_PRESETS } from '../design_system/from_style_kit.js';
 import { detectDesignFormat } from './generate_html.js';
-export function validateDirections(value, { minCount = 2 } = {}) {
+export function validateDirections(value, { minCount = 2, includeRules = true } = {}) {
   const errors = [];
   if (!Array.isArray(value) || value.length < minCount || value.length > 3) {
     return { ok: false, errors: [minCount === 1 ? 'Expected 1–3 directions' : 'Expected 2–3 directions'] };
@@ -13,7 +14,7 @@ export function validateDirections(value, { minCount = 2 } = {}) {
     for (const k of ['id', 'name', 'mood', 'layoutIdea']) if (typeof d?.[k] !== 'string' || !d[k].trim()) errors.push(`${i}.${k}: required string`);
     if (ids.has(d?.id)) errors.push('Direction IDs must be unique'); ids.add(d?.id);
     const ds = validateDesignSystem(d?.designSystem); errors.push(...ds.errors.map(e => `${i}.${e}`));
-    return { ...d, designSystem: ds.value ? { ...ds.value, designMd: `${UI_RULES}\n${ds.value.designMd}`.slice(0, 4000) } : ds.value };
+    return { ...d, designSystem: ds.value && includeRules ? { ...ds.value, designMd: `${UI_RULES}\n${ds.value.designMd}`.slice(0, 4000) } : ds.value };
   });
   return { ok: !errors.length, value: directions, errors };
 }
@@ -23,7 +24,7 @@ function compactPresetSample(preset) {
   if (!preset || typeof preset !== 'object') return preset;
   // Never repeat the 4,000-char UI_RULES wall inside each preset example;
   // keeping samples lean prevents local 32K models from silently failing JSON validation.
-  const firstNote = String(preset.designMd || '')
+  const firstNote = String(preset.designMd || '').replace(UI_RULES, '')
     .split('\n')
     .find((line) => line.trim() && !line.startsWith('Style UI with Tailwind')) || preset.name;
   return { ...preset, designMd: firstNote.slice(0, 140) };
@@ -48,6 +49,7 @@ const FORMAT_ARCHETYPE_INSTRUCTIONS = {
 
 export async function createDirections(options) {
   const single = Boolean(options?.single);
+  const astra = isAstraDesign(options.config?.model);
   const format = detectDesignFormat(options?.brief, options?.frame);
   const fw = Number(options?.frame?.width) || 1440;
   const fh = Number(options?.frame?.height) || 960;
@@ -69,9 +71,9 @@ export async function createDirections(options) {
     : `Return ONLY valid JSON — an array of 2–3 radically distinct directions for this ${formatNoun} (varying structural archetype, focal composition, color polarity, typography voice — mixing grotesque sans, display sans, mono, and serif — and visual density): [{id,name,mood,layoutIdea,designSystem}]. ${archetypeInstruction}`;
   return callJson({
     ...options,
-    system: `You are an award-winning creative director (Pentagram / Apple / Awwwards). Art direct a finished ${formatNoun} with unmistakable originality, strong visual tension, and zero generic template feel. Match the user's language in name/mood/layoutIdea. ${countInstruction} Each designSystem must follow the exact v1 JSON schema below (keep designMd concise <= 200 chars summarizing key color/type/spacing notes). Compact preset schema examples: ${JSON.stringify(presetSamples.length ? presetSamples : Object.values(DESIGN_SYSTEM_PRESETS).slice(0, 4).map(compactPresetSample))}`,
+    system: astra ? `${ASTRA_DIRECTION} Design a ${format} at ${fw}x${fh}. Return an array of ${single ? "one direction" : "2-3 directions with distinct compositions"} using {id,name,mood,layoutIdea,designSystem}. Match the brief language. The following example specifies the designSystem JSON schema only. Choose original values: ${JSON.stringify(presetSamples[0])}` : `You are an award-winning creative director (Pentagram / Apple / Awwwards). Art direct a finished ${formatNoun} with unmistakable originality, strong visual tension, and zero generic template feel. Match the user's language in name/mood/layoutIdea. ${countInstruction} Each designSystem must follow the exact v1 JSON schema below (keep designMd concise <= 200 chars summarizing key color/type/spacing notes). Compact preset schema examples: ${JSON.stringify(presetSamples.length ? presetSamples : Object.values(DESIGN_SYSTEM_PRESETS).slice(0, 4).map(compactPresetSample))}`,
     user: options.brief,
-    validate: (value) => validateDirections(value, { minCount: single ? 1 : 2 }),
+    validate: (value) => validateDirections(value, { minCount: single ? 1 : 2, includeRules: !astra }),
   });
 }
 export function pickDirection(directions, choice = 'auto') {

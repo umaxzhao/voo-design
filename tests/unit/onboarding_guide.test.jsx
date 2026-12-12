@@ -77,13 +77,13 @@ describe("Onboarding Guide & Local CLI Setup", () => {
     await loadLocale("en");
   });
 
-  it("orders the guide cards Claude Code, Codex, Antigravity", () => {
+  it("orders the guide cards Codex, Claude Code, Antigravity", () => {
     const html = renderToStaticMarkup(
-      <StepAgentSelect selectedAgent="claude" onSelectAgent={() => {}} />
+      <StepAgentSelect selectedAgent="codex" onSelectAgent={() => {}} />
     );
     const at = (id) => html.indexOf(`onboarding-agent-option-${id}`);
-    expect(at("claude")).toBeLessThan(at("codex"));
-    expect(at("codex")).toBeLessThan(at("antigravity"));
+    expect(at("codex")).toBeLessThan(at("claude"));
+    expect(at("claude")).toBeLessThan(at("antigravity"));
   });
 
   it("renders StepLocalDetect with transport details and test button", async () => {

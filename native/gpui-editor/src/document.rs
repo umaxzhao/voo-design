@@ -2589,6 +2589,9 @@ impl History {
     pub fn redo_selected(&mut self, selected: &mut Vec<String>) -> bool { self.step(true, Some(selected)) }
     pub fn undo(&mut self) -> bool { self.step(false, None) }
     pub fn redo(&mut self) -> bool { self.step(true, None) }
+
+    /// Whether a committed edit exists (a live preview records nothing).
+    pub fn can_undo(&self) -> bool { !self.undo.is_empty() }
 }
 
 fn new_id(prefix: &str) -> String {

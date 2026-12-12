@@ -75,6 +75,11 @@ export function drawNode(
   const hasBevel = Boolean(effects?.bevel?.enabled);
   const hasFill = Boolean(effects?.fill?.enabled);
   const hasStroke = Boolean(effects?.stroke?.enabled);
+  // The effect raster cache is keyed by the immutable node, so only resource
+  // changes the node cannot show (mask/image/font) need a generation token.
+  const effectGeneration = hasInnerShadow || hasInnerGlow || hasSatin || hasStroke
+    ? effectSourceGeneration(node, bitmapOf, maskOf, gpu?.renderer)
+    : undefined;
 
   const paintOne = (targetCtx, node) => {
     if (node.fillHidden) node = { ...node, fillOpacity: 0 };
@@ -342,14 +347,14 @@ export function drawNode(
     // Photoshop's layer-style stack (bevel, stroke, inner shadow, inner
     // glow, satin, colour overlay, …). Every inner shadow is drawn.
     for (const inner of innerShadows) {
-      if (inner.enabled) drawInnerShadowOverlay(ctx, node, inner, paintBody);
+      if (inner.enabled) drawInnerShadowOverlay(ctx, node, inner, paintBody, effectGeneration);
     }
   }
   if (hasInnerGlow && effects.innerGlow) {
-    drawInnerGlowOverlay(ctx, node, effects.innerGlow, paintBody);
+    drawInnerGlowOverlay(ctx, node, effects.innerGlow, paintBody, effectGeneration);
   }
   if (hasSatin && effects.satin) {
-    drawSatinOverlay(ctx, node, effects.satin, paintBody);
+    drawSatinOverlay(ctx, node, effects.satin, paintBody, effectGeneration);
   }
   if (effects?.glass?.enabled) {
     drawGlassOverlay(ctx, node, effects.glass);
@@ -366,7 +371,7 @@ export function drawNode(
     // The stroke rings the silhouette on top of the body; the top of
     // Photoshop's layer-style stack sits the bevel above it, so the bevel
     // draws last.
-    drawStrokeOverlay(ctx, node, effects.stroke, paintBody);
+    drawStrokeOverlay(ctx, node, effects.stroke, paintBody, effectGeneration);
   }
   if (hasBevel && effects.bevel) {
     drawBevelOverlay(ctx, node, effects.bevel, paintBody);

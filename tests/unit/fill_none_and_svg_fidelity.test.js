@@ -324,7 +324,8 @@ describe("SVG import fidelity: radialGradient, clipPath, text and multi-subpath"
     expect(editorNodes[0].fontWeight).toBe(700);
     expect(editorNodes[0].italic).toBe(true);
     expect(editorNodes[0].align).toBe("center");
-    expect(editorNodes[0].x).toBeCloseTo(30.7, 1);
+    // Anchor the painted box: its width is rounded up to 139.
+    expect(editorNodes[0].x).toBeCloseTo(30.5, 1);
     expect(editorNodes[0].width).toBe(139);
     expect(editorNodes[0].height).toBe(23);
 

@@ -1818,7 +1818,7 @@ await withEditorBrowser(async ({ page, errors }) => {
 
     const [chooser] = await Promise.all([
       page.waitForEvent("filechooser", { timeout: 15000 }),
-      page.getByRole("button", { name: /Import project file/ }).click(),
+      page.getByRole("button", { name: /Open file/ }).click(),
     ]);
     await chooser.setFiles("tests/fixtures/roundtrip/layout-1.fig");
     await page.waitForTimeout(8000);

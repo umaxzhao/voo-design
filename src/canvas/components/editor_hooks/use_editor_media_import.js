@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { importEditorMediaFile, importEditorModel3dFile, mediaImportTarget } from "../editor_media_import.js";
 import { importPickedEditorFile, isEditorImageFile, isEditorModel3dFile, isEditorVideoFile } from "../editor_import_files.js";
 import { importEditorImageBatch } from "../editor_image_batch.js";
+import { getSelectedImageFillTargets, pasteImageIntoSelectedShapes } from "../use_editor_dnd.js";
 import { TOOL } from "../../editor/editor_constants.js";
 
 /** Route picker and dropped media to the page under the interaction. */
@@ -26,11 +27,23 @@ export function useEditorMediaImport({
       setMediaImportError(null);
       const previousTool = activeEngine.getTool();
       const isCurrent = mediaImportTarget(activeEngine);
+      const fillTarget = previousTool === TOOL.RECT
+        ? getSelectedImageFillTargets(activeEngine).at(-1) ?? null
+        : null;
       void (async () => {
         const imageBatch = files.every(
           (file) => isEditorImageFile(file) && !/\.psd$/i.test(file.name ?? ""),
         );
-        if (imageBatch) return importEditorImageBatch(activeEngine, files, point);
+        if (imageBatch) {
+          if (fillTarget && files.length === 1) {
+            const pasted = await pasteImageIntoSelectedShapes(activeEngine, {
+              kind: "file",
+              data: files[0],
+            });
+            if (pasted) return;
+          }
+          return importEditorImageBatch(activeEngine, files, point);
+        }
         for (const file of files) {
           if (!isCurrent()) return;
           if (isEditorImageFile(file) && !/\.psd$/i.test(file.name ?? "")) {
@@ -41,7 +54,21 @@ export function useEditorMediaImport({
             point,
             openDocument: openVooDocument,
             importMedia: (file) => importEditorMediaFile(
-              activeEngine, file, point, isCurrent,
+              activeEngine,
+              file,
+              point,
+              isCurrent,
+              fillTarget
+                ? {
+                    replaceNodeId: fillTarget.id,
+                    box: {
+                      x: fillTarget.x,
+                      y: fillTarget.y,
+                      width: fillTarget.width,
+                      height: fillTarget.height,
+                    },
+                  }
+                : undefined,
             ),
             importModel3d: (file) => importEditorModel3dFile(
               activeEngine, file, { name: file.name, point, isCurrent },

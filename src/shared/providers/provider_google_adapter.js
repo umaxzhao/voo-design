@@ -9,6 +9,7 @@ import {
 } from "./provider_credentials.js";
 
 export const GOOGLE_IMAGE_MODELS = [
+  "gemini-nano-banana-3",
   "gemini-2.5-flash-image",
   "gemini-3.1-flash-lite-image",
   "gemini-3.1-flash-image-preview",
@@ -80,6 +81,7 @@ export function isGoogleImageModel(model) {
   if (!model || typeof model !== "string") return false;
   const lower = model.toLowerCase().trim();
   return (
+    lower === "gemini-nano-banana-3" ||
     lower === "gemini-2.5-flash-image" ||
     lower === "gemini-3.1-flash-lite-image" ||
     lower === "gemini-3.1-flash-image-preview" ||

@@ -26,6 +26,9 @@ export default function EditorFreePage({ page }) {
   const chromeTool = sharedTool ?? engine?.getTool?.() ?? tool ?? TOOL.SELECT;
   const titleInteractive =
     chromeTool === TOOL.SELECT || chromeTool === TOOL.HAND;
+  // The first render precedes engine creation. Only a real bounded page
+  // owns a frame outline and a title on the workspace.
+  const boundedPage = ready && doc && !doc.isCanvasRoot;
     // An artboard on the shared free canvas. The outer div carries the camera
     // transform and the (thin, focused-only) frame; the inner stage owns the
     // canvas and the engine's pointer surface. The name label floats above the
@@ -60,8 +63,8 @@ export default function EditorFreePage({ page }) {
           onClickCapture={finishAdjustmentOutside}
           onKeyDownCapture={handleAdjustmentKey}
           onDoubleClickCapture={openInstanceAtPoint}
-          className={`absolute inset-0 touch-none ${doc?.isCanvasRoot ? "overflow-visible" : "overflow-hidden"} transition-colors ${
-            doc?.isCanvasRoot
+          className={`absolute inset-0 touch-none ${boundedPage ? "overflow-hidden" : "overflow-visible"} transition-colors ${
+            !boundedPage
               ? ""
               : generating || streamingContent
                 ? ""
@@ -75,7 +78,7 @@ export default function EditorFreePage({ page }) {
           }`}
           style={{
             borderRadius: doc?.cornerRadius ? `${doc.cornerRadius}px` : undefined,
-            outline: !doc?.isCanvasRoot && doc?.stroke && doc?.strokeWidth
+            outline: boundedPage && doc.stroke && doc.strokeWidth
               ? `${doc.strokeWidth}px solid ${doc.stroke}`
               : undefined,
           }}
@@ -108,10 +111,10 @@ export default function EditorFreePage({ page }) {
           ref={titleRef}
           data-testid="editor-page-title"
           data-editor-artboard-title
-          hidden={doc?.isCanvasRoot && !pageTitleActions}
+          hidden={!boundedPage && !pageTitleActions}
           style={{
             top: -EDITOR_PAGE_HEADER_INSET,
-            display: doc?.isCanvasRoot && !pageTitleActions ? "none" : undefined,
+            display: !boundedPage && !pageTitleActions ? "none" : undefined,
             // Drawing tools own the canvas, including the band above the
             // Frame that the title occupies. Only Select (and Hand) keep the
             // title as a pointer target.
@@ -153,7 +156,7 @@ export default function EditorFreePage({ page }) {
           ) : null}
                               {pageTitleActions}
         </div>
-        {focused && ready && !doc?.isCanvasRoot ? (
+        {focused && boundedPage ? (
           <div
             data-testid="editor-page-size"
             className="absolute left-1/2 z-40 flex -translate-x-1/2 -translate-y-full items-center pb-px text-[10px] font-mono"
@@ -166,7 +169,7 @@ export default function EditorFreePage({ page }) {
           </div>
         ) : null}
         {/* Add Canvas Button in Free Mode - only on the right of the last canvas */}
-        {onAddCanvas && isLast && !doc?.isCanvasRoot ? (
+        {onAddCanvas && isLast && boundedPage ? (
           <EditorTooltip title={t("editor.addCanvas")}>
             <button
               type="button"

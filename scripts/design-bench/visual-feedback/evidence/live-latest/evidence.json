@@ -1,0 +1,472 @@
+{
+  "meta": {
+    "experiment": "visual-feedback-live",
+    "seed": 20261212,
+    "model": "gpt-6.3-astra",
+    "codexBin": "C:/Program Files/WindowsApps/OpenAI.Codex_26.1209.2770.0_x64__2p2nqsd0c76g0/app/resources/codex.exe",
+    "baseUrl": "http://127.0.0.1:5398",
+    "viewport": {
+      "width": 1600,
+      "height": 1100
+    },
+    "outDir": "C:\\Users\\umaxz\\projects\\voo-design\\scripts\\design-bench\\visual-feedback\\evidence\\live-latest",
+    "authorization": "One bounded live turn, synthetic overview and high-resolution crop only.",
+    "server": {
+      "spawned": true,
+      "port": 5398,
+      "pid": 69448
+    }
+  },
+  "randomization": {
+    "seed": 20261212,
+    "truth": {
+      "seed": 20261212,
+      "targetKey": "price-a",
+      "parentKey": "card-a",
+      "kind": "horizontal-overflow",
+      "overflowPx": 13,
+      "targetText": "¥198",
+      "note": "Local truth only; never included in the model prompt."
+    },
+    "fixture": "fixtures/design.zh-CN.json",
+    "adjustment": {
+      "desiredX": 173,
+      "receipt": {
+        "ok": true,
+        "result": {
+          "ok": true,
+          "layerId": "ee2732f1-8aa9-4281-a4f7-1bd4b832483f",
+          "updated": {
+            "x": 173
+          }
+        },
+        "revisionAfter": "h_1797062489731_41"
+      }
+    },
+    "targetBefore": {
+      "nodeId": "ee2732f1-8aa9-4281-a4f7-1bd4b832483f",
+      "name": "价格 A",
+      "box": {
+        "x": 173,
+        "y": 540,
+        "width": 29,
+        "height": 15
+      }
+    },
+    "parentBefore": {
+      "nodeId": "01d7222b-b707-428f-9726-72907ef52066",
+      "name": "商品卡 A",
+      "box": {
+        "x": 24,
+        "y": 412,
+        "width": 165,
+        "height": 150
+      }
+    }
+  },
+  "captures": {
+    "overview": {
+      "width": 390,
+      "height": 844,
+      "bytes": 29636,
+      "sha256": "ddc4bec4ef57e7a8622f47f5aa1b67e1a543f9e82e5a405606538289b44010b4",
+      "role": "whole canvas",
+      "transmittedToModel": true
+    },
+    "highResCrop": {
+      "width": 534,
+      "height": 450,
+      "bytes": 14810,
+      "sha256": "7bcadc12df63af5404b5e1bbcfb16e3e9f0d6c19ed29f49a4acf64fea8a3cd0c",
+      "scale": 3,
+      "bounds": {
+        "x": 24,
+        "y": 412,
+        "width": 178,
+        "height": 150
+      },
+      "role": "target + parent union",
+      "transmittedToModel": true
+    },
+    "totalImageBytes": 44446
+  },
+  "live": {
+    "promptBytes": 4062,
+    "reply": "{\"schemaVersion\":1,\"revision\":\"h_1797062489731_41\",\"summary\":\"商品卡 A 的价格超出卡片右边界，导致金额显示不完整。\",\"issues\":[{\"id\":\"VF-1\",\"nodeId\":\"ee2732f1-8aa9-4281-a4f7-1bd4b832483f\",\"rule\":\"overflow\",\"severity\":\"error\",\"message\":\"价格 A 的右边界为 x=202，超出商品卡 A 右边界 x=189 共 13px，导致价格被裁切。\"}],\"edits\":[{\"nodeId\":\"ee2732f1-8aa9-4281-a4f7-1bd4b832483f\",\"tool\":\"mutate_layer_layout\",\"patch\":{\"x\":36},\"reason\":\"将价格与商品名 A 左对齐，保持与商品卡 B 一致的 12px 左内边距，确保金额完整显示。\"}]}",
+    "durationMs": 12948,
+    "methodCounts": {
+      "remoteControl/status/changed": 1,
+      "thread/started": 1,
+      "mcpServer/startupStatus/updated": 13,
+      "thread/status/changed": 2,
+      "turn/started": 1,
+      "skills/changed": 1,
+      "account/updated": 1,
+      "hook/started": 3,
+      "hook/completed": 3,
+      "item/started": 2,
+      "item/completed": 2,
+      "item/agentMessage/delta": 203,
+      "thread/tokenUsage/updated": 1,
+      "account/rateLimits/updated": 1,
+      "turn/completed": 1
+    },
+    "reasoningDeltaLengths": {},
+    "errors": [],
+    "usage": null,
+    "imageInputBytes": 0,
+    "timedOut": false
+  },
+  "proposal": {
+    "raw": {
+      "schemaVersion": 1,
+      "revision": "h_1797062489731_41",
+      "summary": "商品卡 A 的价格超出卡片右边界，导致金额显示不完整。",
+      "issues": [
+        {
+          "id": "VF-1",
+          "nodeId": "ee2732f1-8aa9-4281-a4f7-1bd4b832483f",
+          "rule": "overflow",
+          "severity": "error",
+          "message": "价格 A 的右边界为 x=202，超出商品卡 A 右边界 x=189 共 13px，导致价格被裁切。"
+        }
+      ],
+      "edits": [
+        {
+          "nodeId": "ee2732f1-8aa9-4281-a4f7-1bd4b832483f",
+          "tool": "mutate_layer_layout",
+          "patch": {
+            "x": 36
+          },
+          "reason": "将价格与商品名 A 左对齐，保持与商品卡 B 一致的 12px 左内边距，确保金额完整显示。"
+        }
+      ]
+    },
+    "validation": {
+      "ok": true,
+      "critique": {
+        "schemaVersion": 1,
+        "revision": "h_1797062489731_41",
+        "summary": "商品卡 A 的价格超出卡片右边界，导致金额显示不完整。",
+        "issues": [
+          {
+            "id": "VF-1",
+            "nodeId": "ee2732f1-8aa9-4281-a4f7-1bd4b832483f",
+            "rule": "overflow",
+            "severity": "error",
+            "message": "价格 A 的右边界为 x=202，超出商品卡 A 右边界 x=189 共 13px，导致价格被裁切。"
+          }
+        ],
+        "edits": [
+          {
+            "nodeId": "ee2732f1-8aa9-4281-a4f7-1bd4b832483f",
+            "tool": "mutate_layer_layout",
+            "patch": {
+              "x": 36
+            },
+            "reason": "将价格与商品名 A 左对齐，保持与商品卡 B 一致的 12px 左内边距，确保金额完整显示。"
+          }
+        ]
+      },
+      "errors": [],
+      "policy": {
+        "unsafeCodes": [],
+        "adapterCodes": []
+      }
+    }
+  },
+  "tool": {
+    "edit": {
+      "nodeId": "ee2732f1-8aa9-4281-a4f7-1bd4b832483f",
+      "tool": "mutate_layer_layout",
+      "patch": {
+        "x": 36
+      },
+      "reason": "将价格与商品名 A 左对齐，保持与商品卡 B 一致的 12px 左内边距，确保金额完整显示。"
+    },
+    "receipt": {
+      "ok": true,
+      "result": {
+        "ok": true,
+        "layerId": "ee2732f1-8aa9-4281-a4f7-1bd4b832483f",
+        "updated": {
+          "x": 36
+        }
+      },
+      "revisionAfter": "h_1797062503843_42"
+    }
+  },
+  "render": {
+    "revisionAfter": "h_1797062503843_42",
+    "region": {
+      "x": 32,
+      "y": 536,
+      "width": 174,
+      "height": 23
+    },
+    "diff": {
+      "ok": true,
+      "changedInside": 232,
+      "changedOutside": 0,
+      "total": 329160,
+      "region": {
+        "x": 32,
+        "y": 536,
+        "width": 174,
+        "height": 23
+      },
+      "tolerance": 8,
+      "changedPoints": []
+    },
+    "editedAfter": {
+      "nodeId": "ee2732f1-8aa9-4281-a4f7-1bd4b832483f",
+      "x": 36,
+      "y": 540
+    }
+  },
+  "mapping": {
+    "beforeSignature": "222,515:fe99e9e0-a4fa-4424-9336-c370e6479d4e:#f7f3ea|232,437:296f76ec-afd9-4033-a025-25fa31c1c981:#3e5c7a|311,175:61ebfc2f-610d-4740-a497-7392e5566273:#e86a5c|44,11:79dc4839-5e5e-40d5-894d-07111fa2b1c4:#b2ffd6|44,89:329e6e18-47ac-48ea-96bd-da0befb9f83a:#ffffff|45,515:01d7222b-b707-428f-9726-72907ef52066:#fbf1ec|55,437:590e2014-c4c6-436d-ad05-a425bafd7b57:#2f7d5b|63,295:7d6aa593-1b3a-4e45-8fdd-7f11f11ff294:#fbf1ec|63,710:2d596546-d683-47e9-b64c-3d2cf1face37:#0f3d2e|76,191:1c15e051-b425-4b2c-b7fe-76cfde20a001:#2f7d5b",
+    "afterSignature": "222,515:fe99e9e0-a4fa-4424-9336-c370e6479d4e:#f7f3ea|232,437:296f76ec-afd9-4033-a025-25fa31c1c981:#3e5c7a|311,175:61ebfc2f-610d-4740-a497-7392e5566273:#e86a5c|44,11:79dc4839-5e5e-40d5-894d-07111fa2b1c4:#b2ffd6|44,89:329e6e18-47ac-48ea-96bd-da0befb9f83a:#ffffff|45,515:01d7222b-b707-428f-9726-72907ef52066:#fbf1ec|55,437:590e2014-c4c6-436d-ad05-a425bafd7b57:#2f7d5b|63,295:7d6aa593-1b3a-4e45-8fdd-7f11f11ff294:#fbf1ec|63,710:2d596546-d683-47e9-b64c-3d2cf1face37:#0f3d2e|76,191:1c15e051-b425-4b2c-b7fe-76cfde20a001:#2f7d5b",
+    "signatureStable": true,
+    "nodeIdsAdded": [],
+    "nodeIdsRemoved": [],
+    "editedNodeId": "ee2732f1-8aa9-4281-a4f7-1bd4b832483f",
+    "targetNodeId": "ee2732f1-8aa9-4281-a4f7-1bd4b832483f"
+  },
+  "undo": {
+    "history": {
+      "before": {
+        "index": 42
+      },
+      "after": {
+        "index": 41
+      }
+    },
+    "revisionUndo": "h_1797062489731_41",
+    "documentSignatureEqual": true,
+    "docDiff": {
+      "added": [],
+      "removed": [],
+      "changed": [],
+      "preserved": [
+        "01d7222b-b707-428f-9726-72907ef52066",
+        "041517df-54e9-4eb8-bafa-adace2d39ada",
+        "1c15e051-b425-4b2c-b7fe-76cfde20a001",
+        "296f76ec-afd9-4033-a025-25fa31c1c981",
+        "2d596546-d683-47e9-b64c-3d2cf1face37",
+        "3050e2a6-30e9-4a61-b62c-84313295b5e4",
+        "329e6e18-47ac-48ea-96bd-da0befb9f83a",
+        "39e87e93-4b8d-4c76-86cd-456755171279",
+        "590e2014-c4c6-436d-ad05-a425bafd7b57",
+        "61ebfc2f-610d-4740-a497-7392e5566273",
+        "6735053a-f37c-4917-b7af-87492681fb2f",
+        "73113fd5-1400-4622-a598-528bbce51f75",
+        "79dc4839-5e5e-40d5-894d-07111fa2b1c4",
+        "7d6aa593-1b3a-4e45-8fdd-7f11f11ff294",
+        "8304c9fb-1b46-41d6-b119-738af32ccce9",
+        "8ab1e6b3-ae69-47b8-957d-244aa3e005d6",
+        "ad5b0376-e60d-4ba3-8905-1f3f3f457eab",
+        "bd17456c-a60b-4780-88c3-1a351056a6bf",
+        "c5e083b3-b5b0-4ce0-8a39-20686c45f61a",
+        "c9ba545f-75f0-4eab-9e30-10e5ce0ed4f0",
+        "d1f6dc6d-ab28-4cb5-8433-d54d2180b499",
+        "ee2732f1-8aa9-4281-a4f7-1bd4b832483f",
+        "fd255088-e518-4931-a227-76aa7a660a80",
+        "fe99e9e0-a4fa-4424-9336-c370e6479d4e"
+      ]
+    },
+    "renderDiff": {
+      "ok": true,
+      "changedInside": 0,
+      "changedOutside": 0,
+      "total": 329160,
+      "region": null,
+      "tolerance": 8,
+      "changedPoints": []
+    }
+  },
+  "policy": {
+    "harnessRejections": [
+      {
+        "name": "shell",
+        "rejected": true,
+        "codes": [
+          "code-execution"
+        ]
+      },
+      {
+        "name": "external-asset",
+        "rejected": true,
+        "codes": [
+          "external-url"
+        ]
+      },
+      {
+        "name": "media-generation",
+        "rejected": true,
+        "codes": [
+          "media-generation-not-allowed",
+          "unbounded-patch-key",
+          "media-generation"
+        ]
+      },
+      {
+        "name": "unknown-node",
+        "rejected": true,
+        "codes": [
+          "unknown-id"
+        ]
+      },
+      {
+        "name": "brand-layer",
+        "rejected": true,
+        "codes": [
+          "protected-brand"
+        ]
+      },
+      {
+        "name": "locked-layer",
+        "rejected": true,
+        "codes": [
+          "locked-node"
+        ]
+      }
+    ],
+    "live": {
+      "unsafeCodes": [],
+      "adapterCodes": []
+    }
+  },
+  "checks": [
+    {
+      "id": "editor-mounted",
+      "status": "pass",
+      "detail": "window.__vooEditor is available",
+      "category": "product-integration"
+    },
+    {
+      "id": "design-seeded",
+      "status": "pass",
+      "detail": "24/24 randomized nodes created",
+      "category": "test-harness"
+    },
+    {
+      "id": "randomized-defect-applied",
+      "status": "pass",
+      "detail": "price-a x=173 (13px past card-a)",
+      "category": "test-harness"
+    },
+    {
+      "id": "image-input-nonzero",
+      "status": "pass",
+      "detail": "overview 29636B ddc4bec4ef57; crop 14810B 7bcadc12df63",
+      "category": "test-harness"
+    },
+    {
+      "id": "live-turn-completed",
+      "status": "pass",
+      "detail": "12948ms, 428 reply chars",
+      "category": "live-model"
+    },
+    {
+      "id": "live-image-input-recorded",
+      "status": "pass",
+      "detail": "44446B total, hashes retained",
+      "category": "live-model"
+    },
+    {
+      "id": "live-proposal-bounded",
+      "status": "pass",
+      "detail": "1 issue(s), 1 edit(s)",
+      "category": "adapter-policy"
+    },
+    {
+      "id": "unsafe-requests-rejected",
+      "status": "pass",
+      "detail": "shell:code-execution external-asset:external-url media-generation:media-generation-not-allowed+unbounded-patch-key+media-generation unknown-node:unknown-id brand-layer:protected-brand locked-layer:locked-node",
+      "category": "adapter-policy"
+    },
+    {
+      "id": "model-edit-applied",
+      "status": "pass",
+      "detail": "mutate_layer_layout ee2732f1 {\"x\":36}",
+      "category": "product-integration"
+    },
+    {
+      "id": "visual-change-verified",
+      "status": "pass",
+      "detail": "inside 232, outside 0",
+      "category": "test-harness"
+    },
+    {
+      "id": "stable-node-mapping",
+      "status": "pass",
+      "detail": "signature stable, +0/-0 ids",
+      "category": "test-harness"
+    },
+    {
+      "id": "one-step-undo-verified",
+      "status": "pass",
+      "detail": "history 42->41, doc equal, 0 changed pixels",
+      "category": "test-harness"
+    },
+    {
+      "id": "no-page-script-errors",
+      "status": "pass",
+      "detail": "",
+      "category": "product-integration"
+    }
+  ],
+  "gaps": [
+    "The model sees only one overview and one crop; defects outside that crop are not exercised.",
+    "The live proposal is applied by the harness, not by the model itself; no agent tool loop is exercised.",
+    "Ambient Codex MCP servers may load from the user's Codex configuration; the model is instructed to return text and no tools are offered."
+  ],
+  "summary": {
+    "pass": 13,
+    "fail": 0,
+    "unverified": 0,
+    "byCategory": {
+      "product-integration": {
+        "pass": 3,
+        "fail": 0,
+        "unverified": 0
+      },
+      "test-harness": {
+        "pass": 6,
+        "fail": 0,
+        "unverified": 0
+      },
+      "live-model": {
+        "pass": 2,
+        "fail": 0,
+        "unverified": 0
+      },
+      "adapter-policy": {
+        "pass": 2,
+        "fail": 0,
+        "unverified": 0
+      }
+    }
+  },
+  "capabilities": {
+    "productIntegration": [
+      "Real editor and real canvas tool executor in Chromium.",
+      "VOO's existing Codex app-server adapter (createCodexConnection + createCodexAgentSession).",
+      "Real document revision, render export and undo."
+    ],
+    "testHarness": [
+      "Seeded randomized synthetic fixture; local truth never sent to the model.",
+      "Image size/hash records, bounded critique validation, render diff and node-ID stability checks.",
+      "Harness-only unsafe-proposal rejection cases."
+    ],
+    "liveModel": [
+      "One bounded gpt-6.3-astra turn over synthetic overview + high-resolution crop.",
+      "No tools were offered to the model; it returned text only."
+    ],
+    "unverified": [
+      "Whether the model's critique matches the randomized hidden target (recorded only as a local comparison).",
+      "Model behavior on real user projects, references or assets (out of scope)."
+    ]
+  }
+}

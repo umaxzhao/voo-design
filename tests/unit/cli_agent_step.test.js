@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { isCliAgentModel, streamCliStep } from "../../src/canvas/agent/cli_agent_step.js";
+import recorded from "../fixtures/codex_recorded_steps.json";
 
 function setBridge(localCli) {
   globalThis.window = { vooDesktop: { localCli: { onText: () => () => {}, ...localCli } } };
@@ -104,5 +105,48 @@ describe("streamCliStep", () => {
       signal: new AbortController().signal,
     });
     expect(advance.mock.calls[0][0].reasoningEffort).toBe("high");
+  });
+
+  it("replays a recorded text step without advertising any tool", async () => {
+    const reply = recorded.textDeltas.join("");
+    const advance = vi.fn().mockResolvedValue({ ok: true, done: true, text: reply });
+    setBridge({ advance, cancel: vi.fn() });
+    const step = await streamCliStep({
+      config: { model: "codex:gpt-6.3-astra" },
+      messages: [{ role: "user", content: "Design a keyboard editorial page" }],
+      signal: new AbortController().signal,
+    });
+    expect(advance.mock.calls[0][0].tools).toEqual([]);
+    expect(step.text).toBe(reply);
+    expect(step.toolCalls).toEqual([]);
+  });
+
+  it("forwards the caller's canvas tool surface unchanged", async () => {
+    const tools = [{ type: "function", function: { name: "create_frame", parameters: { type: "object" } } }];
+    const advance = vi.fn().mockResolvedValue({ ok: true, done: true, text: "", toolCalls: [] });
+    setBridge({ advance, cancel: vi.fn() });
+    await streamCliStep({
+      config: { model: "codex:gpt-6-astra" },
+      messages: [{ role: "user", content: "make a frame" }],
+      tools,
+      signal: new AbortController().signal,
+    });
+    expect(advance.mock.calls[0][0].tools).toBe(tools);
+  });
+
+  it("cancels the native request and rejects when the step is aborted", async () => {
+    const controller = new AbortController();
+    const cancel = vi.fn().mockResolvedValue({ ok: true });
+    setBridge({ advance: vi.fn(() => new Promise(() => {})), cancel });
+    const pending = streamCliStep({
+      config: { model: "codex:gpt-6-astra" },
+      messages: [{ role: "user", content: "long task" }],
+      tools: [],
+      signal: controller.signal,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(cancel).toHaveBeenCalledWith(expect.objectContaining({ requestId: expect.any(String) }));
   });
 });

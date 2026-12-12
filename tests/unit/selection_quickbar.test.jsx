@@ -33,6 +33,18 @@ vi.mock("../../src/canvas/use_i18n.js", () => ({
     t: (key) => key,
   }),
 }));
+// The taskbar subscribes to the design store, and that hook's
+// use-sync-external-store shim needs a React dispatcher the partial React mock
+// above does not provide. Keep the real store state and actions, but evaluate
+// selectors directly so the component under test still sees real store data.
+vi.mock("../../src/store/design_store.js", async (importOriginal) => {
+  const actual = await importOriginal();
+  const useDesignStore = (selector) => selector(actual.useDesignStore.getState());
+  useDesignStore.getState = actual.useDesignStore.getState;
+  useDesignStore.setState = actual.useDesignStore.setState;
+  useDesignStore.subscribe = actual.useDesignStore.subscribe;
+  return { ...actual, useDesignStore };
+});
 import Quickbar, {
   clampQuickbar,
 } from "../../src/canvas/components/editor_contextual_taskbar.jsx";
@@ -147,7 +159,7 @@ describe("selection quickbar", () => {
       expect(find(tree, id)).toBeTruthy();
     }
   });
-  it("keeps the four image actions in the bar and the rest in More", () => {
+  it("keeps up to three image actions in the bar and the rest in More", () => {
     const props = {
       selected: { id: "img-1", kind: "image" },
       removeBackground: vi.fn(),
@@ -159,11 +171,14 @@ describe("selection quickbar", () => {
       onSplitLayers: vi.fn(),
     };
     let tree = render(props);
-    const primary = find(tree, "editor-taskbar-image-primary");
-    expect(primary).toBeTruthy();
-    for (const id of ["ai-remove-bg", "ai-repaint-btn", "ai-outpaint", "ai-upscale"]) {
-      expect(find(primary, id)).toBeTruthy();
+    const quick = find(tree, "editor-taskbar-quick-ai");
+    expect(quick).toBeTruthy();
+    const quickIds = ["ai-remove-bg", "ai-repaint-btn", "ai-upscale"];
+    expect(quickIds).toHaveLength(3);
+    for (const id of quickIds) {
+      expect(find(quick, id)).toBeTruthy();
     }
+    expect(find(quick, "ai-outpaint")).toBeFalsy();
     expect(find(tree, "editor-taskbar-ai-group")).toBeTruthy();
 
     find(tree, "more").props.onClick();
@@ -171,9 +186,10 @@ describe("selection quickbar", () => {
     const moreMenu = find(tree, "editor-taskbar-more-menu");
     expect(moreMenu).toBeTruthy();
     const moreHtml = renderToStaticMarkup(moreMenu);
-    // AI actions have one home: the AI menu, never More.
-    expect(moreHtml).not.toContain('data-testid="editor-taskbar-ai-enhance"');
-    expect(moreHtml).not.toContain('data-testid="editor-taskbar-image-to-video"');
+    // Every AI action has one home: the grouped AI section of More. The bar
+    // only repeats the quick subset, so overflowed actions stay reachable.
+    expect(moreHtml).toContain('data-testid="editor-taskbar-ai-enhance"');
+    expect(moreHtml).toContain('data-testid="editor-taskbar-image-to-video"');
     expect(moreHtml).toContain('data-testid="editor-taskbar-crop"');
     const aiMenuHtml = renderToStaticMarkup(find(tree, "editor-taskbar-ai-tools-menu"));
     expect(aiMenuHtml).toContain('data-testid="editor-taskbar-ai-enhance"');

@@ -52,4 +52,22 @@ describe("video import ownership", () => {
     expect(engine.getDocument().nodes[0].assetId).toBe(putImage.mock.calls[0][0]);
     expect(deleteImage).not.toHaveBeenCalled();
   });
+
+  it("replaces a drawn media region with a video while keeping its bounds", async () => {
+    const engine = fixture();
+    engine.setDoc({
+      ...engine.getDocument(),
+      nodes: [{ id: "media-region", kind: "rect", x: 14, y: 22, width: 180, height: 96 }],
+    });
+
+    await importEditorMediaFile(engine, clip, null, undefined, {
+      replaceNodeId: "media-region",
+      box: { x: 14, y: 22, width: 180, height: 96 },
+    });
+
+    expect(engine.getDocument().nodes).toHaveLength(1);
+    expect(engine.getDocument().nodes[0]).toMatchObject({
+      id: "media-region", kind: "video", x: 14, y: 22, width: 180, height: 96,
+    });
+  });
 });

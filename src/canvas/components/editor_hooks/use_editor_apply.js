@@ -9,6 +9,8 @@ import { useCallback, useEffect, useRef } from "react";
 import { useI18n } from "../../use_i18n.js";
 import { useDesignStore } from "../../../store/design_store.js";
 import { buildVooFile, exportSnapshotPackage, saveVooProject, openVooProject } from "../../store/project_io.js";
+import { isSourceFormat } from "../../editor/export_filename.js";
+import { saveFormatOf } from "../../store/save_formats.js";
 import { classifySaveError, saveRecovery } from "../../store/save_error.js";
 import { useEditorExport } from "./use_editor_export.js";
 import { t } from "../../../shared/i18n.js";
@@ -16,6 +18,7 @@ export { assertExportableDocument } from "./export_editor_image.js";
 import { isQuotaError } from "../../../shared/persistence_contract.js";
 import { flushEditorPendingWrites } from "./editor-autosave.js";
 import { useEditorAutosave } from "./use_editor_autosave.js";
+import { dirtyBecameTrue, useProjectAutosave } from "./use_project_autosave.js";
 import {
   EDITOR_AUTOSAVE_SETTING,
   useEditorSetting,
@@ -95,14 +98,42 @@ export function useEditorApply({
   // Desktop keeps manual file saving, but users can opt into background draft
   // copies for crash recovery (off by default).
   const autoSaveDrafts = useEditorSetting(EDITOR_AUTOSAVE_SETTING, true) !== false;
+  const projectAutosave = useProjectAutosave({
+    enginesRef,
+    snapshotsRef,
+    disabled: !autoSaveDrafts,
+    // Only a write that still covers the latest edit may clear the dirty flag.
+    // The store-side check lives in autoSaveVooProject, which knows the state
+    // its bytes were built from; here we only add live engine edits.
+    isCurrent: () => {
+      for (const entry of enginesRef.current?.values() ?? []) {
+        if (entry?.engine?.isDirty?.()) return false;
+      }
+      return true;
+    },
+    // The draft write clears the dirty flag; a failed project write must put
+    // it back so unsaved work is not hidden.
+    onError: () => useDesignStore.getState().setIsDirty(true),
+  });
   const autosave = useEditorAutosave({
     enginesRef,
     snapshotsRef,
     nodeIds,
     setApplyError,
     disabled: !autoSaveDrafts,
+    onSaved: () => projectAutosave.schedule(),
   });
   const mounted = useRef(true);
+  // Presentation-only edits (page name, order, notes, background) mark the
+  // document dirty without an editor autosave, so schedule from the store too.
+  const scheduleProjectAutosave = useRef(projectAutosave.schedule);
+  scheduleProjectAutosave.current = projectAutosave.schedule;
+  useEffect(
+    () => useDesignStore.subscribe((state, previous) => {
+      if (dirtyBecameTrue(state, previous)) scheduleProjectAutosave.current();
+    }),
+    [],
+  );
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -313,6 +344,7 @@ export function useEditorApply({
               enginesRef,
               snapshotsRef,
               saveAs: true,
+              formatOverride,
               pageTitle,
             });
             if (retry?.success) {
@@ -333,7 +365,12 @@ export function useEditorApply({
   );
 
   const exportProjectFormat = useCallback(async (format) => {
-    const result = await saveVooDocument({ saveAs: true, formatOverride: format });
+    // A different format writes a copy. Keep the current file and dirty state intact.
+    const { fileName } = useDesignStore.getState();
+    const nativeSave = format === "voo" && saveFormatOf(fileName) === "voo";
+    const result = await saveVooDocument(nativeSave
+      ? { saveAs: Boolean(fileName && !/\.voo$/i.test(fileName)) }
+      : { saveAs: true, formatOverride: format });
     if (result === "ok") setExportOpen(false);
     return result;
   }, [saveVooDocument, setExportOpen]);
@@ -502,13 +539,15 @@ export function useEditorApply({
   useEffect(() => {
     const onTriggerExport = (event) => {
       const format = event?.detail?.format;
+      if (format === "voo") setExportRange?.("frame");
       if (event?.detail?.range === "selection") setExportRange?.(selectedIds.length ? "selection" : "frame");
       if (typeof format === "string" && format) setExportFormat?.(format);
+      else if (isSourceFormat(exportFormat)) setExportFormat?.("png");
       setExportOpen(true);
     };
     window.addEventListener("voo:editor-export", onTriggerExport);
     return () => window.removeEventListener("voo:editor-export", onTriggerExport);
-  }, [setExportOpen, setExportFormat, setExportRange, selectedIds.length]);
+  }, [setExportOpen, setExportFormat, setExportRange, exportFormat, selectedIds.length]);
 
   return {
     apply: () => saveVooDocument({ saveAs: false }),

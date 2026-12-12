@@ -11,7 +11,7 @@ import { saveDraftBytes } from "../canvas/store/draft_store.js";
 import { encodeVooBinary } from "../canvas/store/voo_binary.js";
 import { VOO_FILE_FORMAT, VOO_FILE_VERSION } from "../../electron/voo_format.js";
 import { guessCategory } from "../services/workspace_storage.js";
-import { saveCrashDraft } from "../shared/crash_recovery.js";
+import { draftRevision, retireCrashDrafts, saveCrashDraft } from "../shared/crash_recovery.js";
 import { createShareActions } from "../canvas/store/share_actions.js";
 
 const DEFAULT_PAGE_ID = "page-1";
@@ -37,12 +37,16 @@ function createDefaultPage(id = DEFAULT_PAGE_ID, label = "Design 1", canvasType 
 // Session snapshots are intentionally separate from on-disk project serialization.
 const DOCUMENT_FIELDS = [
   "nodes", "edges", "images", "editingNodeId", "editingNodeIds", "editingGroupId",
-  "editorCamera", "editorArtboardLayouts", "editorPageCameras", "editorPageSession",
+  "editorCamera", "editorArtboardLayouts", "editorPageCameras", "editorPageSession", "storyboardBoard",
   "pendingArtboardFitId", "filePath", "fileHandle", "fileName", "fileFingerprint",
-  "fileStamp", "figSource", "psdSource", "isDirty", "canvasBackgroundColor", "editingPresentationId",
+  "fileStamp", "documentKey", "figSource", "psdSource", "isDirty", "canvasBackgroundColor", "editingPresentationId",
   "undoStack", "redoStack",
 ];
 let documentCounter = 0;
+let documentKeyCounter = 0;
+function nextDocumentKey() {
+  return `doc:${Date.now().toString(36)}-${++documentKeyCounter}`;
+}
 function documentSnapshot(state) {
   const snapshot = Object.fromEntries(DOCUMENT_FIELDS.map(key => [key, state[key]]));
   snapshot.nodes = state.nodes.map(node => {
@@ -84,8 +88,9 @@ export const useDesignStore = create((set, get) => {
     get().suspendDocument();
     const id = `document-${++documentCounter}`;
     set(state => ({ activeDocumentId: id, openDocuments: [...state.openDocuments, { id }],
-      edges: [], images: {}, figSource: null, psdSource: null, canvasBackgroundColor: WORKSPACE_BACKGROUND,
+      edges: [], images: {}, figSource: null, psdSource: null, canvasBackgroundColor: WORKSPACE_BACKGROUND, storyboardBoard: null,
       editorBridges: {},
+      documentKey: nextDocumentKey(),
       fileFingerprint: null, fileStamp: null, pendingEditorCameraRestore: false,
       streamingPreview: null, streamingPreviewNodeId: null, undoStack: [], redoStack: [] }));
   },
@@ -129,6 +134,7 @@ export const useDesignStore = create((set, get) => {
         fileName: null,
         filePath: null,
         fileHandle: null,
+        documentKey: null,
         fileFingerprint: null,
         fileStamp: null,
         isDirty: false,
@@ -174,12 +180,17 @@ export const useDesignStore = create((set, get) => {
   filePath: null,
   fileHandle: null,
   fileName: "Untitled.voo",
+  /** Stable identity for crash drafts; a path once the document has one. */
+  documentKey: null,
   /** Content fingerprint of the bytes last loaded from / written to disk. */
   fileFingerprint: null,
   /** Cheap mtime+size pre-check for `fileFingerprint`; null when unavailable. */
   fileStamp: null,
   canvasBackgroundColor: WORKSPACE_BACKGROUND,
   setCanvasBackgroundColor: (color) => set({ canvasBackgroundColor: color, isDirty: true }),
+  /** The document's Storyboard board (v2). Serializable; never holds live authorization. */
+  storyboardBoard: null,
+  setStoryboardBoard: (storyboardBoard) => set({ storyboardBoard, isDirty: true }),
   /** The Figma envelope a `.fig` was opened from; saving writes back in the same schema. */
   figSource: null,
   psdSource: null,
@@ -761,7 +772,15 @@ export const useDesignStore = create((set, get) => {
   restoreCrashDraft: (draft) => {
     if (!draft?.document) return;
     get().loadVooProject({ vooData: { document: draft.document, kind: draft.document.canvasType }, fileName: draft.label || "Untitled.voo" });
-    set({ isDirty: true, editingGroupId: null, images: {}, streamingPreview: null, streamingPreviewNodeId: null });
+    set({
+      isDirty: true,
+      editingGroupId: null,
+      images: {},
+      streamingPreview: null,
+      streamingPreviewNodeId: null,
+      // Keep the recovered document's identity so its drafts remain matchable.
+      ...(draft.documentId ? { documentKey: draft.documentId } : {}),
+    });
   },
 
   // Structure-only crash draft (no image bytes) for unexpected-exit recovery.
@@ -786,6 +805,8 @@ export const useDesignStore = create((set, get) => {
         const { images: _images, ...safeDoc } = doc;
         await saveCrashDraft(nodeId, safeDoc, {
           label: state.fileName || node?.data?.label || "",
+          documentId: state.documentKey,
+          revision: draftRevision(safeDoc),
         });
       }
       if (nodesChanged) {
@@ -800,7 +821,24 @@ export const useDesignStore = create((set, get) => {
     const { images: _images, ...safeDoc } = doc;
     await saveCrashDraft(focused, safeDoc, {
       label: state.fileName || node?.data?.label || "",
+      documentId: state.documentKey,
+      revision: draftRevision(safeDoc),
     });
+  },
+
+  // Called only after a project file write landed. It removes crash drafts
+  // whose page content exactly matches what is now on disk; dirty pages and
+  // drafts from other documents survive.
+  retireSavedEditorDrafts: async (pages = []) => {
+    const state = get();
+    const documentId = state.documentKey || state.filePath || state.fileName;
+    if (!documentId || !Array.isArray(pages)) return [];
+    const expected = pages.flatMap((page) => {
+      if (!page?.id || !page?.sceneDoc) return [];
+      const { images: _images, ...safeDoc } = page.sceneDoc;
+      return [{ pageId: page.id, revision: draftRevision(safeDoc) }];
+    });
+    return retireCrashDrafts({ documentId, pages: expected });
   },
 
   loadVooProject: ({ vooData, filePath = null, fileName = "Untitled.voo", fileHandle = null, fileFingerprint = null, fileStamp = null, figSource = null, psdSource = null }) => {
@@ -877,11 +915,13 @@ export const useDesignStore = create((set, get) => {
         pendingArtboardFitId: nextFocused,
         editorArtboardLayouts: doc.editorArtboardLayouts || {},
         editorCamera: doc.editorCamera || { panX: 0, panY: 0, zoom: 1 },
+        storyboardBoard: doc.storyboard ?? null,
         filePath,
         fileName,
         fileHandle,
         fileFingerprint,
         fileStamp,
+        documentKey: filePath ? `file:${filePath}` : get().documentKey,
         isDirty: false,
         welcomeOpen: false,
       });
@@ -906,11 +946,13 @@ export const useDesignStore = create((set, get) => {
         },
         editorCamera: { panX: 0, panY: 0, zoom: 1 },
         editorPageCameras: {}, pendingArtboardFitId: pageId,
+        storyboardBoard: doc.storyboard ?? null,
         filePath,
         fileName,
         fileHandle,
         fileFingerprint,
         fileStamp,
+        documentKey: filePath ? `file:${filePath}` : get().documentKey,
         isDirty: false,
         welcomeOpen: false,
       });

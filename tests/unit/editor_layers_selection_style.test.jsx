@@ -100,10 +100,11 @@ describe("layer row selection styling", () => {
     expect(isRowSelected(objects, second, options)).toBe(false);
   });
 
-  it.each([false, true])("selected row uses a subtle dark gray fill without an outline (isolated=%s)", (isolated) => {
+  it.each([false, true])("selected row uses a subtle dark gray fill without a green edge (isolated=%s)", (isolated) => {
     const row = renderRow({ isolated });
     expect(row).toContain("bg-neutral-800");
     expect(row).toContain("text-neutral-100");
+    expect(row).not.toContain("shadow-[inset_2px_0_0_#a7ffd4]");
     expect(row).not.toContain("box-shadow:");
   });
 

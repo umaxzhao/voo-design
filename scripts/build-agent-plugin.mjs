@@ -32,6 +32,7 @@ const portableRuntimeFiles = [
   "electron/mcp_server/stdio_server.js",
   "src/shared/cli_bridge_protocol.js",
   "src/shared/cli_bridge_token.js",
+  "src/shared/standalone_document_session.js",
 ];
 
 // The model bridge is authored as its own DSH bundle and copied into the

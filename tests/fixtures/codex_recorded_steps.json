@@ -1,0 +1,18 @@
+{
+  "recordedFrom": {
+    "textStep": "saved keyboard-63-pilot-2 model reply (tmp/design-bench/keyboard-63-pilot-2/scores.json, field reply)",
+    "toolStep": "offline Codex adapter chain probe (tmp/codex_chain_probe.out.json)",
+    "note": "Excerpt only; CRLF in the saved reply is normalized to LF."
+  },
+  "textDeltas": [
+    "[\n  {\n    \"id\": \"ink-on-rice\",\n    \"name\": \"纸上山影\",\n    \"mood\": \"温润、疏朗、沉静。以苏州手工书册的留白与宋体字骨，衬托机械结构的精密。宣纸白、墨黑与一小片未经抛光的黄铜，构成克制的东方奢华。\",\n    \"layou",
+    "tIdea\": \"原生移动端产品鉴赏屏，外层画板命名为 keyboard-editorial，位于 (0, 0)，尺寸 1920×1800。采用纵向 Auto Layout，左右留白 112px。顶部为精简状态栏与「墨轴 / MOZHOU」字标，右侧设置圆形 Lucide LayoutGrid「产品系列」和 Shopp"
+  ],
+  "toolRequest": {
+    "name": "probe_read",
+    "arguments": {
+      "label": "chain"
+    }
+  },
+  "toolReply": "NONCE-0652c0e7"
+}

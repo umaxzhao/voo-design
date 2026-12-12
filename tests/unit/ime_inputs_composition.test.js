@@ -9,7 +9,7 @@ let baseUrl;
 beforeAll(async () => {
   server = await createServer({
     configFile: false,
-    root: process.cwd(),
+    root: "tests/fixtures/ime",
     server: { host: "127.0.0.1", port: 0 },
     esbuild: { jsx: "automatic" },
     logLevel: "silent",
@@ -26,7 +26,7 @@ afterAll(async () => {
 
 async function openHarness() {
   const page = await browser.newPage();
-  await page.goto(baseUrl + "tests/fixtures/ime/inputs.html");
+  await page.goto(baseUrl + "inputs.html");
   await page.waitForSelector('[data-testid="rename"] button');
   return page;
 }

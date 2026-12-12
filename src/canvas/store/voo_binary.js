@@ -44,9 +44,37 @@ export function sniffImageMime(bytes) {
   return isWebp ? "image/webp" : "application/octet-stream";
 }
 
+/**
+ * MIME type of raw media bytes, from their signature. Images keep the
+ * existing image sniffer; video containers (MP4/QuickTime and WebM/Matroska)
+ * are recognised so a saved clip reopens as a video asset, not octets.
+ */
+export function sniffMediaMime(bytes) {
+  const image = sniffImageMime(bytes);
+  if (image !== "application/octet-stream") return image;
+  // ISO base media file format: a `ftyp` box at offset 4 names the brand.
+  if (
+    bytes.length >= 12 &&
+    bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70
+  ) {
+    const brand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]).trim();
+    if (brand.startsWith("qt")) return "video/quicktime";
+    if (brand === "M4A") return "audio/mp4";
+    return "video/mp4";
+  }
+  // EBML magic is shared by WebM and Matroska; the DocType names which.
+  if (bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) {
+    const head = String.fromCharCode(...bytes.subarray(0, Math.min(bytes.length, 64)));
+    if (head.includes("webm")) return "video/webm";
+    if (head.includes("matroska")) return "video/x-matroska";
+    return "video/webm";
+  }
+  return "application/octet-stream";
+}
+
 /** Raw bytes and MIME type of one asset, whether it is a data URL or bytes already. */
 function assetBytes(id, value) {
-  if (value instanceof Uint8Array) return { bytes: value, mime: sniffImageMime(value) };
+  if (value instanceof Uint8Array) return { bytes: value, mime: sniffMediaMime(value) };
   if (typeof value === "string") {
     const match = DATA_URL_PATTERN.exec(value);
     if (!match) throw new Error(`voo-asset-not-base64-data-url:${id}`);

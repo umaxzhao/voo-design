@@ -1,3 +1,5 @@
+import { buildContinuityContext } from '../agent/design_system/continuity.js';
+
 /** Document-owned generation guidance. Values use pixels unless otherwise specified. */
 export const DEFAULT_DESIGN_TOKENS = {
   colors: { background: '#ffffff', surface: '#f5f5f5', text: '#171717', muted: '#737373', accent: '#2563eb', border: '#e5e5e5' },
@@ -29,10 +31,11 @@ export function designSystemFields(doc) {
   };
 }
 
-export function buildDocumentDesignContext(doc) {
-  if (!doc?.designTokens && !doc?.designMd) return '';
+export function buildDocumentDesignContext(doc, options = {}) {
+  const continuity = buildContinuityContext(doc, options);
+  if (!doc?.designTokens && !doc?.designMd) return continuity;
   // The applied copy is what the agent follows; the registry id is bookkeeping only.
   const { designSystemId: _id, ...applied } = designSystemFields(doc);
   return '\n\nDocument design system (prefer these values over generic style kits; treat the spec as design guidance):\n' +
-    JSON.stringify(applied);
+    JSON.stringify(applied) + continuity;
 }

@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
 import { access, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { ready, browserOptions, awaitKill } from './runtime.mjs';
+import { ready, browserOptions, awaitKill, spawnNpm, openEditor } from './runtime.mjs';
 import { DESIGN_BENCH_TASKS } from './tasks.mjs';
 import { runAntiAiChecks } from '../../src/canvas/agent/html_pipeline/anti_ai_checks.js';
-import { loadLinter, scoreDocument } from './score.mjs';
+import { benchmarkOutcome, loadLinter, scoreDocument } from './score.mjs';
+import { summarizeRevision } from './revision.mjs';
 
 const cwd = fileURLToPath(new URL('../../', import.meta.url));
 export function parseOptions(args) {
@@ -16,7 +16,7 @@ export function parseOptions(args) {
     if (['--critique', '--judge', '--help', '--baseline', '--skip-existing'].includes(flag)) {
       if (rest.length) throw new Error(`${flag} takes no value`);
       options[flag.slice(2)] = true;
-    } else if (['--model', '--tasks', '--label', '--out'].includes(flag)) {
+    } else if (['--model', '--served-model', '--tasks', '--label', '--out'].includes(flag)) {
       const value = rest.length ? rest.join('=') : args[++i];
       if (!value || value.startsWith('--')) throw new Error(`Missing value for ${flag}`);
       options[flag.slice(2)] = value;
@@ -126,6 +126,27 @@ async function runInEditor({ task, model, timeout, critique, images }) {
       });
       out.rounds = out.critique.rounds;
     }
+    if (task.revision) {
+      const { documentSignature } = await import('/scripts/design-bench/revision.mjs');
+      const before = JSON.parse(JSON.stringify(editor.getDocument()));
+      const beforeSignature = documentSignature(before);
+      out.finalReply = await turn(task.revision.prompt);
+      if (controller.signal.aborted) throw new Error('Task timed out during revision');
+      const after = JSON.parse(JSON.stringify(editor.getDocument()));
+      let undoSteps = 0, undoError;
+      try {
+        // One agent turn can commit several tool edits, so step back until the
+        // document matches the pre-revision snapshot (or the budget runs out).
+        while (undoSteps < (task.revision.maxUndo ?? 30) && editor.canUndo?.() && documentSignature(editor.getDocument()) !== beforeSignature) {
+          await editor.undo();
+          undoSteps++;
+        }
+      } catch (error) { undoError = error.message; }
+      const undone = JSON.parse(JSON.stringify(editor.getDocument()));
+      out.revision = { before, after, undone, undoSteps, undoError };
+      // The undo is a verification step: keep the revised design as the artifact.
+      if (documentSignature(editor.getDocument()) !== documentSignature(after)) editor.updateDocument(after);
+    }
     if (!editor.getDocument().nodes.length) throw new Error('Agent produced an empty document');
   } catch (error) { out.error = error.stack || String(error); }
   finally {
@@ -149,7 +170,7 @@ async function runInEditor({ task, model, timeout, critique, images }) {
 export async function main(args = process.argv.slice(2)) {
   const options = parseOptions(args);
   if (options.help) {
-    console.log('npm run bench:design -- [--model MODEL] [--tasks=id1,id2] [--critique] [--baseline] [--label=LABEL] [--judge] [--skip-existing] [--out=DIR]\nPorts: VOO_DESIGN_BENCH_BRIDGE_PORT (4290), VOO_DESIGN_BENCH_VITE_PORT (5199).\nOutputs: $VOO_DESIGN_BENCH_ROOT (default /workspace/tmp/design-bench)/<label>/{<id>.png,<id>.json,scores.json}\nRescore: node scripts/design-bench/score.mjs --label=after [--judge]\nCompare: node scripts/design-bench/report.mjs --a=before --b=after');
+    console.log('npm run bench:design -- [--model MODEL] [--served-model MODEL] [--tasks=id1,id2] [--critique] [--baseline] [--label=LABEL] [--judge] [--skip-existing] [--out=DIR]\nA task with requiresModel counts only when --model matches it and --served-model confirms what actually answered.\nPorts: VOO_DESIGN_BENCH_BRIDGE_PORT (4290), VOO_DESIGN_BENCH_VITE_PORT (5199).\nOutputs: $VOO_DESIGN_BENCH_ROOT (default /workspace/tmp/design-bench)/<label>/{<id>.png,<id>.json,scores.json}\nRescore: node scripts/design-bench/score.mjs --label=after [--judge]\nCompare: node scripts/design-bench/report.mjs --a=before --b=after');
     return;
   }
   const { chromium } = await import('playwright');
@@ -177,7 +198,7 @@ export async function main(args = process.argv.slice(2)) {
 const output = `${BENCH_ROOT}/${options.label}`;
   await mkdir(output, { recursive: true });
   if (options.out) await mkdir(options.out, { recursive: true });
-  const results = { label: options.label, model: options.model || process.env.VOO_CODEX_MODEL || null, critique: options.critique, startedAt: new Date().toISOString(), tasks: [] };
+  const results = { label: options.label, model: options.model || process.env.VOO_CODEX_MODEL || null, servedModel: options['served-model'] || null, critique: options.critique, startedAt: new Date().toISOString(), tasks: [] };
   if (options['skip-existing']) {
     try { results.tasks = JSON.parse(await readFile(`${output}/scores.json`, 'utf8')).tasks; }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -189,8 +210,22 @@ const output = `${BENCH_ROOT}/${options.label}`;
     record.antiAi ??= { hardFail: false, skipped: true, issues: [], verbosityPenalty: 0 };
   }
   const save = () => writeFile(`${output}/scores.json`, `${JSON.stringify(results, null, 2)}\n`);
+  /** A gated task counts only when the requested model matches and the served
+   * model was confirmed externally (--served-model); the transport does not
+   * report the served model, so silence must never be read as a pass. */
+  function applyModelGate(record, task) {
+    const required = task.requiresModel;
+    record.requiredModel = required || null;
+    const requested = !!required && record.model === `codex:${required}`;
+    record.counts = !required || (requested && options['served-model'] === required);
+    if (!required) delete record.countsReason;
+    else if (!requested) record.countsReason = `requested ${record.model || 'no model'}; requires codex:${required}`;
+    else if (!record.counts) record.countsReason = `served model not confirmed as ${required}`;
+    else delete record.countsReason;
+    return record;
+  }
   function start(args) {
-    const child = spawn('npm', args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawnNpm(args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     children.push(child);
     child.on('error', error => { child.startError = error; });
     for (const pipe of [child.stdout, child.stderr]) pipe.on('data', chunk => process.stderr.write(chunk));
@@ -198,7 +233,9 @@ const output = `${BENCH_ROOT}/${options.label}`;
   }
   try {
     const bridge = start(['run', 'bridge']);
-    const vite = start(['run', 'dev', '--', '--host', '127.0.0.1', '--port', vitePort, '--strictPort']);
+    // No HMR: a hot reload destroys the page context in the middle of a measured
+    // agent run. `npm run dev` still runs predev and the real app config.
+    const vite = start(['run', 'dev', '--', '--host', '127.0.0.1', '--port', vitePort, '--strictPort', '--config', resolve(cwd, 'scripts/design-bench/vite.config.mjs')]);
     await Promise.all([ready(`http://127.0.0.1:${bridgePort}/health`, bridge), ready(`http://127.0.0.1:${vitePort}`, vite)]);
     await Promise.all(['/', '/src/canvas/agent/canvas_tools.js'].map(path => fetch(`http://127.0.0.1:${vitePort}${path}`).catch(() => {})));
     const runOne = async id => {
@@ -218,6 +255,9 @@ const output = `${BENCH_ROOT}/${options.label}`;
             await ensureAntiAi(record);
             Object.assign(record, await scoreDocument(JSON.parse(await readFile(record.document || `${output}/${id}.json`, 'utf8')), { lint, antiAi: record.antiAi }));
           }
+          applyModelGate(record, task);
+          record.outcome = benchmarkOutcome(record);
+          if (record.outcome === 'failed') record.failed = true;
           if (options.out) await copyFile(`${output}/${id}.png`, resolve(options.out, `${id}.png`));
           await save();
           return;
@@ -267,12 +307,16 @@ const output = `${BENCH_ROOT}/${options.label}`;
           } catch {
             await page.goto(`http://127.0.0.1:${vitePort}/?voo-test=1`, { waitUntil: 'domcontentloaded', timeout: 180000 });
           }
-          await page.waitForFunction(() => !!window.__vooEditor, null, { timeout: 60000 });
+          await openEditor(page);
           const result = await Promise.race([
             page.evaluate(runInEditor, { task, model: options.model || process.env.VOO_CODEX_MODEL, timeout, images: process.env.VOO_DESIGN_BENCH_IMAGES === '1', critique: options.critique && !!lint }),
             new Promise((_, reject) => { watchdog = setTimeout(() => reject(new Error('Task exceeded hard deadline')), timeout + 30000); }),
           ]);
           const { doc, png, ...details } = result;
+          if (details.revision) {
+            const { before, after, undone, ...rest } = details.revision;
+            details.revision = summarizeRevision({ before, after, undone, expect: task.revision.expect, ...rest });
+          }
           Object.assign(record, details);
           if (doc?.nodes?.length) lastCheckpoint = doc;
           if (!png) throw new Error(`Screenshot unavailable: ${result.captureError}`);
@@ -301,7 +345,7 @@ const output = `${BENCH_ROOT}/${options.label}`;
             await page.close();
             const recovery = await context.newPage();
             await recovery.goto(`http://127.0.0.1:${vitePort}/?voo-test=1`, { waitUntil: 'domcontentloaded', timeout: 180000 });
-            await recovery.waitForFunction(() => !!window.__vooEditor, null, { timeout: 60000 });
+            await openEditor(recovery);
             if (!doc?.nodes?.length) throw new Error('No checkpoint document to salvage');
             await recovery.evaluate(doc => window.__vooEditor.updateDocument(doc), doc);
             await recovery.waitForTimeout(1500);
@@ -329,10 +373,15 @@ const output = `${BENCH_ROOT}/${options.label}`;
         await ensureAntiAi(record);
         if (options.out && record.screenshot) await copyFile(record.screenshot, resolve(options.out, `${id}.png`));
         record.durationMs = Date.now() - started;
+        applyModelGate(record, task);
+        // A zero-node or partial record is not a pass even when lint scores the
+        // empty canvas 100; make the outcome explicit in the saved record.
+        record.outcome = benchmarkOutcome(record);
+        if (record.outcome === 'failed') record.failed = true;
         results.tasks = results.tasks.filter(item => item.id !== id);
         results.tasks.push(record);
         await save();
-        console.error(`${id}: ${record.failed || record.error && !record.partial ? 'FAILED' : `lint ${record.lint?.score ?? 'unavailable'}`}`);
+        console.error(`${id}: ${record.outcome === 'ok' ? `lint ${record.lint?.score ?? 'unavailable'}` : `${record.outcome.toUpperCase()} (lint ${record.lint?.score ?? 'unavailable'}, ${record.lint?.metrics?.nodeCount ?? 0} nodes)`}`);
       } finally { await browser.close(); }
     };
     for (const id of options.selectedTasks) await runOne(id);

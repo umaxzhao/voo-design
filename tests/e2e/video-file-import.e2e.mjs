@@ -146,7 +146,7 @@ try {
     console.log("Video picker, mounted stage playback, undo/redo, trim, still export, mixed extension-only drop and unsupported formats passed.");
   });
   await withEditorBrowser(async ({ page }) => {
-    const open = page.getByTestId("editor-top-bar").getByRole("button", { name: "Import project file (⌘O / Ctrl+O)", exact: true });
+    const open = page.getByTestId("editor-top-bar").getByRole("button", { name: "Open file (⌘O / Ctrl+O)", exact: true });
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), open.click()]);
     await chooser.setFiles(archivePath);
     await page.waitForFunction(id => window.__vooEditor?.getDocument().nodes.some(n => n.id === id), clipId);

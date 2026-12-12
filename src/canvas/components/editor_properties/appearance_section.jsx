@@ -3,7 +3,7 @@
 import PropTypes from "prop-types";
 import { useI18n } from "../../use_i18n.js";
 import { StaticSection } from "./property_section.jsx";
-import ToolSliderField from "./tool_slider_field.jsx";
+import ScrubField from "../scrub_field.jsx";
 import MixedField from "./mixed_field.jsx";
 import FlatSelect from "../flat_select.jsx";
 import { BLEND_MODES, DEFAULT_BLEND_MODE, normalizeBlendMode } from "../../editor/scene_model_core.js";
@@ -47,17 +47,15 @@ export default function AppearanceSection({
             commitNow={commitNow}
           />
         ) : (
-          <ToolSliderField
-            label={t("editor.props.opacity")}
+          <ScrubField
             min={0}
             max={100}
             value={value}
+            suffix="%"
             onValueChange={(next) => edit({ opacity: next / 100 })}
             onCommit={commitNow}
             ariaLabel={t("editor.props.opacity")}
             scrubHint={t("editor.props.dragToAdjust")}
-            labelClassName="sr-only"
-            fieldClassName="!w-11"
           />
         )}
         <FlatSelect

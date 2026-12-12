@@ -47,22 +47,23 @@ async function openExportDialog(page) {
   if (await desktopExport.isVisible()) {
     await desktopExport.click();
   } else {
-    await page.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: "Export", exact: true }).click();
+    await page.getByTestId("editor-top-bar-actions").getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Save", exact: true }).click();
   }
   const dialog = page.getByTestId("design-export-dialog");
   await dialog.waitFor();
+  await dialog.getByTestId("file-mode-export").click();
   return dialog;
 }
 
 /** Title-bar import, falling back to the overflow menu on narrow layouts. */
 async function openImport(page) {
-  const desktopImport = page.getByRole("button", { name: /^Import project file/ });
+  const desktopImport = page.getByRole("button", { name: /^Open file/ });
   if (await desktopImport.isVisible()) {
     await desktopImport.click();
   } else {
-    await page.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: "Import", exact: true }).click();
+    await page.getByTestId("editor-top-bar-actions").getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Open", exact: true }).click();
   }
 }
 
@@ -158,6 +159,7 @@ async function runFlow(page, { browserName, profileId }, screenshots) {
 
   await step("export-png", async () => {
     const dialog = await openExportDialog(page);
+    await dialog.getByRole("button", { name: /^PNG/ }).click();
     await shot("export-dialog");
     const downloadReady = page.waitForEvent("download", { timeout: 60_000 });
     await dialog.getByRole("button", { name: "Export", exact: true }).click();

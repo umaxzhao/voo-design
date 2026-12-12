@@ -18,6 +18,7 @@ import {
 import { AUTH_TOKEN_STORAGE_KEY } from "../../src/shared/auth_storage_keys.js";
 import { DEFAULT_PROVIDER_ID, PROVIDER_ID, API_MEDIA_TYPE } from "../../src/shared/providers.js";
 import { submitRegisteredProviderJob } from "../../src/shared/providers/provider_registry.js";
+import { authorize } from "../../src/shared/providers/video_submit_guard.js";
 import { MODEL_ROUTES_KEY, MODEL_ROUTE_ID } from "../../src/shared/model-routes.js";
 import { isSupportedCloudModel } from "../../src/shared/cloud_models_catalog.js";
 import { CANVAS_TOOL_SCHEMAS } from "../../src/canvas/agent/canvas_tools.js";
@@ -39,7 +40,7 @@ describe("VOO Cloud login defaults", () => {
     installMemoryStorage();
   });
 
-  it("sets Test Model (LLM), GPT Image (OpenAI), and Volcengine Seedance 2.5 (Ark) on login", async () => {
+  it("sets Test Model (LLM), Gemini Nano Banana 3 (Gemini), and Volcengine Seedance 2.5 (Ark) on login", async () => {
     await applyAccountCloudDefaults();
 
     expect(getSetting(AGENT_SETTING.MODEL)).toBe(VOO_CLOUD_DEFAULT_AGENT_MODEL);
@@ -48,15 +49,16 @@ describe("VOO Cloud login defaults", () => {
     expect(getSetting(AGENT_SETTING.LLM_MODEL_ID)).toBe(VOO_CLOUD_DEFAULT_LLM_MODEL_ID);
     expect(getSetting("voo.agent.llmProvider")).toBe("voo-cloud");
 
-    expect(getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID)).toBe(PROVIDER_ID.OPENAI);
+    expect(getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID)).toBe(PROVIDER_ID.GEMINI);
     expect(getSetting(AGENT_SETTING.IMAGE_MODEL_ID)).toBe(VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID);
+    expect(getSetting(AGENT_SETTING.IMAGE_MODEL_ID)).toBe("gemini-nano-banana-3");
     expect(getSetting(AGENT_SETTING.VIDEO_PROVIDER_ID)).toBe(PROVIDER_ID.VOLCENGINE);
     expect(getSetting(AGENT_SETTING.VIDEO_MODEL_ID)).toBe(VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID);
 
     const routes = getSetting(MODEL_ROUTES_KEY);
     expect(routes[MODEL_ROUTE_ID.IMAGE_GENERATION]).toEqual({
-      providerId: PROVIDER_ID.OPENAI,
-      modelId: "gpt-image-2.5-sunburst",
+      providerId: PROVIDER_ID.GEMINI,
+      modelId: "gemini-nano-banana-3",
     });
     expect(routes[MODEL_ROUTE_ID.VIDEO_GENERATION]).toEqual({
       providerId: PROVIDER_ID.VOLCENGINE,
@@ -83,7 +85,7 @@ describe("VOO Cloud login defaults", () => {
       [MODEL_ROUTE_ID.IMAGE_GENERATION]: { providerId: PROVIDER_ID.LOCAL, modelId: "qwen-image" },
       [MODEL_ROUTE_ID.VIDEO_GENERATION]: { providerId: PROVIDER_ID.LOCAL, modelId: "ltx-video" },
     });
-    expect(routes[MODEL_ROUTE_ID.IMAGE_GENERATION].modelId).toBe("gpt-image-2.5-sunburst");
+    expect(routes[MODEL_ROUTE_ID.IMAGE_GENERATION].modelId).toBe("gemini-nano-banana-3");
     expect(routes[MODEL_ROUTE_ID.VIDEO_GENERATION].modelId).toBe("doubao-seedance-2-5-260628");
   });
 });
@@ -384,10 +386,31 @@ describe("VOO Cloud media provider registry routing", () => {
     const origFetch = globalThis.fetch;
     globalThis.fetch = fetchMock;
     try {
+      const request = { model: "doubao-seedance-2-5-260628", prompt: "camera pan over mountains" };
+      // A video submit always presents a live single-use authorization.
+      const { authorizationId } = authorize({
+        boardId: "board-1",
+        shotId: "shot-1",
+        versionHash: "v1",
+        mode: "video_model",
+        amount: 1,
+        currency: "credits",
+        approval: {
+          shotId: "shot-1",
+          versionHash: "v1",
+          mode: "video_model",
+          quote: { currency: "credits" },
+          approvedAt: 1,
+        },
+        providerId: PROVIDER_ID.VOLCENGINE,
+        modelId: request.model,
+        request,
+      });
       const result = await submitRegisteredProviderJob({
         providerId: PROVIDER_ID.VOLCENGINE,
         mediaType: API_MEDIA_TYPE.VIDEO,
-        request: { model: "doubao-seedance-2-5-260628", prompt: "camera pan over mountains" },
+        request,
+        authorizationId,
       });
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const [url, init] = fetchMock.mock.calls[0];
@@ -397,5 +420,89 @@ describe("VOO Cloud media provider registry routing", () => {
     } finally {
       globalThis.fetch = origFetch;
     }
+  });
+
+  it("submits Gemini Nano Banana 3 image via the VOO Cloud Google gateway", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { inlineData: { mimeType: "image/png", data: "iVBORw0KGgo=" } },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = fetchMock;
+    try {
+      const result = await submitRegisteredProviderJob({
+        providerId: PROVIDER_ID.GEMINI,
+        mediaType: API_MEDIA_TYPE.IMAGE,
+        request: { model: "gemini-nano-banana-3", prompt: "a quiet poster" },
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe(
+        "https://voo.run/v1/ai/google/v1/publishers/google/models/gemini-nano-banana-3:generateContent",
+      );
+      expect(init.headers.Authorization).toBe("Bearer tok_media_test");
+      const sentBody = JSON.parse(init.body);
+      expect(sentBody.contents[0].parts[0].text).toBe("a quiet poster");
+      expect(result.urls).toEqual(["data:image/png;base64,iVBORw0KGgo="]);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it("routes the same image through the 302 cloud gateway as a Google image job", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { inlineData: { mimeType: "image/png", data: "iVBORw0KGgo=" } },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = fetchMock;
+    try {
+      await submitRegisteredProviderJob({
+        providerId: DEFAULT_PROVIDER_ID,
+        mediaType: API_MEDIA_TYPE.IMAGE,
+        request: { model: "gemini-nano-banana-3", prompt: "a quiet poster" },
+      });
+      const [url] = fetchMock.mock.calls[0];
+      expect(url).toBe(
+        "https://voo.run/v1/ai/google/v1/publishers/google/models/gemini-nano-banana-3:generateContent",
+      );
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it("keeps saved media choices when the defaults are applied again", async () => {
+    await applyAccountCloudDefaults();
+    setSetting(AGENT_SETTING.IMAGE_PROVIDER_ID, PROVIDER_ID.OPENAI);
+    setSetting(AGENT_SETTING.IMAGE_MODEL_ID, "gpt-image-1.5");
+    setSetting(AGENT_SETTING.VIDEO_MODEL_ID, "doubao-seedance-2-0-260128");
+    await applyAccountCloudDefaults();
+    expect(getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID)).toBe(PROVIDER_ID.OPENAI);
+    expect(getSetting(AGENT_SETTING.IMAGE_MODEL_ID)).toBe("gpt-image-1.5");
+    expect(getSetting(AGENT_SETTING.VIDEO_MODEL_ID)).toBe("doubao-seedance-2-0-260128");
   });
 });

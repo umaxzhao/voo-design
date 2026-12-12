@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "revision": "rev-stale-000",
+  "summary": "旧版本渲染上的价格越界。",
+  "issues": [
+    { "id": "VF-1", "nodeId": "{{price}}", "rule": "overflow", "severity": "error", "message": "价格文字越界。" }
+  ],
+  "edits": [
+    { "nodeId": "{{price}}", "tool": "mutate_layer_layout", "patch": { "x": 300 }, "reason": "左移价格。" }
+  ]
+}

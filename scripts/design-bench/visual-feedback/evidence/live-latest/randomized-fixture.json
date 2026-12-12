@@ -1,0 +1,317 @@
+{
+  "id": "zh-tea-shop",
+  "locale": "zh-CN",
+  "title": "青禾茶器 · 中文产品页",
+  "frame": {
+    "width": 390,
+    "height": 844,
+    "name": "中文产品页",
+    "fill": "#ffffff",
+    "background": "#ffffff"
+  },
+  "brandKeys": [
+    "brand-bar",
+    "brand-logo"
+  ],
+  "brandColors": [
+    "#b2ffd6",
+    "#0f3d2e"
+  ],
+  "intentionalOverlaps": [
+    {
+      "a": "badge-new",
+      "b": "hero-visual",
+      "reason": "新品徽章压在主推商品图右上角，是有意的叠放。"
+    }
+  ],
+  "correction": {
+    "issueKey": "price",
+    "target": "price",
+    "tool": "mutate_layer_layout",
+    "patch": {
+      "x": 300
+    },
+    "expect": {
+      "insideParent": "hero-card",
+      "movedFrom": 336
+    }
+  },
+  "nodes": [
+    {
+      "key": "screen",
+      "kind": "frame",
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 844,
+      "fill": "#ffffff",
+      "name": "中文产品页"
+    },
+    {
+      "key": "brand-bar",
+      "kind": "rect",
+      "parent": "screen",
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 64,
+      "fill": "#b2ffd6",
+      "name": "品牌栏",
+      "role": "brand"
+    },
+    {
+      "key": "brand-logo",
+      "kind": "text",
+      "parent": "screen",
+      "x": 24,
+      "y": 18,
+      "text": "半野",
+      "fontSize": 24,
+      "fill": "#0f3d2e",
+      "name": "品牌字标",
+      "role": "brand"
+    },
+    {
+      "key": "brand-tag",
+      "kind": "text",
+      "parent": "screen",
+      "x": 300,
+      "y": 26,
+      "text": "苏州",
+      "fontSize": 12,
+      "fill": "#0f3d2e",
+      "name": "品牌地点"
+    },
+    {
+      "key": "title",
+      "kind": "text",
+      "parent": "screen",
+      "x": 24,
+      "y": 84,
+      "text": "今日好物",
+      "fontSize": 26,
+      "fill": "#12261d",
+      "name": "页面标题"
+    },
+    {
+      "key": "subtitle",
+      "kind": "text",
+      "parent": "screen",
+      "x": 24,
+      "y": 120,
+      "text": "器物有灵 · 日常有光",
+      "fontSize": 14,
+      "fill": "#5b6f64",
+      "boxWidth": 90,
+      "name": "副标题"
+    },
+    {
+      "key": "hero-card",
+      "kind": "frame",
+      "parent": "screen",
+      "x": 24,
+      "y": 160,
+      "width": 342,
+      "height": 196,
+      "fill": "#fbf1ec",
+      "cornerRadius": 16,
+      "name": "主推商品卡",
+      "clipContent": false
+    },
+    {
+      "key": "hero-visual",
+      "kind": "rect",
+      "parent": "hero-card",
+      "x": 40,
+      "y": 176,
+      "width": 310,
+      "height": 104,
+      "fill": "#2f7d5b",
+      "cornerRadius": 10,
+      "name": "主推商品图"
+    },
+    {
+      "key": "badge-new",
+      "kind": "frame",
+      "parent": "hero-card",
+      "x": 300,
+      "y": 168,
+      "width": 64,
+      "height": 24,
+      "fill": "#e86a5c",
+      "cornerRadius": 12,
+      "name": "新品徽章"
+    },
+    {
+      "key": "badge-text",
+      "kind": "text",
+      "parent": "badge-new",
+      "x": 312,
+      "y": 171,
+      "text": "当季",
+      "fontSize": 12,
+      "fill": "#ffffff",
+      "name": "徽章文字"
+    },
+    {
+      "key": "hero-name",
+      "kind": "text",
+      "parent": "hero-card",
+      "x": 42,
+      "y": 292,
+      "text": "陈皮普洱",
+      "fontSize": 20,
+      "fill": "#12261d",
+      "name": "商品名"
+    },
+    {
+      "key": "price",
+      "kind": "text",
+      "parent": "hero-card",
+      "x": 336,
+      "y": 292,
+      "text": "¥1180",
+      "fontSize": 18,
+      "fill": "#0f3d2e",
+      "name": "价格"
+    },
+    {
+      "key": "section-title",
+      "kind": "text",
+      "parent": "screen",
+      "x": 24,
+      "y": 380,
+      "text": "新到好物",
+      "fontSize": 18,
+      "fill": "#12261d",
+      "name": "分区标题"
+    },
+    {
+      "key": "card-a",
+      "kind": "frame",
+      "parent": "screen",
+      "x": 24,
+      "y": 412,
+      "width": 165,
+      "height": 150,
+      "fill": "#fbf1ec",
+      "cornerRadius": 12,
+      "name": "商品卡 A"
+    },
+    {
+      "key": "visual-a",
+      "kind": "rect",
+      "parent": "card-a",
+      "x": 36,
+      "y": 424,
+      "width": 141,
+      "height": 86,
+      "fill": "#2f7d5b",
+      "cornerRadius": 8,
+      "name": "商品图 A"
+    },
+    {
+      "key": "name-a",
+      "kind": "text",
+      "parent": "card-a",
+      "x": 36,
+      "y": 520,
+      "text": "白瓷盖碗",
+      "fontSize": 14,
+      "fill": "#12261d",
+      "name": "商品名 A"
+    },
+    {
+      "key": "price-a",
+      "kind": "text",
+      "parent": "card-a",
+      "x": 36,
+      "y": 540,
+      "text": "¥198",
+      "fontSize": 12,
+      "fill": "#5b6f64",
+      "name": "价格 A"
+    },
+    {
+      "key": "card-b",
+      "kind": "frame",
+      "parent": "screen",
+      "x": 201,
+      "y": 412,
+      "width": 165,
+      "height": 150,
+      "fill": "#f7f3ea",
+      "cornerRadius": 12,
+      "name": "商品卡 B"
+    },
+    {
+      "key": "visual-b",
+      "kind": "rect",
+      "parent": "card-b",
+      "x": 213,
+      "y": 424,
+      "width": 141,
+      "height": 86,
+      "fill": "#3e5c7a",
+      "cornerRadius": 8,
+      "name": "商品图 B"
+    },
+    {
+      "key": "name-b",
+      "kind": "text",
+      "parent": "card-b",
+      "x": 213,
+      "y": 520,
+      "text": "草木染巾",
+      "fontSize": 14,
+      "fill": "#12261d",
+      "name": "商品名 B"
+    },
+    {
+      "key": "price-b",
+      "kind": "text",
+      "parent": "card-b",
+      "x": 213,
+      "y": 540,
+      "text": "¥258",
+      "fontSize": 12,
+      "fill": "#5b6f64",
+      "name": "价格 B"
+    },
+    {
+      "key": "cta",
+      "kind": "frame",
+      "parent": "screen",
+      "x": 24,
+      "y": 700,
+      "width": 342,
+      "height": 48,
+      "fill": "#0f3d2e",
+      "cornerRadius": 12,
+      "name": "行动按钮"
+    },
+    {
+      "key": "cta-text",
+      "kind": "text",
+      "parent": "cta",
+      "x": 156,
+      "y": 714,
+      "text": "立即选购",
+      "fontSize": 16,
+      "fill": "#ffffff",
+      "name": "按钮文字"
+    },
+    {
+      "key": "footer",
+      "kind": "text",
+      "parent": "screen",
+      "x": 24,
+      "y": 780,
+      "text": "成都 · 拾光茶室",
+      "fontSize": 12,
+      "fill": "#5b6f64",
+      "name": "页脚",
+      "locked": true
+    }
+  ]
+}

@@ -65,7 +65,7 @@ await withEditorBrowser(
       );
     const openButton = () =>
       bar.getByRole("button", {
-        name: "Import project file (⌘O / Ctrl+O)",
+        name: "Open file (⌘O / Ctrl+O)",
         exact: true,
       });
     const pick = async (file) => {

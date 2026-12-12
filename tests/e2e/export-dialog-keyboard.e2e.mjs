@@ -15,6 +15,7 @@ await withEditorBrowser(async ({ page }) => {
 
   const openDialog = async () => {
     await page.getByTestId("titlebar-export").click();
+    await page.getByTestId("file-mode-export").click();
     await page.waitForTimeout(400);
     await page.locator('[role="dialog"]').last().waitFor({ timeout: 10_000 });
   };

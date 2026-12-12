@@ -3,8 +3,8 @@ import { useI18n } from "../../use_i18n.js";
 import AgentCardGrid from "./agent_card_grid.jsx";
 import { useAgentDetection } from "./use_agent_detection.js";
 
-/** The guide offers the CLI platforms only (no custom model) and keeps Claude Code first. */
-const GUIDE_AGENT_IDS = ["claude", "codex", "antigravity"];
+/** The guide offers the CLI platforms only (no custom model) and keeps Codex first as the default. */
+const GUIDE_AGENT_IDS = ["codex", "claude", "antigravity"];
 
 const GUIDE_TEST_IDS = Object.freeze({
   grid: "onboarding-agent-grid",

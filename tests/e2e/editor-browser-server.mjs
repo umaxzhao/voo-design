@@ -9,6 +9,12 @@ import { startCliBridgeServer } from "../../electron/cli_bridge_server.js";
 /** Keep the actual listener bound while configuring its bridge and Vite middleware. */
 export async function startEditorBrowserServer() {
   const root = fileURLToPath(new URL("../../", import.meta.url));
+  // A stable-snapshot run must not reload modules while the browser is mid
+  // scenario: concurrent edits elsewhere in the tree would otherwise arrive as
+  // HMR updates or a full page reload and invalidate live state. Watching stays
+  // on so the dependency optimizer still works; only the update socket is off.
+  // vite.config.js stays untouched.
+  const stableSnapshot = process.env.VOO_E2E_STABLE_SNAPSHOT === "1";
   // Each bridge URL changes Vite's config hash. Sharing node_modules/.vite
   // across concurrent fixtures invalidated active browsers with 504 errors.
   const cacheDir = await mkdtemp(join(tmpdir(), "voo-editor-vite-"));
@@ -56,7 +62,22 @@ export async function startEditorBrowserServer() {
       // whose root-relative asset paths cannot resolve from website/assets/.
       optimizeDeps: { entries: ["index.html"] },
       define: { "import.meta.env.VITE_CLI_BRIDGE_URL": JSON.stringify(`ws://127.0.0.1:${bridge.port}`) },
-      server: { middlewareMode: true, hmr: { server }, watch: { ignored: ["**/dist/**"] } },
+      server: {
+        middlewareMode: true,
+        hmr: stableSnapshot ? false : { server },
+        // `hmr: false` alone still creates the update WebSocket, so a watched
+        // file change (another agent editing the same tree) can still force a
+        // full page reload. No socket at all in a stable snapshot.
+        ...(stableSnapshot ? { ws: false } : {}),
+        watch: {
+          ignored: [
+            "**/dist/**",
+            // Native/Rust build output is rewritten by other work in the same
+            // tree; watching it throws EBUSY on Windows and can crash the run.
+            ...(stableSnapshot ? ["**/target/**", "**/tmp/**"] : []),
+          ],
+        },
+      },
     });
     server.on("request", vite.middlewares);
     const reloadModule = async (url, dependencies = []) => {

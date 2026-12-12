@@ -15,6 +15,22 @@
 import { extractJsonReply } from "../../shared/json-reply.js";
 
 export const STORYBOARD_MAX_SHOTS = 24;
+
+/**
+ * Shot states. The first five are the legacy v1 vocabulary; the seven-state
+ * Storyboard state module uses the same strings and adds ready/completed/
+ * outdated. Keeping one list here means a persisted shot always normalizes.
+ */
+export const SHOT_STATES = Object.freeze([
+  "draft",
+  "ready",
+  "approved",
+  "generating",
+  "completed",
+  "outdated",
+  "failed",
+  "generated",
+]);
 export const STORYBOARD_DEFAULT_SHOT_COUNT = 6;
 export const STORYBOARD_DEFAULT_TOTAL_DURATION = 30;
 export const STORYBOARD_ASPECT_RATIOS = ["16:9", "9:16", "1:1", "4:3", "21:9"];
@@ -149,9 +165,7 @@ export function normalizeShot(raw = {}) {
       typeof source.keyframeSignature === "string"
         ? source.keyframeSignature
         : null,
-    state: ["draft", "generating", "generated", "failed", "approved"].includes(source.state)
-      ? source.state
-      : "draft",
+    state: SHOT_STATES.includes(source.state) ? source.state : "draft",
     thumbnail:
       typeof source.thumbnail === "string" && source.thumbnail
         ? source.thumbnail
@@ -503,7 +517,7 @@ export function replaceShot(shots, id, next) {
 
 /** Move one shot through draft → generated → approved. */
 export function setShotState(shots, id, state) {
-  if (!["draft", "generating", "generated", "failed", "approved"].includes(state)) return shots;
+  if (!SHOT_STATES.includes(state)) return shots;
   return (shots ?? []).map((shot) =>
     shot.id === id ? { ...shot, state } : shot,
   );
@@ -513,7 +527,11 @@ export function setShotState(shots, id, state) {
 export function storyboardReady(shots) {
   return (
     Boolean(shots?.length) &&
-    shots.every((shot) => shot.state === "approved" && Boolean(shot.videoAsset?.url))
+    shots.every(
+      (shot) =>
+        Boolean(shot.videoAsset?.url) &&
+        ["approved", "completed", "generated"].includes(shot.state),
+    )
   );
 }
 

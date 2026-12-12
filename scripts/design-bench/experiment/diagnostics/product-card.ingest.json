@@ -1,0 +1,56 @@
+{
+  "ingest": {
+    "command": "node scripts/design-bench/experiment/run.mjs --ingest scripts/design-bench/experiment/diagnostics/product-card.checkpoint.json --artifact-root . --json --out scripts/design-bench/experiment/diagnostics/product-card.ingest.json",
+    "request": "scripts/design-bench/experiment/diagnostics/product-card.checkpoint.json",
+    "checkpointId": "cp-07793672df096af2",
+    "expectation": {
+      "ok": true,
+      "countsAsSuccess": false,
+      "diagnosticOnly": true
+    },
+    "expectationMet": true,
+    "expectationProblems": [],
+    "result": {
+      "schema": "voo.design-bench.experiment.checkpoint-ingest.v1",
+      "checkpointId": "cp-07793672df096af2",
+      "runId": "diagnostic-product-card-fidelity-render",
+      "stage": "render",
+      "ok": true,
+      "countsAsSuccess": false,
+      "diagnosticOnly": true,
+      "errors": [],
+      "expected": {
+        "viewport": {
+          "w": 640,
+          "h": 720
+        },
+        "sourceKind": "fidelity-stage",
+        "status": "complete",
+        "model": null,
+        "diagnosticOnly": true
+      },
+      "viewport": {
+        "w": 640,
+        "h": 720
+      },
+      "source": {
+        "kind": "fidelity-stage",
+        "path": "tmp/design-bench/fidelity-stages"
+      },
+      "status": "complete",
+      "model": null,
+      "artifacts": [
+        {
+          "kind": "render",
+          "path": "tmp/design-bench/fidelity-stages/product-card.canvas.png",
+          "expectedSha256": "855377bece0d83780246471111ec95bcc1d17b3ef261c162048461799e7264ee",
+          "actualSha256": "855377bece0d83780246471111ec95bcc1d17b3ef261c162048461799e7264ee",
+          "expectedBytes": 46650,
+          "actualBytes": 46650,
+          "verified": true,
+          "errors": []
+        }
+      ]
+    }
+  }
+}

@@ -39,7 +39,7 @@ export function mediaImportTarget(engine) {
     engine.getDocument().canvasId === canvasId;
 }
 
-export async function importEditorMediaFile(engine, file, point, isCurrent = mediaImportTarget(engine)) {
+export async function importEditorMediaFile(engine, file, point, isCurrent = mediaImportTarget(engine), { box = null, replaceNodeId = null } = {}) {
   const type = videoFileType(file);
   const blob = type === file.type ? file : file.slice(0, file.size, type);
   const size = await videoSize(blob);
@@ -56,11 +56,40 @@ export async function importEditorMediaFile(engine, file, point, isCurrent = med
     const width = size.width * scale;
     const height = size.height * scale;
     const center = point ?? { x: doc.width / 2, y: doc.height / 2 };
+    const existingIndex = replaceNodeId
+      ? doc.nodes.findIndex((candidate) => candidate.id === replaceNodeId)
+      : -1;
+    const existing = existingIndex >= 0 ? doc.nodes[existingIndex] : null;
+    const resolvedBox = box ?? (existing
+      ? {
+          x: existing.x ?? 0,
+          y: existing.y ?? 0,
+          width: existing.width ?? width,
+          height: existing.height ?? height,
+        }
+      : {
+          x: Math.round(center.x - width / 2),
+          y: Math.round(center.y - height / 2),
+          width,
+          height,
+        });
     const node = createVideoNode({
-      assetId, name: file.name, media: { muted: true },
-      box: { x: Math.round(center.x - width / 2), y: Math.round(center.y - height / 2), width, height },
+      ...(existing ? { id: existing.id } : {}),
+      assetId,
+      name: file.name,
+      media: { muted: true },
+      box: resolvedBox,
     });
-    engine.setDoc(addNode(doc, node), { name: t("editor.media.import") });
+    if (existing) {
+      if (existing.parentId != null) node.parentId = existing.parentId;
+      if (Number.isFinite(existing.opacity)) node.opacity = existing.opacity;
+      if (Number.isFinite(existing.rotation)) node.rotation = existing.rotation;
+      const nodes = doc.nodes.slice();
+      nodes[existingIndex] = node;
+      engine.setDoc({ ...doc, nodes }, { name: t("editor.media.import") });
+    } else {
+      engine.setDoc(addNode(doc, node), { name: t("editor.media.import") });
+    }
     engine.selectExactly([node.id]);
     return node.id;
   } catch (error) {

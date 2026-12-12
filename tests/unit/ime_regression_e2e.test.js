@@ -9,7 +9,7 @@ let baseUrl;
 beforeAll(async () => {
   server = await createServer({
     configFile: false,
-    root: process.cwd(),
+    root: "tests/fixtures/ime",
     server: { host: "127.0.0.1", port: 0 },
     esbuild: { jsx: "automatic" },
     logLevel: "silent",
@@ -59,7 +59,7 @@ function expectCompositionSafety({ during, final, escapeApplied }) {
 
 const CASES = [
   ["canvas overlay", async () => {
-    const page = await openHarness("tests/fixtures/ime/index.html", "textarea");
+    const page = await openHarness("index.html", "textarea");
     try {
       return await page.evaluate(async () => {
         const { setNative, fire, input, key, tick } = window.__ime;
@@ -91,7 +91,7 @@ const CASES = [
     }
   }],
   ["layer rename", async () => {
-    const page = await openHarness("tests/fixtures/ime/inputs.html", '[data-testid="rename"] button');
+    const page = await openHarness("inputs.html", '[data-testid="rename"] button');
     try {
       return await page.evaluate(async () => {
         const { setNative, fire, input, key, tick } = window.__ime;
@@ -120,7 +120,7 @@ const CASES = [
     }
   }],
   ["agent composer", async () => {
-    const page = await openHarness("tests/fixtures/ime/inputs.html", '[data-testid="composer"] input');
+    const page = await openHarness("inputs.html", '[data-testid="composer"] input');
     try {
       const result = await page.evaluate(async () => {
         const { setNative, fire, input, key, tick } = window.__ime;
@@ -151,7 +151,7 @@ const CASES = [
     }
   }],
   ["find / replace search", async () => {
-    const page = await openHarness("tests/fixtures/ime/inputs.html", '[data-testid="open-search"]');
+    const page = await openHarness("inputs.html", '[data-testid="open-search"]');
     try {
       return await page.evaluate(async () => {
         const { setNative, fire, input, key, tick } = window.__ime;
@@ -177,7 +177,7 @@ const CASES = [
     }
   }],
   ["property hex field", async () => {
-    const page = await openHarness("tests/fixtures/ime/inputs.html", '[data-testid="hex"] input');
+    const page = await openHarness("inputs.html", '[data-testid="hex"] input');
     try {
       return await page.evaluate(async () => {
         const { setNative, fire, input, key, tick } = window.__ime;
@@ -203,7 +203,7 @@ const CASES = [
     }
   }],
   ["frame size field", async () => {
-    const page = await openHarness("tests/fixtures/ime/inputs.html", '[data-testid="frame-size"] input');
+    const page = await openHarness("inputs.html", '[data-testid="frame-size"] input');
     try {
       return await page.evaluate(async () => {
         const { setNative, fire, input, key, tick } = window.__ime;

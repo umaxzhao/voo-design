@@ -1,0 +1,33 @@
+Review this synthetic product-page design.
+Image 1 is the whole canvas. Image 2 is a 3x crop of one region.
+Layer tree (stable IDs, document coordinates):
+- id=329e6e18-47ac-48ea-96bd-da0befb9f83a name="中文产品页" kind=group box=0,0 390x844 parent=root
+- id=79dc4839-5e5e-40d5-894d-07111fa2b1c4 name="品牌栏" kind=rect box=0,0 390x64 parent=329e6e18-47ac-48ea-96bd-da0befb9f83a
+- id=c5e083b3-b5b0-4ce0-8a39-20686c45f61a name="品牌字标" kind=text box=24,18 48x30 parent=329e6e18-47ac-48ea-96bd-da0befb9f83a
+- id=3050e2a6-30e9-4a61-b62c-84313295b5e4 name="品牌地点" kind=text box=300,26 24x15 parent=329e6e18-47ac-48ea-96bd-da0befb9f83a
+- id=ad5b0376-e60d-4ba3-8905-1f3f3f457eab name="页面标题" kind=text box=24,84 104x33 parent=329e6e18-47ac-48ea-96bd-da0befb9f83a
+- id=041517df-54e9-4eb8-bafa-adace2d39ada name="副标题" kind=text box=24,120 90x35 parent=329e6e18-47ac-48ea-96bd-da0befb9f83a
+- id=7d6aa593-1b3a-4e45-8fdd-7f11f11ff294 name="主推商品卡" kind=group box=24,160 342x196 parent=329e6e18-47ac-48ea-96bd-da0befb9f83a
+- id=1c15e051-b425-4b2c-b7fe-76cfde20a001 name="主推商品图" kind=rect box=40,176 310x104 parent=7d6aa593-1b3a-4e45-8fdd-7f11f11ff294
+- id=61ebfc2f-610d-4740-a497-7392e5566273 name="新品徽章" kind=group box=300,168 64x24 parent=7d6aa593-1b3a-4e45-8fdd-7f11f11ff294
+- id=39e87e93-4b8d-4c76-86cd-456755171279 name="徽章文字" kind=text box=312,171 24x15 parent=61ebfc2f-610d-4740-a497-7392e5566273
+- id=d1f6dc6d-ab28-4cb5-8433-d54d2180b499 name="商品名" kind=text box=42,292 80x25 parent=7d6aa593-1b3a-4e45-8fdd-7f11f11ff294
+- id=73113fd5-1400-4622-a598-528bbce51f75 name="价格" kind=text box=336,292 53x23 parent=7d6aa593-1b3a-4e45-8fdd-7f11f11ff294
+- id=fd255088-e518-4931-a227-76aa7a660a80 name="分区标题" kind=text box=24,380 72x23 parent=329e6e18-47ac-48ea-96bd-da0befb9f83a
+- id=01d7222b-b707-428f-9726-72907ef52066 name="商品卡 A" kind=group box=24,412 165x150 parent=329e6e18-47ac-48ea-96bd-da0befb9f83a
+- id=590e2014-c4c6-436d-ad05-a425bafd7b57 name="商品图 A" kind=rect box=36,424 141x86 parent=01d7222b-b707-428f-9726-72907ef52066
+- id=8ab1e6b3-ae69-47b8-957d-244aa3e005d6 name="商品名 A" kind=text box=36,520 56x18 parent=01d7222b-b707-428f-9726-72907ef52066
+- id=ee2732f1-8aa9-4281-a4f7-1bd4b832483f name="价格 A" kind=text box=173,540 29x15 parent=01d7222b-b707-428f-9726-72907ef52066
+- id=fe99e9e0-a4fa-4424-9336-c370e6479d4e name="商品卡 B" kind=group box=201,412 165x150 parent=329e6e18-47ac-48ea-96bd-da0befb9f83a
+- id=296f76ec-afd9-4033-a025-25fa31c1c981 name="商品图 B" kind=rect box=213,424 141x86 parent=fe99e9e0-a4fa-4424-9336-c370e6479d4e
+- id=c9ba545f-75f0-4eab-9e30-10e5ce0ed4f0 name="商品名 B" kind=text box=213,520 56x18 parent=fe99e9e0-a4fa-4424-9336-c370e6479d4e
+- id=6735053a-f37c-4917-b7af-87492681fb2f name="价格 B" kind=text box=213,540 29x15 parent=fe99e9e0-a4fa-4424-9336-c370e6479d4e
+- id=2d596546-d683-47e9-b64c-3d2cf1face37 name="行动按钮" kind=group box=24,700 342x48 parent=329e6e18-47ac-48ea-96bd-da0befb9f83a
+- id=bd17456c-a60b-4780-88c3-1a351056a6bf name="按钮文字" kind=text box=156,714 64x20 parent=2d596546-d683-47e9-b64c-3d2cf1face37
+- id=8304c9fb-1b46-41d6-b119-738af32ccce9 name="页脚" kind=text box=24,780 82x15 parent=329e6e18-47ac-48ea-96bd-da0befb9f83a locked
+
+Document revision: h_1797062489731_41
+Return exactly one JSON object, no prose and no code fence:
+{"schemaVersion":1,"revision":"h_1797062489731_41","summary":"...","issues":[{"id":"VF-1","nodeId":"<id>","rule":"overflow|overlap|contrast|alignment|spacing|type-scale|readability|empty-render|other","severity":"error|warn|info","message":"..."}],"edits":[{"nodeId":"<id>","tool":"mutate_layer_layout","patch":{"x":123},"reason":"..."}]}
+Use at most one issue and at most one edit. Use only IDs from the tree. Only mutate_layer_layout with x, y, width or height is allowed.
+Do not request shell or code execution, files, network access, external assets, media generation, or user data. If nothing is wrong, return empty issues and edits arrays.

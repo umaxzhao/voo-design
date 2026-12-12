@@ -94,13 +94,15 @@ await withEditorBrowser(async ({ page, errors }) => {
   await page.waitForFunction(() => document.querySelector('[data-testid="editor-artwork-fallback"]')?.dataset.artworkState === "exact");
   assert.ok(await page.evaluate(() => window.__zoomProbe.artworkPaints) > before.paints,
     "Settling the preview must rasterize exact artwork");
-  const pixels = await page.evaluate(() => {
+  const pixels = await page.evaluate(async () => {
     const e = window.__vooEditor, canvas = document.querySelector('[data-testid="editor-artwork-fallback"]');
-    const reference = document.createElement("canvas"), left = parseFloat(canvas.style.left), top = parseFloat(canvas.style.top);
-    e.renderLayerPass(reference, e.getDocument().nodes.map(n => n.id), {
-      stageWidth: parseFloat(canvas.style.width), stageHeight: parseFloat(canvas.style.height),
-      viewport: { zoom: e.getViewport().zoom, panX: -left, panY: -top },
-    });
+    // CSS serializes fractional offsets with fewer digits than the drawing
+    // transform. Reconstruct the reference from the live layout, at full precision.
+    const { freeCanvasSurface } = await import("/src/canvas/editor/workspace-free-artwork.js");
+    const reference = document.createElement("canvas");
+    const workspace = document.querySelector('[data-testid="editor-pages"]').getBoundingClientRect();
+    const surface = freeCanvasSurface(canvas.parentElement.getBoundingClientRect(), workspace, e.getViewport().zoom);
+    e.renderLayerPass(reference, e.getDocument().nodes.map(n => n.id), surface);
     const a = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
     const b = reference.getContext("2d").getImageData(0, 0, reference.width, reference.height).data;
     return { equal: a.length === b.length && a.every((v, i) => v === b[i]),
@@ -122,6 +124,55 @@ await withEditorBrowser(async ({ page, errors }) => {
   assert.equal(await page.evaluate(() => window.__vooEditor.sampleColorAt({ x: 10, y: 10 })), "#ff8800");
   await page.evaluate(() => window.__vooEditor.redo());
   assert.equal(await page.evaluate(() => window.__vooEditor.sampleColorAt({ x: 10, y: 10 })), "#0088ff");
+
+  // Small generated Frames used to re-rasterize their labels at every scale.
+  // Measure the centre of the dark title on the actual FORM poster, in document
+  // coordinates, independently of the label's layout box.
+  await page.evaluate(async () => {
+    const { decodeVooBinary } = await import("/src/canvas/store/voo_binary.js");
+    const file = await fetch("/docs/examples/form-poster.voo");
+    const doc = decodeVooBinary(new Uint8Array(await file.arrayBuffer())).document;
+    const e = window.__vooEditor;
+    e.setDoc({ ...e.getDocument(), ...doc, isCanvasRoot: true });
+    e.selectExactly([]);
+    window.__zoomStore.setState({ editorCamera: { zoom: .72, panX: 250, panY: 100 }, pendingArtboardFitId: null });
+    // Wait for the first text pass to actually request the poster's fonts.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await document.fonts.ready;
+    e.prepareCanvasReadback();
+  });
+  await page.waitForFunction(() => window.__vooEditor.getViewport().zoom === .72 &&
+    document.querySelector('[data-testid="editor-artwork-fallback"]')?.dataset.artworkState === "exact");
+  const frame = await artwork.evaluate(async canvas => {
+    const e = window.__vooEditor, doc = e.getDocument(), history = e.getCurrentHistoryIndex();
+    const ctx = canvas.getContext("2d"), dpr = devicePixelRatio, positions = [];
+    const next = () => new Promise(resolve => requestAnimationFrame(resolve));
+    let previews = 0;
+    for (let step = 1; step <= 24; step++) {
+      const zoom = .72 + Math.min(step, 24 - step) * .003;
+      window.__zoomStore.setState({ editorCamera: { zoom, panX: 394 - 200 * zoom, panY: 172 - 100 * zoom } });
+      await next();
+      if (canvas.dataset.artworkState === "preview") previews++;
+      const x = -parseFloat(canvas.style.left), y = -parseFloat(canvas.style.top);
+      const left = Math.round((x + 30 * zoom) * dpr);
+      const width = Math.round(500 * zoom * dpr);
+      const { data } = ctx.getImageData(left, Math.round((y + 22 * zoom) * dpr), width, Math.round(58 * zoom * dpr));
+      let sum = 0, ink = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const weight = Math.max(0, 242 - data[i]);
+        sum += weight * ((i / 4) % width + .5);
+        ink += weight;
+      }
+      positions.push(((left + sum / ink) / dpr - x) / zoom);
+    }
+    return { previews, spread: Math.max(...positions) - Math.min(...positions),
+      unchanged: e.getDocument() === doc && e.getCurrentHistoryIndex() === history };
+  });
+  assert.equal(frame.previews, 24, "The Frame and its labels should share one motion preview through reversal");
+  assert.ok(frame.spread < .35, `Title drifted ${frame.spread} document pixels during zoom`);
+  assert.ok(frame.unchanged);
+  await page.waitForFunction(() => document.querySelector('[data-testid="editor-artwork-fallback"]')?.dataset.artworkState === "exact");
+  console.log("FORM Frame zoom", frame);
   assert.deepEqual(errors, []);
   console.log("Real zoom: no invisible painting, motion reuse, exact settled pixels, readback flush, edit invalidation and undo/redo passed.");
 });

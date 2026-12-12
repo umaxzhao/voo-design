@@ -34,13 +34,15 @@ function creationHitPath(hits, workspace) {
 
 /** A free document keeps world coordinates; only its raster window follows the camera. */
 export function freeCanvasSurface(page, workspace, zoom) {
-  const left = Math.floor(workspace.left - page.left);
-  const top = Math.floor(workspace.top - page.top);
+  // Keep the raster anchored to the workspace. Fractional camera motion
+  // belongs in the drawing transform, not in the CSS origin of the bitmap.
+  const left = workspace.left - page.left;
+  const top = workspace.top - page.top;
   return {
     left,
     top,
-    stageWidth: Math.max(1, Math.ceil(workspace.right - page.left) - left),
-    stageHeight: Math.max(1, Math.ceil(workspace.bottom - page.top) - top),
+    stageWidth: Math.max(1, Math.ceil(workspace.right - workspace.left)),
+    stageHeight: Math.max(1, Math.ceil(workspace.bottom - workspace.top)),
     viewport: {
       zoom,
       panX: -left,
@@ -158,8 +160,22 @@ export function attachFreeCanvasArtwork({
   };
   const unsubscribeEngine = engine.subscribeRender(event => paint(event?.readback === true));
   const unsubscribeTool = engine.subscribeTool?.(() => paint()) ?? (() => {});
+  let zoomQueued = false, disposed = false;
   const unsubscribeStore = store.subscribe((state, previous) => {
-    if (state.editorCamera !== previous.editorCamera) schedulePaint();
+    if (state.editorCamera === previous.editorCamera) return;
+    if (state.editorCamera?.zoom === previous.editorCamera?.zoom) return schedulePaint();
+    // Pan is applied synchronously by the shared camera. Waiting for another
+    // rAF here can expose that new pan with the previous bitmap's scale.
+    if (zoomQueued) return;
+    zoomQueued = true;
+    queueMicrotask(() => {
+      zoomQueued = false;
+      if (disposed) return;
+      if (pendingFrame) cancelAnimationFrame(pendingFrame);
+      pendingFrame = 0;
+      surfaceCache = null;
+      paint();
+    });
   });
   const observer = new ResizeObserver(() => {
     surfaceCache = null;
@@ -171,6 +187,7 @@ export function attachFreeCanvasArtwork({
   return {
     paint: () => paint(true),
     dispose() {
+      disposed = true;
       if (pendingFrame) cancelAnimationFrame(pendingFrame);
       unsubscribeEngine();
       unsubscribeTool();

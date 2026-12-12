@@ -41,6 +41,12 @@ function writeRawList(list) {
   }
 }
 
+function isDraftEntry(item) {
+  if (typeof item.isDraft === "boolean") return item.isDraft;
+  // Rows predating the marker: only a local copy with no path or folder.
+  return !item.path && !item.folder;
+}
+
 /** Removes the local draft copy of every pathless entry that leaves the list for good. */
 function dropDraftCopies(removed) {
   for (const item of removed) {
@@ -70,9 +76,8 @@ export function getRecentFiles(options = {}) {
     if (trashOnly) return isTrashed;
     if (!includeTrashed && isTrashed) return false;
     if (starredOnly && !item.starred) return false;
-    // Files without project-folder membership belong to Drafts, including
-    // existing path-backed files that were opened before this classification.
-    if (draftsOnly && item.folder) return false;
+    // A saved workspace file at the root is still a file, not a draft.
+    if (draftsOnly && !isDraftEntry(item)) return false;
     if (category && category !== "all" && item.category && item.category !== category) return false;
     if (search && search.trim()) {
       const q = search.trim().toLowerCase();
@@ -117,7 +122,7 @@ export function addRecentFile({
   preview = null,
   size = null,
   category = "web",
-  isDraft = false,
+  isDraft = null,
   type = "design",
   starred = false,
 }) {

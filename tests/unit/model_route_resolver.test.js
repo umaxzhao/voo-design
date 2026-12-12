@@ -242,6 +242,45 @@ describe("model_route_resolver", () => {
     expect(unconfiguredLocked).toEqual([]);
   });
 
+  it("keeps an explicit Models-tab local image choice local when the local engine is unavailable", async () => {
+    settingsMap[AGENT_SETTING.IMAGE_PROVIDER_ID] = PROVIDER_ID.LOCAL;
+    settingsMap[AGENT_SETTING.IMAGE_MODEL_ID] = LOCAL_ENGINE_DEFAULT_MODEL_ID;
+    // A configured cloud gateway must not replace the user's local-only choice.
+    mocks.getProviderConfig.mockImplementation(async ({ providerId }) => ({
+      providerId,
+      configured: providerId === PROVIDER_ID.AI_302,
+    }));
+
+    const chain = await resolveCanvasModelRouteFallbackChain(
+      MODEL_ROUTE_ID.IMAGE_GENERATION,
+    );
+    expect(chain).toEqual([]);
+  });
+
+  it("keeps an explicit Models-tab local image choice local after a local failure", async () => {
+    settingsMap[AGENT_SETTING.IMAGE_PROVIDER_ID] = PROVIDER_ID.LOCAL;
+    settingsMap[AGENT_SETTING.IMAGE_MODEL_ID] = LOCAL_ENGINE_DEFAULT_MODEL_ID;
+    mocks.getProviderConfig.mockImplementation(async ({ providerId }) => ({
+      providerId,
+      configured:
+        providerId === PROVIDER_ID.LOCAL || providerId === PROVIDER_ID.AI_302,
+    }));
+    mocks.listProviderModels.mockResolvedValue([
+      {
+        id: LOCAL_ENGINE_DEFAULT_MODEL_ID,
+        capabilities: ["image-generation", "image-edit"],
+      },
+    ]);
+
+    const chain = await resolveCanvasModelRouteFallbackChain(
+      MODEL_ROUTE_ID.IMAGE_GENERATION,
+    );
+    // One candidate: a local failure is reported, never silently retried on a paid provider.
+    expect(chain).toEqual([
+      { providerId: PROVIDER_ID.LOCAL, modelId: LOCAL_ENGINE_DEFAULT_MODEL_ID },
+    ]);
+  });
+
   it("supports configured custom DashScope gateways", async () => {
     mocks.getStoredCustomProviders.mockReturnValue([
       {

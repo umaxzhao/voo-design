@@ -341,7 +341,7 @@ await check("figma-import", async (page) => {
     await page.evaluate(() => { window.showOpenFilePicker = undefined; });
     const [chooser] = await Promise.all([
       page.waitForEvent("filechooser", { timeout: 30000 }),
-      page.getByTestId("editor-top-bar").getByRole("button", { name: /^Import project file/ }).click(),
+      page.getByTestId("editor-top-bar").getByRole("button", { name: /^Open file/ }).click(),
     ]);
     await chooser.setFiles(file);
     await page.waitForFunction(() => window.__vooEditor?.getDocument().nodes.some((node) => node.name === "Online Smoke Frame"), null, { timeout: 60000 });

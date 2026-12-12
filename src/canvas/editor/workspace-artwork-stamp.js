@@ -2,6 +2,12 @@ import { clippingResources, sameClippingResources } from "./clipping-chain-cache
 import { isImagePaint } from "./render-paint-style.js";
 import { textMetricsRevision } from "./text_metrics.js";
 
+/** During one zoom gesture a late font can wait, but edits and new pixels cannot. */
+export function onlyArtworkFontChanged(before, after) {
+  return Boolean(before?.doc && before.doc === after?.doc && before.font !== after.font &&
+    before.bypass === after.bypass && sameClippingResources(before.resources, after.resources));
+}
+
 /** Camera/selection notifications do not invalidate immutable artwork pixels. */
 export function createArtworkReadApi({ getDocument, getBitmap, getPaintBitmap, getMask, getBypass }) {
   let nodes, resourceNodes, previous;

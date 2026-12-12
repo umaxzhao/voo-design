@@ -8,7 +8,6 @@
 
 import { parseCliModelId } from "../../shared/providers/provider_cli.js";
 import { streamCodexCompletion } from "../components/agent-panel/codex_transport.js";
-import { CANVAS_TOOL_SCHEMAS } from "./canvas_tools.js";
 
 /** The CLI agents that can run a native VOO turn. */
 const CLI_AGENT_IDS = Object.freeze(["claude", "codex", "antigravity"]);
@@ -30,7 +29,12 @@ export async function streamCliStep({ config, messages, tools, signal, onText })
     model: config.model,
     reasoningEffort: config.reasoningEffort,
     messages,
-    tools: tools ?? CANVAS_TOOL_SCHEMAS,
+    // A structured text step (HTML pipeline directions, HTML, critique,
+    // repair) passes no tools. Never fall back to the canvas registry here:
+    // the native session switches to tool-first MCP instructions (list_tools,
+    // voo MCP server) as soon as it sees one schema, and the text step must
+    // stay a plain completion. The canvas loop always passes its tools.
+    tools: tools ?? [],
     reasoningEffort: config.reasoningEffort,
     signal,
   })) {

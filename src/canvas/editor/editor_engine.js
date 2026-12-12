@@ -109,7 +109,11 @@ export function createEditor({
 }) {
   const hostAdapter = host ? createEditorHost(host) : createNullEditorHost();
   const ctx = canvas.getContext("2d");
-  let doc = createDocument(1024, 1024, DEFAULT_PAGE_BACKGROUND);
+  // Shared pages can paint while open() is still decoding the imported images.
+  // The temporary document must not create a selectable, page-sized Frame.
+  let doc = cameraMode === "shared"
+    ? { ...createDocument(1024, 1024), isCanvasRoot: true }
+    : createDocument(1024, 1024, DEFAULT_PAGE_BACKGROUND);
   let docVersion = 0;
   let documentSession = 0;
   let renderVersion = 0;

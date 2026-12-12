@@ -125,11 +125,12 @@ describe("crash recovery QA", () => {
       .getState()
       .nodes.find((node) => node.id === pageId).data.editorDoc;
     expect(liveDoc.nodes.some((node) => node.id === editId)).toBe(true);
-    expect(crashDraftKeys()).toEqual([CRASH_PREFIX + pageId]);
+    expect(crashDraftKeys()).toHaveLength(1);
+    expect(crashDraftKeys()[0]).toMatch(new RegExp(`::${pageId}$`));
 
     const { storeModule, recovery, prompt } = await reloadAfterCrash();
     const draft = await recovery.loadLatestCrashDraft();
-    expect(draft?.id).toBe(pageId);
+    expect(draft?.pageId).toBe(pageId);
     expect(draft.document.nodes.some((node) => node.id === editId)).toBe(true);
 
     const close = vi.fn();
@@ -183,9 +184,10 @@ describe("crash recovery QA", () => {
     await storeModule.useDesignStore.getState().saveEditorDrafts(entry);
 
     // Repeated saves for one page overwrite its single draft slot.
-    expect(crashDraftKeys()).toEqual([CRASH_PREFIX + restoredPageId]);
+    expect(crashDraftKeys()).toHaveLength(1);
+    expect(crashDraftKeys()[0]).toMatch(new RegExp(`::${restoredPageId}$`));
     const latest = await recovery.loadLatestCrashDraft();
-    expect(latest?.id).toBe(restoredPageId);
+    expect(latest?.pageId).toBe(restoredPageId);
   });
 
   it("dismisses the recovery prompt without restoring and clears the draft", async () => {

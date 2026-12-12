@@ -1,6 +1,11 @@
 import { CLI_BRIDGE_ADVANCE_TIMEOUT_MS, CLI_BRIDGE_CHANNEL, CLI_BRIDGE_EVENT, CLI_BRIDGE_MESSAGE } from "../../../shared/cli_bridge_protocol.js";
 const CONNECT_TIMEOUT_MS = 1500;
 const SOCKET_OPEN = 1;
+/**
+ * One long invoke can be extended by real streamed output, but never past this
+ * ceiling: an endless stream still ends with a readable timeout.
+ */
+const ADVANCE_HARD_CAP_MS = 15 * 60_000;
 
 /** The `vooDesktop.localCli` surface over one loopback WebSocket. */
 export function createWebCliBridge({
@@ -45,6 +50,11 @@ export function createWebCliBridge({
       frame.type === CLI_BRIDGE_MESSAGE.EVENT &&
       frame.channel === CLI_BRIDGE_EVENT.TEXT
     ) {
+      // Real streamed text proves a long invoke is still making progress;
+      // empty deltas and other events are heartbeats and must not extend it.
+      if (typeof frame.payload?.text === "string" && frame.payload.text.length > 0) {
+        for (const entry of pending.values()) entry.noteProgress?.(frame.payload);
+      }
       for (const listener of textListeners) {
         try {
           listener(frame.payload);
@@ -100,12 +110,38 @@ export function createWebCliBridge({
     }
     const id = String(nextId++);
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        pending.delete(id);
-        reject(new Error("cli.bridgeTimeout"));
-      }, [CLI_BRIDGE_CHANNEL.ADVANCE, CLI_BRIDGE_CHANNEL.RUN_TEXT].includes(channel) ? CLI_BRIDGE_ADVANCE_TIMEOUT_MS :
-        channel === CLI_BRIDGE_CHANNEL.DSH_INSTALL ? 120000 : 15000);
-      pending.set(id, { resolve, reject, timer });
+      const longLived = [CLI_BRIDGE_CHANNEL.ADVANCE, CLI_BRIDGE_CHANNEL.RUN_TEXT].includes(channel);
+      const requestId = channel === CLI_BRIDGE_CHANNEL.ADVANCE ? args[0]?.requestId
+        : channel === CLI_BRIDGE_CHANNEL.RUN_TEXT ? args[1]?.requestId
+        : undefined;
+      const entry = {
+        resolve,
+        reject,
+        timer: null,
+        requestId,
+        // A finite ceiling for the whole invoke, however much progress arrives.
+        hardDeadline: longLived ? Date.now() + ADVANCE_HARD_CAP_MS : 0,
+      };
+      const arm = () => {
+        clearTimeout(entry.timer);
+        const wait = longLived
+          ? Math.max(0, Math.min(CLI_BRIDGE_ADVANCE_TIMEOUT_MS, entry.hardDeadline - Date.now()))
+          : channel === CLI_BRIDGE_CHANNEL.DSH_INSTALL ? 120000 : 15000;
+        entry.timer = setTimeout(() => {
+          pending.delete(id);
+          reject(new Error("cli.bridgeTimeout"));
+        }, wait);
+      };
+      if (longLived) {
+        entry.noteProgress = payload => {
+          // Progress belongs to its own request; a stale stream cannot keep
+          // another advance alive, and the frame is never re-sent.
+          if (!pending.has(id) || (entry.requestId && payload?.requestId !== entry.requestId)) return;
+          arm();
+        };
+      }
+      pending.set(id, entry);
+      arm();
       socket.send(
         JSON.stringify({ type: CLI_BRIDGE_MESSAGE.INVOKE, id, channel, args }),
       );

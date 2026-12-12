@@ -64,6 +64,12 @@ describe("Transform and Appearance separation", () => {
     expect(html).toContain(BLEND_LABEL);
     expect(html).toContain("editor.props.appearance");
     expect(html).toContain('value="50"');
+    expect(html).not.toContain('type="range"');
+  });
+
+  it("keeps position keyframe controls inside the X/Y fields without reserving a row", () => {
+    const html = renderTransform();
+    expect(html).not.toContain("data-transform-keyframes");
   });
 
   it("disables the opacity field for a mixed multi-selection", () => {

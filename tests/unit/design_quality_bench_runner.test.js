@@ -10,7 +10,8 @@ describe('design benchmark controls', () => {
     });
     expect(parseOptions(['--model=codex:example']).model).toBe('codex:example');
     expect(parseOptions(['--label=html-v2', '--skip-existing', '--out=/tmp/design'])).toMatchObject({ label: 'html-v2', 'skip-existing': true, out: '/tmp/design' });
-    expect(parseOptions([]).selectedTasks).toHaveLength(30);
+    // 30 standard tasks plus the two model-gated gpt-6.3-astra tasks.
+    expect(parseOptions([]).selectedTasks).toHaveLength(32);
   });
   it('rejects bad selection before launching processes or writing artifacts', () => {
     for (const args of [['--tasks=missing'], ['--tasks=signup,signup'], ['--model'], ['--label=../elsewhere'], ['--unknown'], ['--judge=false']]) {

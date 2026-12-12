@@ -1,5 +1,5 @@
-import { expect, it, vi } from 'vitest';
-import { compare, fidelity } from '../../scripts/design-bench/fidelity.mjs';
+import { expect, it } from 'vitest';
+import { compare, hasFlock } from '../../scripts/design-bench/fidelity.mjs';
 const rect = { x: 20, y: 30, width: 80, height: 40 };
 function sample({ converted = rect, loaded = rect, autoLayout } = {}) {
   return { dom: [{ key: 'card', rect, styles: {}, texts: [] }], converted: [{ htmlKey: 'card', ...converted }],
@@ -34,9 +34,8 @@ it('compares text conversion against CSS line boxes while retaining glyph baseli
   expect(compare(data)).toEqual([]);
 });
 
-it('explains how to fix a missing flock before creating worker artifacts', async () => {
-  vi.stubEnv('PATH', '/nonexistent-flock-path');
-  try {
-    await expect(fidelity({ out: '/unused-fidelity-output' })).rejects.toThrow('flock is required for fidelity (util-linux). Install it or run without the lock wrapper.');
-  } finally { vi.unstubAllEnvs(); }
+it('detects flock and runs unserialized when util-linux is unavailable', () => {
+  expect(hasFlock(() => ({ status: 0 }))).toBe(true);
+  expect(hasFlock(() => ({ error: Object.assign(new Error('spawn flock ENOENT'), { code: 'ENOENT' }) }))).toBe(false);
+  expect(hasFlock(() => ({ status: 1 }))).toBe(false);
 });

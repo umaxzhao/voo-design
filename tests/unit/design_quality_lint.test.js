@@ -33,6 +33,14 @@ describe('lint geometry and tokens', () => {
     expect(result.score).toBeLessThanOrEqual(100);
     for (const issue of result.issues) expect(issue).toEqual({ rule: expect.any(String), severity: expect.stringMatching(/^(error|warn)$/), nodeIds: expect.any(Array), message: expect.any(String), fix: expect.any(String) });
   });
+  it('absorbs fractional and 1px rounding but still reports a real overhang', () => {
+    const parent = rect('p', { kind: 'group', x: 10, y: 10, width: 200, height: 100 });
+    const fractional = rect('path', { parentId: 'p', x: 10.4, y: 9.8, width: 199.3, height: 100.2 });
+    const roundedText = text('t', { parentId: 'p', x: 9, y: 9, width: 100, height: 24 });
+    expect(rules([parent, fractional])).not.toContain('overflow');
+    expect(rules([parent, roundedText])).not.toContain('overflow');
+    expect(rules([parent, rect('wide', { parentId: 'p', x: 10, y: 10, width: 202, height: 100 })])).toContain('overflow');
+  });
   it('detects chaotic type even when all sizes are tokens', () => {
     expect(rules([12,14,16,20,24,48].map((fontSize,i) => text(`${i}`, { fontSize, y: i*100 })))).toContain('typeScale');
   });

@@ -297,3 +297,142 @@ export function aiActionIdsForSelection(options = {}) {
 export function allMappedAiActionIds() {
   return aiActionIdsForContexts(Object.values(AI_CONTEXT));
 }
+
+/**
+ * Purpose groups shown inside More.
+ *
+ * A selection context says *what* is selected; a purpose says *why* the user
+ * would invoke the AI. More is organized by purpose so a text layer and an
+ * image layer still read as "write", "generate", "edit image" rather than as a
+ * long flat list. Order is the display order.
+ */
+export const AI_PURPOSE = Object.freeze({
+  CREATE: "create",
+  EDIT: "edit",
+  IMAGE: "image",
+  TEXT: "text",
+  MOTION: "motion",
+});
+
+export const AI_PURPOSE_LABEL_KEYS = Object.freeze({
+  [AI_PURPOSE.CREATE]: "editor.taskbar.aiPurpose.create",
+  [AI_PURPOSE.EDIT]: "editor.taskbar.aiPurpose.edit",
+  [AI_PURPOSE.IMAGE]: "editor.taskbar.aiPurpose.image",
+  [AI_PURPOSE.TEXT]: "editor.taskbar.aiPurpose.text",
+  [AI_PURPOSE.MOTION]: "editor.taskbar.aiPurpose.motion",
+});
+
+export const AI_ACTION_PURPOSE = Object.freeze({
+  [AI_ACTION.REDESIGN]: AI_PURPOSE.EDIT,
+  [AI_ACTION.WEB_DESIGN]: AI_PURPOSE.CREATE,
+  [AI_ACTION.LAYOUT]: AI_PURPOSE.EDIT,
+  [AI_ACTION.RESTYLE]: AI_PURPOSE.EDIT,
+  [AI_ACTION.EDIT_SHAPE]: AI_PURPOSE.EDIT,
+  [AI_ACTION.RENDER_SHAPE]: AI_PURPOSE.EDIT,
+  [AI_ACTION.REWRITE]: AI_PURPOSE.TEXT,
+  [AI_ACTION.POLISH]: AI_PURPOSE.TEXT,
+  [AI_ACTION.TRANSLATE]: AI_PURPOSE.TEXT,
+  [AI_ACTION.REMOVE_BG]: AI_PURPOSE.IMAGE,
+  [AI_ACTION.REPAINT]: AI_PURPOSE.IMAGE,
+  [AI_ACTION.OUTPAINT]: AI_PURPOSE.IMAGE,
+  [AI_ACTION.UPSCALE]: AI_PURPOSE.IMAGE,
+  [AI_ACTION.ENHANCE]: AI_PURPOSE.IMAGE,
+  [AI_ACTION.VECTORIZE]: AI_PURPOSE.IMAGE,
+  [AI_ACTION.IMAGE_TO_3D]: AI_PURPOSE.CREATE,
+  [AI_ACTION.IMAGE_TO_VIDEO]: AI_PURPOSE.MOTION,
+  [AI_ACTION.GEN_IMAGE]: AI_PURPOSE.CREATE,
+  [AI_ACTION.GEN_VIDEO]: AI_PURPOSE.MOTION,
+  [AI_ACTION.GEN_HTML]: AI_PURPOSE.CREATE,
+  [AI_ACTION.GEN_3D]: AI_PURPOSE.CREATE,
+  [AI_ACTION.VIDEO_TO_VIDEO]: AI_PURPOSE.MOTION,
+  [AI_ACTION.EDIT_3D]: AI_PURPOSE.EDIT,
+  [AI_ACTION.PIXEL_REPAINT]: AI_PURPOSE.IMAGE,
+});
+
+/**
+ * At most three actions stay on the bar itself. They are ordered by how likely
+ * they are the reason the user selected this kind of object; everything else
+ * is one click away in More. A context without an entry falls back to the
+ * first three actions of its context list.
+ */
+export const AI_QUICK_ACTION_IDS_BY_CONTEXT = Object.freeze({
+  [AI_CONTEXT.NONE]: ids(
+    AI_ACTION.GEN_IMAGE,
+    AI_ACTION.GEN_VIDEO,
+    AI_ACTION.WEB_DESIGN,
+  ),
+  [AI_CONTEXT.TEXT]: ids(
+    AI_ACTION.REWRITE,
+    AI_ACTION.POLISH,
+    AI_ACTION.TRANSLATE,
+  ),
+  [AI_CONTEXT.IMAGE]: ids(
+    AI_ACTION.REMOVE_BG,
+    AI_ACTION.REPAINT,
+    AI_ACTION.UPSCALE,
+  ),
+  [AI_CONTEXT.FRAME]: ids(
+    AI_ACTION.REDESIGN,
+    AI_ACTION.LAYOUT,
+    AI_ACTION.RESTYLE,
+  ),
+  [AI_CONTEXT.MULTI]: ids(
+    AI_ACTION.REDESIGN,
+    AI_ACTION.LAYOUT,
+    AI_ACTION.GEN_IMAGE,
+  ),
+  [AI_CONTEXT.MIXED]: ids(
+    AI_ACTION.REDESIGN,
+    AI_ACTION.LAYOUT,
+    AI_ACTION.GEN_IMAGE,
+  ),
+});
+
+/** Storyboard quick actions: the board itself is the selection. */
+export const AI_STORYBOARD_QUICK_ACTION_IDS = ids(
+  AI_ACTION.GEN_VIDEO,
+  AI_ACTION.GEN_IMAGE,
+);
+
+export const MAX_QUICK_AI_ACTIONS = 3;
+
+/**
+ * The quick actions for one selection, de-duplicated and capped at three.
+ * `storyboard` only contributes when a board is open; it never removes the
+ * actions of the selected object.
+ */
+export function quickAiActionIds({
+  contexts = [],
+  storyboard = false,
+  limit = MAX_QUICK_AI_ACTIONS,
+} = {}) {
+  const seen = new Set();
+  const result = [];
+  const push = (id) => {
+    if (!id || seen.has(id) || result.length >= limit) return;
+    seen.add(id);
+    result.push(id);
+  };
+  if (storyboard) AI_STORYBOARD_QUICK_ACTION_IDS.forEach(push);
+  for (const context of contexts) {
+    const quick = AI_QUICK_ACTION_IDS_BY_CONTEXT[context];
+    if (quick) quick.forEach(push);
+    else (AI_ACTION_IDS_BY_CONTEXT[context] ?? []).forEach(push);
+  }
+  return result;
+}
+
+/** Group action ids by purpose, preserving purpose and action order. */
+export function aiActionGroupsByPurpose(actionIds = []) {
+  const groups = new Map();
+  for (const id of actionIds) {
+    const purpose = AI_ACTION_PURPOSE[id];
+    if (!purpose) continue;
+    if (!groups.has(purpose)) groups.set(purpose, []);
+    groups.get(purpose).push(id);
+  }
+  return [...groups.entries()].map(([purpose, ids]) => ({
+    purpose,
+    actionIds: ids,
+  }));
+}

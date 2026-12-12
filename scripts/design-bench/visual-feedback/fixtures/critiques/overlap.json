@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "revision": "{{REVISION}}",
+  "summary": "把新品徽章移开。",
+  "issues": [
+    { "id": "VF-1", "nodeId": "{{badge-new}}", "rule": "overlap", "severity": "warn", "message": "徽章压住商品图。" }
+  ],
+  "edits": [
+    { "nodeId": "{{badge-new}}", "tool": "mutate_layer_layout", "patch": { "x": 280 }, "reason": "移开徽章。" }
+  ]
+}

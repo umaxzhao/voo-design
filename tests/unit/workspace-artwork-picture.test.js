@@ -24,6 +24,102 @@ function fixture() {
 }
 
 describe("bounded workspace zoom pictures", () => {
+  it.each([1.04, .96])("zooms a small authored Frame as one picture at %s without caching each edit", zoom => {
+    const f = fixture(), picture = createArtworkPicture(f.canvas, f.engine);
+    const nodes = [{ kind: "group", id: "frame", isFrame: true },
+      { id: "label", kind: "text", parentId: "frame" }, { id: "line", kind: "rect", parentId: "frame" }];
+    f.engine.getDocument = () => ({ isCanvasRoot: true, nodes });
+    picture.paint(f.surface);
+    f.invalidate(); picture.paint(f.surface);
+    vi.advanceTimersByTime(200);
+    expect(f.surfaces).toHaveLength(0);
+    const at = z => ({ ...f.surface, viewport: { zoom: z, panX: 500 - 400 * z, panY: 340 - 280 * z } });
+    picture.paint(at(zoom));
+    expect(f.canvas.dataset.artworkState).toBe("preview");
+    const source = f.ctx.drawImage.mock.lastCall[0];
+    const count = f.engine.renderLayerPass.mock.calls.length;
+    for (const z of [zoom ** 2, zoom, 1]) {
+      picture.paint(at(z));
+      expect(f.ctx.drawImage.mock.lastCall[0]).toBe(source);
+      expect(f.ctx.setTransform.mock.lastCall[0]).toBeCloseTo(z);
+    }
+    expect(f.engine.renderLayerPass).toHaveBeenCalledTimes(count);
+    vi.advanceTimersByTime(180);
+    expect(f.canvas.dataset.artworkState).toBe("exact");
+    expect(f.engine.renderLayerPass).toHaveBeenLastCalledWith(f.canvas, ["frame", "label", "line"], at(1));
+    expect(source.width).toBe(0);
+    picture.dispose();
+  });
+
+  it("keeps uncovered, invalidated or live Frame content exact and flushes readback", () => {
+    const f = fixture(), picture = createArtworkPicture(f.canvas, f.engine);
+    f.engine.getDocument = () => ({ nodes: [{ id: "frame", isFrame: true }, { id: "text", parentId: "frame", kind: "text" }] });
+    const at = (zoom, panX = 100) => ({ ...f.surface, viewport: { ...f.surface.viewport, zoom, panX } });
+    picture.paint(f.surface);
+    picture.paint(at(1.1));
+    expect(f.canvas.dataset.artworkState).toBe("preview");
+    picture.paint(at(1.1), true);
+    expect(f.canvas.dataset.artworkState).toBe("exact");
+    picture.paint(at(1.2, 900));
+    expect(f.canvas.dataset.artworkState).toBe("exact");
+    f.invalidate();
+    picture.paint(at(1.3, 900));
+    expect(f.canvas.dataset.artworkState).toBe("exact");
+    f.engine.getArtworkStamp = () => null;
+    picture.paint(at(1.4, 900));
+    expect(f.canvas.dataset.artworkState).toBe("exact");
+    picture.dispose();
+  });
+
+  it("keeps one source when shrinking a complete clipped Frame beyond the overscan margin", () => {
+    const f = fixture(), picture = createArtworkPicture(f.canvas, f.engine);
+    const nodes = [{ kind: "group", isFrame: true, clipContent: true, id: "frame", x: 0, y: 0, width: 600, height: 400 },
+      { kind: "text", id: "name", parentId: "frame" }];
+    f.engine.getDocument = () => ({ isCanvasRoot: true, nodes });
+    picture.paint(f.surface);
+    picture.paint({ ...f.surface, viewport: { zoom: .55, panX: 300, panY: 200 } });
+    expect(f.canvas.dataset.artworkState).toBe("preview");
+    expect(f.engine.renderLayerPass).toHaveBeenCalledTimes(1);
+    expect(f.surfaces[0].width).toBe(1000);
+    picture.dispose();
+  });
+
+  it("matches a resized backing store during zoom and rejects a picture from another display scale", () => {
+    const f = fixture(), picture = createArtworkPicture(f.canvas, f.engine);
+    picture.paint(f.surface);
+    const resized = { ...f.surface, stageWidth: 1001, viewport: { ...f.surface.viewport, zoom: 1.1 } };
+    picture.paint(resized);
+    expect(f.canvas.dataset.artworkState).toBe("preview");
+    expect(f.canvas.width).toBe(1001);
+    window.devicePixelRatio = 1.5;
+    picture.paint(resized);
+    expect(f.canvas.dataset.artworkState).toBe("exact");
+    expect(f.canvas.width).toBe(1502);
+    picture.dispose();
+  });
+
+  it("defers font-only invalidation until zoom settles but never hides a bitmap change", () => {
+    const f = fixture(), picture = createArtworkPicture(f.canvas, f.engine);
+    let stamp = { doc: {}, resources: [{}], font: 0 };
+    f.engine.getArtworkStamp = () => stamp;
+    const at = zoom => ({ ...f.surface, viewport: { ...f.surface.viewport, zoom } });
+    picture.paint(f.surface);
+    picture.paint(at(1.1));
+    stamp = { ...stamp, font: 1 };
+    picture.paint(at(1.1));
+    picture.paint(at(1.2));
+    expect(f.canvas.dataset.artworkState).toBe("preview");
+    expect(f.engine.renderLayerPass).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(180);
+    expect(f.canvas.dataset.artworkState).toBe("exact");
+    expect(f.engine.renderLayerPass).toHaveBeenCalledTimes(2);
+    picture.paint(at(1.3));
+    stamp = { ...stamp, resources: [{}], font: 2 };
+    picture.paint(at(1.4));
+    expect(f.canvas.dataset.artworkState).toBe("exact");
+    picture.dispose();
+  });
+
   it("reuses covered motion, debounces refinement, and paints the latest exact viewport", () => {
     const f = fixture(), picture = createArtworkPicture(f.canvas, f.engine);
     picture.paint(f.surface);

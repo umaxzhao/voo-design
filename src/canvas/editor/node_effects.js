@@ -18,16 +18,28 @@ import {
 import { isStaticEffectSource } from "./effect-source.js";
 
 const effectBitmapCache = new WeakMap();
+const EFFECT_CACHE_MAX_ENTRIES = 4;
+const EFFECT_CACHE_MAX_PIXELS = 16_000_000;
 
-function effectCacheKey(node, kind, effect) {
-  return `${kind}|${node.version ?? ""}|${node.imageId ?? ""}|${node.maskId ?? ""}|${node.width}x${node.height}|${JSON.stringify(effect)}`;
+function effectCacheKey(node, kind, effect, sourceGeneration) {
+  const key = `${kind}|${node.version ?? ""}|${node.imageId ?? ""}|${node.maskId ?? ""}|${node.width}x${node.height}|${JSON.stringify(effect)}`;
+  // A caller-supplied resource generation covers changes the immutable node
+  // cannot show, such as a mask bitmap or an image fill being replaced.
+  return typeof sourceGeneration === "string" ? `${key}|src:${sourceGeneration}` : key;
 }
 
 function rememberEffect(node, key, bitmap) {
   let entries = effectBitmapCache.get(node);
   if (!entries) { entries = new Map(); effectBitmapCache.set(node, entries); }
-  entries.clear();
+  entries.delete(key);
   entries.set(key, bitmap);
+  const pixels = Math.max(1, Math.ceil(node.width || 0)) * Math.max(1, Math.ceil(node.height || 0));
+  while (
+    entries.size > 1 &&
+    (entries.size > EFFECT_CACHE_MAX_ENTRIES || entries.size * pixels > EFFECT_CACHE_MAX_PIXELS)
+  ) {
+    entries.delete(entries.keys().next().value);
+  }
 }
 
 /** #rrggbb to [r, g, b] bytes. */
@@ -120,7 +132,7 @@ function paintAlphaMap(
  * light direction and blurred. The band where the shifted silhouette no
  * longer covers the shape is the shadow.
  */
-export function drawInnerShadowOverlay(ctx, node, effect, paintBody) {
+export function drawInnerShadowOverlay(ctx, node, effect, paintBody, sourceGeneration) {
   paintAlphaMap(
     ctx,
     node,
@@ -137,12 +149,12 @@ export function drawInnerShadowOverlay(ctx, node, effect, paintBody) {
       ),
     effect.color,
     (effect.opacity ?? 100) / 100,
-    effectCacheKey(node, "innerShadow", effect),
+    effectCacheKey(node, "innerShadow", effect, sourceGeneration),
   );
 }
 
 /** Inner glow: a soft halo hugging the inside of the silhouette edge. */
-export function drawInnerGlowOverlay(ctx, node, effect, paintBody) {
+export function drawInnerGlowOverlay(ctx, node, effect, paintBody, sourceGeneration) {
   paintAlphaMap(
     ctx,
     node,
@@ -151,12 +163,12 @@ export function drawInnerGlowOverlay(ctx, node, effect, paintBody) {
       buildInnerGlow(alpha, width, height, effect.size ?? 8, effect.blur ?? 8),
     effect.color,
     (effect.opacity ?? 100) / 100,
-    effectCacheKey(node, "innerGlow", effect),
+    effectCacheKey(node, "innerGlow", effect, sourceGeneration),
   );
 }
 
 /** Satin: the sheen ripple from the silhouette offset against itself. */
-export function drawSatinOverlay(ctx, node, effect, paintBody) {
+export function drawSatinOverlay(ctx, node, effect, paintBody, sourceGeneration) {
   const radians = ((effect.angle ?? 120) * Math.PI) / 180;
   const distance = effect.distance ?? 5;
   paintAlphaMap(
@@ -175,7 +187,7 @@ export function drawSatinOverlay(ctx, node, effect, paintBody) {
       ),
     effect.color,
     (effect.opacity ?? 100) / 100,
-    effectCacheKey(node, "satin", effect),
+    effectCacheKey(node, "satin", effect, sourceGeneration),
   );
 }
 
@@ -247,7 +259,7 @@ export function drawColorOverlay(ctx, node, fill) {
  * (stroke_filter.js). Painted over the body, so the ring reads as an outline
  * on top of the node's own paint.
  */
-export function drawStrokeOverlay(ctx, node, stroke, paintBody) {
+export function drawStrokeOverlay(ctx, node, stroke, paintBody, sourceGeneration) {
   const opacity = (stroke.opacity ?? 100) / 100;
   const strokeWidth = stroke.width ?? 2;
   const width = node.width;
@@ -269,7 +281,7 @@ export function drawStrokeOverlay(ctx, node, stroke, paintBody) {
       ),
     stroke.color,
     opacity,
-    effectCacheKey(node, "stroke", stroke),
+    effectCacheKey(node, "stroke", stroke, sourceGeneration),
   );
 }
 

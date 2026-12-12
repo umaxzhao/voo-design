@@ -2,9 +2,8 @@ import { useEffect, useState } from "react";
 import {
   fetchVooEngineHealth,
   fetchVooEnginePlannedLlm,
-  getConnectedVooEngineEndpoint,
+  resolveVooEngineEndpoint,
 } from "../../../shared/voo_engine_client.js";
-import { VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT } from "../../../shared/local_engine_contract.js";
 import {
   loadedLocalLlmModelId,
   nextLocalModelPollMs,
@@ -37,8 +36,17 @@ export function useRunningLocalModel(
       // block-scoped const inside try would be out of scope there.
       let loadedModelId = null;
       try {
-        const endpoint =
-          getConnectedVooEngineEndpoint() || VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT;
+        // Bound desktop endpoint when there is one; null when the desktop
+        // engine is down, in which case we must not probe the default port.
+        const endpoint = await resolveVooEngineEndpoint({ timeoutMs: 1500 });
+        if (!endpoint) {
+          if (active) setRuntime({ modelId: null, loadedModelId: null });
+          timer = setTimeout(
+            read,
+            nextLocalModelPollMs({ busy, loadedModelId: null, loadingPollMs, idlePollMs }),
+          );
+          return;
+        }
         const health = await fetchVooEngineHealth(endpoint, { timeoutMs: 1500 });
         loadedModelId = loadedLocalLlmModelId(health);
         let plannedModelId = null;

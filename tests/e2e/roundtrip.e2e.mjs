@@ -3,7 +3,7 @@
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 process.env.PW_TEST_SCREENSHOT_NO_FONTS_READY = '1';
@@ -12,12 +12,20 @@ const shots = process.env.ROUNDTRIP_SHOTS_DIR || join(tmpdir(), "voo-roundtrip")
 const root = new URL('../fixtures/roundtrip/', import.meta.url);
 await mkdir(shots,{recursive:true});
 const rows = [];
+const lossEvidence = [];
+const cancelChecked = new Set();
+const unexpectedNativeDialogs = [];
 await withEditorBrowser(async ({ page: initialPage, origin }) => {
  const browser = initialPage.context().browser();
  let page;
+ let downloads = [];
+ const downloadWaiters = [];
  const freshPage = async () => {
   if (page) await page.context().close();
   page = await browser.newPage({viewport:{width:1280,height:900},acceptDownloads:true});
+  downloads = [];
+  downloadWaiters.length = 0;
+  page.on('download', file => { const waiter = downloadWaiters.shift(); if (waiter) waiter(file); else downloads.push(file); });
   page.setDefaultTimeout(90000);
   page.on('worker', worker=>console.log('ROUNDTRIP WORKER module',worker.url()));
   page.on('requestfailed', request=>console.log('ROUNDTRIP WORKER requestfailed',request.url(),request.failure()?.errorText));
@@ -29,7 +37,11 @@ await withEditorBrowser(async ({ page: initialPage, origin }) => {
     await page.route(`**/${source}*`,route=>route.fulfill({contentType:'application/javascript',body:original}));
    }
   }
-  page.on('dialog',d=>d.accept());
+  page.on('dialog', async d => {
+   if (d.type() === 'beforeunload') { await d.accept(); return; }
+   unexpectedNativeDialogs.push({ type: d.type(), message: d.message() });
+   await d.accept();
+  });
   await page.addInitScript(()=>{
    const NativeWorker = window.Worker;
    window.Worker = class extends NativeWorker {
@@ -44,9 +56,9 @@ await withEditorBrowser(async ({ page: initialPage, origin }) => {
     }
    };
   });
-  await page.addInitScript(()=>{localStorage.setItem('ciw.locale',JSON.stringify('en'));window.showSaveFilePicker=undefined;window.showOpenFilePicker=undefined;});
+  await page.addInitScript(()=>{localStorage.setItem('ciw.locale',JSON.stringify('en'));for(const name of ['showSaveFilePicker','showOpenFilePicker']){try{delete window[name];}catch{}try{window[name]=undefined;}catch{}}});
  };
- const start = async () => {await page.goto(`${origin}/?voo-test=1`,{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'New',exact:true}).waitFor();};
+ const start = async () => {await page.goto(`${origin}/?voo-test=1`,{waitUntil:'domcontentloaded'});await page.getByTestId('editor-top-bar').getByRole('button',{name:'New File',exact:true}).waitFor();};
  const deadline = promise => { let timer; return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('operation exceeded 120 seconds')),120000);})]).finally(()=>clearTimeout(timer)); };
  const open = async (name,bytes,allowEmpty=false) => {
   console.log('OPEN',name);
@@ -72,18 +84,69 @@ await withEditorBrowser(async ({ page: initialPage, origin }) => {
   await writeFile(`${shots}/${label}.json`,JSON.stringify(value.document,null,2));
   return value;
  };
- const save = async (name) => {
+ const nextDownload = (timeout = 120000) => {
+  if (downloads.length) return Promise.resolve(downloads.shift());
+  return new Promise((resolve, reject) => {
+   const onDownload = file => { clearTimeout(timer); resolve(file); };
+   const timer = setTimeout(() => {
+    const index = downloadWaiters.indexOf(onDownload);
+    if (index >= 0) downloadWaiters.splice(index, 1);
+    reject(new Error(`download timeout after ${timeout}ms`));
+   }, timeout);
+   downloadWaiters.push(onDownload);
+  });
+ };
+ const expectedLosses = format => page.evaluate(async format => {
+  const { formatSaveLosses } = await import('/src/canvas/store/save_formats.js');
+  const { useDesignStore } = await import('/src/store/design_store.js');
+  const document = window.__vooEditor.serialise();
+  return formatSaveLosses(format, { pageCount: useDesignStore.getState().pages?.length ?? 1, sceneDoc: document, psdOutputDepth: document.psdDepth });
+ }, format);
+ const save = async (name, { cancelOnce = false } = {}) => {
+  const format = name.split('.').pop().toLowerCase();
   await page.evaluate(async name=>{const {useDesignStore}=await import('/src/store/design_store.js');useDesignStore.setState({fileName:name,filePath:null,fileHandle:null});},name);
-  const download=page.waitForEvent('download');
-  await page.evaluate(async () => {
+  const path=`${shots}/${phase}-${name}`;
+  await assert.rejects(access(path), /ENOENT/, `refusing to overwrite ${path}`);
+  assert.equal(downloads.length, 0, `stray download before saving ${name}`);
+  const losses = await expectedLosses(format);
+  const saveResult = page.evaluate(async () => {
    const { saveVooProject } = await import('/src/canvas/store/project_io.js');
    const { useDesignStore } = await import('/src/store/design_store.js');
    const store = useDesignStore.getState();
-   await saveVooProject({ store, saveAs: true,
+   return saveVooProject({ store, saveAs: true,
     enginesRef: { current: new Map([[store.editingNodeId, { engine: window.__vooEditor, ready: true }]]) } });
   });
-  const file=await download;
-  const path=`${shots}/${phase}-${name}`;
+  const dialog = page.locator('[data-testid=confirm-save-loss]');
+  const first = await Promise.race([
+   saveResult.then(result => ({ kind: 'settled', result })),
+   dialog.waitFor({ state: 'visible', timeout: 30000 }).then(() => ({ kind: 'dialog' })),
+  ]);
+  if (first.kind === 'dialog') {
+   assert.ok(losses.length > 0, `unexpected loss dialog for ${name}: ${format} reported no losses`);
+   const text = (await dialog.innerText()).replace(/\s+/g, ' ').trim();
+   assert.match(text, /^Save anyway\?/, `loss warning title for ${name}`);
+   if (format === 'svg') assert.match(text, /SVG/, `SVG loss warning must name SVG: ${name}`);
+   if (format === 'psd') assert.match(text, /pixel layers/i, `PSD loss warning must name pixel layers: ${name}`);
+   lossEvidence.push({ name, format, losses, text });
+   if (cancelOnce && !cancelChecked.has(format)) {
+    cancelChecked.add(format);
+    await page.locator('[data-testid=confirm-save-loss-cancel]').click();
+    const canceled = await saveResult;
+    assert.equal(canceled?.canceled, true, `cancel must report canceled for ${name}`);
+    await dialog.waitFor({ state: 'hidden' });
+    await page.waitForTimeout(1500);
+    assert.equal(downloads.length, 0, `canceled save must not download ${name}`);
+    await assert.rejects(access(path), /ENOENT/, `canceled save must not write ${path}`);
+    return save(name, { cancelOnce: false });
+   }
+   await page.locator('[data-testid=confirm-save-loss-confirm]').click();
+  } else {
+   assert.equal(losses.length, 0, `expected loss dialog for ${name}: ${losses.map(loss=>loss.key).join(', ')}`);
+   assert.notEqual(first.result?.canceled, true, `save ${name} must not be canceled`);
+  }
+  const result = await saveResult;
+  assert.notEqual(result?.canceled, true, `confirmed save must not be canceled for ${name}`);
+  const file = await nextDownload();
   await file.saveAs(path);
   return readFile(path);
  };
@@ -106,7 +169,7 @@ await withEditorBrowser(async ({ page: initialPage, origin }) => {
    await page.evaluate(()=>{const e=window.__vooEditor;const n=e.addRectAt({x:20,y:120});e.updateNode(n.id,{name:'Roundtrip live edit',width:25,height:18,fill:'#ff6600'});});
    const before=await capture(`${phase}-${name}-open`);row.nodes=before.document.nodes.length;
    const native=await save(`${name}.voo`);
-   const exported=await save(name);
+   const exported=await save(name, { cancelOnce: /\.(psd|svg)$/i.test(name) });
    await start();await open(`${name}.voo`,native,true);
    const after=await capture(`${phase}-${name}-native`);row.native=await compare(before,after);row.reopenedNodes=after.document.nodes.length;
    await start();await open(name,exported,true);
@@ -115,11 +178,20 @@ await withEditorBrowser(async ({ page: initialPage, origin }) => {
   } catch(error) {row.error=error.message;await page.screenshot({path:`${shots}/${phase}-${name}-failure.png`,timeout:15000}).catch(()=>{});}
   console.log(JSON.stringify(row));
  }
+ console.log('LOSS_EVIDENCE', JSON.stringify({ lossEvidence: lossEvidence.map(item => ({ name: item.name, format: item.format, losses: item.losses.map(loss => loss.key) })), cancelChecked: [...cancelChecked], unexpectedNativeDialogs }));
+ assert.deepEqual(unexpectedNativeDialogs, [], 'unexpected native dialogs must not be dismissed');
 }, { openDocument: false, mcpLink: false });
 await writeFile(`${shots}/${phase}-report.json`,JSON.stringify(rows,null,2));
 const table=['| Fixture | Nodes | Native tree | Native pixel Δ % | Original tree | Original pixel Δ % | Error |','|---|---:|---|---:|---|---:|---|',...rows.map(r=>`| ${r.fixture} | ${r.nodes??'-'} → ${r.reopenedNodes??'-'} | ${r.native?.tree??'-'} | ${r.native?.pixel??'-'} | ${r.original?.tree??'-'} | ${r.original?.pixel??'-'} | ${(r.error||'').replaceAll('\n',' ').replaceAll('|','/')} |`)];
 await writeFile(`${process.env.ROUNDTRIP_REPORT_DIR || shots}/roundtrip-${phase}.md`,table.join('\n')+'\n');
+await writeFile(`${process.env.ROUNDTRIP_REPORT_DIR || shots}/loss-warnings.json`,JSON.stringify({lossEvidence,cancelChecked:[...cancelChecked],unexpectedNativeDialogs},null,2));
 if(phase==='after')assert.ok(rows.length > 0 && rows.every(r=>!r.error&&r.native?.tree&&r.native.pixel===0),'All native round trips must preserve nodes and pixels; see report');
+if(phase==='after'&&!process.env.ROUNDTRIP_FILTER){
+ assert.ok(lossEvidence.some(item=>item.format==='psd'),'PSD loss warning must be verified');
+ assert.ok(lossEvidence.some(item=>item.format==='svg'),'SVG loss warning must be verified');
+ assert.ok(cancelChecked.has('psd'),'PSD save cancellation must be verified');
+ assert.ok(cancelChecked.has('svg'),'SVG save cancellation must be verified');
+}
 
 if (phase === "after") {
   for (const row of rows.filter(item => item.fixture.endsWith(".svg"))) {

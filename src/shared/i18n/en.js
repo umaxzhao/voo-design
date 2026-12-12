@@ -291,6 +291,7 @@ export default {
   "agent.reasoning.unavailable":
     "Connect Codex to choose a supported reasoning effort. The model default is used until then.",
   "agent.reasoning.saveFailed": "Could not save reasoning effort. Try again.",
+  "agent.model.unavailable": "Unavailable from this Codex CLI",
   "cli.unsupportedVersion":
     "This adapter supports OpenCode 2.0.20. Select a verified CLI installation.",
   "cli.invalidModelCatalog":

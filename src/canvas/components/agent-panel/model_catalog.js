@@ -6,7 +6,12 @@
  * whole agent runtime. The panel re-exports these symbols for backwards
  * compatibility with existing tests and callers.
  */
-import { CLAUDE_MODELS, CODEX_MODELS } from "../../../shared/agent-defaults.js";
+import {
+  CLAUDE_MODELS,
+  CODEX_MODELS,
+  PREFERRED_CODEX_MODEL,
+  latestModelVersions,
+} from "../../../shared/agent-defaults.js";
 import {
   VOO_COMPANION_LLM,
   getCatalogModelById,
@@ -14,7 +19,7 @@ import {
 import { ANTIGRAVITY_TEXT_MODELS, PROVIDER_ID } from "../../../shared/providers.js";
 import { getDiscoveredModels } from "./model_discovery.js";
 import { customModelGroups } from "../../agent/custom-model-groups.js";
-import { isVooTrialModel } from "../onboarding/account_defaults.js";
+import { isVooTrialModel, VOO_CLOUD_PREFERRED_LLM_MODEL_ID } from "../onboarding/account_defaults.js";
 
 /** Available CLI agent model groups for selection. */
 export const CLI_MODEL_GROUPS = [
@@ -69,13 +74,54 @@ export const LOCAL_ENGINE_MODEL_GROUP = {
   ],
 };
 
+/** Show the preferred Astra as unavailable instead of silently substituting. */
+function withPreferredCodexModel(models) {
+  const preferred = {
+    id: `codex:${PREFERRED_CODEX_MODEL}`,
+    label: "GPT-6.3 Astra",
+    unavailable: true,
+  };
+  if (models.some((model) => model.id === preferred.id)) return models;
+  // Without any Astra in the live catalog there is no preference to report.
+  if (!models.some((model) => /-astra$/.test(model.id))) return models;
+  // A newer Astra supersedes the preference; only keep the unavailable entry
+  // when 6.3 would still be the newest Astra the family has.
+  const newest = latestModelVersions([preferred, ...models]);
+  return newest[0] === preferred ? [preferred, ...models] : models;
+}
+
+/** Same rule for the VOO Cloud group, whose ids carry the `credits::` route. */
+export function withPreferredCloudModel(models) {
+  const preferred = {
+    id: `${PROVIDER_ID.CREDITS}::${VOO_CLOUD_PREFERRED_LLM_MODEL_ID}`,
+    label: "GPT-6.3 Astra",
+    unavailable: true,
+  };
+  if (models.some((model) => model.id === preferred.id)) return models;
+  const astra = models.filter((model) => /-astra$/.test(model.id));
+  if (astra.length === 0) return models;
+  const newest = latestModelVersions([
+    { id: VOO_CLOUD_PREFERRED_LLM_MODEL_ID },
+    ...astra.map((model) => ({ id: model.id.replace(/^credits::/, "") })),
+  ]);
+  return newest[0]?.id === VOO_CLOUD_PREFERRED_LLM_MODEL_ID
+    ? [preferred, ...models]
+    : models;
+}
+
 /** CLI groups plus VOO Local Engine and the user's custom API providers. */
 export function availableModelGroups(customGroups = customModelGroups()) {
   return [
-    ...CLI_MODEL_GROUPS.map((group) => ({
-      ...group,
-      models: getDiscoveredModels(group.cliId) ?? group.models,
-    })),
+    ...CLI_MODEL_GROUPS.map((group) => {
+      const discovered = getDiscoveredModels(group.cliId);
+      return {
+        ...group,
+        models:
+          group.cliId === "codex" && discovered
+            ? withPreferredCodexModel(discovered)
+            : discovered ?? group.models,
+      };
+    }),
     LOCAL_ENGINE_MODEL_GROUP,
     ...customGroups,
   ];

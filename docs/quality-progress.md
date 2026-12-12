@@ -1,5 +1,63 @@
 # 项目检查总进度
 
+## 2026-12-12 · 工作区全量同步（本地部分验证）
+
+- 基于 4802c970（较 origin/main 1a5b9c79 领先 13 个提交）把 Windows 工作区累积改动整理为一条同步提交：GPUI autosave、Astra 单稿路由、Storyboard 规划/画布联动/动画、视频生成守卫、工程自动保存与草稿重载、Workspace/Inspector 源文件与导出格式分离、design-bench 修订与视觉反馈证据、voo-create 0.2.3 包源码。
+- 设计 lint：`node scripts/check-design.mjs` 通过，1753 个文件符合 Design.md。
+- 模块检查：`node scripts/editor-checks.mjs --changed --json` 退出 0，规划 13 个模块、338 个浏览器套件；新增的 `storyboard-first-acceptance` 套件及其夹具已在 `canvas` 下登记。
+- 单测：`vitest run` 1140 个文件通过、21 个失败（9106 项通过、39 项失败）。其中 15 个失败文件在干净 4802c970 worktree 上同样失败（Windows 符号链接 EPERM、AppImage/mac 签名、MCP gateway、局域网 IPC 等环境缺口），不属于本次改动引入。
+- 本次同步顺带修复并复验：便携连接器漏拷 `src/shared/standalone_document_session.js`（stdio_server 新导入导致打包后 ERR_MODULE_NOT_FOUND，修复后 portable-agent-plugin、dsh_market_bundle 通过）；两个 `.ps1` 与 `MANIFEST.sha256` 换行不一致（修复后 windows_acceptance_verifier 通过）；design-bench 任务数 30→32（两个 gpt-6.3-astra 门控试点）；图层缩略图测试夹具补齐 required props。
+- 仍未通过（需产品或环境判断）：6 个任务栏单测仍断言旧版 `editor-taskbar-*` 标记与 `aria-keyshortcuts`，而重构后的上下文任务栏不再输出这些挂钩；`design_bench_runtime` 的 npm 探针需要 PATH 中存在 npm（本机未安装）。日志：%TEMP%\voo-vitest-final3.log、voo-vitest-baseline.log。
+- 换行：Windows 检出中有 3332 个 `i/lf w/crlf` 文件，已恢复为索引中的 LF 字节，提交只含真实改动。构建产物（`packages/voo-create/engine/voo-gpui-editor.exe`、`voo-create-0.2.2.tgz`）与两个本地临时 e2e 套件未提交。
+- 未部署：检查尚未全绿，未运行 `scripts/deploy-editor.sh`。
+
+## 2026-12-12 · Workspace / Inspector 源文件与导出分开（本地部分验证）
+
+- workspace.source-export-separation 基于 4802c970 工作区。editor_export_dialog.jsx 的 Git blob 为 449265779e56cd284f79ce5c33d07562551a8a56，export_filename.js 为 1c5f1ca5b9e8d0e4625d233e699e5888475eed93。源文件选项为 VOO、PEN、FIG、PSD。导出选项为 PNG、JPEG、WebP、SVG、PDF、MP4、WebM、HTML ZIP，视频随浏览器能力显示。
+- 改前 12 项回归失败，改后 17 文件 173 项通过。Chromium 中文界面确认源文件与导出选项分离、Ctrl+Shift+E 直接进入导出、390px 宽无横向溢出。Tempo 文件用 VOO、PEN 保存并回读，PNG 导出再打开为图片层。日志为 %TEMP% 下 voo-format-before.log、voo-format-after.log、voo-radio-separate.log。其余格式未逐一回读，未全跑浏览器套件或验证 GPUI。
+- 全局校验未通过。tmp-cloud-media-selector 未登记，editor_contextual_taskbar.jsx 存在 3 项配色违规。见 voo-format-plan-final.log 和 voo-format-lint.log。未提交部署。
+
+## 2026-12-12 · Workspace / Inspector 打开与多格式保存（本地部分验证）
+
+- 基于 4802c970，工作区 Git blob 分别为 app_title_bar.jsx 7b7bd83b91d37bbc18ad9b5322cb52f32c91cdb8，editor_export_dialog.jsx 883e376ed41a5289a2ee7e4daf923e0d0cbd6e13，image_editor.jsx 0611e6097477607037c3b7c26fab3fa9da8e5afb，use_editor_apply.js 15fa5a3a056cf6dde9744a5de058ccadacec95ee。
+- workspace.open-save-formats 相关回归改前 3 项失败，改后 17 文件 163 项通过。Chromium 本地 4173 浏览器下载模式，中文顶部栏打开 Tempo 后编辑文字、保存 .voo、PNG、.pen 并重新打开，工程及 Pen 保留 Kyoto，PNG 在当前画布增添 1 个图片层。390px 菜单打开保存弹窗，横向溢出 0。日志在 %TEMP% 下 voo-save-before.log、voo-save-finalunit.log、voo-radio-save-extra.log。
+- 未覆盖系统文件选择器、桌面、其他格式逐一回读或全套浏览器测试。独立模型目录接口 /models/llm-candidates 返回 404。npm.cmd 不可用，直接运行设计检查脚本，editor_contextual_taskbar.jsx 的 3 项配色违规、未分类 tmp-cloud-media-selector 套件仍阻塞全局验证。见 voo-save-lint.log 和 voo-save-plan.log。未提交部署。
+
+## 2026-12-12 · Platform，Astra 单稿画布工具与 CUE Radio（本地部分验证）
+
+- 基于 4802c970，astra-design.js bd110b5bb38c2f8d81412ee700ed012bb7414336，canvas_agent.js e3cfcc5bd29f653298dfe0498b2eb1f9591b843f，astra-design.test.js bc1e77ded0c7e182a38c8e4f7efcc2bff42d6839。短提示 Design a radio player 原本仅选择 61/85，现保留所有传入工具。单稿默认使用原生工具，显式 HTML 和多方案仍可使用 HTML 路径。回归测试改前超时，改后 29 文件 242 项通过。本地 4173 模块 HTTP 200 且含新分支。
+- 真实 Codex 会话请求 gpt-6.3-astra，未独立确认服务端实例。测试先于上述路由改动，显式禁用 HTML，长提示可用 85 个定义，记录 25 条工具返回、5 类工具。340 秒超时保留 145 层，续跑自动审批被拒，另用脚本补至 198 层。两版 .voo 解码无重复 ID 或悬空父节点。未验证新版短提示真实模型端到端表现、全部工具或桌面端。产物在 ~/.codex/visualizations/2026/12/12/01a2689f-f01b-7603-b397-5f73794f57c3。
+- %TEMP% 下 voo-radio-{before,final,2,checks-final,lint}.log。全局检查仍受未分类 tmp-cloud-media-selector 和 editor_contextual_taskbar.jsx 三处配色违规阻塞，未提交部署。
+
+## 2026-12-12 · Platform 编辑器 Agent，GPT-6.3 Astra（本地部分验证）
+
+- 基于 4802c970 的工作区。Git blob 为 astra-design.js f6b7df4a973b577a05f5f5c20d45be83b2af6cf6，canvas_agent.js a87774cca0ba40fa24505b557c0392296c1f67f0，astra-design.test.js 48d1ecfa94f528f3e40c3410b308387c1187a175。
+- 原生和 HTML 生成按轮跳过内置设计预设，保留自定义 Skill。素材落位后只读检查目标画框。修复前 3 项失败，修复后 Vitest 28 文件 231 项通过，含 8 项专项测试。日志见 %TEMP% 下 voo-astra-before.log、voo-astra-after.log。4173 首页及 4 个相关 JS 模块 HTTP 200。
+- 全局检查阻塞。storyboard-llm-animation 未登记，editor_contextual_taskbar.jsx 有 3 处配色违规。见 %TEMP% 下 voo-astra-checks-final.log 和 voo-astra-lint.log。未验证真实模型生成效果、浏览器端到端交互、外部 MCP 与桌面端，未部署。
+
+## 2026-12-12 · Canvas Ctrl 滚轮瞬时反向跳动（本地部分验证）
+
+4802c970 工作区，editor_constants.js d686c4eacb28、use_editor_shared_camera.js 49c318588a19。隔离 Chromium，DPR 1.5，恢复 135 层 FORM FM 画稿。锚点距离 373px，模拟 Ctrl+wheel ±0.25px，单步平移量由 39.155 降至 0.466 CSS px。±120px 整格往返仍回到 80%。wheel_zoom_step、camera_raf_batching、free-canvas-surface 共 14 项通过。未取得用户鼠标的真实事件序列，普通整格输入未复现额外闪动。模块检查被 tmp-cloud-media-selector 未归类阻塞。
+
+## 2026-12-12 · 本地引擎 chat 显存调度修复（真实 GPU 验证）
+
+`platform.local-engine-vram-guard` / `platform.local-engine-gpu-lease` 的 chat 路径在 RTX 3090（24 GB）上修复并复验。修复前：chat 路由先加载 llama-server、后过显存门限，加载后只剩 862–865 MiB，低于 1536 MiB 保留值，请求永远等不到门限（300 秒超时）。
+
+- **修复**：先过预检并持有 GPU 租约再加载；`--fit-target` 设为保留值 + 4096 MiB（实测 KV cache、mmproj 与计算缓冲约 2.9 GiB 落在 `--fit` 预算之外）；`--parallel 1` 固定单槽 KV；加载后重新读取显存，若低于保留值则停止 llama-server 并返回 503（失败关闭，不再自阻塞）。`spawnImpl` 在 sd-server、chat、unlimited-svg 路径保持一致；停止时清理已加载模型登记。
+- **真实 GPU 证据**：产品路由 `POST /v1/chat/completions`，Qwen4 35B IQ4_XS，HTTP 200 内容 `PONG`，32.0 s；加载与推理全程采样 66 次，最低空闲 **1979 MiB ≥ 1536 MiB**。结束后无 llama-server 残留，显存恢复到 20,348 MiB。
+- **失败关闭证据**：`--fit-target 3072` 时最低空闲仅 534–721 MiB，产品路由 27.8 s 返回 503 `localEngine.gpuInsufficient`，llama-server 被停止、GPU 恢复，未继续服务。fit 探针：target 1024 → 862 空闲，3072 → 721，8192 → 5288。
+- **离线 CPU 证据**：同一产品路由指向仅 CPU 的 llama-server（`-ngl 0`，真实 Qwen4 权重），HTTP 200 `PONG`，推理 3369 ms，保存后重读内容一致。
+- **单测**：新增 `tests/unit/local_engine_chat_scheduling.test.js` 7 项（fit 目标、取消等待、加载中中止、503 后租约释放与重载、并发串行化）；与 `local_engine_server`、`gpu_memory`、`gpu_lease` 合计 39 项通过。
+- **未验证**：其他 GPU 型号、更长上下文/多模态负载、完整应用内端到端。模块检查仍被未分类的 `storyboard-first` 浏览器套件阻塞（非本次改动引入）。
+
+## 2026-12-12 · Documents 未保存草稿刷新恢复（本地部分验证）
+
+基于 4802c970，App.jsx 271ec4821c16、draft-reload.js ee79db408031。旧版 MCP 刷新后打开 Untitled (2)，首次项目留在最近列表。Windows 内置浏览器 4173 端口 MCP 新建 135 层，未手动保存，刷新后 inspect_layer_tree 仍为 135 层，外框 5bc2984a 与标题 82e6164a 一致。共刷新三次，新标签页独立分配 Untitled (2)。draft-reload、recent_files_and_welcome、project_autosave、project_autosave_disk 共 31 项通过。尚未验证写入完成前强退、大型媒体和跨端恢复。模块检查被 storyboard-first 未归类阻塞。
+
+## 2026-12-12 · Canvas 自由画布缩放（本地部分验证）
+
+基于 4802c970，workspace-free-artwork.js 文件 Git 对象 327c59a995443254d1763c1779a0e27b7342bcc6。缩放时保留小数坐标，在相机订阅更新后同步位图缩放。free-canvas-surface 与 workspace-artwork-picture 单测修复前 2 失败、11 通过，修复后 13 通过。Windows 内置浏览器 135 层唱盘 63% → 79% → 63%，三个画布尺寸均为 1914×1014，采样原点最大差 0.0053 CSS px。未逐帧验证触控板、长时间连续滚轮及原生 GPUI。editor-checks --changed 被未分类的 storyboard-first 套件阻塞，未发布。
+
 ## 2026-12-09 r5：队列采样与截断回复重试
 
 - **chip 采样**：轮询从 2s 降到 750ms（`DEFAULT_GPU_QUEUE_POLL_MS`）。在 r5 隔离实例 busy 的 10 秒窗口内实测 13 次 `/queue` 请求（1.30/s，之前约 0.5/s），短排队不再容易漏采。
@@ -2002,3 +2060,9 @@ SVG 文本现在同时处理 `dominant-baseline`：`middle`/`central` 把盒顶�
 
 - 首屏蒙住 Solaris 海报和选框，把 FORM、PULSE、音乐界面和赛车海报错落排在同一个编辑器画布内。其余页面以回退后的 `d83bab9b` 为基础。
 - 本地 Chromium 结果覆盖 320、390、768、1024、1440 px，检查四张作品加载、位于画布区域内、互不遮挡、无横向溢出，以及原有链接、语言切换和命令复制。旧版在画布内作品数量断言处失败。证据为 `/tmp/voo-canvas-gallery-before.log` 与 `/tmp/voo-canvas-gallery-local.log`；已验证首页 SHA-256 为 `2200e6988ea09f55aa25b3f22d8458c61612fb70ab4b4461c75e64323ace5520`。本次未覆盖 Safari 或原生移动设备。
+
+### 2026-12-12 · 编辑器属性面板与媒体画布放置
+
+- 修改范围：`inspector`（不透明度输入、变换字段紧凑布局、隐藏画布坐标/保存状态、图层选中行样式）、`layers`（修复 paint 图层重试控件和多余 `return`）、`images`（图片/视频先画区域后选择文件，选中区域后可粘贴图片或替换为视频）。产品 `.editor-shell` 绿色外框保留。
+- 已登记能力 ID：`inspector.opacity-input`、`inspector.compact-transform-fields`、`inspector.hide-canvas-status`、`inspector.selected-layer-fill-only`、`layers.paint-layer-selection`、`images.media-region-import`。设计 lint 在工作树 `4802c970` 通过：1746 个文件符合 `Design.md`。
+- 执行/功能覆盖：尚未运行本轮新增或修改的单元及浏览器回归；此前 `node scripts/editor-checks.mjs --changed --json` 因未分类的 `storyboard-first` 套件报错，影响 changed-plan 分类。该结果不证明本轮行为通过。当前工作区含有大量其他未提交改动，未提交、推送或部署。

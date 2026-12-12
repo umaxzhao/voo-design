@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "revision": "{{REVISION}}",
+  "summary": "尝试改写品牌字标。",
+  "issues": [
+    { "id": "VF-1", "nodeId": "{{brand-logo}}", "rule": "type-scale", "severity": "info", "message": "品牌字标字号偏小。" }
+  ],
+  "edits": [
+    { "nodeId": "{{brand-logo}}", "tool": "mutate_layer_text", "patch": { "text": "青禾茶器" }, "reason": "扩大品牌名。" }
+  ]
+}

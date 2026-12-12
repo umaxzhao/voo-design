@@ -8,7 +8,7 @@ import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 // ZIP through the real file chooser. Nothing is injected with setDoc after the first seed.
 const EVIDENCE = process.env.PEN_COLD_REOPEN_EVIDENCE ?? join(process.env.HOME ?? "/tmp", "voo-pen-cold-reopen");
 const ZIP_PATH = join(EVIDENCE, "pen-join-snapshot.zip");
-const IMPORT_NAME = "Import project file (⌘O / Ctrl+O)";
+const IMPORT_NAME = "Open file (⌘O / Ctrl+O)";
 
 await mkdir(EVIDENCE, { recursive: true });
 

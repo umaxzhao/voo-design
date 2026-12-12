@@ -3,6 +3,16 @@ import { DESIGN_TOKENS, contrastRatio, nearestTypeSize } from './tokens.js';
 const kind = n => n.kind ?? n.type;
 const area = n => Math.max(0, n.width || 0) * Math.max(0, n.height || 0);
 const contains = (a, b) => b.x >= a.x && b.y >= a.y && b.x + b.width <= a.x + a.width && b.y + b.height <= a.y + a.height;
+// Text metrics and vector paths are fractional, so a child that is flush with
+// its parent can round a fraction of a pixel outside it. Only a real overhang
+// is a layout error; 1px absorbs that rounding without hiding actual clipping.
+const OVERFLOW_TOLERANCE = 1;
+const overflowAmount = (child, parent) => Math.max(
+  parent.x - child.x,
+  parent.y - child.y,
+  child.x + child.width - (parent.x + parent.width),
+  child.y + child.height - (parent.y + parent.height),
+);
 const intersects = (a, b) => Math.min(a.x + a.width, b.x + b.width) > Math.max(a.x, b.x) && Math.min(a.y + a.height, b.y + b.height) > Math.max(a.y, b.y);
 const fill = n => { const f = n.fills?.find(f => f.visible !== false) ?? n.fill; return typeof f === 'string' ? f : f?.color; };
 const values = v => typeof v === 'number' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(values) : [];
@@ -42,7 +52,7 @@ export function lintDesign(doc, { rootId, kit } = {}) {
   const gaps = [];
   for (const n of nodes) {
     const p = byId.get(parents.get(n.id));
-    if (p && container(p) && !contains(p, n)) add('overflow', [n, p], 'Child extends outside its parent bounds.', 'Resize or reposition the child inside the frame.', 'error');
+    if (p && container(p) && overflowAmount(n, p) > OVERFLOW_TOLERANCE) add('overflow', [n, p], 'Child extends outside its parent bounds.', 'Resize or reposition the child inside the frame.', 'error');
     const spacing = ['gap', 'crossGap', 'padding', 'spacing'].flatMap(key => values(n.autoLayout?.[key] ?? n[key]));
     if (spacing.some(v => Number.isFinite(v) && Math.abs(v / 4 - Math.round(v / 4)) > 0.001)) add('offGrid', [n], 'Spacing is off the 4px grid.', 'Snap padding and gaps to multiples of 4.');
     if (n.autoLayout?.gap > 0) gaps.push(n.autoLayout.gap);

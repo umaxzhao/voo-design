@@ -74,7 +74,7 @@ describe("Recent Files Management & Welcome Dashboard State", () => {
     expect(list[1].name).toBe("Poster.voo");
   });
 
-  it("treats path-backed files without a project folder as drafts", () => {
+  it("keeps saved root-level files out of drafts and lists local copies", () => {
     const loose = addRecentFile({
       name: "LooseProject.voo",
       path: "/Users/test/LooseProject.voo",
@@ -86,9 +86,12 @@ describe("Recent Files Management & Welcome Dashboard State", () => {
       isDraft: false,
     });
     syncRecentFile(filed.id, { folder: "Project2" });
+    const local = addRecentFile({ name: "Untitled.voo", path: null });
 
-    expect(getDrafts().map((item) => item.id)).toContain(loose.id);
-    expect(getDrafts().map((item) => item.id)).not.toContain(filed.id);
+    const drafts = getDrafts().map((item) => item.id);
+    expect(drafts).toContain(local.id);
+    expect(drafts).not.toContain(loose.id);
+    expect(drafts).not.toContain(filed.id);
   });
 
   it("updates existing item if the same path or name is added again", () => {

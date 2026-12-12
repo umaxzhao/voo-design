@@ -11,19 +11,33 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const indexHtml = path.join(root, "dist/index.html");
 const assetsDir = path.join(root, "dist/assets");
 
-if (existsSync(indexHtml) && existsSync(assetsDir)) {
-  process.exit(0);
+// Windows resolves `npm` through `npm.cmd`, which spawnSync can only start
+// inside the command shell; POSIX runs the executable directly.
+export function buildInvocation(platform = process.platform) {
+  return platform === "win32"
+    ? { command: "npm", options: { shell: true } }
+    : { command: "npm", options: {} };
 }
 
-const env = { ...process.env, NODE_ENV: "production" };
-delete env.VITEST;
-delete env.VITEST_POOL_ID;
+function build() {
+  if (existsSync(indexHtml) && existsSync(assetsDir)) return 0;
 
-const result = spawnSync("npm", ["run", "build"], {
-  cwd: root,
-  env,
-  stdio: "inherit",
-});
+  const env = { ...process.env, NODE_ENV: "production" };
+  delete env.VITEST;
+  delete env.VITEST_POOL_ID;
 
-if (result.error) throw result.error;
-process.exit(result.status ?? 1);
+  const { command, options } = buildInvocation();
+  const result = spawnSync(command, ["run", "build"], {
+    cwd: root,
+    env,
+    stdio: "inherit",
+    ...options,
+  });
+
+  if (result.error) throw result.error;
+  return result.status ?? 1;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exit(build());
+}

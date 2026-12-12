@@ -506,6 +506,30 @@ export async function resolveCanvasModelRouteCandidates(
     return candidate ? [candidate] : [];
   }
 
+  // A local-only choice in the Models tab is just as explicit: never append a
+  // cloud provider behind it. A missing or failing local engine is reported as
+  // an empty chain (the action then says what to fix), not retried on a paid
+  // provider the user did not pick.
+  const agentMediaProviderId =
+    mediaType === API_MEDIA_TYPE.IMAGE
+      ? getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID)
+      : mediaType === API_MEDIA_TYPE.VIDEO
+        ? getSetting(AGENT_SETTING.VIDEO_PROVIDER_ID)
+        : null;
+  if (agentMediaProviderId === PROVIDER_ID.LOCAL) {
+    const agentModelId =
+      mediaType === API_MEDIA_TYPE.IMAGE
+        ? getSetting(AGENT_SETTING.IMAGE_MODEL_ID)
+        : getSetting(AGENT_SETTING.VIDEO_MODEL_ID);
+    const candidate = await resolveProviderCandidate(
+      routeId,
+      mediaType,
+      PROVIDER_ID.LOCAL,
+      agentModelId || null,
+    );
+    return candidate ? [candidate] : [];
+  }
+
   const specs = buildAutoProviderSpecs(routeId, definition);
   const resolved = await Promise.all(
     specs.map((spec) =>

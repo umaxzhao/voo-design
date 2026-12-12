@@ -32,6 +32,7 @@ import {
   fetchGoogleJob,
   submitGoogleImageJob,
 } from "./provider_google_adapter.js";
+import { claimVideoSubmit } from "./video_submit_guard.js";
 
 async function readStoredProviderKey(providerId) {
   try {
@@ -357,6 +358,19 @@ export function listRegisteredProviderModels(message) {
 
 export function submitRegisteredProviderJob(message) {
   assertMediaProvider(message);
+  // Lowest shared boundary for every video route (tool, UI, batch, retry).
+  // Every video submit, including a local provider, presents an authorization
+  // from the Storyboard submit boundary; this also prevents a second
+  // consumption when that boundary already claimed it for the same request.
+  if (message?.mediaType === "video") {
+    claimVideoSubmit({
+      providerId: message.providerId,
+      modelId: message?.request?.model,
+      request: message?.request ?? {},
+      approval: message?.approval,
+      authorizationId: message?.authorizationId ?? null,
+    });
+  }
   return providerFor(message?.providerId).submitJob(message);
 }
 

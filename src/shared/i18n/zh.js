@@ -278,6 +278,7 @@ export default {
   "agent.reasoning.unavailable":
     "连接Codex后可选择受支持的思考强度，连接前使用模型默认值。",
   "agent.reasoning.saveFailed": "无法保存思考强度，请重试。",
+  "agent.model.unavailable": "此 Codex CLI 不支持",
   "cli.unsupportedVersion":
     "此接入支持OpenCode 2.0.20，请选择已验证的CLI安装。",
   "cli.invalidModelCatalog": "CLI返回的模型列表无效，请刷新连接。",

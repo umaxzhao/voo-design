@@ -9,6 +9,7 @@
 
 import {
   LocalBackendError,
+  isLoopbackUrl,
   localRequest,
   normaliseEndpoint,
 } from "./local_transport.js";
@@ -31,6 +32,10 @@ export const VOO_ENGINE_LABEL = "VOO Local Engine";
 
 const TOKEN_BY_ENDPOINT = new Map();
 let connectedEngineEndpoint = null;
+// The desktop bridge is the trusted source for the engine endpoint *and* its
+// credential. Capturing them together keeps a token from ever traveling to a
+// different host or port than the one it was issued for.
+let desktopEngineBinding = null;
 
 function resolveEffectiveEndpoint(endpoint) {
   if (endpoint && endpoint !== VOO_ENGINE_DEFAULT_ENDPOINT) {
@@ -46,12 +51,67 @@ function endpointUrl(endpoint, pathname) {
 }
 
 export function getConnectedVooEngineEndpoint() {
-  return getActiveRemoteEngineEndpoint() || connectedEngineEndpoint;
+  return (
+    getActiveRemoteEngineEndpoint() ||
+    desktopEngineBinding?.endpoint ||
+    connectedEngineEndpoint
+  );
 }
 
 export function setConnectedVooEngineEndpoint(endpoint) {
-  connectedEngineEndpoint = endpoint ? normaliseEndpoint(endpoint) : null;
+  const next = endpoint ? normaliseEndpoint(endpoint) : null;
+  // While the desktop bridge is serving, it owns the endpoint: a probe that
+  // happens to answer on the default 1234 must not silently take over, or the
+  // bound credential could be sent to another port.
+  if (desktopEngineBinding && next !== desktopEngineBinding.endpoint) {
+    return desktopEngineBinding.endpoint;
+  }
+  connectedEngineEndpoint = next;
   return connectedEngineEndpoint;
+}
+
+/** The endpoint+credential pair reported by the trusted desktop bridge. */
+export function getDesktopVooEngineBinding() {
+  return desktopEngineBinding ? { ...desktopEngineBinding } : null;
+}
+
+/**
+ * Binds the desktop endpoint and its credential atomically. Only loopback
+ * engines are accepted: a bridge answer pointing elsewhere is ignored rather
+ * than trusted with a token.
+ */
+export function bindDesktopVooEngine(endpoint, token) {
+  const base = normaliseEndpoint(endpoint);
+  if (!base || !isLoopbackUrl(base)) return null;
+  if (desktopEngineBinding && desktopEngineBinding.endpoint !== base) {
+    // The bridge moved: its old credential must not survive at the old port.
+    TOKEN_BY_ENDPOINT.delete(desktopEngineBinding.endpoint);
+  }
+  desktopEngineBinding = {
+    endpoint: base,
+    token: token ? String(token) : null,
+  };
+  connectedEngineEndpoint = base;
+  if (desktopEngineBinding.token) setVooEngineAuthToken(base, desktopEngineBinding.token);
+  return { ...desktopEngineBinding };
+}
+
+/**
+ * Endpoint the renderer should talk to: the connected/bound one, else the
+ * desktop bridge's answer, else the supported default when nothing is
+ * configured (web or extension). A desktop app whose engine is down gets
+ * `null` and must not fall back to the default port.
+ */
+export async function resolveVooEngineEndpoint({ timeoutMs = 1500, fetch: fetchImpl } = {}) {
+  const connected = getConnectedVooEngineEndpoint();
+  if (connected) return connected;
+  const desktopBridge =
+    typeof window !== "undefined" ? window.vooDesktop?.localEngine : null;
+  if (desktopBridge && !fetchImpl) {
+    const discovered = await discoverVooLocalEngine({ timeoutMs }).catch(() => null);
+    return discovered?.connected && discovered.endpoint ? discovered.endpoint : null;
+  }
+  return VOO_ENGINE_DEFAULT_ENDPOINT;
 }
 
 export function getVooEngineAuthToken(endpoint = VOO_ENGINE_DEFAULT_ENDPOINT) {
@@ -92,9 +152,15 @@ async function authHeaders(endpoint, { token, fetch: fetchImpl, pairCode } = {})
   if (!activeToken && typeof window !== "undefined" && window.vooDesktop?.localEngine?.status) {
     try {
       const desktopStatus = await window.vooDesktop.localEngine.status();
-      if (desktopStatus?.token) {
-        activeToken = desktopStatus.token;
-        setVooEngineAuthToken(base, activeToken);
+      const desktopEndpoint = desktopStatus?.endpoint
+        ? normaliseEndpoint(desktopStatus.endpoint)
+        : null;
+      if (desktopStatus?.serving && desktopEndpoint) {
+        bindDesktopVooEngine(desktopEndpoint, desktopStatus.token);
+        // The bridge token belongs to the bridge endpoint only.
+        if (desktopEndpoint === base && desktopStatus.token) {
+          activeToken = desktopStatus.token;
+        }
       }
     } catch {
       // fall through to HTTP handshake
@@ -230,8 +296,7 @@ export async function discoverVooLocalEngine({
       : await desktopBridge.status();
     if (status?.serving) {
       const ep = status.endpoint || endpoint;
-      setConnectedVooEngineEndpoint(ep);
-      if (status.token) setVooEngineAuthToken(ep, status.token);
+      bindDesktopVooEngine(ep, status.token);
       return {
         connected: true,
         source: status.mode || "desktop",
@@ -399,6 +464,14 @@ export async function resolveLocalEngineChatConfig(
   if (!endpoint) {
     throw Object.assign(new Error("agentNotConfigured"), {
       code: "agentNotConfigured",
+    });
+  }
+  // Never hand out a chat config for a non-loopback (or unpaired) destination:
+  // the credential and the conversation must stay on this machine.
+  const chatBase = resolveEffectiveEndpoint(endpoint);
+  if (!isLoopbackUrl(chatBase) && !isPairedRemoteServerUrl(chatBase)) {
+    throw Object.assign(new LocalBackendError("localBackend.notLoopback", { url: chatBase }), {
+      code: "localBackend.notLoopback",
     });
   }
   // Do not claim a chat config for a catalog model the engine reports as

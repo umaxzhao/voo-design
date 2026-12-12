@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMobileCanvasGestures } from "../use_mobile_canvas_gestures.js";
-import { zoomCameraAt } from "../image_editor_helpers.js";
+import { pinchCameraAt } from "../image_editor_helpers.js";
 import { useDesignStore } from "../../../store/design_store.js";
 
 /** Keep touch panel gestures and canvas pinch routing in one lifecycle. */
@@ -85,16 +85,10 @@ export function useEditorMobilePanels({
       motion.last = now;
       if (multi) {
         const queued = pinchFrameRef.current ?? { camera: null, frame: 0 };
-        const zoomed = zoomCameraAt(
+        queued.camera = pinchCameraAt(
           queued.camera ?? useDesignStore.getState().editorCamera,
-          factor,
-          point,
+          { factor, point, deltaX, deltaY },
         );
-        queued.camera = {
-          ...zoomed,
-          panX: zoomed.panX + deltaX,
-          panY: zoomed.panY + deltaY,
-        };
         if (!queued.frame) {
           queued.frame = requestAnimationFrame(() => {
             queued.frame = 0;
@@ -106,7 +100,7 @@ export function useEditorMobilePanels({
         pinchFrameRef.current = queued;
         return;
       }
-      engine?.zoomAt?.(factor, point);
+      engine?.zoomAt?.(factor, { x: point.x - deltaX, y: point.y - deltaY });
       engine?.panBy?.(deltaX, deltaY);
     },
     [engine, multi, setEditorCamera, freeStageRef, editorRootRef, panGestureRef, spaceRef, startPinchInertia, stopPinchInertia],

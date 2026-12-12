@@ -20,7 +20,7 @@ import { useUserStore } from "../../store/user_store.js";
 import { useProviderConfigs } from "../../use_provider_state.js";
 import { cliTransport, getLocalCliBridge } from "./local_cli_bridge.js";
 import { useLocalService } from "./use_local_service.js";
-import { availableModelGroups } from "./model_catalog.js";
+import { availableModelGroups, withPreferredCloudModel } from "./model_catalog.js";
 import { useLocalLlmCandidates } from "./use_local_llm_candidates.js";
 import { localFitMetadata } from "./local_model_fit.js";
 import {
@@ -153,17 +153,19 @@ export function useModelGroups() {
           (item) => item?.kind === "text" && item?.id && item.id !== "voo-trial",
         )
       : [];
+    // Show the preferred Astra as unavailable instead of silently substituting
+    // it: only when the live catalog has an Astra family and no newer one.
     const vooCloudGroups = [
       {
         cliId: PROVIDER_ID.CREDITS,
         name: "VOO Cloud",
-        models: [
+        models: withPreferredCloudModel([
           trialModel,
           ...signedInTextModels.map((item) => ({
             id: `${PROVIDER_ID.CREDITS}::${item.id}`,
             label: item.label || item.id,
           })),
-        ],
+        ]),
       },
     ];
 

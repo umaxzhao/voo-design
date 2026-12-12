@@ -68,7 +68,7 @@ export const SAVE_CONFLICT_CHOICE = Object.freeze({
  * (Electron path, File System Access handle, workspace storage) without a
  * stat API; the length is included so truncation is visible too.
  */
-async function bytesFingerprint(bytes) {
+export async function bytesFingerprint(bytes) {
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   if (globalThis.crypto?.subtle) {
     const digest = new Uint8Array(
@@ -764,6 +764,7 @@ export async function buildProjectVooFile({
   store = useDesignStore.getState(),
   enginesRef = null,
   snapshotsRef = null,
+  withPreview = true,
 } = {}) {
   const nodes = store.nodes || [];
   const focusedId = store.editingNodeId;
@@ -784,7 +785,7 @@ export async function buildProjectVooFile({
   const focusedEngine =
     enginesRef?.current?.get(focusedId)?.engine ||
     enginesRef?.current?.values()?.next()?.value?.engine;
-  if (focusedEngine) {
+  if (withPreview && focusedEngine) {
     try {
       primaryPreview =
         (await focusedEngine.exportFullResPng?.()) ?? focusedEngine.exportPng();
@@ -837,6 +838,7 @@ export async function buildProjectVooFile({
     editorArtboardLayouts: store.editorArtboardLayouts || {},
     editorCamera: store.editorCamera || { panX: 0, panY: 0, zoom: 1 },
     editingNodeId: focusedId,
+    storyboard: store.storyboardBoard ?? null,
   };
 
   const vooFile = await buildVooFile({
@@ -898,6 +900,14 @@ export async function exportSnapshotPackage({
   anchor.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   return { success: true, fileName };
+}
+
+async function retireSavedDrafts(store, pages) {
+  try {
+    await store?.retireSavedEditorDrafts?.(pages);
+  } catch (error) {
+    console.warn("[VOO] Could not retire saved crash drafts:", error);
+  }
 }
 
 export async function saveVooProject({
@@ -1008,6 +1018,7 @@ export async function saveVooProject({
       store.setIsDirty?.(false);
       store.setFileFingerprint?.(await bytesFingerprint(fileBytes));
       store.setFileStamp?.(await readFileStamp(targetPath, store.fileHandle));
+      await retireSavedDrafts(store, pages);
     }
 
     if (!preserveWorkingDocument && enginesRef?.current) {
@@ -1124,6 +1135,7 @@ export async function saveVooProject({
         if (writeIntact) {
           store.setFileFingerprint?.(writtenFingerprint);
           store.setFileStamp?.(await readFileStamp(null, targetHandle));
+          await retireSavedDrafts(store, pages);
         }
       }
 
@@ -1156,6 +1168,7 @@ export async function saveVooProject({
   if (!preserveWorkingDocument) {
     store.setFileName?.(finalSuggestedName);
     store.setIsDirty?.(false);
+    await retireSavedDrafts(store, pages);
   }
   if (!preserveWorkingDocument && enginesRef?.current) {
     for (const entry of enginesRef.current.values()) {
@@ -1164,6 +1177,142 @@ export async function saveVooProject({
   }
   addRecentFile({ name: finalSuggestedName, path: null, preview: primaryPreview });
   return { success: true, fileName: finalSuggestedName };
+}
+
+/** Picks a name that does not yet exist in the workspace. */
+function uniqueWorkspaceName(desired, files) {
+  const names = new Set(files.map((file) => file.name).filter(Boolean));
+  if (!names.has(desired)) return desired;
+  const stem = desired.replace(/\.voo$/i, "");
+  for (let index = 2; index < 10000; index++) {
+    const candidate = `${stem} (${index}).voo`;
+    if (!names.has(candidate)) return candidate;
+  }
+  return `${stem} (${Date.now()}).voo`;
+}
+
+function workspaceNameOf(store) {
+  const raw = String(store.fileName || "Untitled.voo").split(/[/\\]/).pop() || "Untitled.voo";
+  return /\.voo$/i.test(raw) ? raw : `${raw}.voo`;
+}
+
+/** Drivers return raw bytes, an ArrayBuffer or a `{ ok, bytes }` envelope. */
+function readBytesOf(result) {
+  if (!result) return null;
+  if (result instanceof Uint8Array) return result;
+  if (result instanceof ArrayBuffer || ArrayBuffer.isView(result)) return new Uint8Array(result);
+  if (result.ok === false) return null;
+  const bytes = result.bytes;
+  if (bytes instanceof Uint8Array) return bytes;
+  if (bytes instanceof ArrayBuffer || ArrayBuffer.isView(bytes)) return new Uint8Array(bytes);
+  if (Array.isArray(bytes)) return new Uint8Array(bytes);
+  return null;
+}
+
+/**
+ * Writes the open project through the workspace storage API without a dialog.
+ * It only overwrites the file it loaded when the bytes on disk still match the
+ * last known fingerprint; otherwise it writes a collision-safe copy.
+ */
+export async function autoSaveVooProject({
+  store = useDesignStore.getState(),
+  enginesRef = null,
+  snapshotsRef = null,
+  workspace = workspaceStorage,
+  isCurrent = () => true,
+} = {}) {
+  if (!store || !(store.nodes || []).length) return { skipped: true, reason: "empty" };
+  // Identity of the state this write is based on. Any later edit replaces it.
+  const startState = store === useDesignStore.getState() ? store : null;
+  const stateUnchanged = () => !startState || useDesignStore.getState() === startState;
+  const { vooFile, pages, primaryPreview } = await buildProjectVooFile({
+    store,
+    enginesRef,
+    snapshotsRef,
+    withPreview: false,
+  });
+  const fileBytes = encodeVooBinary(vooFile);
+  const fingerprint = await bytesFingerprint(fileBytes);
+  const files = await workspace.scanFiles().catch(() => []);
+  const target = store.filePath
+    ? files.find((file) => file.path === store.filePath)
+    : store.fileName
+      ? files.find((file) => file.name === store.fileName)
+      : null;
+
+  let writeName = uniqueWorkspaceName(workspaceNameOf(store), files);
+  let writeFolder = null;
+  let overwrite = false;
+  let conflictCopy = false;
+
+  if (target) {
+    let diskFingerprint = null;
+    try {
+      const diskBytes = readBytesOf(await workspace.readFileBytes(target.path || target.id));
+      diskFingerprint = diskBytes ? await bytesFingerprint(diskBytes) : null;
+    } catch {
+      // Unreadable target: treat it as changed and write a copy instead.
+    }
+    const unchanged = store.fileFingerprint
+      ? diskFingerprint === store.fileFingerprint
+      : diskFingerprint === fingerprint;
+    if (unchanged) {
+      // Nothing to write: the file already holds exactly these bytes. This is
+      // also what ends the retry loop when an edit could not clear `isDirty`.
+      if (store.fileFingerprint === fingerprint) {
+        const current = stateUnchanged() && isCurrent();
+        if (current) store.setIsDirty?.(false);
+        await retireSavedDrafts(store, pages);
+        return {
+          success: true,
+          unchanged: true,
+          filePath: target.path ?? null,
+          fileName: target.name,
+          ...(current ? {} : { stale: true }),
+        };
+      }
+      writeName = target.name;
+      writeFolder = target.folder ?? null;
+      overwrite = true;
+    } else {
+      conflictCopy = true;
+      writeName = uniqueWorkspaceName(target.name || writeName, files);
+      writeFolder = target.folder ?? null;
+    }
+  }
+
+  const written = await workspace.writeFileBytes(writeName, fileBytes, {
+    overwrite,
+    folder: writeFolder,
+    category: "design",
+    preview: primaryPreview,
+  });
+  if (!written?.ok) throw new Error(written?.error || "workspace_write_failed");
+  const file = written.file ?? written;
+  store.setFilePath?.(file.path ?? null);
+  store.setFileName?.(file.name ?? writeName);
+  store.setFileFingerprint?.(fingerprint);
+  store.setFileStamp?.(
+    file.updatedAt != null ? `${file.updatedAt}:${file.size ?? fileBytes.length}` : null,
+  );
+  // An edit made while the write was in flight is not covered by it.
+  const current = stateUnchanged() && isCurrent();
+  if (current) store.setIsDirty?.(false);
+  addRecentFile({
+    name: file.name ?? writeName,
+    path: file.path ?? null,
+    preview: primaryPreview,
+    // It is in the workspace now, even when the driver has no path.
+    isDraft: false,
+  });
+  await retireSavedDrafts(store, pages);
+  return {
+    success: true,
+    filePath: file.path ?? null,
+    fileName: file.name ?? writeName,
+    ...(conflictCopy ? { conflictCopy: true } : {}),
+    ...(current ? {} : { stale: true }),
+  };
 }
 
 /**

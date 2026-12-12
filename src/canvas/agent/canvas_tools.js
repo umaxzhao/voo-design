@@ -44,6 +44,7 @@ import { ASSET_TOOL_SCHEMAS, ASSET_TOOL_EXECUTORS } from "./canvas_tools_assets.
 import { COMMENT_TOOL_SCHEMAS, COMMENT_TOOL_EXECUTORS } from "./canvas_tools_comments.js";
 import { MODEL3D_TOOL_SCHEMAS, MODEL3D_TOOL_EXECUTORS } from "./canvas_tools_model3d.js";
 import { STORYBOARD_TOOL_SCHEMAS, STORYBOARD_TOOL_EXECUTORS } from "./canvas_tools_storyboard.js";
+import { VIDEO_TOOL_SCHEMAS, VIDEO_TOOL_EXECUTORS } from "./video_generation.js";
 
 import { BUILD_LAYOUT_SCHEMA, buildLayoutForAgent } from "./canvas_tools_build_layout.js";
 import { STREAM_LAYOUT_SCHEMA, streamLayout } from "./canvas_tools_stream_layout.js";
@@ -409,6 +410,7 @@ export const CANVAS_TOOL_SCHEMAS = Object.freeze([
   ...COMMENT_TOOL_SCHEMAS,
   ...MODEL3D_TOOL_SCHEMAS,
   ...STORYBOARD_TOOL_SCHEMAS,
+  ...VIDEO_TOOL_SCHEMAS,
   LINT_TOOL_SCHEMA,
 ]);
 
@@ -1125,6 +1127,7 @@ export const EXECUTORS = Object.freeze({
   ...COMMENT_TOOL_EXECUTORS,
   ...MODEL3D_TOOL_EXECUTORS,
   ...STORYBOARD_TOOL_EXECUTORS,
+  ...VIDEO_TOOL_EXECUTORS,
   lint_design: lintDesignTool,
   create_path: (args, context) => createPath(args, undefined, context),
   create_frame: (args, context) => LAYOUT_TOOL_EXECUTORS.create_frame(args, undefined, context),

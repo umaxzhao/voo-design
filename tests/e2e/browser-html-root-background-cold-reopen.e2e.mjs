@@ -8,7 +8,7 @@ import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 // the real file chooser. The HTML root background and the pre-existing content must survive.
 const EVIDENCE = process.env.UF19_COLD_REOPEN_EVIDENCE ?? join(process.env.HOME ?? "/tmp", "voo-uf19-cold-reopen");
 const ZIP_PATH = join(EVIDENCE, "uf19-html-root-bg.zip");
-const IMPORT_NAME = "Import project file (⌘O / Ctrl+O)";
+const IMPORT_NAME = "Open file (⌘O / Ctrl+O)";
 
 const TYPOGRAPHY_HTML = `<main style="width: 352px; padding: 16px; background-color: #ffffff; font: 16px Arial;">
   <h1 style="font-size: 24px; margin: 0 0 8px 0;">Typography</h1>

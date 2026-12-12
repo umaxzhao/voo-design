@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { Camera, Code2, Download, Film, Languages, LayoutTemplate, Palette, PenLine, Rotate3d, Sparkle, Timer, Volume2, VolumeX } from "lucide-react";
 import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconFrame, IconImage, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconPaint, IconPlay, IconSection, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconChevronUp, IconChevronDown, IconCrop } from "../icons.jsx";
 import { isSectionNode } from "../editor/frame-selection-unit.js";
-import { AI_ACTION, AI_CONTEXT, AI_CONTEXT_LABEL_KEYS, aiActionGroupsForContexts, isMixedSelection, resolveAiContexts } from "../editor/ai_toolbar_catalog.js";
+import { AI_ACTION, AI_CONTEXT, AI_CONTEXT_LABEL_KEYS, AI_PURPOSE_LABEL_KEYS, aiActionGroupsByPurpose, aiActionGroupsForContexts, isMixedSelection, quickAiActionIds, resolveAiContexts, MAX_QUICK_AI_ACTIONS } from "../editor/ai_toolbar_catalog.js";
+import { AI_ACTION_ICON_IDS, AiActionIcon, AiMoreMark } from "./ai_action_icons.jsx";
 import { exportModel3dNodeGlb, snapshotModel3dNodeToImage } from "../editor/model3d_export.js";
 import { OperationIcon } from "./editor_properties/combine_section.jsx";
 import { BOOLEAN_OPERATIONS } from "../editor/scene_model.js";
@@ -16,14 +17,28 @@ import StoryboardReview from "./storyboard_review.jsx";
 import { compileStoryboardPrompt, createShot, replaceShot, setShotState, shotPromptSummary, storyboardReady, totalDuration, trimStoryboardShot, splitStoryboardShot, rippleDeleteStoryboardShot, moveStoryboardShot as moveShotModel } from "../storyboard/storyboard_model.js";
 import { regenerateStoryboardShot, splitStoryboard } from "../storyboard/storyboard_ai.js";
 import { assembleStoryboardMp4 } from "../storyboard/storyboard_assembly.js";
+import { readAnimationFromTimeline } from "../storyboard/storyboard_animation.js";
+import {
+  consumeLocalAnimationTicket,
+  failLocalAnimationRender,
+  renderLlmAnimationMovie,
+  settleLocalAnimationRender,
+} from "../storyboard/storyboard_llm_animation.js";
 import { videoAssetFromNode, videoNodeIds, watchForShotVideo, sha256Hex } from "../storyboard/storyboard_video_adapter.js";
-import { clearStoryboardMovie, clearStoryboardProject, persistStoryboardMovie, persistStoryboardVideo, restoreStoryboardMovie, restoreStoryboardProject, saveStoryboardProject, shouldRestoreMovie, storyboardSignature } from "../storyboard/storyboard_project_store.js";
+import { boardFromLegacyProject, clearStoryboardMovie, clearStoryboardProject, persistStoryboardMovie, persistStoryboardVideo, readStoryboardBoard, restoreStoryboardMovie, restoreStoryboardProject, saveStoryboardBoard, saveStoryboardProject, shouldRestoreMovie, storyboardSignature } from "../storyboard/storyboard_project_store.js";
+import { createBoard, boardReducer, boardView } from "../storyboard/storyboard_state.js";
+import { clearShotAuthorizations, registerShotAuthorization, takeShotAuthorization } from "../storyboard/storyboard_authority.js";
+import { confirmShot, submissionGate, submitStoryboardShot } from "../storyboard/storyboard_submit.js";
+import { prepareStoryboardSubmission } from "../agent/storyboard_submission.js";
+import { fetchRegisteredProviderJob, submitRegisteredProviderJob } from "../../shared/providers/provider_registry.js";
+import { REMOTE_JOB_STATUS } from "../../shared/providers.js";
 import { releaseMovieUrls, releaseShotAssetUrls } from "../storyboard/storyboard_asset_lifecycle.js";
 import { DEFAULT_VIDEO_OUTPUT, fitVideoRect, videoOutputDimensions } from "../storyboard/video_output_presets.js";
 import { drawCaption } from "../storyboard/storyboard_caption.js";
 import { buildStoryboardSrt } from "../storyboard/storyboard_srt.js";
 import { applyStoryboardOperation, canRunStoryboardOperation, validateStoryboardOperation } from "../storyboard/storyboard_operations.js";
 import { audioMixKey, renderStoryboardAudio } from "../storyboard/storyboard_audio.js";
+import { nearestShotFrame, shotIdsForSelection } from "../storyboard/storyboard_canvas_link.js";
 import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
@@ -348,7 +363,7 @@ export function clampAiMenuLeft(triggerLeft, menuWidth, viewportWidth, gutter = 
 }
 
 /** The AI quick actions that may share the action row with the P0 controls. */
-export const MAX_FACE_AI_ACTIONS = 4;
+export const MAX_FACE_AI_ACTIONS = MAX_QUICK_AI_ACTIONS;
 
 /** Quick AI actions are 28px on a fine pointer, like the rest of the pill. */
 export const TASKBAR_ACTION_WIDTH = 28;
@@ -435,17 +450,30 @@ function EditorContextualTaskBar({
   const [storyboard, setStoryboard] = useState(null);
   const storyboardRef = useRef(storyboard);
   storyboardRef.current = storyboard;
+  const [storyboardMode, setStoryboardMode] = useState(null);
+  const storyboardModeRef = useRef(storyboardMode);
+  storyboardModeRef.current = storyboardMode;
+  const storyboardBoardRef = useRef(null);
+  const setStoryboardBoardInStore = useDesignStore((state) => state.setStoryboardBoard);
   const [renderedMovie, setRenderedMovie] = useState(null);
   const renderedMovieRef = useRef(renderedMovie);
   renderedMovieRef.current = renderedMovie;
   const releasedAssetUrlsRef = useRef(new Set());
   const [renderProgress, setRenderProgress] = useState(null);
   const renderAbortRef = useRef(null);
+  // The bridge effect below closes over the first render functions; a ref keeps
+  // export on the newest board/mode instead of the state at mount.
+  const renderStoryboardRef = useRef(null);
   const [outputPreset, setOutputPreset] = useState(DEFAULT_VIDEO_OUTPUT);
   const [storyboardBusy, setStoryboardBusy] = useState(false);
   const [storyboardError, setStoryboardError] = useState(null);
+  const [reviewRequest, setReviewRequest] = useState(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
   const storyboardRequestRef = useRef(null);
   const pendingShotRef = useRef(null);
+  // One in-flight dispatch per shot: a double click or two concurrent bridge
+  // submits must not create a second ticket before the first receipt lands.
+  const submittingShotsRef = useRef(new Set());
   const encodedShotCacheRef = useRef(null);
   const audioCacheRef = useRef(new Map());
   const storyboardPastRef = useRef([]);
@@ -477,6 +505,8 @@ function EditorContextualTaskBar({
   const rovingActionIdRef = useRef(null);
   const focusedActionRef = useRef(null);
   const aiPopoverRef = useRef(null);
+  const moreMenuRef = useRef(null);
+  const [moreMenuLayout, setMoreMenuLayout] = useState(null);
   const fileRef = useRef(null);
   const node = selected ?? engine?.getSelected?.();
   const [activeBot, selectBot] = useActiveDesignBot();
@@ -500,6 +530,8 @@ function EditorContextualTaskBar({
     storyboardPastRef.current = [];
     storyboardFutureRef.current = [];
     setStoryboard(null);
+    setStoryboardMode(null);
+    setReviewRequest(null);
     storyboardRequestRef.current = null;
   }, [selectionKey, hasSelection]);
   const storyboardProjectId =
@@ -508,8 +540,16 @@ function EditorContextualTaskBar({
     let cancelled = false;
     restoreStoryboardProject(storyboardProjectId)
       .then(async (shots) => {
-        if (cancelled || !shots?.length) return;
-        setStoryboard(shots);
+        if (cancelled) return;
+        const board =
+          useDesignStore.getState().storyboardBoard ??
+          readStoryboardBoard(storyboardProjectId) ??
+          boardFromLegacyProject({ shots, mode: null }, { id: storyboardProjectId });
+        if (!board?.shots?.length) return;
+        storyboardBoardRef.current = board;
+        storyboardModeRef.current = board.mode;
+        setStoryboardMode(board.mode);
+        setStoryboard(board.shots);
         setAiInputOpen(true);
         const movie = await restoreStoryboardMovie(storyboardProjectId);
         if (cancelled || !movie) return;
@@ -537,8 +577,15 @@ function EditorContextualTaskBar({
     };
   }, [storyboardProjectId]);
   useEffect(() => {
-    if (storyboard) saveStoryboardProject(storyboardProjectId, storyboard);
-  }, [storyboard, storyboardProjectId]);
+    if (storyboard) {
+      const board = storyboardBoardRef.current;
+      if (board) setStoryboardBoardInStore(board);
+      saveStoryboardProject(storyboardProjectId, storyboard, {
+        mode: storyboardMode,
+        modeChosen: storyboardMode != null,
+      });
+    }
+  }, [storyboard, storyboardMode, storyboardProjectId, setStoryboardBoardInStore]);
   const transforming = Boolean(engine?.getSelectionTransform?.());
   const pen = [TOOL.PEN, TOOL.CURVATURE_PEN, TOOL.FREE_PEN].includes(tool) || Boolean(engine?.penEdit);
   const selectionTool = tool === TOOL.MARQUEE || tool === TOOL.LASSO;
@@ -649,12 +696,11 @@ function EditorContextualTaskBar({
     const measure = () => {
       const widthOf = (selector) =>
         lane.querySelector(selector)?.getBoundingClientRect?.().width ?? 0;
-      // P0 stays on the row: identity, web AI, the AI split, edit actions and
-      // More. The constant covers separators and the 2px flex gaps.
+      // P0 stays on the row: identity, the AI input, edit actions and More.
+      // Quick AI actions only use what is left, so a narrow bar keeps More.
       const reserved =
         widthOf('[data-testid="editor-taskbar-identity"]') +
         widthOf('[data-testid="editor-taskbar-ai-tools"]') +
-        widthOf('[data-testid="editor-taskbar-ai-menu"]') +
         widthOf('[data-testid="editor-taskbar-edit-segment"]') +
         widthOf('[data-testid="editor-taskbar-more"]') +
         48;
@@ -704,6 +750,28 @@ function EditorContextualTaskBar({
       window.removeEventListener("resize", place);
     };
   }, [docRect, active, docked, selectionKey, aiInputOpen, type, mobilePortal]);
+  // The More menu is always mounted, so its placement is measured when it
+  // opens: near the top of the window it drops below the bar, otherwise it
+  // grows upward, never taller than the space on the chosen side. Reopening
+  // starts at the first group again.
+  useLayoutEffect(() => {
+    if (!moreOpen) return;
+    if (moreMenuRef.current) moreMenuRef.current.scrollTop = 0;
+    if (typeof window === "undefined") return;
+    const rect = barRef.current?.getBoundingClientRect?.();
+    if (!rect) return;
+    const above = Math.max(0, rect.top - 16);
+    const below = Math.max(0, window.innerHeight - rect.bottom - 16);
+    // In the docked mobile layout the AI panel owns the bottom of the screen,
+    // so a downward menu would be covered even when it is technically inside
+    // the viewport.
+    const belowChosen = docked ? false : below >= above;
+    setMoreMenuLayout({
+      below: belowChosen,
+      maxHeight: Math.max(160, Math.floor(belowChosen ? below : above)),
+    });
+  }, [moreOpen, docked]);
+
   const effectiveAiMode = aiInputMode === "qwen-svg" ? "qwen-svg" : hasSelection && typeof onRepaint === "function" ? "repaint" : aiInputMode;
   useLayoutEffect(() => {
     if (!aiInputOpen) {
@@ -789,36 +857,99 @@ function EditorContextualTaskBar({
   });
   useEffect(() => {
     if (!active || typeof window === "undefined") return undefined;
-    const read = () => ({
-      shots: (storyboardRef.current ?? []).map((shot, index) => ({
-        index,
-        id: shot.id,
-        state: shot.state,
-        duration: shot.duration,
-        inPoint: shot.inPoint,
-        outPoint: shot.outPoint,
-        fit: shot.fit,
-        transitionIn: shot.transitionIn,
-        transitionDuration: shot.transitionDuration,
-        captionText: shot.captionText,
-        subtitleIn: shot.subtitleIn,
-        subtitleOut: shot.subtitleOut,
-        volume: shot.volume,
-        muted: shot.muted,
-        fadeIn: shot.fadeIn,
-        fadeOut: shot.fadeOut,
-        hasVideo: Boolean(shot.videoAsset?.url),
-        assetHash: shot.assetHash ?? shot.videoAsset?.assetHash ?? null,
-      })),
-      srt: buildStoryboardSrt(storyboardRef.current ?? [], {
-        fps: engine?.getDocument?.()?.timeline?.fps ?? 30,
-      }),
-      canUndo: storyboardPastRef.current.length > 0,
-      canRedo: storyboardFutureRef.current.length > 0,
-    });
+    // v2 board view is the published contract; shot detail fields stay for the
+    // timeline and preview consumers. Never expose tickets or authorization
+    // ids: the agent may read a status, not spending authority.
+    const currentBoard = () =>
+      storyboardBoardRef.current ??
+      createBoard({
+        id: storyboardProjectId,
+        mode: storyboardModeRef.current,
+        shots: storyboardRef.current ?? [],
+      });
+    const read = () => {
+      const board = currentBoard();
+      const view = boardView(board, {
+        srt: buildStoryboardSrt(board.shots ?? [], {
+          fps: engine?.getDocument?.()?.timeline?.fps ?? 30,
+        }),
+      });
+      return {
+        ...view,
+        // The bridge is readable by the agent: expose outcomes, never the
+        // short-lived authorization id that could claim a provider submit.
+        receipts: (board.receipts ?? []).map(({ authorizationId, ...receipt }) => receipt),
+        pricing: { ...board.pricing, total: view.estimate.total },
+        canUndo: storyboardPastRef.current.length > 0,
+        canRedo: storyboardFutureRef.current.length > 0,
+        shots: view.shots.map((entry, index) => {
+          const shot = board.shots[index] ?? {};
+          return {
+            ...entry,
+            inPoint: shot.inPoint,
+            outPoint: shot.outPoint,
+            fit: shot.fit,
+            transitionIn: shot.transitionIn,
+            transitionDuration: shot.transitionDuration,
+            captionText: shot.captionText,
+            subtitleIn: shot.subtitleIn,
+            subtitleOut: shot.subtitleOut,
+            volume: shot.volume,
+            muted: shot.muted,
+            fadeIn: shot.fadeIn,
+            fadeOut: shot.fadeOut,
+            keyframeId: shot.keyframeId ?? null,
+            thumbnail: shot.thumbnail ?? null,
+          };
+        }),
+      };
+    };
     const bridge = {
       read,
-      edit(operation) {
+      // The agent asks for a review; only a human click in the panel below
+      // creates a ticket, and the ticket never travels back through this call.
+      async requestReview(request = {}) {
+        const board = storyboardBoardRef.current;
+        const shot = board?.shots?.find((item) => item.id === request.shotId);
+        if (!board || !shot) return { gate: { ok: false, reason: "storyboardShotMissing" }, submitted: false };
+        const gate = submissionGate(board, shot.id);
+        if (!gate.ok) return { gate, submitted: false };
+        let submission;
+        try {
+          submission = await prepareStoryboardSubmission({ board, shotId: shot.id });
+        } catch (error) {
+          return { gate: { ...gate, ok: false, reason: error?.code ?? "preflightFailed" }, submitted: false };
+        }
+        setReviewRequest({
+          shotId: shot.id,
+          index: board.shots.indexOf(shot),
+          versionHash: shot.versionHash,
+          mode: board.mode,
+          providerId: submission.providerId,
+          modelId: submission.modelId,
+          quote: submission.quote,
+        });
+        setAiInputOpen(true);
+        return { gate, submitted: false };
+      },
+      async edit(operation) {
+        if (operation.op === "set_mode") {
+          changeStoryboardMode(operation.mode);
+          return read();
+        }
+        // Approval and submission are human acts. A model or script may edit
+        // the board, but it may never grant approval or spend money through
+        // the bridge: the review panel's trusted click is the only path.
+        if (operation.op === "approve" || operation.op === "unapprove" || operation.op === "submit") {
+          throw Object.assign(new Error("storyboardHumanConfirmationRequired"), {
+            code: "storyboardHumanConfirmationRequired",
+          });
+        }
+        if (operation.op === "cancel") {
+          cancelPendingShot();
+          commitBoard({ type: "cancel", index: operation.index ?? 0 });
+          return read();
+        }
         const invalid = validateStoryboardOperation(operation);
         if (invalid) throw Object.assign(new Error(invalid), { code: invalid });
         if (operation.op === "read") return read();
@@ -832,7 +963,7 @@ function EditorContextualTaskBar({
         }
         if (operation.op === "export") {
           return (async () => {
-          const movie = await renderStoryboardMp4();
+          const movie = await (renderStoryboardRef.current?.() ?? null);
           if (!movie) return { ...read(), exported: false };
           const limit = 24 * 1024 * 1024;
           let mp4Base64 = null;
@@ -868,7 +999,34 @@ function EditorContextualTaskBar({
         if (!canRunStoryboardOperation(storyboardRef.current, operation)) {
           throw Object.assign(new Error("STORYBOARD_EMPTY"), { code: "STORYBOARD_EMPTY" });
         }
-        commitStoryboard((shots) => applyStoryboardOperation(shots, operation));
+        if (operation.op === "add" && operation.videoUrl) {
+          // A seeded clip is real media: bind its content hash so two different
+          // clips never share a still/approval identity just because both have
+          // no extracted thumbnail yet.
+          const assetHash = await fetch(operation.videoUrl)
+            .then((response) => response.blob())
+            .then((blob) => sha256Hex(blob))
+            .catch(() => null);
+          commitStoryboard((shots) => {
+            const next = applyStoryboardOperation(shots, operation);
+            const added = next.at(-1);
+            return next.map((shot) =>
+              shot.id === added?.id
+                ? {
+                    ...shot,
+                    action: operation.action ?? shot.action,
+                    imagePrompt: operation.imagePrompt ?? shot.imagePrompt,
+                    motionPrompt: operation.motionPrompt ?? shot.motionPrompt,
+                    captionText: operation.caption ?? shot.captionText,
+                    assetHash,
+                    videoAsset: { ...shot.videoAsset, assetHash },
+                  }
+                : shot,
+            );
+          });
+        } else {
+          commitStoryboard((shots) => applyStoryboardOperation(shots, operation));
+        }
         return read();
       },
     };
@@ -904,6 +1062,8 @@ function EditorContextualTaskBar({
     isWebRedesign;
   const isStoryboardMode = effectiveAiMode === "selection-to-video" || effectiveAiMode === "video-edit";
   function cancelPendingShot() {
+    const shotId = pendingShotRef.current?.shotId;
+    if (shotId) clearShotAuthorizations(shotId);
     pendingShotRef.current?.cancel?.();
     pendingShotRef.current = null;
   }
@@ -914,31 +1074,211 @@ function EditorContextualTaskBar({
     renderedMovieRef.current = null;
     setRenderedMovie(null);
   }
-  const commitStoryboard = (updater) => {
-    const current = storyboardRef.current;
-    const next = typeof updater === "function" ? updater(current) : updater;
+  const applyStoryboardBoard = (board) => {
+    storyboardBoardRef.current = board;
+    storyboardModeRef.current = board.mode;
+    storyboardRef.current = board.shots;
+    setStoryboardMode(board.mode);
+    setStoryboard(board.shots);
+    setStoryboardBoardInStore(board);
+    saveStoryboardBoard(storyboardProjectId, board);
+  };
+  const commitBoard = (action) => {
+    const current =
+      storyboardBoardRef.current ??
+      createBoard({
+        id: storyboardProjectId,
+        mode: storyboardModeRef.current,
+        shots: storyboardRef.current ?? [],
+      });
+    const next = boardReducer(current, action);
     if (next === current) return;
     // Any edit to the board makes the last MP4 describe an older cut.
     dropMovie();
     storyboardPastRef.current.push(current);
     if (storyboardPastRef.current.length > 50) storyboardPastRef.current.shift();
     storyboardFutureRef.current = [];
-    storyboardRef.current = next;
-    setStoryboard(next);
+    applyStoryboardBoard(next);
+  };
+  const commitStoryboard = (updater) => {
+    const current = storyboardRef.current;
+    const next = typeof updater === "function" ? updater(current) : updater;
+    if (next === current) return;
+    commitBoard({ type: "shots_replace", shots: next ?? [] });
+  };
+  const changeStoryboardMode = (mode) => {
+    if (mode !== "llm_animation" && mode !== "video_model") return;
+    if (storyboardModeRef.current === mode) return;
+    // The reducer retires every approval (v2 version invalidation) while the
+    // existing clips stay on the shots and remain playable.
+    commitBoard({ type: "set_mode", mode });
   };
   const undoStoryboard = () => {
     const previous = storyboardPastRef.current.pop();
     if (previous === undefined) return;
-    storyboardFutureRef.current.push(storyboardRef.current);
-    storyboardRef.current = previous;
-    setStoryboard(previous);
+    storyboardFutureRef.current.push(storyboardBoardRef.current);
+    applyStoryboardBoard(previous);
   };
   const redoStoryboard = () => {
     const next = storyboardFutureRef.current.pop();
     if (next === undefined) return;
-    storyboardPastRef.current.push(storyboardRef.current);
-    storyboardRef.current = next;
-    setStoryboard(next);
+    storyboardPastRef.current.push(storyboardBoardRef.current);
+    applyStoryboardBoard(next);
+  };
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // One provider job per ticket: poll the task, then settle the exact receipt.
+  // The reducer records a late answer as stale when the shot version moved.
+  const followShotVideoJob = async ({ receiptId, shotId, providerId, modelId, taskId }) => {
+    if (!taskId) {
+      commitBoard({ type: "generation_failed", receiptId });
+      return;
+    }
+    const deadline = Date.now() + 120_000;
+    while (Date.now() < deadline) {
+      await wait(1000);
+      let state;
+      try {
+        state = await fetchRegisteredProviderJob({ providerId, mediaType: "video", taskId });
+      } catch (error) {
+        if (error?.code === "providerTimeout" || error?.code === "providerNetworkError") continue;
+        commitBoard({ type: "generation_failed", receiptId });
+        return;
+      }
+      if (state?.status === REMOTE_JOB_STATUS.FAILED) {
+        commitBoard({ type: "generation_failed", receiptId });
+        return;
+      }
+      if (state?.status !== REMOTE_JOB_STATUS.COMPLETED) continue;
+      const url = (state.urls ?? []).find(Boolean) ?? null;
+      if (!url) {
+        commitBoard({ type: "generation_failed", receiptId });
+        return;
+      }
+      let assetId = null;
+      let assetHash = null;
+      try {
+        const blob = await (await fetch(url)).blob();
+        assetHash = await sha256Hex(blob);
+        assetId = await persistStoryboardVideo(storyboardProjectId, shotId, blob);
+      } catch {
+        // The URL still plays in this session when persistence fails.
+      }
+      commitBoard({
+        type: "generation_result",
+        receiptId,
+        taskId,
+        asset: { url, assetId, model: modelId, generatedAt: Date.now() },
+        assetHash,
+        model: modelId,
+      });
+      return;
+    }
+    commitBoard({ type: "generation_failed", receiptId });
+  };
+  // The single human-confirmed submit path used by the review panel.
+  // `expected` is the exact review the human saw; a changed shot version,
+  // model or quote refuses instead of spending on something not reviewed.
+  const quoteSignature = (quote) =>
+    JSON.stringify({
+      available: Boolean(quote?.available),
+      amount: quote?.amount ?? null,
+      currency: quote?.currency ?? null,
+    });
+  const submitShot = async (index, expected = null) => {
+    const board = storyboardBoardRef.current;
+    const shot = board?.shots?.[index];
+    if (!board || !shot) {
+      throw Object.assign(new Error("storyboardShotMissing"), { code: "storyboardShotMissing" });
+    }
+    if (submittingShotsRef.current.has(shot.id)) {
+      throw Object.assign(new Error("storyboardGenerationInFlight"), { code: "storyboardGenerationInFlight" });
+    }
+    submittingShotsRef.current.add(shot.id);
+    try {
+    const submission = await prepareStoryboardSubmission({ board, shotId: shot.id });
+    if (
+      expected &&
+      (shot.id !== expected.shotId ||
+        shot.versionHash !== expected.versionHash ||
+        board.mode !== expected.mode ||
+        submission.providerId !== expected.providerId ||
+        submission.modelId !== expected.modelId ||
+        quoteSignature(submission.quote) !== quoteSignature(expected.quote))
+    ) {
+      throw Object.assign(new Error("storyboardReviewOutdated"), { code: "storyboardReviewOutdated" });
+    }
+    if (board.mode === "llm_animation") {
+      await renderLlmAnimationShot({ board, shot });
+      return { submitted: true, localOnly: true };
+    }
+    const ticket = confirmShot({
+      board,
+      shotId: shot.id,
+      providerId: submission.providerId,
+      modelId: submission.modelId,
+      request: submission.request,
+      quote: submission.quote,
+    });
+    registerShotAuthorization(ticket, { boardId: board.id });
+    const authorized = takeShotAuthorization(shot.id, {
+      versionHash: shot.versionHash,
+      boardId: board.id,
+    });
+    if (!authorized) {
+      throw Object.assign(new Error("storyboardConfirmationRequired"), { code: "storyboardConfirmationRequired" });
+    }
+    try {
+      const result = await submitStoryboardShot({
+        board,
+        shotId: shot.id,
+        ticket: authorized,
+        providerId: submission.providerId,
+        modelId: submission.modelId,
+        request: submission.request,
+        dispatch: async ({ board: nextBoard, shot: nextShot, receipt }) => {
+          // Publish the in-flight receipt before the network wait so an edit
+          // during the request is compared against the real shot version.
+          applyStoryboardBoard(nextBoard);
+          const provider = await submitRegisteredProviderJob({
+            providerId: submission.providerId,
+            mediaType: "video",
+            request: submission.request,
+            authorizationId: receipt.authorizationId,
+          });
+          void followShotVideoJob({
+            receiptId: receipt.id,
+            shotId: nextShot.id,
+            providerId: submission.providerId,
+            modelId: submission.modelId,
+            taskId: provider?.taskId ?? null,
+          });
+          return provider;
+        },
+      });
+      return { submitted: true, taskId: result?.taskId ?? null, receiptId: result?.receipt?.id ?? null };
+    } catch (error) {
+      if (error?.board) applyStoryboardBoard(error.board);
+      throw error;
+    }
+    } finally {
+      submittingShotsRef.current.delete(shot.id);
+    }
+  };
+  const confirmReview = async () => {
+    const request = reviewRequest;
+    if (!request) return;
+    setReviewBusy(true);
+    setStoryboardError(null);
+    try {
+      await submitShot(request.index, request);
+      setReviewRequest(null);
+    } catch (error) {
+      // A stale quote or shot must be reviewed again, never silently re-priced.
+      if (error?.code === "storyboardReviewOutdated") setReviewRequest(null);
+      setStoryboardError(error?.code ?? error?.message ?? "storyboardSubmitFailed");
+    } finally {
+      setReviewBusy(false);
+    }
   };
   function releaseStoryboardAssets(shots = storyboardRef.current) {
     releaseShotAssetUrls(shots, releasedAssetUrlsRef.current);
@@ -955,6 +1295,7 @@ function EditorContextualTaskBar({
     setAiInputMode(defaultAiInputMode());
     setStoryboard(null);
     setStoryboardError(null);
+    setReviewRequest(null);
     storyboardRequestRef.current = null;
   };
   const toggleAiTools = () => {
@@ -1000,6 +1341,14 @@ function EditorContextualTaskBar({
     setHoverOpened(false);
     setAiInputMode(mode);
     setAiInputOpen(true);
+    // Reopening the video prompt must show the board that is already saved for
+    // this project, not an empty prompt: closing the popover only releases the
+    // preview assets, it does not delete the storyboard.
+    const savedBoard = storyboardBoardRef.current;
+    if ((mode === "selection-to-video" || mode === "video-edit") && savedBoard?.shots?.length) {
+      setStoryboard(savedBoard.shots);
+      setStoryboardMode(savedBoard.mode ?? null);
+    }
   };
   const collectStoryboardCandidates = () => {
     const selectedNodes = engine?.getSelectedNodes?.();
@@ -1226,15 +1575,29 @@ function EditorContextualTaskBar({
       onClick: () => openWebAiPlatform("gemini"),
     },
   ];
+  const moreMenuAnchorY = docRect?.y ?? node?.y ?? 0;
+  const moreMenuBelow = !docked && moreMenuAnchorY < 320;
+  const moreMenuPlacement = moreMenuLayout?.below ?? moreMenuBelow;
   const moreButton = (
-    action("more", <IconMore size={14} strokeWidth={1.5} />, () => {
+    action("more", (
+      <span className="relative flex items-center justify-center">
+        <IconMore size={14} strokeWidth={1.5} />
+        <span
+          aria-hidden="true"
+          data-testid="editor-taskbar-more-ai-mark"
+          className="absolute -right-1.5 -top-1.5 flex items-center justify-center text-accent-purple"
+        >
+          <AiMoreMark size={8} />
+        </span>
+      </span>
+    ), () => {
       setMoreOpen(!moreOpen);
       setAiToolsOpen(false);
       setAdjustOpen(false);
       setImageTo3dOpen(false);
       closeAiInput();
     }, {
-      label: label("more"),
+      label: t("editor.taskbar.moreAiHint"),
       active: moreOpen,
       "aria-haspopup": "menu",
       "aria-expanded": moreOpen
@@ -1253,6 +1616,33 @@ function EditorContextualTaskBar({
   });
   const selectedNodes =
     engine?.getSelectedNodes?.() ?? (node ? [node] : []);
+  const selectedShotIds = shotIdsForSelection(
+    engine?.getDocument?.()?.nodes ?? [],
+    ids,
+  );
+  const shotBoard = storyboardBoardRef.current;
+  const selectedShotIndex =
+    selectedShotIds.length === 1
+      ? (shotBoard?.shots ?? []).findIndex((shot) => shot.id === selectedShotIds[0])
+      : -1;
+  const selectedShot =
+    selectedShotIndex >= 0 ? shotBoard?.shots?.[selectedShotIndex] ?? null : null;
+  const openShotEditor = () => {
+    if (selectedShotIndex < 0) return;
+    // The existing StoryboardReview already owns prompt, duration, camera and
+    // keyframe editing; the shot selection only opens it on the right board.
+    openAiPromptMode("selection-to-video");
+  };
+  const previewSelectedShot = () => {
+    // Reuse the existing inline Frame preview: it plays the shot's content
+    // without opening the generation settings or submitting anything.
+    const nodes = engine?.getDocument?.()?.nodes ?? [];
+    const frame = nearestShotFrame(nodes, ids[0]);
+    if (!frame?.id || typeof window === "undefined") return;
+    window.dispatchEvent(
+      new CustomEvent("voo:open-frame-preview", { detail: { nodeId: frame.id } }),
+    );
+  };
   const aiContexts = resolveAiContexts({
     node,
     count,
@@ -1261,9 +1651,14 @@ function EditorContextualTaskBar({
     maskEditing: Boolean(engine?.getMaskEdit?.()?.nodeId),
   });
   const aiContext = aiContexts[0];
-  const aiContextLabel = aiContexts
-    .map((context) => t(AI_CONTEXT_LABEL_KEYS[context]))
-    .join(" · ");
+  const aiContextLabel = selectedShot
+    ? t("editor.taskbar.shotContext", {
+        index: selectedShotIndex + 1,
+        total: shotBoard?.shots?.length ?? 1,
+      })
+    : aiContexts
+        .map((context) => t(AI_CONTEXT_LABEL_KEYS[context]))
+        .join(" · ");
   const focusRovingMenuItem = (root, direction) => {
     const items = Array.from(
       root?.querySelectorAll?.('[role="menuitem"]:not([disabled])') ?? [],
@@ -1274,14 +1669,12 @@ function EditorContextualTaskBar({
     const next = nextAiMenuIndex(items.length, current, direction);
     if (next >= 0) items[next]?.focus?.();
   };
-  const focusRovingMenuItemSoon = (direction) => {
-    const focus = () =>
-      focusRovingMenuItem(
-        barRef.current?.querySelector?.(
-          '[data-testid="editor-taskbar-ai-tools-menu"]',
-        ),
-        direction,
-      );
+  const focusRovingMenuItemSoon = (trigger, direction) => {
+    const focus = () => {
+      const menu = trigger?.parentElement?.querySelector?.('[role="menu"]');
+      if (!menu || menu.hidden) return;
+      focusRovingMenuItem(menu, direction);
+    };
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(focus);
     else if (typeof setTimeout === "function") setTimeout(focus, 0);
     else focus();
@@ -1318,9 +1711,7 @@ function EditorContextualTaskBar({
       if (button.getAttribute("aria-haspopup") !== "menu") return;
       event.preventDefault();
       button.click();
-      if (button.dataset?.testid === "editor-taskbar-ai-menu") {
-        focusRovingMenuItemSoon("first");
-      }
+      focusRovingMenuItemSoon(button, "first");
       return;
     }
     const items = rovingActionElements(actionsRef.current);
@@ -1515,27 +1906,42 @@ function EditorContextualTaskBar({
     ? toolItem("ai-vectorize-qwen", <IconBend size={14} strokeWidth={1.5} />, t("editor.qwenSvg.action"), t("editor.qwenSvg.actionHint"), () => openAiPromptMode("qwen-svg"))
     : null;
   if (qwenSvgItem && !allAiTools.some((item) => item.id === "ai-vectorize-qwen")) allAiTools.push(qwenSvgItem);
-  const imagePrimaryIds = new Set([
-    "ai-remove-bg",
-    "ai-repaint-btn",
-    "ai-outpaint",
-    "ai-upscale",
-  ]);
-  const primaryImageTools =
-    aiContext === AI_CONTEXT.IMAGE
-      ? allAiTools.filter((item) => imagePrimaryIds.has(item.id))
-      : [];
-  const visibleImageTools = primaryImageTools.slice(0, quickAiLimit);
-  // The AI menu is the single home for every AI action; the face only shows
-  // the quick subset that fits. Hidden quick actions stay reachable here.
-  const aiTools = allAiTools;
-  const primaryImageActions = visibleImageTools.length ? (
+  const aiIconIds = new Set(AI_ACTION_ICON_IDS);
+  const withSharedIcon = (item) =>
+    aiIconIds.has(item.id) ? { ...item, icon: <AiActionIcon id={item.id} /> } : item;
+  // Every AI entry point (quick actions and More) shares one item factory and
+  // one icon, so a command cannot drift between the two surfaces.
+  const aiTools = allAiTools.map(withSharedIcon);
+  const quickAiItems = quickAiActionIds({
+    contexts: aiContexts,
+    storyboard: Boolean(storyboard?.length),
+  })
+    .map((id) => aiTools.find((item) => item.id === id))
+    .filter(Boolean);
+  const shotQuickItems = selectedShot
+    ? [
+        {
+          id: "shot-edit",
+          icon: <AiActionIcon id="storyboard" />,
+          label: t("editor.taskbar.shotEdit"),
+          onClick: openShotEditor,
+        },
+        {
+          id: "shot-preview",
+          icon: <IconPlay size={14} strokeWidth={1.5} />,
+          label: t("editor.taskbar.shotPreview"),
+          onClick: previewSelectedShot,
+        },
+      ]
+    : [];
+  const faceAiItems = [...shotQuickItems, ...quickAiItems].slice(0, quickAiLimit);
+  const primaryImageActions = faceAiItems.length ? (
     <div
-      data-testid="editor-taskbar-image-primary"
+      data-testid="editor-taskbar-quick-ai"
       data-face-ai-limit={quickAiLimit}
       className="flex items-center gap-0.5"
     >
-      {visibleImageTools.map((item) =>
+      {faceAiItems.map((item) =>
         action(item.id, item.icon, item.onClick, {
           label: item.label,
           disabled: item.disabled,
@@ -1547,100 +1953,20 @@ function EditorContextualTaskBar({
   const ai = aiTools.length ? (
     <div data-testid="editor-taskbar-ai-group" data-ai-contexts={aiContexts.join(" ")} className="flex items-center gap-0.5">
       <div className="relative flex items-center">
-        <div className="flex items-center overflow-hidden rounded-lg">
         <EditorTooltip title={t("editor.bottomBar.askAi")} className="shrink-0">
-        <button
-          type="button"
-          id="ai-tools"
-          data-testid="editor-taskbar-ai-tools"
-          aria-label={t("editor.bottomBar.askAi")}
-          title={t("editor.bottomBar.askAi")}
-          aria-keyshortcuts="ArrowDown"
-          onClick={toggleAiTools}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            toggleAiMenu();
-            focusRovingMenuItemSoon("first");
-          }}
-          className={`${AI_SPLIT_MAIN} ${aiInputOpen ? "bg-white/15 text-white" : ""}`}
-        >
-          <IconSparkles size={14} strokeWidth={1.5} />
-        </button>
-        </EditorTooltip>
-        <EditorTooltip title={t("editor.bottomBar.aiMenu")} className="shrink-0">
-        <button
-          type="button"
-          data-testid="editor-taskbar-ai-menu"
-          aria-label={t("editor.bottomBar.aiMenu")}
-          title={t("editor.bottomBar.aiMenu")}
-          aria-haspopup="menu"
-          aria-expanded={aiToolsOpen}
-          aria-controls="editor-taskbar-ai-tools-menu"
-          aria-keyshortcuts="ArrowDown ArrowUp Home End"
-          onClick={toggleAiMenu}
-          className={`${AI_SPLIT_CHEVRON} ${aiToolsOpen ? "bg-white/15 text-white" : ""}`}
-        >
-          <IconChevronDown size={10} strokeWidth={2} />
-        </button>
-        </EditorTooltip>
-        </div>
-        <div
-            id="editor-taskbar-ai-tools-menu"
-            role="menu"
-            aria-label={t("editor.bottomBar.aiMenu")}
-            aria-keyshortcuts="ArrowDown ArrowUp Home End Escape"
-            data-testid="editor-taskbar-ai-tools-menu"
-            data-ai-contexts={aiContexts.join(" ")}
-            data-ai-menu-offset={Math.round(aiMenuOffset)}
-            hidden={!aiToolsOpen}
-            onKeyDown={handleAiMenuKeyDown}
-            style={aiMenuOffset ? { left: aiMenuOffset } : undefined}
-            className={`${aiToolsOpen ? "" : "hidden "}absolute bottom-full left-0 z-50 mb-2 w-60 rounded-xl bg-neutral-900 p-1.5 shadow-pop`}
+          <button
+            type="button"
+            id="ai-tools"
+            data-testid="editor-taskbar-ai-tools"
+            aria-label={t("editor.bottomBar.askAi")}
+            title={t("editor.bottomBar.askAi")}
+            aria-keyshortcuts="ArrowDown"
+            onClick={toggleAiTools}
+            className={`${AI_SPLIT_MAIN} ${aiInputOpen ? "bg-white/15 text-white" : ""}`}
           >
-            <div className="px-2.5 pb-1.5 pt-1" data-testid="editor-taskbar-ai-tools-guide">
-              <p className="text-[11px] font-medium text-neutral-100">{t("editor.taskbar.aiTools")}</p>
-              <p className="mt-0.5 text-[10px] leading-snug text-neutral-500" data-testid="editor-taskbar-ai-context">{aiContextLabel}</p>
-              <p className="mt-0.5 text-[10px] leading-snug text-neutral-500">{t("editor.taskbar.aiToolsHint")}</p>
-              <p className="mt-0.5 text-[10px] leading-snug text-neutral-500" data-testid="editor-taskbar-ai-keys">{t("editor.taskbar.aiMenuKeys")}</p>
-            </div>
-            <div className="mx-1.5 mb-1 h-px bg-white/10" />
-            <div className="flex flex-col gap-0.5">
-              {aiTools.map((item, index) => (
-                <Fragment key={item.id}>
-                  {aiTools[index - 1]?.context !== item.context ? (
-                    <div role="presentation" data-testid={`editor-taskbar-ai-group-${item.context}`} className="px-2.5 pb-0.5 pt-1 text-[9px] uppercase tracking-wide text-neutral-500">
-                      {t(AI_CONTEXT_LABEL_KEYS[item.context])}
-                    </div>
-                  ) : null}
-                  {item.id === "ai-vectorize" ? (
-                    <VectorizeMenuItemRow
-                      item={item}
-                      onSelect={item.onClick}
-                      mode={vectorizeMode}
-                      onModeChange={setVectorizeMode}
-                      threshold={vectorizeThreshold}
-                      detail={vectorizeDetail}
-                      onThresholdChange={setVectorizeThreshold}
-                      onDetailChange={setVectorizeDetail}
-                      hint={vectorizeHint}
-                      disabled={vectorizeBusy || type !== "image"}
-                    />
-                  ) : (
-                    <MoreMenuItem {...item} tabIndex={-1} />
-                  )}
-                </Fragment>
-              ))}
-            </div>
-            <div className="mx-1.5 my-1 h-px bg-white/10" />
-            <div className="px-2.5 pb-0.5 pt-1 text-[9px] uppercase tracking-wide text-neutral-500">
-              {t("editor.taskbar.webAiGroup")}
-            </div>
-            <div className="flex flex-col gap-0.5">
-              {webAiMenuItems.map((item) => (
-                <MoreMenuItem key={item.id} {...item} tabIndex={-1} />
-              ))}
-            </div>
-          </div>
+            <IconSparkles size={14} strokeWidth={1.5} />
+          </button>
+        </EditorTooltip>
       </div>
     </div>
   ) : null;
@@ -1713,9 +2039,107 @@ function EditorContextualTaskBar({
       setStoryboardBusy(false);
     }
   };
-  const generateStoryboardShot = (index) => {
+  const renderLlmAnimationShot = async ({ board, shot }) => {
+    let ticket;
+    try {
+      // localOnly: no provider, no model, no authorization id, no charge.
+      ticket = confirmShot({ board, shotId: shot.id });
+      registerShotAuthorization(ticket, { boardId: board.id });
+    } catch (error) {
+      setStoryboardError(error?.code ?? t("storyboard.error.split"));
+      return;
+    }
+    const authorized = takeShotAuthorization(shot.id, {
+      versionHash: shot.versionHash,
+      boardId: board.id,
+    });
+    let consumed;
+    try {
+      // Consumes the local ticket exactly once before any frame is drawn.
+      consumed = consumeLocalAnimationTicket({ board, shotId: shot.id, ticket: authorized });
+    } catch (error) {
+      setStoryboardError(error?.code ?? t("storyboard.error.split"));
+      return;
+    }
+    applyStoryboardBoard(consumed.board);
+    const controller = new AbortController();
+    pendingShotRef.current = { shotId: shot.id, cancel: () => controller.abort() };
+    setStoryboardBusy(true);
+    setStoryboardError(null);
+    try {
+      const doc = engine?.getDocument?.() ?? null;
+      const movie = await renderLlmAnimationMovie({
+        board: { ...consumed.board, shots: [consumed.shot] },
+        output: outputPreset,
+        fps: 30,
+        signal: controller.signal,
+        resolveAnimation: () =>
+          consumed.shot.keyframeId && doc
+            ? readAnimationFromTimeline(doc, consumed.shot.keyframeId)
+            : null,
+      });
+      const assetUrl = URL.createObjectURL(movie.blob);
+      const assetHash = await sha256Hex(movie.blob);
+      applyStoryboardBoard(
+        settleLocalAnimationRender({
+          board: consumed.board,
+          receiptId: consumed.receipt.id,
+          movie,
+          assetUrl,
+          assetHash,
+        }),
+      );
+    } catch (error) {
+      applyStoryboardBoard(
+        failLocalAnimationRender({ board: consumed.board, receiptId: consumed.receipt.id }),
+      );
+      if (!controller.signal.aborted) {
+        setStoryboardError(error?.code ?? t("storyboard.error.render"));
+      }
+    } finally {
+      pendingShotRef.current = null;
+      setStoryboardBusy(false);
+    }
+  };
+  const generateStoryboardShot = async (index) => {
     const shot = storyboard?.[index];
     if (!shot || pendingShotRef.current || shot.state === "generating") return;
+    const board = storyboardBoardRef.current;
+    if (!board?.mode) {
+      setStoryboardError(t("storyboard.mode.required"));
+      return;
+    }
+    // The user-reviewed shot list and quote must still match the live board;
+    // confirmShot re-checks the immutable version hash and consumes nothing.
+    let submission;
+    try {
+      submission = await prepareStoryboardSubmission({ board, shotId: shot.id });
+    } catch (error) {
+      setStoryboardError(error?.code ?? t("storyboard.error.split"));
+      return;
+    }
+    if (board.mode === "llm_animation") {
+      // LLM animation is a local render: a localOnly ticket, never a provider.
+      await renderLlmAnimationShot({ board, shot });
+      return;
+    }
+    let ticket;
+    try {
+      ticket = confirmShot({
+        board,
+        shotId: shot.id,
+        providerId: submission.providerId,
+        modelId: submission.modelId,
+        request: submission.request,
+        quote: submission.quote,
+      });
+    } catch (error) {
+      setStoryboardError(error?.code ?? t("storyboard.error.split"));
+      return;
+    }
+    // Authority stays in trusted app memory; the agent prompt only carries the
+    // shot id, and the provider owner consumes the ticket there.
+    registerShotAuthorization(ticket, { boardId: board.id });
     const knownIds = videoNodeIds(engine?.getDocument?.());
     commitStoryboard((shots) =>
       (shots ?? []).map((item) =>
@@ -1800,11 +2224,11 @@ function EditorContextualTaskBar({
     );
   };
   const approveStoryboardShot = (index) => {
-    const shot = storyboard?.[index];
+    const board = storyboardBoardRef.current;
+    const shot = board?.shots?.[index];
     if (!shot) return;
-    commitStoryboard((shots) =>
-      setShotState(shots, shot.id, shot.state === "approved" ? "generated" : "approved"),
-    );
+    if (board.approvals?.[shot.id]) commitBoard({ type: "unapprove", shotId: shot.id });
+    else commitBoard({ type: "approve", index });
   };
   const useSelectionKeyframe = (index) => {
     if (!node?.id) return;
@@ -1816,6 +2240,11 @@ function EditorContextualTaskBar({
         i === index ? { ...shot, keyframeId: node.id, thumbnail } : shot,
       ),
     );
+  };
+  const replaceSelectedShotKeyframe = () => {
+    if (selectedShotIndex < 0 || !node?.id) return;
+    useSelectionKeyframe(selectedShotIndex);
+    setMoreOpen(false);
   };
   const approveStoryboard = () => {
     if (!storyboard?.length || !storyboardReady(storyboard)) return;
@@ -1860,9 +2289,86 @@ function EditorContextualTaskBar({
     dropMovie();
     void clearStoryboardMovie(storyboardProjectId);
   };
+  const finishStoryboardMovie = async (result) => {
+    const timestamp = new Date()
+      .toISOString()
+      .replace(/[-:]/g, "")
+      .replace("T", "-")
+      .slice(0, 15);
+    const filename = `storyboard-${String(storyboardProjectId).slice(0, 8)}-${timestamp}.mp4`;
+    const srt = buildStoryboardSrt(storyboard, { fps: result.fps });
+    const srtFilename = filename.replace(/\.mp4$/i, ".srt");
+    const metadata = {
+      filename,
+      srtFilename,
+      srt,
+      duration: result.duration,
+      width: result.width,
+      height: result.height,
+      fps: result.fps,
+      aspect: outputPreset.aspect,
+      quality: outputPreset.quality,
+      createdAt: Date.now(),
+      shotsSignature: storyboardSignature(storyboard, outputPreset),
+      completed: result.completedShots.length,
+      captions: storyboard.filter((shot) => shot.captionText?.trim()).length,
+      audioShots: storyboard.filter((shot) => !shot.muted && (shot.volume ?? 1) > 0).length,
+      mutedShots: storyboard.filter((shot) => shot.muted || (shot.volume ?? 1) <= 0).length,
+    };
+    dropMovie();
+    const url = URL.createObjectURL(result.blob);
+    const srtUrl = srt
+      ? URL.createObjectURL(new Blob([srt], { type: "application/x-subrip" }))
+      : null;
+    setRenderedMovie({ ...metadata, url, srtUrl, blob: result.blob });
+    await persistStoryboardMovie(storyboardProjectId, result.blob, metadata);
+    if (result.failedShot) setStoryboardError(t("storyboard.error.render"));
+    return { ...metadata, url, srtUrl, blob: result.blob };
+  };
+  const renderLlmAnimationMp4 = async () => {
+    if (!storyboard.every((shot) => shot.thumbnail)) {
+      setStoryboardError(t("storyboard.error.missingVideo"));
+      return;
+    }
+    const controller = new AbortController();
+    renderAbortRef.current = controller;
+    setStoryboardBusy(true);
+    setStoryboardError(null);
+    setRenderProgress({ fraction: 0, shotIndex: 1, shotCount: storyboard.length, frame: 0, totalFrames: 0, etaMs: null });
+    dropMovie();
+    try {
+      const doc = engine?.getDocument?.() ?? null;
+      const result = await renderLlmAnimationMovie({
+        board: {
+          id: storyboardProjectId,
+          mode: "llm_animation",
+          output: outputPreset,
+          shots: storyboard,
+        },
+        output: outputPreset,
+        fps: 30,
+        signal: controller.signal,
+        resolveAnimation: (shot) =>
+          shot.keyframeId && doc ? readAnimationFromTimeline(doc, shot.keyframeId) : null,
+        onProgress: (fraction, detail) => {
+          if (renderAbortRef.current !== controller) return;
+          setRenderProgress(detail ?? { fraction });
+        },
+      });
+      return await finishStoryboardMovie(result);
+    } catch (error) {
+      if (!controller.signal.aborted) setStoryboardError(t("storyboard.error.render"));
+    } finally {
+      if (renderAbortRef.current === controller) renderAbortRef.current = null;
+      setRenderProgress(null);
+      setStoryboardBusy(false);
+    }
+  };
   const renderStoryboardMp4 = async () => {
     if (renderAbortRef.current) return;
-    if (!storyboard?.length || !storyboardReady(storyboard)) return;
+    if (!storyboard?.length) return;
+    if (storyboardModeRef.current === "llm_animation") return renderLlmAnimationMp4();
+    if (!storyboardReady(storyboard)) return;
     if (storyboard.some((shot) => !shot.videoAsset?.url)) {
       setStoryboardError(t("storyboard.error.missingVideo"));
       return;
@@ -1981,39 +2487,7 @@ function EditorContextualTaskBar({
           return buffer;
         },
       });
-      const timestamp = new Date()
-        .toISOString()
-        .replace(/[-:]/g, "")
-        .replace("T", "-")
-        .slice(0, 15);
-      const filename = `storyboard-${String(storyboardProjectId).slice(0, 8)}-${timestamp}.mp4`;
-      const srt = buildStoryboardSrt(storyboard, { fps: result.fps });
-      const srtFilename = filename.replace(/\.mp4$/i, ".srt");
-      const metadata = {
-        filename,
-        srtFilename,
-        srt,
-        duration: result.duration,
-        width: result.width,
-        height: result.height,
-        fps: result.fps,
-        aspect: outputPreset.aspect,
-        quality: outputPreset.quality,
-        createdAt: Date.now(),
-        shotsSignature: storyboardSignature(storyboard, outputPreset),
-        completed: result.completedShots.length,
-        captions: storyboard.filter((shot) => shot.captionText?.trim()).length,
-        audioShots: storyboard.filter((shot) => !shot.muted && (shot.volume ?? 1) > 0).length,
-        mutedShots: storyboard.filter((shot) => shot.muted || (shot.volume ?? 1) <= 0).length,
-      };
-      dropMovie();
-      const url = URL.createObjectURL(result.blob);
-      const srtUrl = srt
-        ? URL.createObjectURL(new Blob([srt], { type: "application/x-subrip" }))
-        : null;
-      setRenderedMovie({ ...metadata, url, srtUrl, blob: result.blob });
-      await persistStoryboardMovie(storyboardProjectId, result.blob, metadata);
-      if (result.failedShot) setStoryboardError(t("storyboard.error.render"));
+      return await finishStoryboardMovie(result);
     } catch (error) {
       if (!controller.signal.aborted) {
         const key =
@@ -2035,6 +2509,7 @@ function EditorContextualTaskBar({
       setStoryboardBusy(false);
     }
   };
+  renderStoryboardRef.current = renderStoryboardMp4;
 
   const timelineAction = node?.id && type !== "multi" ? (
     action("frame-timeline", <Timer size={14} strokeWidth={1.5} />, () => {
@@ -2051,7 +2526,7 @@ function EditorContextualTaskBar({
       active: timelineExpanded,
     })
   ) : null;
-  const identityLabel = transforming
+  const baseIdentityLabel = transforming
     ? t("editor.taskbar.transform")
     : pen
       ? t("editor.taskbar.aiContext.path")
@@ -2062,6 +2537,12 @@ function EditorContextualTaskBar({
           : node
             ? node.name || t(AI_CONTEXT_LABEL_KEYS[aiContext])
             : null;
+  const identityLabel = selectedShot
+    ? `${t("editor.taskbar.shotContext", {
+        index: selectedShotIndex + 1,
+        total: shotBoard?.shots?.length ?? 1,
+      })}${baseIdentityLabel ? ` · ${baseIdentityLabel}` : ""}`
+    : baseIdentityLabel;
   const identityIcon = transforming ? (
     <IconCrop size={12} strokeWidth={1.5} />
   ) : pen ? (
@@ -2127,14 +2608,10 @@ function EditorContextualTaskBar({
       </div>
     ) : null;
   const aiSegmentContent =
-    transforming || pen ? null : hasSelection ? (
-      ai
-    ) : !node && !count && selectionTool ? (
-      ai
-    ) : (
+    transforming || pen ? null : (
       <>
         {ai}
-        {type === "image" ? primaryImageActions : null}
+        {primaryImageActions}
       </>
     );
   const editSegmentContent = transforming ? (
@@ -2189,8 +2666,7 @@ function EditorContextualTaskBar({
       ) : null}
     </>
   );
-  const moreSegmentContent =
-    transforming || pen || hasSelection ? null : moreButton;
+  const moreSegmentContent = moreButton;
   const imageFileInput = type === "image" ? (
     <input ref={fileRef} hidden type="file" accept="image/*" aria-label={label("replace")} onChange={event => {
       const file = event.target.files?.[0];
@@ -2220,7 +2696,10 @@ function EditorContextualTaskBar({
     }
   };
   const handleIslandMouseLeave = () => {
-    if (!aiInputOpen) return;
+    // Only a hover-opened popover closes on mouse leave. A click-opened one
+    // (including one opened from a menu above the bar) waits for an explicit
+    // close, otherwise the pointer leaving the bar dismisses it immediately.
+    if (!aiInputOpen || !hoverOpened) return;
     if (hoverCloseTimerRef.current) clearTimeout(hoverCloseTimerRef.current);
     hoverCloseTimerRef.current = setTimeout(() => {
       hoverCloseTimerRef.current = null;
@@ -2256,8 +2735,50 @@ function EditorContextualTaskBar({
       <div
         ref={aiPopoverRef}
         data-testid="editor-taskbar-ai-popover"
-        className="flex w-full justify-center"
+        className="flex w-full flex-col items-center gap-1"
       >
+        {reviewRequest ? (
+          <div
+            data-testid="storyboard-review-request"
+            className="flex w-[min(520px,calc(100vw-32px))] flex-col gap-1 rounded-xl border border-[#a7ffd4]/30 bg-neutral-900/95 p-2 text-[11px] text-neutral-200"
+          >
+            <div className="flex items-center justify-between gap-2 px-1">
+              <span className="font-medium text-neutral-100">{t("storyboard.review")}</span>
+              <span className="font-mono text-[10px] text-neutral-400">{reviewRequest.modelId}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2 px-1 text-[10px] text-neutral-400">
+              <span>{t("storyboard.reviewShot", { number: reviewRequest.index + 1 })}</span>
+              <span className="font-mono">
+                {reviewRequest.quote?.available
+                  ? `${reviewRequest.quote.amount} ${reviewRequest.quote.currency}`
+                  : t("storyboard.reviewPriceUnavailable")}
+              </span>
+            </div>
+            <div className="flex items-center justify-end gap-1 px-1">
+              <button
+                type="button"
+                onClick={() => setReviewRequest(null)}
+                className="rounded-md px-1.5 py-0.5 text-neutral-400 hover:bg-white/10 hover:text-white"
+              >
+                {t("browser.cancel")}
+              </button>
+              <button
+                type="button"
+                data-testid="storyboard-review-confirm"
+                disabled={reviewBusy}
+                onClick={(event) => {
+                  // Only a real human click may create spending authority:
+                  // a synthetic click from a script is not user activation.
+                  if (!event.isTrusted || navigator.userActivation?.isActive === false) return;
+                  confirmReview();
+                }}
+                className="rounded-md bg-[#a7ffd4] px-2.5 py-0.5 font-medium text-black hover:opacity-90 disabled:opacity-40"
+              >
+                {reviewBusy ? t("storyboard.working") : t("storyboard.reviewConfirm")}
+              </button>
+            </div>
+          </div>
+        ) : null}
         {storyboard ? (
           <StoryboardReview
             shots={storyboard}
@@ -2285,6 +2806,8 @@ function EditorContextualTaskBar({
             onRegenerate={regenerateShot}
             onGenerate={generateStoryboardShot}
             onApproveShot={approveStoryboardShot}
+            mode={storyboardMode}
+            onModeChange={changeStoryboardMode}
             onUseSelection={useSelectionKeyframe}
             onRenderMp4={renderStoryboardMp4}
             onAttachVideo={attachStoryboardVideo}
@@ -2476,8 +2999,82 @@ function EditorContextualTaskBar({
         onClose={() => setImageTo3dOpen(false)}
       />
     ) : null}
-    {moreOpen && <div role="menu" data-testid="editor-taskbar-more-menu" onKeyDown={handleMoreMenuKeyDown} className="absolute bottom-full right-0 z-50 mb-2 max-h-[70vh] w-56 overflow-y-auto rounded-xl bg-neutral-900 p-2 shadow-pop">
+    <div ref={moreMenuRef} role="menu" data-testid="editor-taskbar-more-menu" hidden={!moreOpen} onKeyDown={handleMoreMenuKeyDown} style={moreMenuLayout ? { maxHeight: moreMenuLayout.maxHeight } : undefined} className={`absolute ${moreMenuPlacement ? "top-full mt-2" : "bottom-full mb-2"} right-0 z-50 max-h-[70vh] w-60 overflow-y-auto rounded-xl bg-neutral-900 p-2 shadow-pop`}>
       <div className="flex flex-col gap-0.5">
+        {selectedShot ? <>
+          <div data-testid="editor-taskbar-more-shot-group">
+            <div className="px-2.5 pb-0.5 pt-1 text-[9px] uppercase tracking-wide text-neutral-500">
+              {t("editor.taskbar.shotGroup")}
+            </div>
+            <MoreMenuItem
+              id="shot-edit"
+              label={t("editor.taskbar.shotEdit")}
+              icon={<AiActionIcon id="storyboard" />}
+              onClick={openShotEditor}
+            />
+            <MoreMenuItem
+              id="shot-preview"
+              label={t("editor.taskbar.shotPreview")}
+              icon={<IconPlay size={14} strokeWidth={1.5} />}
+              onClick={previewSelectedShot}
+            />
+            <MoreMenuItem
+              id="shot-keyframe"
+              label={t("editor.taskbar.shotKeyframe")}
+              hint={!node?.id ? t("editor.taskbar.shotKeyframeUnavailable") : null}
+              disabled={!node?.id}
+              icon={<IconImage size={14} strokeWidth={1.5} />}
+              onClick={replaceSelectedShotKeyframe}
+            />
+          </div>
+          <div className="my-1 h-px bg-white/10" />
+        </> : null}
+        {aiTools.length ? <div data-testid="editor-taskbar-ai-tools-menu" role="group" aria-label={t("editor.bottomBar.aiMenu")}>
+          <div className="px-2.5 pb-1 pt-1" data-testid="editor-taskbar-more-ai-header">
+            <p className="text-[11px] font-medium text-neutral-100">{t("editor.taskbar.aiTools")}</p>
+            <p className="mt-0.5 text-[10px] leading-snug text-neutral-500" data-testid="editor-taskbar-more-ai-context">{aiContextLabel}</p>
+          </div>
+          {aiActionGroupsByPurpose(aiTools.filter((item) => !(item.id === "ai-vectorize" && batchVectorizeItem)).map((item) => item.id)).map((group) => (
+            <Fragment key={group.purpose}>
+              <div role="presentation" data-testid={`editor-taskbar-more-ai-group-${group.purpose}`} className="px-2.5 pb-0.5 pt-1 text-[9px] uppercase tracking-wide text-neutral-500">
+                {t(AI_PURPOSE_LABEL_KEYS[group.purpose])}
+              </div>
+              {group.actionIds.map((id) => {
+                const item = aiTools.find((candidate) => candidate.id === id);
+                if (!item) return null;
+                return item.id === "ai-vectorize" ? (
+                  <VectorizeMenuItemRow
+                    key={id}
+                    item={item}
+                    onSelect={() => {
+                      item.onClick();
+                    }}
+                    mode={vectorizeMode}
+                    onModeChange={setVectorizeMode}
+                    threshold={vectorizeThreshold}
+                    detail={vectorizeDetail}
+                    onThresholdChange={setVectorizeThreshold}
+                    onDetailChange={setVectorizeDetail}
+                    hint={vectorizeHint}
+                    disabled={vectorizeBusy || type !== "image"}
+                  />
+                ) : (
+                  <MoreMenuItem key={id} {...item} tabIndex={-1} />
+                );
+              })}
+            </Fragment>
+          ))}
+          <div className="my-1 h-px bg-white/10" />
+        </div> : null}
+        {webAiMenuItems.length ? <>
+          <div className="px-2.5 pb-0.5 pt-1 text-[9px] uppercase tracking-wide text-neutral-500">
+            {t("editor.taskbar.webAiGroup")}
+          </div>
+          {webAiMenuItems.map((item) => (
+            <MoreMenuItem key={item.id} {...item} tabIndex={-1} />
+          ))}
+          <div className="my-1 h-px bg-white/10" />
+        </> : null}
         {vectorizeBusy && onVectorize && type !== "image" ? <>
           <MoreMenuItem
             id="vectorize-cancel"
@@ -2551,7 +3148,7 @@ function EditorContextualTaskBar({
         <MoreMenuItem id="delete" label={label("delete")} shortcut="⌫" icon={<IconTrash size={14} strokeWidth={1.5} />} onClick={() => { engine?.deleteSelected?.(); setMoreOpen(false); }} />
         {node?.kind === "canvasInstance" && onDetachInstance ? <MoreMenuItem id="detach-instance" label={t("editor.component.detach")} icon={<IconUnlink size={14} strokeWidth={1.5} />} onClick={() => { onDetachInstance(node.id); setMoreOpen(false); }} /> : onCreateComponent ? <MoreMenuItem id="create-component" label={t("editor.component.create")} icon={<IconDiamond size={14} strokeWidth={1.5} />} onClick={() => { onCreateComponent(); setMoreOpen(false); }} /> : null}
       </div>
-    </div>}
+    </div>
   </nav>;
   const guideModal = (
     <ChromeExtensionGuideModal

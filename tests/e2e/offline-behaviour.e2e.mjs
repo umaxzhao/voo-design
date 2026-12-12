@@ -48,7 +48,7 @@ async function collect(browserName) {
       // Keep the local-file path testable in Chromium instead of the native picker.
       await page.evaluate(() => { window.showOpenFilePicker = undefined; });
       const chooserReady = page.waitForEvent("filechooser");
-      await page.getByRole("button", { name: /^Import project file/ }).click();
+      await page.getByRole("button", { name: /^Open file/ }).click();
       const chooser = await chooserReady;
       await chooser.setFiles(LOCAL_FIXTURE);
       await page.waitForFunction(() => window.__vooEditor?.getDocument().nodes.some((node) => node.name === "Artwork"), null, { timeout: 60_000 });

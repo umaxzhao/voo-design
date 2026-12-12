@@ -15,6 +15,10 @@ describe("design index CLI entry", () => {
     expect(isMainModule("C:\\repo\\scripts\\check-design-indexes.mjs", "file:///C:/repo/scripts/check-design-indexes.mjs")).toBe(true);
   });
 
+  it("decodes a percent-encoded file URL on every platform", () => {
+    expect(isMainModule("/repo/scripts/check design.mjs", "file:///repo/scripts/check%20design.mjs")).toBe(true);
+  });
+
   it("does not mistake another file with the same name for the entry", () => {
     expect(isMainModule("/tmp/check-design-indexes.mjs", "file:///repo/scripts/check-design-indexes.mjs")).toBe(false);
     expect(isMainModule(undefined, "file:///repo/scripts/check-design-indexes.mjs")).toBe(false);

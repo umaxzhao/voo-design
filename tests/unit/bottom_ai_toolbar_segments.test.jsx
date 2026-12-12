@@ -59,7 +59,7 @@ describe("four-segment contextual toolbar", () => {
     expect(html).toContain("3");
   });
 
-  it("drops AI and More in transform mode but keeps identity and the mode edit actions", () => {
+  it("drops AI in transform mode but keeps identity, More and the mode edit actions", () => {
     const html = renderBar({
       selected: { id: "a", kind: "rect" },
       engine: { getSelectionTransform: () => ({ x: 0 }) },
@@ -69,7 +69,7 @@ describe("four-segment contextual toolbar", () => {
     expect(html).toContain('data-testid="editor-taskbar-applyTransform"');
     expect(html).toContain('data-testid="editor-taskbar-cancelTransform"');
     expect(html).not.toContain('data-testid="editor-taskbar-ai-segment"');
-    expect(html).not.toContain('data-testid="editor-taskbar-more-segment"');
+    expect(html).toContain('data-testid="editor-taskbar-more-segment"');
   });
 
   it("keeps the pixel-selection repaint in AI and the selection modes in edit", () => {
@@ -84,7 +84,7 @@ describe("four-segment contextual toolbar", () => {
     for (const id of ["transform", "invert", "deselect"]) {
       expect(html).toContain(`data-testid="editor-taskbar-${id}"`);
     }
-    expect(html).not.toContain('data-testid="editor-taskbar-more-segment"');
+    expect(html).toContain('data-testid="editor-taskbar-more-segment"');
   });
 
   it("still renders AI generation, marquee/lasso, and More with an empty selection", () => {

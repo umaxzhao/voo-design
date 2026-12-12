@@ -20,7 +20,7 @@ export function createPanPointerGestures({
     event.preventDefault();
     if (event.ctrlKey || event.metaKey || event.altKey) {
       // Ctrl/⌘ is the trackpad pinch; Alt is the Photoshop wheel habit.
-      api.zoomAt(wheelZoomFactor(event.deltaY), screenPoint(event));
+      api.zoomAt(wheelZoomFactor(event.deltaY, event.deltaMode), screenPoint(event));
       return;
     }
     const { dx, dy } = wheelPanDelta(event);

@@ -7,6 +7,18 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 
 export const JUDGE_DIMENSIONS = ['hierarchy', 'alignment', 'spacingRhythm', 'colorContrast', 'typography', 'polish', 'aiSmell', 'dribbbleHumanLikeness'];
+
+/** One read of a benchmark record for reporting. An empty canvas scores lint
+ * 100, so nodes must exist before a record can read as a pass; a partial
+ * salvage stays partial even when it has nodes. */
+export function benchmarkOutcome(record) {
+  if (!record) return 'missing';
+  if (record.failed || record.judgeError) return 'failed';
+  const nodeCount = record.lint?.metrics?.nodeCount ?? 0;
+  if (nodeCount === 0) return 'failed';
+  if (record.error || record.partial) return 'partial';
+  return 'ok';
+}
 export async function loadLinter() {
   const url = new URL('../../src/canvas/agent/design_quality/lint.js', import.meta.url);
   try { await readFile(url); }
@@ -101,7 +113,7 @@ async function main() {
   }
   await writeFile(path, `${JSON.stringify(results, null, 2)}\n`);
   console.log(path);
-  if (results.tasks.some(task => task.judgeError || task.failed)) process.exitCode = 1;
+  if (results.tasks.some(task => benchmarkOutcome(task) === 'failed')) process.exitCode = 1;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main().catch(error => { console.error(error); process.exitCode = 1; });

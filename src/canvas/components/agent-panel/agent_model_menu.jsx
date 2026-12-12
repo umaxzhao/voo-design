@@ -112,7 +112,10 @@ export default function AgentModelMenu({
             <span className="truncate">{group.name}</span>
           </div>
           {group.models.map((model) => {
-            const selected = currentModel === model.id || (matchTrialAlias && isVooTrialModel(model.id));
+            const unavailable = model.unavailable === true;
+            const selected =
+              !unavailable &&
+              (currentModel === model.id || (matchTrialAlias && isVooTrialModel(model.id)));
             const parts = getModelDisplayParts(model.id, groups);
             const fitText = model.localFit
               ? localModelFitText(model.localFit, {
@@ -129,18 +132,26 @@ export default function AgentModelMenu({
                 type="button"
                 role="menuitemradio"
                 aria-checked={selected}
+                aria-disabled={unavailable || undefined}
+                disabled={unavailable}
                 data-testid={`model-option-${model.id}`}
                 onClick={() => {
+                  if (unavailable) return;
                   onSelect(model.id);
                   triggerRef.current?.focus();
                 }}
-                className={`flex items-center justify-between rounded-xl pl-6 pr-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#E5B2FF] ${selected ? "bg-[#E5B2FF]/15 font-medium text-[#eed0ff]" : "text-neutral-300"}`}
+                className={`flex items-center justify-between rounded-xl pl-6 pr-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#E5B2FF] disabled:cursor-not-allowed disabled:text-neutral-500 disabled:hover:bg-transparent ${selected ? "bg-[#E5B2FF]/15 font-medium text-[#eed0ff]" : "text-neutral-300"}`}
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">
                     {parts.modelName}
                     {parts.tier}
                   </span>
+                  {unavailable ? (
+                    <span className="block truncate text-[10px] text-neutral-500">
+                      {t("agent.model.unavailable")}
+                    </span>
+                  ) : null}
                   {fitText ? (
                     <span
                       className={`block truncate text-[10px] ${model.localFit.fits ? "text-neutral-500" : "text-amber-400/80"}`}

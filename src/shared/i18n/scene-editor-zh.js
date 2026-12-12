@@ -62,7 +62,7 @@ export default {
   "editor.instance.layout": "布局",
   "editor.instance.fixed": "固定尺寸",
   "editor.instance.fill": "全屏",
-  "editor.exportGroup.artwork": "图片与设计文件",
+  "editor.exportGroup.artwork": "图片与文档",
   "editor.exportGroup.video": "视频",
   "editor.exportGroup.web": "网页",
   "editor.exportMoreFormats": "更多格式…",

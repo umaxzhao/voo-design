@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import {
   fetchVooEngineLlmCandidates,
-  getConnectedVooEngineEndpoint,
+  resolveVooEngineEndpoint,
 } from "../../../shared/voo_engine_client.js";
-import { VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT } from "../../../shared/local_engine_contract.js";
 
 /**
  * Installed local LLM candidates (size, fit) from the engine. Read once and on
@@ -17,8 +16,8 @@ export function useLocalLlmCandidates(enabled = true) {
     let active = true;
     const read = async () => {
       try {
-        const endpoint =
-          getConnectedVooEngineEndpoint() || VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT;
+        const endpoint = await resolveVooEngineEndpoint({ timeoutMs: 2000 });
+        if (!endpoint) return;
         const result = await fetchVooEngineLlmCandidates(endpoint, { timeoutMs: 2000 });
         if (active && result?.ok) setSnapshot(result);
       } catch {

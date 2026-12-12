@@ -26,7 +26,7 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const { createLinter, lintCode, toFinding } = require("../design/lint.cjs");
-const { scanCss } = require("../design/scan_css.cjs");
+const { scanCss, isGeneratedStylesheet } = require("../design/scan_css.cjs");
 
 // `fileURLToPath`, not `new URL(...).pathname`: on Windows the latter keeps a
 // leading slash (`/C:/…`), which ESLint resolved into `C:\C:\…` and the gate
@@ -37,8 +37,8 @@ const DOC = "Design.md";
 // Generated from the installed Tailwind package for agent-authored documents:
 // the full standard palette is the product there, so the functional-colour
 // palette check (which would reject every gray/blue scale it ships) stands
-// down for it.
-const GENERATED_CSS = /(^|\/)tailwind_lite\.css$/;
+// down for it. `isGeneratedStylesheet` normalises path separators: a Windows
+// checkout reports `src\\...\\tailwind_lite.css`.
 
 const eslint = createLinter(ROOT);
 
@@ -242,7 +242,7 @@ async function main() {
 
   for (const f of files) {
     if (f.css) {
-      for (const m of scanCss(f.code, { generated: GENERATED_CSS.test(f.path) })) {
+      for (const m of scanCss(f.code, { generated: isGeneratedStylesheet(f.path) })) {
         findings.push({ file: f.path, line: m.line, col: 1, label: m.label, text: m.message });
       }
       continue;

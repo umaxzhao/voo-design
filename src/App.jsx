@@ -34,6 +34,7 @@ import { documentLabel, pageTitle } from "./canvas/components/canvas_tab_label.j
 import { isAgentEnabled, useAgentEnabled } from "./canvas/use_editor_setting.js";
 import { useDesignStore } from "./store/design_store.js";
 import { closeActiveDocumentTab } from "./canvas/store/document_tab_close.js";
+import { rememberDraft, reloadEntry, restoreReloadEntry, unusedDraftLabel } from "./canvas/store/draft-reload.js";
 import { isEditorAutoSaveEnabled } from "./canvas/use_editor_setting.js";
 import {
   VOO_FILE_FORMAT,
@@ -205,12 +206,35 @@ export default function App() {
         connectChatCanvas(session, useDesignStore, controller.signal)).catch(console.error);
       return () => controller.abort();
     }
-    if (isEmbed || isHarnessPanel || isMcpCompanion) {
+    if (isEmbed || isHarnessPanel) {
       const store = useDesignStore.getState();
       if (store.welcomeOpen && !store.activeDocumentId) {
         store.newVooProject({ label: "Untitled" });
       }
+      return;
     }
+    if (new URLSearchParams(location.search).has("r") || location.pathname.startsWith("/r/")) return;
+    let active = true;
+    const current = () => {
+      const state = useDesignStore.getState();
+      return active && state.welcomeOpen && !state.activeDocumentId ? state : null;
+    };
+    const entry = reloadEntry();
+    const unsubscribe = useDesignStore.subscribe((state, previous) => {
+      if (state.activeDocumentId !== previous.activeDocumentId || state.fileName !== previous.fileName ||
+          state.filePath !== previous.filePath || state.fileHandle !== previous.fileHandle ||
+          state.welcomeOpen !== previous.welcomeOpen) rememberDraft(state);
+    });
+    const start = () => {
+      if (isMcpCompanion) current()?.newVooProject({ label: unusedDraftLabel() });
+    };
+    if (entry && current()) {
+      void restoreReloadEntry(entry, current).then(ok => { if (!ok) start(); }).catch(error => {
+        console.warn("[VOO] Could not restore local draft", error);
+        start();
+      });
+    } else start();
+    return () => { active = false; unsubscribe(); };
   }, []);
 
   // When opened with a collaboration room in URL (e.g. ?r=xxxx or /r/xxxx),

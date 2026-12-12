@@ -10,6 +10,62 @@ export const CODEX_MODELS = [
   { id: "gpt-6-luna", label: "GPT-6 Luna" },
 ];
 
+/** The next Astra is preferred only when the installed CLI advertises it. */
+export const PREFERRED_CODEX_MODEL = "gpt-6.3-astra";
+
+function bareModelId(id) {
+  return String(id ?? "").replace(/^codex:/i, "");
+}
+
+/**
+ * Resolve the Codex model without inventing availability.
+ *
+ * An explicit saved choice always wins. With a live model list, the preferred
+ * Astra is selected only when it is actually present; otherwise the existing
+ * default is kept and `state` reports that the preference is unavailable. With
+ * no model list (offline), nothing is claimed about availability.
+ *
+ * @param {{ availableIds?: string[]|null, explicitModel?: string }} [options]
+ * @returns {{ modelId: string, state: "explicit"|"preferred"|"unavailable"|"offline", preferredModelId: string, preferredAvailable: boolean|null }}
+ */
+export function resolveCodexModelPreference({ availableIds, explicitModel } = {}) {
+  const explicit = explicitModel ? bareModelId(explicitModel) : "";
+  const ids = Array.isArray(availableIds)
+    ? new Set(availableIds.map(bareModelId))
+    : null;
+  const preferredAvailable = ids ? ids.has(PREFERRED_CODEX_MODEL) : null;
+  if (explicit) {
+    return {
+      modelId: explicit,
+      state: "explicit",
+      preferredModelId: PREFERRED_CODEX_MODEL,
+      preferredAvailable,
+    };
+  }
+  if (!ids) {
+    return {
+      modelId: DEFAULT_CODEX_MODEL,
+      state: "offline",
+      preferredModelId: PREFERRED_CODEX_MODEL,
+      preferredAvailable,
+    };
+  }
+  if (preferredAvailable) {
+    return {
+      modelId: PREFERRED_CODEX_MODEL,
+      state: "preferred",
+      preferredModelId: PREFERRED_CODEX_MODEL,
+      preferredAvailable,
+    };
+  }
+  return {
+    modelId: DEFAULT_CODEX_MODEL,
+    state: "unavailable",
+    preferredModelId: PREFERRED_CODEX_MODEL,
+    preferredAvailable,
+  };
+}
+
 /** One pinned current model per Claude family for predictable selection. */
 export const CLAUDE_MODELS = [
   { id: "claude-opus-5-5", label: "Opus 5.5" },

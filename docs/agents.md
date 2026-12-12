@@ -21,6 +21,7 @@ kept in sync with undo/redo:
 | `stream_layout` | Streams incremental layout/HTML onto the canvas with live progressive rendering and commits upon completion. |
 | `generate_image` | Generates and places an image layer. |
 | `generate_image_web` | Finds and places a web image. |
+| `generate_video` | Generates one video with the configured video model and adds it as an editable, undoable shot in the open Storyboard (confirms the paid generation first). |
 | `upscale_image` | Upscales an image layer via configured AI upscaler or canvas resampling. |
 | `create_shape` | Creates a shape layer. |
 | `create_frame` | Creates a frame. |
