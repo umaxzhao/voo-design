@@ -430,10 +430,13 @@ export function createPointerFinishDispatcher({ api, setLastBrushPoint }) {
       finished.kind === "move" &&
       !finished.moved &&
       !finished.duplicated &&
+      !finished.toggled &&
       !event?.shiftKey &&
       finished.id
     ) {
-      api.select(finished.clickTargetId ?? finished.id);
+      // Keep the down-time selection mode even if the modifier was released first.
+      if (finished.deepSelect) api.selectExactly([finished.id]);
+      else api.select(finished.clickTargetId ?? finished.id);
     }
 
     if (finished.kind === "move" && finished.moved) {

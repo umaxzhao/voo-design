@@ -177,7 +177,7 @@ export const EDITOR_MODULES = [
       "tests/unit/editor-module-audit-regressions.test.js", "src/canvas/components/editor_family_menu.jsx", "src/shared/dom_targets.js", "tests/unit/dropdown-shortcut-ownership.test.js",
       "src/canvas/components/image_editor.jsx", "src/canvas/components/editor_context_object_items.jsx", "src/canvas/editor/copy_selection_png.js",
       "src/canvas/components/editor_select_menu.jsx", "src/canvas/components/editor_eraser_menu.jsx", "src/canvas/components/use_hover_menu.js",
-      "tests/unit/toolbar_hover_menu.test.js", "tests/unit/move-gesture-start.test.js",
+      "tests/unit/toolbar_hover_menu.test.js", "tests/unit/move-gesture-start.test.js", "tests/unit/move-gesture-transaction.test.js",
       "src/canvas/editor/alt_distance_guides.js", "tests/unit/alt_distance_guides.test.js",
       "tests/unit/node_at_point_spatial.test.js", "scripts/editor-module-catalog.mjs", "tests/unit/editor-check-plans.test.js",
     ],
@@ -191,7 +191,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "frame-child-pointer", "frame-label-selection", "frame-pen-first-press", "cross-frame-first-click", "canvas-double-click", "group-enter-edit", "gradient-handles", "text-box-geometry", "editor-shortcut-lifecycle", "hook-lifecycle",
-      "continuous-creation",
+      "continuous-creation", "layer-drag-transaction",
     ],
     remaining: [
       "Physical stylus pressure, OS shortcut interception and all multi-touch sequences need device-specific checks.",
