@@ -508,7 +508,7 @@ impl CanvasLayers {
         let bitmap = self.bitmap_for_key(&format!("clip-{}", node.id), fingerprint,
             width.max(1.0) / zoom.max(0.01), height.max(1.0) / zoom.max(0.01), scale, |ctx| {
             // Draw the container subtree at the node's local origin.
-            draw_mask_subtree(ctx, container, origin, children, state);
+            draw_mask_subtree(ctx, container, origin, children);
         })?;
         let mask = new_layer();
         set_frame(mask, top_left_frame(0.0, 0.0, width, height, height));
@@ -1126,7 +1126,6 @@ fn draw_mask_subtree(
     container: &Node,
     origin: (f32, f32),
     children: &HashMap<Option<&str>, Vec<&Node>>,
-    state: &CanvasState,
 ) {
     let fill = container.fill.as_deref().unwrap_or("#ffffff");
     let rgba = color(fill);
@@ -1137,6 +1136,28 @@ fn draw_mask_subtree(
     let height = f64::from(container.height);
     match container.kind.as_str() {
         "ellipse" => context.fill_ellipse_in_rect(rect(x, y, width, height)),
+        "rect" if container.extra.contains_key("cornerRadius") => {
+            let [tl, tr, br, bl] = container.mask_corner_radii().map(f64::from);
+            context.save();
+            context.translate(x + width / 2.0, y + height / 2.0);
+            context.rotate(f64::from(container.rotation()).to_radians());
+            context.translate(-width / 2.0, -height / 2.0);
+            // Cubic control point offset for a quarter circle.
+            let k = 4.0 * (std::f64::consts::SQRT_2 - 1.0) / 3.0;
+            context.begin_path();
+            context.move_to_point(tl, 0.0);
+            context.add_line_to_point(width - tr, 0.0);
+            context.add_curve_to_point(width - tr + k * tr, 0.0, width, tr - k * tr, width, tr);
+            context.add_line_to_point(width, height - br);
+            context.add_curve_to_point(width, height - br + k * br, width - br + k * br, height, width - br, height);
+            context.add_line_to_point(bl, height);
+            context.add_curve_to_point(bl - k * bl, height, 0.0, height - bl + k * bl, 0.0, height - bl);
+            context.add_line_to_point(0.0, tl);
+            context.add_curve_to_point(0.0, tl - k * tl, tl - k * tl, 0.0, tl, 0.0);
+            context.close_path();
+            context.fill_path();
+            context.restore();
+        }
         "path" => {
             draw_svg_path(context, container);
             if !container.extra.contains_key("svgPath") { draw_pen_path(context, container); }
@@ -1147,10 +1168,9 @@ fn draw_mask_subtree(
     if let Some(grandchildren) = children.get(&Some(container.id.as_str())) {
         for child in grandchildren {
             if !child.visible || child.opacity <= 0.0 { continue; }
-            draw_mask_subtree(context, child, origin, children, state);
+            draw_mask_subtree(context, child, origin, children);
         }
     }
-    let _ = state;
 }
 
 /// Resolves the canvas font family, mapping GPUI's `.SystemUIFont` alias to
@@ -1422,6 +1442,21 @@ mod tests {
         // The same node reuses its cached bitmap.
         let again = layers.text_bitmap(&node, 1.0, None, None).unwrap();
         assert_eq!(image.as_ptr(), again.as_ptr());
+    }
+
+    #[test]
+    fn rounded_rect_mask_bitmap_preserves_square_corners_after_rotation() {
+        let mut mask = Node::rect(10.0, 30.0, 80.0, 40.0);
+        mask.extra.insert("cornerRadius".into(), serde_json::json!({"tl": 10}));
+        mask.extra.insert("rotation".into(), Value::from(90.0));
+        let image = render_bitmap(100.0, 100.0, 1.0, |ctx| {
+            draw_mask_subtree(ctx, &mask, (0.0, 0.0), &HashMap::new());
+        }).unwrap();
+        let pixels = bitmap_pixels(&image);
+        let alpha = |x: usize, y: usize| pixels[(y * 100 + x) * 4 + 3];
+        assert_eq!(alpha(31, 11), 255);
+        assert_eq!(alpha(68, 11), 0);
+        assert_eq!(alpha(65, 15), 255);
     }
 
     #[test]

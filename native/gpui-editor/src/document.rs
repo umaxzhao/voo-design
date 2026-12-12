@@ -304,6 +304,31 @@ impl Node {
         (center_x + dx * cos - dy * sin, center_y + dx * sin + dy * cos)
     }
 
+    /// Clockwise from top left. Keep each arc within its quadrant.
+    pub fn mask_corner_radii(&self) -> [f32; 4] {
+        let Some(value) = self.extra.get("cornerRadius") else { return [0.0; 4] };
+        let limit = self.width.min(self.height).max(0.0) / 2.0;
+        ["tl", "tr", "br", "bl"].map(|key| {
+            let radius = value.as_f64().or_else(|| value.get(key)?.as_f64()).unwrap_or(0.0);
+            (radius as f32).clamp(0.0, limit)
+        })
+    }
+
+    fn inside_rect_mask(&self, x: f32, y: f32) -> bool {
+        let (px, py) = self.to_local(x, y);
+        let (u, v) = (px - self.x, py - self.y);
+        let [tl, tr, br, bl] = self.mask_corner_radii();
+        let radius = match (u < self.width / 2.0, v < self.height / 2.0) {
+            (true, true) => tl,
+            (false, true) => tr,
+            (false, false) => br,
+            (true, false) => bl,
+        };
+        let dx = (radius - u.min(self.width - u)).max(0.0);
+        let dy = (radius - v.min(self.height - v)).max(0.0);
+        dx * dx + dy * dy <= radius * radius
+    }
+
     fn contains(&self, x: f32, y: f32) -> bool {
         if !self.visible || self.opacity <= 0.0 {
             return false;
@@ -2263,7 +2288,9 @@ impl Document {
         if !node.visible || node.opacity <= 0.0 { return false; }
         if !node.contains(x, y) { return false; }
         // Only recursive clipTo bases need shape coverage. Direct picks keep
-        // the editor's usual bounding-box selection for ellipses.
+        // the editor's usual bounding-box selection.
+        if !seen.is_empty() && node.kind == "rect" && node.extra.contains_key("cornerRadius")
+            && !node.inside_rect_mask(x, y) { return false; }
         if !seen.is_empty() && node.kind == "ellipse" {
             if node.width <= 0.0 || node.height <= 0.0 { return false; }
             let (px, py) = node.to_local(x, y);
@@ -4511,6 +4538,29 @@ mod tests {
         assert_eq!(document.hit_test(50.0, 15.0).map(|node| &node.id), Some(&clipped));
         assert_eq!(document.hit_test(35.0, 15.0).map(|node| &node.id), Some(&background));
         assert_eq!(document.hit_stack(35.0, 15.0), vec![background]);
+    }
+
+    #[test]
+    fn hit_testing_skips_transparent_corners_of_a_rounded_rect_mask() {
+        let mut document = Document::new(100.0, 100.0);
+        let background = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        let mut mask = Node::rect(10.0, 30.0, 80.0, 40.0);
+        mask.extra.insert("isMask".into(), Value::Bool(true));
+        mask.extra.insert("cornerRadius".into(), Value::from(10.0));
+        let base = document.add(mask);
+        let clipped = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        document.set_clip_to(&clipped, Some(&base)).unwrap();
+
+        assert_eq!(document.hit_test(11.0, 31.0).map(|node| &node.id), Some(&background));
+        assert_eq!(document.hit_stack(89.0, 69.0), vec![background.clone()]);
+        assert_eq!(document.hit_stack(14.0, 32.0), vec![clipped.clone(), background.clone()]);
+
+        let mask = document.nodes.iter_mut().find(|node| node.id == base).unwrap();
+        mask.extra.insert("cornerRadius".into(), serde_json::json!({"tl": 10}));
+        mask.extra.insert("rotation".into(), Value::from(90.0));
+        // The local top-left corner rotates to the top right. The other corners stay square.
+        assert_eq!(document.hit_stack(69.0, 11.0), vec![background.clone()]);
+        assert_eq!(document.hit_stack(31.0, 11.0), vec![clipped, background]);
     }
 
     #[test]
