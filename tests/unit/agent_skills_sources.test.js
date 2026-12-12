@@ -67,6 +67,7 @@ import {
   skillRowLabel,
   validateAgentSkills,
 } from "../../src/shared/agent_skills.js";
+import * as agentSkills from "../../src/shared/agent_skills.js";
 import en from "../../src/shared/i18n/design-systems-en.js";
 import zh from "../../src/shared/i18n/design-systems-zh.js";
 
@@ -241,6 +242,14 @@ describe("skillMatchesQuery", () => {
     // same letters mid-word are a normal sigma. A search must match both.
     expect(skillMatchesQuery("οδοσ", "ΟΔΟΣ")).toBe(true);
     expect(skillMatchesQuery("ΟΔΟΣ", "οδοσ")).toBe(true);
+  });
+
+  it("matches a fullwidth query against the halfwidth field, and the reverse", () => {
+    // A CJK IME types fullwidth Latin and digits, so "ｓｗｉｓｓ" and "swiss" are
+    // the same search; the fold must treat them as one, like case or accents.
+    expect(skillMatchesQuery("ｓｗｉｓｓ", "Swiss International Grid")).toBe(true);
+    expect(skillMatchesQuery("swiss", "Ｓｗｉｓｓ International Grid")).toBe(true);
+    expect(skillMatchesQuery("ｐｏｓｔｅｒ　１", "Poster 1")).toBe(true);
   });
 
   it("matches Chinese substrings but does not transliterate pinyin or fuzzy-match", () => {
@@ -1716,6 +1725,32 @@ describe("skills documentation", () => {
       expect(zh[key], key).toBeTruthy();
     }
   });
+
+  it("lists an open requirement as missing only when the module does not ship it", () => {
+    const doc = fs.readFileSync(new URL("../../docs/voo-design-skill-reference.md", import.meta.url), "utf8");
+    // Each open requirement pairs its title in the reference with the exports
+    // that implement it. A "(not implemented)" claim must agree with the code,
+    // so the doc cannot keep calling a shipped feature missing.
+    const requirements = [
+      ["Search history / recent searches", ["resolveSearchHistory", "pushSearchHistory", "MAX_SEARCH_HISTORY"]],
+      ["External pack update", ["setExternalSkillPackVersion", "packUpdateInfo", "packRefreshNotice"]],
+    ];
+    for (const [title, symbols] of requirements) {
+      const line = doc.split("\n").find((entry) => entry.includes(`**${title}**`));
+      expect(line, title).toBeTruthy();
+      if (!line.includes("(not implemented)")) continue;
+      expect(symbols.filter((symbol) => agentSkills[symbol] !== undefined), title).toEqual([]);
+    }
+  });
+
+  it("describes the recent-search list instead of listing it as missing", () => {
+    const guide = fs.readFileSync(new URL("../../docs/skills-guide.md", import.meta.url), "utf8");
+    // The panel remembers settled searches and offers Recent searches / Clear
+    // history, so the guide must document it and must not call it a limit.
+    expect(guide).toContain("agent.skills.recentSearches");
+    expect(guide).toContain("agent.skills.clearHistory");
+    expect(guide).not.toMatch(/no search history/i);
+  });
 });
 
 describe("source badges", () => {
@@ -1829,6 +1864,14 @@ describe("search history", () => {
     // remember that same search twice.
     expect(pushSearchHistory(["\u03bf\u03b4\u03bf\u03c2"], "\u03bf\u03b4\u03bf\u03c3")).toEqual(["\u03bf\u03b4\u03bf\u03c3"]);
     expect(resolveSearchHistory(["\u039f\u0394\u039f\u03a3", "\u03bf\u03b4\u03bf\u03c2"])).toEqual(["\u039f\u0394\u039f\u03a3"]);
+  });
+
+  it("treats a fullwidth search as the same search as its halfwidth form", () => {
+    // A CJK IME types fullwidth Latin; the filter folds it to the same words,
+    // so history must not remember the same search twice. Like a decomposed
+    // accent, the chip keeps the canonical (halfwidth) form it matches with.
+    expect(pushSearchHistory(["swiss"], "ｓｗｉｓｓ")).toEqual(["swiss"]);
+    expect(resolveSearchHistory(["swiss grid", "ｓｗｉｓｓ　ｇｒｉｄ"])).toEqual(["swiss grid"]);
   });
 
   it("treats one search with the same words in another order as one", () => {

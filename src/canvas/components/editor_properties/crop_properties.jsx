@@ -7,6 +7,7 @@ import { useI18n } from "../../use_i18n.js";
 import { StaticSection, sectionRowClass } from "./property_section.jsx";
 import ToolSliderField from "./tool_slider_field.jsx";
 import EditorTooltip from "../editor_tooltip.jsx";
+import { handleRadioGroupKeyDown } from "../ui/radio_group.js";
 
 const CROP_MODE_OPTIONS = [
   { value: "free", labelKey: "editor.crop.modeFree" },
@@ -27,36 +28,7 @@ const CROP_RATIO_PRESETS = [
 ];
 const CROP_RATIO_VALUES = CROP_RATIO_PRESETS.map(({ ratio }) => ratio);
 
-/**
- * APG radio-group keys: arrows move the selection (wrapping at the ends),
- * Home/End jump to the ends, and focus follows the selected radio.
- */
-export function handleRadioGroupKeyDown(event, values, activeValue, onSelect) {
-  if (!values.length) return;
-  const index = values.indexOf(activeValue);
-  let next;
-  switch (event.key) {
-    case "ArrowRight":
-    case "ArrowDown":
-      next = index === -1 ? 0 : (index + 1) % values.length;
-      break;
-    case "ArrowLeft":
-    case "ArrowUp":
-      next = index === -1 ? values.length - 1 : (index - 1 + values.length) % values.length;
-      break;
-    case "Home":
-      next = 0;
-      break;
-    case "End":
-      next = values.length - 1;
-      break;
-    default:
-      return;
-  }
-  event.preventDefault();
-  onSelect?.(values[next]);
-  event.currentTarget.querySelectorAll('[role="radio"]')[next]?.focus();
-}
+export { handleRadioGroupKeyDown };
 
 export default function CropProperties({
   cropRatio = null,

@@ -8,6 +8,10 @@ import { createPortal } from "react-dom";
 import { useI18n } from "../use_i18n.js";
 import { CAPABILITY, isCapabilitySupported } from "../platform_capabilities.js";
 import { useExportDialogKeyboard } from "./editor_hooks/use_export_dialog_keyboard.js";
+import {
+  nextEnabledRadioIndex,
+  rovingRadioTabStop,
+} from "./ui/radio_group.js";
 import ScrubField from "./scrub_field.jsx";
 import { IconAlertTriangle, IconChevronDown } from "../icons.jsx";
 
@@ -140,6 +144,69 @@ EditorExportSummary.propTypes = {
   canChooseSaveLocation: PropTypes.bool.isRequired,
 };
 
+/**
+ * Export range radio group: APG keys with roving tabindex, skipping the
+ * ranges that are disabled (selection with nothing selected, all while busy).
+ */
+export function ExportRangeToggle({
+  range,
+  onRange,
+  busy = false,
+  selectedCount = 0,
+  slicesCount = 0,
+  htmlProject = false,
+  t,
+}) {
+  const options = [
+    { value: "frame", label: t("editor.exportRange.pageFrame"), disabled: busy },
+    { value: "selection", label: t("editor.exportRange.selection"), disabled: busy || selectedCount === 0 },
+    ...(slicesCount > 0 && !htmlProject
+      ? [{ value: "slices", label: t("editor.exportRange.slices"), disabled: busy }]
+      : []),
+  ];
+  const activeIndex = options.findIndex((option) => option.value === range);
+  const tabStop = rovingRadioTabStop(options, activeIndex);
+  return (
+    <div
+      className="flex gap-1 rounded-xl bg-white/[0.04] p-0.5 text-[11px]"
+      role="radiogroup"
+      aria-label={t("editor.exportRange")}
+      onKeyDown={(event) => {
+        const next = nextEnabledRadioIndex(options, activeIndex, event.key);
+        if (next === -1) return;
+        event.preventDefault();
+        onRange(options[next].value);
+        event.currentTarget.querySelectorAll('[role="radio"]')[next]?.focus();
+      }}
+    >
+      {options.map((option, index) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={range === option.value}
+          tabIndex={index === tabStop ? 0 : -1}
+          disabled={option.disabled}
+          onClick={() => onRange(option.value)}
+          className={`flex-1 rounded-lg py-1.5 text-center transition-colors ${range === option.value ? "bg-white/[0.12] text-white" : "text-neutral-400 hover:text-white"}`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+ExportRangeToggle.propTypes = {
+  range: PropTypes.string.isRequired,
+  onRange: PropTypes.func.isRequired,
+  busy: PropTypes.bool,
+  selectedCount: PropTypes.number,
+  slicesCount: PropTypes.number,
+  htmlProject: PropTypes.bool,
+  t: PropTypes.func.isRequired,
+};
+
 export default function EditorExportDialog({
   format,
   quality,
@@ -222,44 +289,15 @@ export default function EditorExportDialog({
           {t("editor.exportTitle")}
         </h2>
         {onExportRange && !video && format !== "fig" ? (
-          <div
-            className="flex gap-1 rounded-xl bg-white/[0.04] p-0.5 text-[11px]"
-            role="radiogroup"
-            aria-label={t("editor.exportRange")}
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={range === "frame"}
-              disabled={busy}
-              onClick={() => onExportRange("frame")}
-              className={`flex-1 rounded-lg py-1.5 text-center transition-colors ${range === "frame" ? "bg-white/[0.12] text-white" : "text-neutral-400 hover:text-white"}`}
-            >
-              {t("editor.exportRange.pageFrame")}
-            </button>
-            <button
-                type="button"
-                role="radio"
-                aria-checked={range === "selection"}
-                disabled={busy || selectedCount === 0}
-                onClick={() => onExportRange("selection")}
-                className={`flex-1 rounded-lg py-1.5 text-center transition-colors ${range === "selection" ? "bg-white/[0.12] text-white" : "text-neutral-400 hover:text-white"}`}
-              >
-                {t("editor.exportRange.selection")}
-            </button>
-            {slicesCount > 0 && !htmlProject && (
-              <button
-                type="button"
-                role="radio"
-                aria-checked={range === "slices"}
-                disabled={busy}
-                onClick={() => onExportRange("slices")}
-                className={`flex-1 rounded-lg py-1.5 text-center transition-colors ${range === "slices" ? "bg-white/[0.12] text-white" : "text-neutral-400 hover:text-white"}`}
-              >
-                {t("editor.exportRange.slices")}
-              </button>
-            )}
-          </div>
+          <ExportRangeToggle
+            range={range}
+            onRange={onExportRange}
+            busy={busy}
+            selectedCount={selectedCount}
+            slicesCount={slicesCount}
+            htmlProject={htmlProject}
+            t={t}
+          />
         ) : null}
         <fieldset
           disabled={busy}
