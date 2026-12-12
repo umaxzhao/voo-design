@@ -132,6 +132,7 @@ pub struct EditorView {
     expanded_cache: crate::document::RevisionCache<std::rc::Rc<Document>>,
     image_cache: RefCell<HashMap<String, Arc<RenderImage>>>,
     shape_cache: ShapeCache,
+    ellipses: EllipseCache,
     clip_cache: ClipCache,
     line_cache: LineCache,
     tree_rows_cache: TreeRowsCache,
@@ -410,6 +411,7 @@ impl EditorView {
             expanded_cache: crate::document::RevisionCache::default(),
             image_cache: RefCell::new(HashMap::new()),
             shape_cache: ShapeCache::default(),
+            ellipses: EllipseCache::default(),
             clip_cache: ClipCache::default(),
             line_cache: LineCache::default(),
             tree_rows_cache: TreeRowsCache::default(),
@@ -3204,10 +3206,10 @@ impl EditorView {
             size(px(f32::from(bounds.size.width) / self.zoom), px(f32::from(bounds.size.height) / self.zoom)),
         );
         let cull_start = self.window_bench.as_ref().map(|_| std::time::Instant::now());
-        let culled = culled_nodes(paint_document, viewport, node_paint_margin);
+        let skipped = cull_flags(paint_document, viewport, node_paint_margin);
         if let (Some(start), Some(cost)) = (cull_start, self.window_bench.as_mut().and_then(|b| b.costs.last_mut())) {
             cost.cull_us = start.elapsed().as_micros();
-            cost.culled = culled.len();
+            cost.culled = skipped.iter().filter(|&&flag| flag).count();
         }
         // Paint the page under the compositing overlay too: the Core Animation
         // tree commits on its own schedule, so a GPUI frame that arrives first
@@ -3240,6 +3242,8 @@ impl EditorView {
                 None => document.nodes.iter().any(|node| node.needs_compositing()),
             };
             if use_layers {
+                // The layer tree traverses by parent, so it alone needs lookup by ID.
+                let culled = culled_ids(paint_document, &skipped);
                 let state = crate::canvas_layers::CanvasState {
                     document,
                     content: paint_document,
@@ -3278,9 +3282,8 @@ impl EditorView {
         };
         let rastered = use_raster && self.raster_preview(document, bounds, window, cx);
         if !rastered {
-        for node in &paint_document.nodes {
-            if culled.contains(&node.id) { continue; }
-            if !node.visible || node.opacity <= 0.0 || document.is_mask_related(node) { continue; }
+        for (node, skip) in paint_document.nodes.iter().zip(skipped) {
+            if skip || document.is_mask_related(node) { continue; }
             let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
             if node.kind == "group" && !node.is_frame { continue; }
             let node_bounds = self.node_bounds(node, bounds);
@@ -3311,7 +3314,7 @@ impl EditorView {
                     else { paint(window); }
                 }
                 "ellipse" => {
-                    let paint = |window: &mut Window| paint_ellipse(window, node_bounds,
+                    let mut paint = |window: &mut Window| paint_ellipse(&mut self.ellipses, window, node_bounds,
                         with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), node.opacity), rotation,
                         path_stroke(node, self.zoom).map(|(stroke, width)| (with_opacity(stroke, node.opacity), width)));
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
@@ -4404,42 +4407,55 @@ fn viewport_intersects(bounds: Bounds<Pixels>, viewport: Bounds<Pixels>, margin:
         && top <= f32::from(viewport.origin.y) + f32::from(viewport.size.height)
 }
 
-/// Ids that would not paint: offscreen boxes, hidden nodes and their subtrees.
+/// One skip flag per node in paint order. No per-frame ID copies in the GPUI loop.
 /// Only clipping frames prune descendants (an unclipped child may stick out of
 /// an offscreen parent); masked, clipped and instance nodes are never culled.
-fn culled_nodes(document: &Document, viewport: Bounds<Pixels>, margin: impl Fn(&Node) -> f32) -> HashSet<String> {
+fn cull_flags(document: &Document, viewport: Bounds<Pixels>, margin: impl Fn(&Node) -> f32) -> Vec<bool> {
     // `skipped` is not painted; `pruned` also hides every descendant (only a
     // clipping frame can, since unclipped children may stick out).
-    let mut skipped: HashSet<String> = HashSet::new();
-    let mut pruned: HashSet<String> = HashSet::new();
+    let mut skipped = Vec::with_capacity(document.nodes.len());
+    let mut pruned = HashSet::new();
     for node in &document.nodes {
-        if node.parent_id.as_ref().is_some_and(|parent| pruned.contains(parent)) {
-            pruned.insert(node.id.clone());
-            skipped.insert(node.id.clone());
+        if node.parent_id.as_deref().is_some_and(|parent| pruned.contains(parent)) {
+            pruned.insert(node.id.as_str());
+            skipped.push(true);
             continue;
         }
         if !node.visible || node.opacity <= 0.0 {
-            skipped.insert(node.id.clone());
+            skipped.push(true);
             continue;
         }
         if node.mask_id().is_some() || node.clip_to().is_some() || node.kind == "canvasInstance" {
+            skipped.push(false);
             continue;
         }
         let bounds = Bounds::new(point(px(node.x), px(node.y)), size(px(node.width), px(node.height)));
         let rotated = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) != 0.0;
-        if viewport_intersects(bounds, viewport, margin(node), rotated) {
-            continue;
-        }
-        skipped.insert(node.id.clone());
-        let clips = node.is_frame && node.extra.get("clipContent").and_then(Value::as_bool) != Some(false);
-        if clips {
-            pruned.insert(node.id.clone());
+        // A nonnegative stroke/shadow margin can only rescue a rejected box.
+        let outside = !viewport_intersects(bounds, viewport, 0.0, rotated)
+            && !viewport_intersects(bounds, viewport, margin(node), rotated);
+        skipped.push(outside);
+        if outside && node.is_frame && node.extra.get("clipContent").and_then(Value::as_bool) != Some(false) {
+            pruned.insert(node.id.as_str());
         }
     }
     skipped
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn culled_ids(document: &Document, skipped: &[bool]) -> HashSet<String> {
+    document.nodes.iter().zip(skipped).filter(|(_, skip)| **skip)
+        .map(|(node, _)| node.id.clone()).collect()
+}
+
+#[cfg(test)]
+fn culled_nodes(document: &Document, viewport: Bounds<Pixels>, margin: impl Fn(&Node) -> f32) -> HashSet<String> {
+    culled_ids(document, &cull_flags(document, viewport, margin))
+}
+
 fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &EditorView) -> Option<Bounds<Pixels>> {
+    // A root has no inherited clip. Siblings share the entire ancestor chain.
+    let parent_id = node.parent_id.as_deref()?;
     // The generation folds everything that moves the clip: content, viewport.
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     document.revision().hash(&mut hasher);
@@ -4450,7 +4466,7 @@ fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &
     view.zoom.to_bits().hash(&mut hasher);
     let generation = std::hash::Hasher::finish(&hasher);
     let mut key_hasher = std::collections::hash_map::DefaultHasher::new();
-    node.id.hash(&mut key_hasher);
+    parent_id.hash(&mut key_hasher);
     let key = std::hash::Hasher::finish(&key_hasher);
 
     view.clip_cache.get(key, generation, || {
@@ -4555,7 +4571,38 @@ fn rotated_point(x: f32, y: f32, cx: f32, cy: f32, sin: f32, cos: f32) -> (f32, 
     (cx + dx * cos - dy * sin, cy + dx * sin + dy * cos)
 }
 
-fn paint_ellipse(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, rotation: f32, stroke: Option<(Rgba, f32)>) {
+#[derive(Default)]
+struct EllipseCache(HashMap<[u32; 5], gpui::Path<Pixels>>);
+
+impl EllipseCache {
+    // Store only modest fills. Exact screen coordinates include the camera and
+    // stage offset. GPUI applies the current colour and content mask at paint.
+    fn fill(&mut self, bounds: Bounds<Pixels>, rotation: f32) -> Option<gpui::Path<Pixels>> {
+        let [x, y, w, h] = [bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height]
+            .map(f32::from);
+        let key = [x, y, w, h, rotation].map(f32::to_bits);
+        if let Some(path) = self.0.get(&key) { return Some(path.clone()); }
+        let (path, _) = ellipse_paths(bounds, rotation, None);
+        let path = path?;
+        if w <= 512.0 && h <= 512.0 {
+            if self.0.len() >= 512 { self.0.clear(); }
+            self.0.insert(key, path.clone());
+        }
+        Some(path)
+    }
+}
+
+fn paint_ellipse(cache: &mut EllipseCache, window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, rotation: f32, stroke: Option<(Rgba, f32)>) {
+    let Some((stroke_color, width)) = stroke else {
+        if let Some(path) = cache.fill(bounds, rotation) { window.paint_path(path, color); }
+        return;
+    };
+    let (fill, outline) = ellipse_paths(bounds, rotation, Some(width));
+    if let Some(path) = fill { window.paint_path(path, color); }
+    if let Some(path) = outline { window.paint_path(path, stroke_color); }
+}
+
+fn ellipse_paths(bounds: Bounds<Pixels>, rotation: f32, stroke: Option<f32>) -> (Option<gpui::Path<Pixels>>, Option<gpui::Path<Pixels>>) {
     let (x, y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
     let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     let (rx, ry) = (width / 2.0, height / 2.0);
@@ -4567,7 +4614,7 @@ fn paint_ellipse(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, rotat
     };
     let k = 0.552_284_8;
     let mut path = PathBuilder::fill();
-    let mut stroke_path = stroke.map(|(_, width)| PathBuilder::stroke(px(width)));
+    let mut stroke_path = stroke.map(|width| PathBuilder::stroke(px(width)));
     // Four cubic arcs from top to top, fed to both builders.
     let commands = [
         (at(cx, cy - ry), None),
@@ -4590,10 +4637,7 @@ fn paint_ellipse(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, rotat
     }
     path.close();
     if let Some(builder) = stroke_path.as_mut() { builder.close(); }
-    if let Ok(path) = path.build() { window.paint_path(path, color); }
-    if let (Some(builder), Some((stroke_color, _))) = (stroke_path, stroke) {
-        if let Ok(path) = builder.build() { window.paint_path(path, stroke_color); }
-    }
+    (path.build().ok(), stroke_path.and_then(|builder| builder.build().ok()))
 }
 
 fn paint_svg_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32, rotation: f32) {
@@ -8883,6 +8927,55 @@ mod tests {
         // No results is empty, not a stray header.
         assert!(palette_entries("no such command").is_empty());
         assert!(palette_shortcuts("no such command").is_empty());
+    }
+
+    #[test]
+    fn ellipse_cache_preserves_geometry_across_screen_changes() {
+        let mut cache = EllipseCache::default();
+        let bounds = |x, w| Bounds::new(point(px(x), px(3.25)), size(px(w), px(22.0)));
+        for (x, w, angle) in [(0.0, 36.0, 0.0), (0.125, 36.0, 0.0),
+                              (0.125, 36.5, 0.0), (0.125, 36.5, 45.0)] {
+            let b = bounds(x, w);
+            // GPUI keeps vertices private. Debug includes bounds and vertices.
+            let fresh = ellipse_paths(b, angle, None).0.unwrap();
+            for _ in 0..2 {
+                let cached = cache.fill(b, angle).unwrap();
+                assert_eq!(format!("{fresh:?}"), format!("{cached:?}"));
+            }
+        }
+        assert_eq!(cache.0.len(), 4);
+        assert!(ellipse_paths(bounds(0.0, 36.0), 30.0, Some(2.0)).1.is_some());
+        cache.fill(bounds(0.0, 800.0), 0.0).unwrap();
+        assert_eq!(cache.0.len(), 4);
+        for i in 0..600 {
+            cache.fill(bounds(i as f32, 40.0), 0.0).unwrap();
+            assert!(cache.0.len() <= 512);
+        }
+    }
+
+    #[test]
+    fn direct_and_layer_culling_agree_after_camera_and_effect_changes() {
+        let mut doc = Document::new(800.0, 600.0);
+        let frame = doc.add(Node::frame(300.0, 0.0, 80.0, 80.0));
+        doc.add_to(Node::text(5.0, 5.0, "clipped"), &frame).unwrap();
+        let mut shadow = Node::rect(110.0, 5.0, 20.0, 20.0);
+        shadow.extra.insert("shadow".into(), serde_json::json!({"enabled": true, "offsetX": -15}));
+        doc.add(shadow);
+        let mut masked = Node::rect(500.0, 0.0, 12.0, 12.0);
+        masked.extra.insert("clipTo".into(), Value::String(frame));
+        doc.add(masked);
+        let viewport = |x| Bounds::new(point(px(x), px(0.0)), size(px(100.0), px(100.0)));
+        for (x, expected) in [(0.0, [true, true, false, false]), (300.0, [false, true, true, false])] {
+            let flags = cull_flags(&doc, viewport(x), node_paint_margin);
+            assert_eq!(flags, expected);
+            let ids = culled_ids(&doc, &flags);
+            for (node, skip) in doc.nodes.iter().zip(expected) {
+                assert_eq!(ids.contains(&node.id), skip);
+            }
+        }
+        doc.nodes[2].extra.remove("shadow");
+        doc.nodes[0].extra.insert("clipContent".into(), Value::Bool(false));
+        assert_eq!(cull_flags(&doc, viewport(0.0), node_paint_margin), [true, false, true, false]);
     }
 
     #[test]
