@@ -47,6 +47,11 @@ import { DEFAULT_AGENT_MODEL } from "../../../shared/agent-defaults.js";
  */
 export const VOO_TRIAL_MODEL_ID = "voo-trial";
 
+/** Accept the bare trial id and its VOO Cloud route. Other providers can reuse the name. */
+export function isVooTrialModel(modelId) {
+  return modelId === VOO_TRIAL_MODEL_ID || modelId === `${PROVIDER_ID.CREDITS}::${VOO_TRIAL_MODEL_ID}`;
+}
+
 /** Default VOO Cloud models applied automatically after signing into VOO Cloud. */
 export const VOO_CLOUD_DEFAULT_LLM_MODEL_ID = VOO_TRIAL_MODEL_ID;
 export const VOO_CLOUD_DEFAULT_AGENT_MODEL = `${PROVIDER_ID.CREDITS}::${VOO_CLOUD_DEFAULT_LLM_MODEL_ID}`;

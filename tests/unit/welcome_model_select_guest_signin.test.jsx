@@ -65,6 +65,19 @@ describe("the welcome model picker for a signed-out visitor", () => {
     expect(html).toContain(t("agent.guestHint.credits"));
   });
 
+  it("keeps the spent-trial sign-in action off another provider's same-named model", () => {
+    useUserStore.setState({ creditsBalance: 0 });
+    const selectedModel = "custom::voo-trial";
+    const html = render({
+      selectedModel,
+      modelGroups: [
+        ...groups,
+        { cliId: "custom", name: "Custom", models: [{ id: selectedModel, label: "Custom trial" }] },
+      ],
+    });
+    expect(html).not.toContain('data-testid="welcome-model-signin"');
+  });
+
   it("stays quiet while the trial still has credits", () => {
     useUserStore.setState({ creditsBalance: 5 });
     const html = render({ selectedModel: "credits::voo-trial" });
