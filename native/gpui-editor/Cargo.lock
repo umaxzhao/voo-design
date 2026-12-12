@@ -5280,6 +5280,7 @@ dependencies = [
  "embed-resource",
  "fontdb",
  "foreign-types",
+ "futures-lite 2.7.0",
  "gpui",
  "image",
  "objc",
@@ -5289,7 +5290,9 @@ dependencies = [
  "rustybuzz",
  "serde",
  "serde_json",
+ "tokio",
  "uuid",
+ "zed-reqwest",
 ]
 
 [[package]]

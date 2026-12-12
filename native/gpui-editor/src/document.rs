@@ -27,7 +27,7 @@ fn default_visible() -> bool { true }
 
 /// The JavaScript editor's flat, bottom-first node representation. Unknown
 /// fields stay attached so a native round trip does not discard newer data.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Node {
     pub id: String,
@@ -2386,9 +2386,22 @@ impl History {
         Ok(())
     }
 
+    /// Check the full effect of reflow before changing either history stack.
+    pub fn commit_verified(&mut self, mut candidate: Document, verify: impl FnOnce(&Document, &Document) -> Result<(), String>) -> Result<(), String> {
+        candidate.reflow();
+        verify(&self.document, &candidate)?;
+        let previous = std::mem::replace(&mut self.document, candidate);
+        self.record_snapshot(previous);
+        Ok(())
+    }
+
     /// Commit a document snapshot captured before a live pointer gesture.
     pub fn commit_snapshot(&mut self, previous: Document) {
         self.document.reflow();
+        self.record_snapshot(previous);
+    }
+
+    fn record_snapshot(&mut self, previous: Document) {
         self.document.touch();
         self.undo.push(previous);
         if self.undo.len() > HISTORY_LIMIT {
