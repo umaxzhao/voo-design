@@ -108,8 +108,8 @@ describe("VOO Cloud Vertex AI agent provider", () => {
     });
   });
 
-  it("resolves the anonymous Test Model without a sign-in token", async () => {
-    const resolved = await resolveAgentProvider("credits::voo-trial");
+  it.each(["credits::voo-trial", "voo-trial"])("resolves anonymous %s without a sign-in token", async (modelId) => {
+    const resolved = await resolveAgentProvider(modelId);
     expect(resolved.config).toMatchObject({
       apiKey: "voo-trial",
       baseUrl: "https://voo.run/v1/ai/opencode",

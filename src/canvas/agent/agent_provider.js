@@ -61,12 +61,16 @@ function isCustomProviderId(providerId) {
 }
 
 /**
- * Parse API-backed model selections from either:
+ * Parse API-backed model selections from:
+ * - `voo-trial` (bare VOO Cloud trial id)
  * - `api:<encodedProviderId>:<encodedModelId>` (customModelGroups / Agent panel)
  * - `<providerId>::<modelId>` (Settings AgentPrimaryModelPicker, e.g. `deepseek::deepseek-flash`)
  */
 export function parseProviderModelSelection(selected) {
   if (!selected || typeof selected !== 'string') return null;
+  if (selected === VOO_TRIAL_MODEL_ID) {
+    return { providerId: PROVIDER_ID.CREDITS, modelId: selected };
+  }
   if (selected.startsWith('api:')) {
     const [, encodedProvider, ...rest] = selected.split(':');
     const encodedModel = rest.join(':');
