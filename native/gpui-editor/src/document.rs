@@ -270,24 +270,60 @@ impl Node {
         self.extra.get("isMask").and_then(Value::as_bool) == Some(true)
     }
 
+    /// Rotation in degrees about the node centre, as stored by `set_rotation`.
+    pub fn rotation(&self) -> f32 {
+        self.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32
+    }
+
+    /// Map a document point into the node's unrotated space. Rotation happens
+    /// about the node center, so hit testing and marquee tests share this.
+    fn to_local(&self, x: f32, y: f32) -> (f32, f32) {
+        let rotation = self.rotation();
+        if rotation == 0.0 {
+            return (x, y);
+        }
+        let center_x = self.x + self.width / 2.0;
+        let center_y = self.y + self.height / 2.0;
+        let (sin, cos) = (-rotation).to_radians().sin_cos();
+        let (dx, dy) = (x - center_x, y - center_y);
+        (center_x + dx * cos - dy * sin, center_y + dx * sin + dy * cos)
+    }
+
     fn contains(&self, x: f32, y: f32) -> bool {
         if !self.visible || self.opacity <= 0.0 {
             return false;
         }
-        // Rotation happens about the node center, so test the point in the
-        // node's unrotated space.
-        let rotation = self.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
-        let (mut px, mut py) = (x, y);
-        if rotation != 0.0 {
-            let center_x = self.x + self.width / 2.0;
-            let center_y = self.y + self.height / 2.0;
-            let (sin, cos) = (-rotation).to_radians().sin_cos();
-            let (dx, dy) = (x - center_x, y - center_y);
-            px = center_x + dx * cos - dy * sin;
-            py = center_y + dx * sin + dy * cos;
-        }
+        let (px, py) = self.to_local(x, y);
         px >= self.x && py >= self.y && px <= self.x + self.width && py <= self.y + self.height
     }
+
+    /// True when the (possibly rotated) node box overlaps an axis-aligned
+    /// rect. The marquee stays in document space while the node is tested in
+    /// its own unrotated space, so a rotated layer is caught where it paints
+    /// rather than by its larger axis-aligned bounds.
+    fn intersects_rect(&self, left: f32, top: f32, right: f32, bottom: f32) -> bool {
+        if !self.visible || self.opacity <= 0.0 {
+            return false;
+        }
+        if self.rotation() == 0.0 {
+            return self.x <= right && self.x + self.width >= left
+                && self.y <= bottom && self.y + self.height >= top;
+        }
+        // Map the marquee into the node's unrotated space and compare boxes,
+        // like the web editor's `nodeIntersectsMarquee`: the marquee becomes a
+        // quadrilateral there, so its bounding box is a conservative overlap.
+        let corners = [
+            self.to_local(left, top), self.to_local(right, top),
+            self.to_local(right, bottom), self.to_local(left, bottom),
+        ];
+        let min_x = corners.iter().map(|(x, _)| *x).fold(f32::INFINITY, f32::min);
+        let max_x = corners.iter().map(|(x, _)| *x).fold(f32::NEG_INFINITY, f32::max);
+        let min_y = corners.iter().map(|(_, y)| *y).fold(f32::INFINITY, f32::min);
+        let max_y = corners.iter().map(|(_, y)| *y).fold(f32::NEG_INFINITY, f32::max);
+        max_x >= self.x && min_x <= self.x + self.width
+            && max_y >= self.y && min_y <= self.y + self.height
+    }
+
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1849,12 +1885,13 @@ impl Document {
         Ok(true)
     }
 
-    /// Ids of visible nodes whose axis-aligned box intersects the given rect.
+    /// Ids of visible nodes whose painted box intersects the given rect.
     pub fn nodes_in_rect(&self, x0: f32, y0: f32, x1: f32, y1: f32) -> Vec<String> {
+        let (left, right) = (x0.min(x1), x0.max(x1));
+        let (top, bottom) = (y0.min(y1), y0.max(y1));
         self.nodes.iter().filter(|node| {
-            node.visible && node.opacity > 0.0 && !self.is_locked(node) &&
-                node.x <= x1 && node.x + node.width >= x0 &&
-                node.y <= y1 && node.y + node.height >= y0
+            node.visible && node.opacity > 0.0 && !self.is_locked(node)
+                && node.intersects_rect(left, top, right, bottom)
         }).map(|node| node.id.clone()).collect()
     }
 
@@ -2901,6 +2938,19 @@ mod tests {
         let found = document.nodes_in_rect(0.0, 0.0, 100.0, 100.0);
         assert_eq!(found, vec![inside]);
         assert!(!found.contains(&outside));
+    }
+
+    #[test]
+    fn marquee_selection_uses_the_rotated_box_not_the_axis_aligned_one() {
+        let mut document = Document::new(200.0, 200.0);
+        // A 100x20 bar centred on (50, 50), rotated upright: it now spans
+        // x 40..60, y -40..60, exactly like hit_testing_respects_node_rotation.
+        let id = document.add(Node::rect(0.0, 0.0, 100.0, 20.0));
+        document.set_rotation(&id, 90.0).unwrap();
+        // A marquee far above the unrotated box still touches the rotated one.
+        assert_eq!(document.nodes_in_rect(40.0, -30.0, 60.0, -10.0), vec![id.clone()]);
+        // A marquee over a corner of the unrotated box misses the rotated one.
+        assert!(document.nodes_in_rect(0.0, 0.0, 20.0, 15.0).is_empty());
     }
 
     #[test]

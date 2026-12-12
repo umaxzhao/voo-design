@@ -14,7 +14,7 @@ cd native/gpui-editor && cargo test
 
 | 行为 | Web 依据 | 原生依据 | 状态 |
 | --- | --- | --- | --- |
-| 点选 / Shift 加选 / 框选 | `editor/move-gesture-start.js`、`editor_pointer_marquee.js` | `view.rs::on_mouse_down`、`click_selection`、`on_mouse_up` | 已覆盖；Alt+Cmd 命中栈轮换已加 |
+| 点选 / Shift 加选 / 框选 | `editor/move-gesture-start.js`、`editor_pointer_marquee.js`、`doc_ops_selection.js::nodeIntersectsMarquee` | `view.rs::on_mouse_down`、`click_selection`、`on_mouse_up`，`document.rs::nodes_in_rect` | 已覆盖：框选按旋转后的节点框判定；Alt+Cmd 命中栈轮换已加 |
 | 四角变换 | `editor_pointer_shapes.js`、`components/editor_resize_handles.jsx` | `view.rs::resize_box` + `Handle` | 已修：Shift 锁比例、Alt 中心缩放 |
 | 角点旋转 | Figma 手感（Web 由交互层处理） | `view.rs::rotation_zone`、`rotation_handle_at` | 已加四角旋转区；多选以整体选择框为中心旋转（`Document::rotate_selection`） |
 | 智能对齐 / 等距吸附 | `editor/scene_snapping.js`、`shape_snapping.js` | `document.rs::snap_move`、`snap_move_to_grid`、`SpacingGuide` | 边对齐、等距与 8px 网格（Cmd/Ctrl 关闭）已覆盖 |
@@ -32,6 +32,11 @@ cd native/gpui-editor && cargo test
 - 原生 `click_selection`：普通点击替换选择；再次点击已选图层保留整组选择
   （便于继续拖动）；Shift 切换单个图层；空白处普通按下清空，Shift 按下保留。
 - 测试：`view::tests::click_selection_matches_toggle_rules`。
+- 框选：`Document::nodes_in_rect` 把框选矩形映射回节点未旋转的局部空间再比框，
+  对应 Web `nodeIntersectsMarquee`（旋转/斜切时在局部坐标里判交）；矩形以外的角落
+  不再误选旋转图层，旋转图层露出的部分也不会漏选。
+- 测试：`document::tests::marquee_selection_uses_the_rotated_box_not_the_axis_aligned_one`、
+  `document::tests::nodes_in_rect_only_returns_intersecting_visible_nodes`。
 - 原生 `hit_test` 直接返回最上层叶子层，因此 Cmd/Ctrl 深层选择就是默认行为；
   Alt+Cmd 命中栈轮换见 §5。双击仍只进入文本编辑。
 
