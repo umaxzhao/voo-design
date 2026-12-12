@@ -1,5 +1,9 @@
 # Design editor interaction audit
 
+### 2026-12-13 · Community UI collection and brand preview
+
+Windows Web, base 8891adeb, gallery 09335fdd, community view 4588096a, image prompt b5e5b16f. Local evidence in Studio-Board flow-final.log (179 tests in 24 files), carousel-check.log. UI Design opens 351 examples and Bold & Graphic filters 94. The Apple preview is 856px wide at a 1680px viewport. The use action is visible in the header. Vision provider tests use a stub, with no live submission. Mobile touch, other engines, full brand detail coverage and desktop remain unverified.
+
 ### 2026-12-12 · Community, instance descendants and model controls
 
 Windows Web on c9eb3e4f with gallery a7aa950a, 3D controls 632f04ff and instance interactions 8c22d4e0. Local Studio-Board evidence in gallery-final.log (153 tests, 21 files), gallery-confirm.log (300 decoded WebPs across eight brand categories, six inspiration filters over 351 unique entries), model-before.log and model-after.log (rotation input widths 0/0/1 to 44/45/45 CSS pixels), drill.log (double-click, edit one of two navigation instances, reset). Earlier failures are retained in gallery-before.log and md-final.log. The contextual taskbar test now targets the existing quick action group and checks all four available image actions with its fixture.

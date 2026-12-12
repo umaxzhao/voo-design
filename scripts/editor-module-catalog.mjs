@@ -5,6 +5,9 @@ export const EDITOR_MODULES = [
     title: "Workspace and resources",
     paths: [
       "src/canvas/components/community_templates_view.jsx", "src/canvas/components/community_styles_gallery.jsx",
+      "src/canvas/components/community-image-prompt.js", "tests/unit/community_image_prompt.test.js",
+      "src/canvas/components/community_image_prompt.jsx",
+      "tests/unit/community_template_classification.test.js", "tests/unit/community_templates_and_new_project.test.jsx",
       "tests/unit/generation_intent.test.js", "tests/unit/community_styles_gallery.test.jsx", "tests/unit/signature-design-systems.test.js", "tests/unit/onboarding_guide.test.jsx",
       "src/app_title_bar.jsx", "src/welcome_settings.css", "src/canvas/components/welcome*", "src/canvas/components/welcome_dashboard/*",
       "src/canvas/components/editor*resources*", "src/canvas/components/editor_layers_assets*", "src/canvas/components/titlebar*",
@@ -29,6 +32,7 @@ export const EDITOR_MODULES = [
       "workspace.projects", "workspace.covers", "workspace.assets", "workspace.asset-batch-import", "workspace.templates", "workspace.settings-entry", "workspace.project-tabs",
       "workspace.touch-file-open", "workspace.file-actions-ready", "workspace.cold-start-new", "workspace.import-references",
       "workspace.community-brand-covers", "workspace.inspiration-categories",
+      "workspace.inspiration-prompts", "workspace.brand-carousel",
       "workspace.bitmap-import", "workspace.open-save-formats", "workspace.source-export-separation", "workspace.home-model-default",
     ],
     suites: [

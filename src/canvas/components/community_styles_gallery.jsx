@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
+import CommunityImagePrompt from "./community_image_prompt.jsx";
 import { COMMUNITY_STYLE_PRESETS } from "../editor/design_system_presets.js";
 import { loadStringersCardMd } from "../editor/stringers_card_loader.js";
 import { STRINGERS_APP_TYPES } from "../stringers_styles_index.js";
@@ -81,13 +82,28 @@ function ReferenceSet({ style, all = false }) {
   // The detail view shows one full-size preview at a time and fetches the
   // others only when the reader switches to them.
   const [activeShot, setActiveShot] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const touchStart = useRef(null);
   const [failedSrc, setFailedSrc] = useState(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     setActiveShot(0);
+    setPaused(false);
     setFailedSrc(null);
     setAttempt(0);
   }, [style.id]);
+  const carousel = all && style.id.startsWith("brand-") && style.previews.length > 1;
+  useEffect(() => {
+    if (!carousel || paused || hovered || failedSrc || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = setInterval(() => setActiveShot(index => (index + 1) % style.previews.length), 5500);
+    return () => clearInterval(timer);
+  }, [carousel, paused, hovered, failedSrc, style.previews.length]);
+  const chooseShot = index => {
+    setPaused(true);
+    setFailedSrc(null);
+    setActiveShot(index);
+  };
   // The editor ships three WebP sizes per brand. Full PNGs live on the website.
   if (!all && coverImageProps(style).srcSet) {
     return (
@@ -110,7 +126,15 @@ function ReferenceSet({ style, all = false }) {
   const visible = all ? [shots[current]] : shots;
   if (!visible.length || !visible[0]) return null;
   return (
-    <div data-testid="community-style-stage" className="flex flex-col gap-2">
+    <div data-testid="community-style-stage" className="flex min-w-0 flex-col gap-2"
+      onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
+      onTouchStart={event => { touchStart.current = event.touches[0]?.clientX; }}
+      onTouchEnd={event => {
+        const dx = event.changedTouches[0]?.clientX - touchStart.current;
+        if (all && touchStart.current != null && Math.abs(dx) > 48)
+          chooseShot(nextShotIndex(current, dx < 0 ? "ArrowRight" : "ArrowLeft", shots.length));
+        touchStart.current = null;
+      }}>
       {visible.map((shot) => (
         <figure key={shot.src} className="overflow-hidden rounded-2xl bg-neutral-900">
           <img
@@ -127,7 +151,7 @@ function ReferenceSet({ style, all = false }) {
                 setFailedSrc((current) => (current === shot.src ? current : shot.src));
               }
             }}
-            className="aspect-video w-full object-cover"
+            className={carousel ? "block aspect-video max-h-[55vh] w-full bg-neutral-950 object-contain" : "aspect-video w-full object-cover"}
           />
           {all && failedSrc === shot.src && (
             <div role="alert" className="flex items-center gap-2 px-2 py-1.5 text-[11px] text-neutral-400">
@@ -147,11 +171,12 @@ function ReferenceSet({ style, all = false }) {
               </button>
             </div>
           )}
-          {all && (
+          {all && shots.length === 1 && (
             <figcaption className="px-2 py-1 text-[10px] text-neutral-400">{shotLabel(shot.label)}</figcaption>
           )}
         </figure>
       ))}
+      {all && !carousel && <CommunityImagePrompt key={shots[current].src} src={shots[current].src} />}
       {all && shots.length > 1 && (
         <div
           role="group"
@@ -160,18 +185,19 @@ function ReferenceSet({ style, all = false }) {
             if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
             event.preventDefault();
             const next = nextShotIndex(current, event.key, shots.length);
-            setActiveShot(next);
+            chooseShot(next);
             event.currentTarget.querySelectorAll("button")[next]?.focus();
           }}
-          className="flex flex-wrap gap-1"
+          className="flex flex-wrap justify-center gap-1"
         >
           {shots.map((shot, index) => (
             <button
               key={shot.src}
               type="button"
               aria-pressed={index === current}
-              onClick={() => setActiveShot(index)}
-              className={`h-11 rounded-lg px-3 text-[11px] ${FOCUS_RING} transition-colors ${
+              onClick={() => chooseShot(index)}
+              onFocus={() => setPaused(true)}
+              className={`h-8 rounded-lg px-3 text-[11px] ${FOCUS_RING} transition-colors ${
                 index === current ? "bg-white/15 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"
               }`}
             >
@@ -325,18 +351,25 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
       }}
       aria-labelledby="style-dialog-title"
-      aria-modal="true"
       data-testid="community-style-dialog"
       onClick={(event) => { if (event.target === event.currentTarget) closeDialog(); }}
       className="m-auto w-[calc(100%-2rem)] max-w-4xl max-h-[86vh] overflow-y-auto overscroll-contain rounded-2xl bg-neutral-900 p-0 text-white shadow-panel backdrop:bg-black/75"
     >
-      <div className="flex items-center justify-between px-5 py-4">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex items-center gap-3 px-5 py-4">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <h2 id="style-dialog-title" className="truncate text-xs font-medium">{title}</h2>
           <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] text-neutral-300">
             {style.mode === "dark" ? t("designSystems.modeDark") : t("designSystems.modeLight")}
           </span>
         </div>
+        <button
+          type="button"
+          data-testid="use-design-style"
+          onClick={() => onUse(style)}
+          className="shrink-0 rounded-lg bg-white px-4 py-2 text-xs font-medium text-black transition-colors hover:bg-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 max-sm:min-h-11"
+        >
+          {t("welcome.community.useStyle")}
+        </button>
         <button
           type="button"
           autoFocus
@@ -347,9 +380,15 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
           <X size={16} strokeWidth={1.5} />
         </button>
       </div>
+      {style.id.startsWith("brand-") && (
+        <div className="px-5 pb-4" data-testid="community-brand-carousel">
+          <PhoneStage style={style} tall shots />
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-5 px-5 pb-5 md:grid-cols-[260px_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
-          <PhoneStage style={style} tall shots />
+          {!style.id.startsWith("brand-") && <PhoneStage style={style} tall shots />}
+          {!style.previews?.length && style.coverImage && <CommunityImagePrompt key={style.id} src={style.coverImage} />}
           <div className="flex flex-wrap items-center gap-1.5">
             {colors.map((hex, i) => (
               <span
@@ -401,16 +440,6 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
               {loadingPrompt && !promptText ? t("common.loading") : promptText}
             </pre>
           </div>
-          <div className="flex items-center justify-end gap-3 pt-1">
-            <button
-              type="button"
-              data-testid="use-design-style"
-              onClick={() => onUse(style)}
-              className="shrink-0 rounded-lg bg-white px-4 py-2 text-xs font-medium text-black transition-colors hover:bg-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 max-sm:min-h-11"
-            >
-              {t("welcome.community.useStyle")}
-            </button>
-          </div>
         </div>
       </div>
     </dialog>
@@ -429,7 +458,7 @@ export default function CommunityStylesGallery({
   const inspiration = collection === "inspiration";
   const presets = collections[collection];
   const [localCategory, setCategory] = useState("all");
-  const category = inspiration ? inspirationCategory : localCategory;
+  const category = inspiration && inspirationCategory !== "all" ? inspirationCategory : localCategory;
   const [mode, setMode] = useState("all");
   const [kind, setKind] = useState(() => collection === "all" ? readCommunityStyleKind(globalThis.location?.search) : "all");
   const [sort, setSort] = useState(() => readCommunityStyleSort(globalThis.location?.search));
@@ -629,7 +658,7 @@ export default function CommunityStylesGallery({
         ) : null}
       </div>}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {!inspiration && <div className="flex flex-wrap gap-1" role="group" aria-label={t("welcome.community.categories")}>
+        <div className="flex flex-wrap gap-1" role="group" aria-label={t("welcome.community.categories")}>
           <button
             type="button"
             aria-pressed={category === "all"}
@@ -639,7 +668,7 @@ export default function CommunityStylesGallery({
           >
             {t("welcome.community.all")}
           </button>
-          {collection === "all" && STRINGERS_APP_TYPES.map((item) => (
+          {collection !== "brands" && STRINGERS_APP_TYPES.map((item) => (
             <button
               key={item.slug}
               type="button"
@@ -651,7 +680,7 @@ export default function CommunityStylesGallery({
               {locale === "zh" ? item.zh : item.en}
             </button>
           ))}
-          {STRINGERS_BRAND_TYPES.map((item) => (
+          {!inspiration && STRINGERS_BRAND_TYPES.map((item) => (
             <button
               key={item.slug}
               type="button"
@@ -663,7 +692,7 @@ export default function CommunityStylesGallery({
               {locale === "zh" ? item.zh : item.en}
             </button>
           ))}
-        </div>}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <div
             className="flex items-center gap-1 rounded-xl bg-white/[0.04] p-0.5"

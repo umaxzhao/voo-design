@@ -5,6 +5,12 @@ import {
 } from "../../src/canvas/components/community_templates_view.jsx";
 
 describe("community template classification", () => {
+  it("includes image prompts in inspiration while retaining text-only prompts separately", () => {
+    const items = [{ id: "photo", kind: "prompt", preview: "a.webp", body: "studio light" },
+      { id: "text", kind: "prompt", body: "haiku" }];
+    expect(onlineTemplatesForTab("templates", items)).toEqual([items[0]]);
+    expect(onlineTemplatesForTab("prompts", items)).toEqual([items[1]]);
+  });
   it("keeps API inspiration images in the design feed", () => {
     // Shape returned by /api/v1/templates: no kind/type, but mediaType image.
     expect(

@@ -246,8 +246,10 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(iTemplates).toBeGreaterThan(-1);
     expect(iStyles).toBeGreaterThan(iTemplates);
     expect(iSkills).toBeGreaterThan(iStyles);
-    expect(iPrompts).toBeGreaterThan(iSkills);
-    expect(iDiscussions).toBeGreaterThan(iPrompts);
+    expect(iPrompts).toBe(-1);
+    expect(iDiscussions).toBeGreaterThan(iSkills);
+    expect(html).toContain('data-testid="community-ui-inspiration"');
+    expect(html).not.toContain('data-testid="community-styles-gallery"');
     expect(html).toContain(">设计风格<");
     expect(html).not.toMatch(/设计风格\s*\(\d+\)/);
     expect(html).toContain(">讨论<");

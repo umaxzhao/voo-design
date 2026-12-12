@@ -42,7 +42,7 @@ import {
 } from "./community_posts.js";
 import CommunityPostComposer from "./community_post_composer.jsx";
 import CommunityStylesGallery from "./community_styles_gallery.jsx";
-import { STRINGERS_APP_TYPES } from "../stringers_styles_index.js";
+import CommunityImagePrompt from "./community_image_prompt.jsx";
 import CommunityDiscussionsBbs from "./community_discussions_bbs.jsx";
 import { debounce, SEARCH_DEBOUNCE_MS } from "../community_search.js";
 import { resolveTheSvgUrl, TheSvgIcon } from "./thesvg_icon.jsx";
@@ -222,7 +222,7 @@ function TemplateDialog({
   const isSkill = template.kind === COMMUNITY_POST_KIND.SKILL || Boolean(template.skillContent);
   const textContent = isSkill
     ? String(template.skillContent || "")
-    : String(localized(template.body, locale) || "");
+    : String(localized(template.prompt, locale) || localized(template.body, locale) || "");
   const author = resolveAuthorInfo(template, t("welcome.community.commentAuthorFallback"));
   const likeLabel = formatLikeCount(template.stats?.likes, liked);
 
@@ -275,6 +275,7 @@ function TemplateDialog({
               <TemplatePreview template={template} natural />
             </div>
           ) : null}
+          {!isSkill && template.preview && <CommunityImagePrompt key={template.id} src={template.preview} />}
           {textContent ? (
             <div className={template.preview ? "mt-4 rounded-xl bg-neutral-900 p-4" : "rounded-xl bg-neutral-900 p-4"}>
               <div className="mb-2 flex items-center justify-between gap-2">
@@ -500,6 +501,7 @@ export function isDesignTemplate(template) {
     Boolean(template?.document) ||
     template?.kind === COMMUNITY_POST_KIND.DESIGN ||
     template?.type === COMMUNITY_POST_KIND.DESIGN ||
+    Boolean(template?.preview && template?.mediaType !== "video") ||
     template?.mediaType === "image"
   );
 }
@@ -540,7 +542,6 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
   const [installedSkillIds, setInstalledSkillIds] = useState(() => getInstalledSkillIds());
   const [commentsByTemplate, setCommentsByTemplate] = useState(() => loadAllTemplateComments());
   const [onlineTemplates, setOnlineTemplates] = useState([]);
-  const [onlineCategories, setOnlineCategories] = useState([]);
   const [onlineLoadState, setOnlineLoadState] = useState(() => (IS_BROWSER_ENV ? "loading" : "ready"));
   const [onlineReload, setOnlineReload] = useState(0);
 
@@ -551,21 +552,16 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
 
   const onlineDesignTemplates = onlineTemplatesForTab("templates", onlineTemplates);
   const onlinePromptTemplates = onlineTemplatesForTab("prompts", onlineTemplates);
-  const isPromptMode = viewMode === "prompts";
+  const isPromptMode = viewMode === "templates" && selectedCategory === "text-prompts";
   const isSkillMode = viewMode === "skills";
   const inInspiration = viewMode === "templates";
-  const styleCategory = inInspiration && STRINGERS_APP_TYPES.some(item => item.slug === selectedCategory);
-  const showInspiration = styleCategory || (inInspiration && selectedCategory === "all" && sortBy !== "saved");
+  const showInspiration = inInspiration && selectedCategory === "ui-design";
+  const textPrompts = [...userPromptPosts.filter(item => !isDesignTemplate(item)), ...onlinePromptTemplates];
   const templates = isSkillMode
     ? [...userSkillPosts, ...BUILTIN_COMMUNITY_SKILLS]
-    : isPromptMode
-      ? [...userPromptPosts, ...onlinePromptTemplates]
-      : [...userDesignPosts, ...COMMUNITY_TEMPLATES, ...onlineDesignTemplates];
-  const categories = isSkillMode
-    ? []
-    : isPromptMode
-      ? onlineCategories
-      : COMMUNITY_CATEGORIES;
+    : isPromptMode ? textPrompts
+    : [...userDesignPosts, ...userPromptPosts.filter(isDesignTemplate), ...COMMUNITY_TEMPLATES, ...onlineDesignTemplates];
+  const categories = isSkillMode ? [] : COMMUNITY_CATEGORIES;
   const loadState = isPromptMode && userPromptPosts.length === 0 ? onlineLoadState : "ready";
 
   const switchMode = (mode) => {
@@ -607,7 +603,8 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
     if (created.kind === COMMUNITY_POST_KIND.SKILL) {
       switchMode("skills");
     } else if (created.kind === COMMUNITY_POST_KIND.PROMPT) {
-      switchMode("prompts");
+      switchMode("templates");
+      if (!isDesignTemplate(created)) setSelectedCategory("text-prompts");
     } else if (created.kind === COMMUNITY_POST_KIND.DISCUSSION) {
       switchMode("discussions");
     } else {
@@ -636,10 +633,9 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
           data.templates.filter(
             (template) =>
               template?.id &&
-              (template.body || template.document || template.kind === "design" || template.type === "design"),
+              (template.body || template.prompt || template.preview || template.document || template.kind === "design" || template.type === "design"),
           ),
         );
-        setOnlineCategories(data.categories);
         setOnlineLoadState("ready");
       })
       .catch((error) => {
@@ -668,7 +664,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
       if (sortBy === "saved" && !savedByPost[template.id]) return false;
       const cat = template.category || template.categories;
       const matchCat =
-        selectedCategory === "all" ||
+        isPromptMode || selectedCategory === "all" ||
         (Array.isArray(cat) ? cat.includes(selectedCategory) : cat === selectedCategory);
       const catLabels = Array.isArray(cat) ? cat.map(categoryLabel) : [categoryLabel(cat || "")];
       const authorName = resolveAuthorInfo(template, "").name;
@@ -679,6 +675,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
             title(template),
             localized(template.description, locale),
             localized(template.body, locale),
+            localized(template.prompt, locale),
             template.skillContent,
             authorName,
             ...(template.tags || []),
@@ -717,7 +714,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
   const initialComposerKind =
     viewMode === "skills"
       ? COMMUNITY_POST_KIND.SKILL
-      : viewMode === "prompts"
+      : isPromptMode
         ? COMMUNITY_POST_KIND.PROMPT
         : viewMode === "discussions"
           ? COMMUNITY_POST_KIND.DISCUSSION
@@ -756,15 +753,6 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
               className={`rounded-lg px-3 py-1 text-xs transition-colors ${viewMode === "skills" ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}
             >
               {t("welcome.community.tabSkills")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={viewMode === "prompts"}
-              data-testid="community-tab-prompts"
-              onClick={() => switchMode("prompts")}
-              className={`rounded-lg px-3 py-1 text-xs transition-colors ${viewMode === "prompts" ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}
-            >
-              {t("welcome.community.tabPrompts")}
             </button>
             <button
               type="button"
@@ -937,19 +925,22 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                     {category.id === "all" ? t("welcome.community.all") : (category.label ? t(category.label) : categoryLabel(category.id))}
                   </button>
                 ))}
-                {inInspiration && STRINGERS_APP_TYPES.map(item => (
-                  <button key={item.slug} type="button" aria-pressed={selectedCategory === item.slug}
-                    data-testid={`community-style-cat-${item.slug}`}
-                    onClick={() => setSelectedCategory(item.slug)}
-                    className={`rounded-lg px-3 py-1.5 text-xs transition-colors ${selectedCategory === item.slug ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}>
-                    {locale === "zh" ? item.zh : item.en}
+                {inInspiration && [
+                  { id: "ui-design", test: "community-ui-inspiration", name: locale === "zh" ? "UI 设计" : "UI Design" },
+                  ...(textPrompts.length ? [{ id: "text-prompts", test: "community-text-prompts", name: locale === "zh" ? "文字提示词" : "Text prompts" }] : []),
+                ].map(item => (
+                  <button key={item.id} type="button" aria-pressed={selectedCategory === item.id}
+                    data-testid={item.test}
+                    onClick={() => setSelectedCategory(item.id)}
+                    className={`rounded-lg px-3 py-1.5 text-xs transition-colors ${selectedCategory === item.id ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}>
+                    {item.name}
                   </button>
                 ))}
               </div>
             ) : <div />}
 
             {/* Instagram-style feed sort: Popular / Newest / Saved */}
-            {!styleCategory && <div className="flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5" role="group">
+            {!showInspiration && <div className="flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5" role="group">
               {[
                 { id: "popular", labelKey: "welcome.community.sortPopular" },
                 { id: "newest", labelKey: "welcome.community.sortNewest" },
@@ -973,7 +964,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
             </div>}
           </div>
 
-          {styleCategory ? null : loadState === "loading" ? (
+          {showInspiration ? null : loadState === "loading" ? (
             <div
               role="status"
               aria-label={t("welcome.community.loading")}
@@ -1155,7 +1146,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                 );
               })}
             </div>
-          ) : showInspiration ? null : (
+          ) : (
             <div className="py-20 text-center">
               <p role="status" className="text-xs text-neutral-400">{t("welcome.community.empty")}</p>
               <button type="button" onClick={() => { clearSearch(); setSelectedCategory("all"); setSortBy("popular"); }}
@@ -1163,9 +1154,8 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
             </div>
           )}
           {showInspiration && (
-            <CommunityStylesGallery collection="inspiration" inspirationCategory={selectedCategory}
-              hideEmpty={!styleCategory && filteredTemplates.length > 0} searchQuery={searchQuery}
-              onClearSearch={() => { clearSearch(); setSelectedCategory("all"); }}
+            <CommunityStylesGallery collection="inspiration" searchQuery={searchQuery}
+              onClearSearch={clearSearch}
               onSelectDesignStyle={onSelectDesignStyle} />
           )}
           {activeModalTemplate && (
