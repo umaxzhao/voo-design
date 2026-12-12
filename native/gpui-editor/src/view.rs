@@ -3320,7 +3320,8 @@ impl EditorView {
                     else { paint(window); }
                 }
                 "ellipse" => {
-                    let mut paint = |window: &mut Window| paint_ellipse(&mut self.ellipses, window, node_bounds,
+                    let cost = self.window_bench.as_mut().and_then(|bench| bench.costs.last_mut());
+                    let paint = |window: &mut Window| paint_ellipse(&mut self.ellipses, cost, window, node_bounds,
                         with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), node.opacity), rotation,
                         path_stroke(node, self.zoom).map(|(stroke, width)| (with_opacity(stroke, node.opacity), width)));
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
@@ -4594,24 +4595,34 @@ struct EllipseCache(HashMap<[u32; 5], gpui::Path<Pixels>>);
 impl EllipseCache {
     // Store only modest fills. Exact screen coordinates include the camera and
     // stage offset. GPUI applies the current colour and content mask at paint.
-    fn fill(&mut self, bounds: Bounds<Pixels>, rotation: f32) -> Option<gpui::Path<Pixels>> {
+    fn fill(&mut self, bounds: Bounds<Pixels>, rotation: f32, cost: Option<&mut FrameCosts>) -> Option<gpui::Path<Pixels>> {
         let [x, y, w, h] = [bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height]
             .map(f32::from);
         let key = [x, y, w, h, rotation].map(f32::to_bits);
-        if let Some(path) = self.0.get(&key) { return Some(path.clone()); }
+        if let Some(path) = self.0.get(&key) {
+            if let Some(cost) = cost { cost.hits += 1; }
+            return Some(path.clone());
+        }
         let (path, _) = ellipse_paths(bounds, rotation, None);
         let path = path?;
         if w <= 512.0 && h <= 512.0 {
-            if self.0.len() >= 512 { self.0.clear(); }
+            if self.0.len() >= 512 {
+                let started = cost.as_ref().map(|_| std::time::Instant::now());
+                self.0.clear();
+                if let (Some(start), Some(cost)) = (started, cost) {
+                    cost.clears += 1;
+                    cost.clear_ns += start.elapsed().as_nanos() as u64;
+                }
+            }
             self.0.insert(key, path.clone());
         }
         Some(path)
     }
 }
 
-fn paint_ellipse(cache: &mut EllipseCache, window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, rotation: f32, stroke: Option<(Rgba, f32)>) {
+fn paint_ellipse(cache: &mut EllipseCache, cost: Option<&mut FrameCosts>, window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, rotation: f32, stroke: Option<(Rgba, f32)>) {
     let Some((stroke_color, width)) = stroke else {
-        if let Some(path) = cache.fill(bounds, rotation) { window.paint_path(path, color); }
+        if let Some(path) = cache.fill(bounds, rotation, cost) { window.paint_path(path, color); }
         return;
     };
     let (fill, outline) = ellipse_paths(bounds, rotation, Some(width));
@@ -8956,16 +8967,16 @@ mod tests {
             // GPUI keeps vertices private. Debug includes bounds and vertices.
             let fresh = ellipse_paths(b, angle, None).0.unwrap();
             for _ in 0..2 {
-                let cached = cache.fill(b, angle).unwrap();
+                let cached = cache.fill(b, angle, None).unwrap();
                 assert_eq!(format!("{fresh:?}"), format!("{cached:?}"));
             }
         }
         assert_eq!(cache.0.len(), 4);
         assert!(ellipse_paths(bounds(0.0, 36.0), 30.0, Some(2.0)).1.is_some());
-        cache.fill(bounds(0.0, 800.0), 0.0).unwrap();
+        cache.fill(bounds(0.0, 800.0), 0.0, None).unwrap();
         assert_eq!(cache.0.len(), 4);
         for i in 0..600 {
-            cache.fill(bounds(i as f32, 40.0), 0.0).unwrap();
+            cache.fill(bounds(i as f32, 40.0), 0.0, None).unwrap();
             assert!(cache.0.len() <= 512);
         }
     }
