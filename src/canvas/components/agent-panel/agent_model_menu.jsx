@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { openAgentModelSettings } from "./model-settings.js";
 import PropTypes from "prop-types";
 import { Check } from "lucide-react";
-import { closeMenuOnEscape, closeMenuOnTab } from "../editor_menu_navigation.js";
+import { closeMenuOnEscape, closeMenuOnTab, moveEditorMenuFocus } from "../editor_menu_navigation.js";
 import { ProviderLogo } from "../provider_icons.jsx";
 import { useI18n } from "../../use_i18n.js";
 import { getModelDisplayParts } from "./model_catalog.js";
@@ -68,20 +68,7 @@ export default function AgentModelMenu({
   const onKeyDown = (event) => {
     if (closeMenuOnTab(event, { onClose, returnFocusTo: triggerRef.current })) return;
     if (closeMenuOnEscape(event, { onClose, returnFocusTo: triggerRef.current })) return;
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    event.preventDefault();
-    const options = [
-      ...menuRef.current.querySelectorAll('[role="menuitemradio"], [role="menuitem"]'),
-    ];
-    const index = options.indexOf(document.activeElement);
-    const next =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? options.length - 1
-          : (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) %
-            options.length;
-    options[next]?.focus();
+    moveEditorMenuFocus(event, menuRef.current);
   };
 
   return (
