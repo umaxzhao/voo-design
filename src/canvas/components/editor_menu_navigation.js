@@ -7,7 +7,10 @@ export function moveEditorMenuFocus(event, menu, selector = '[role^="menuitem"]:
   event.preventDefault();
   event.stopPropagation();
   const current = items.indexOf(menu.ownerDocument.activeElement);
+  // Nothing focused in the menu (focus was lost or sat on a filtered entry):
+  // ↓ enters at the top, ↑ at the bottom.
   const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+    : current < 0 ? (event.key === "ArrowDown" ? 0 : items.length - 1)
     : (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
   items[next].focus();
   return true;

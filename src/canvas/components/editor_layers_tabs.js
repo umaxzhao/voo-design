@@ -19,6 +19,10 @@ export function handleLayersTabKeyDown(
   event,
   { activeTab, onSelect, tabs = LAYERS_PANEL_TABS } = {},
 ) {
+  // Modified chords are not tab navigation: ⌘/Ctrl+Arrow belongs to the
+  // editor stage and Alt+Arrow keeps its browser meaning, matching the
+  // layers tree's modifier split.
+  if (event?.metaKey || event?.ctrlKey || event?.altKey) return false;
   const next = layersTabForKey(activeTab, event?.key, tabs);
   if (!next) return false;
   event.preventDefault();

@@ -166,6 +166,7 @@ export function handleTreeNavigationKeyDown({
   metaKey = false,
   ctrlKey = false,
   altKey = false,
+  isComposing = false,
   items = [],
   pageSize = 10,
   currentFocusedKey = null,
@@ -176,6 +177,12 @@ export function handleTreeNavigationKeyDown({
   callbacks = {},
 }) {
   if (items.length === 0)
+    return { handled: false, nextFocusedKey: currentFocusedKey };
+
+  // An IME composition owns its keys: Enter confirms a candidate and Escape
+  // cancels the composition, so neither may rename, unwind, or move focus
+  // here. The wiring passes isComposingEvent(event), like the rename field.
+  if (isComposing)
     return { handled: false, nextFocusedKey: currentFocusedKey };
 
   const currentIndex = items.findIndex(
@@ -203,8 +210,14 @@ export function handleTreeNavigationKeyDown({
   if (key === "Escape") {
     // Escape unwinds a range/multi-selection back to the focused row, the
     // same one-step undo Figma applies in the layer tree. A single selection
-    // is left alone; the editor's own Escape stage handles canvas gestures.
-    if (selectionCount > 1 && currentItem && callbacks.onSelectExactly) {
+    // stage handles canvas gestures. Only a layer row can be collapsed
+    // onto: a canvas parent or the background row has no layer id, and
+    // passing that missing id through selected a phantom id instead.
+    if (
+      selectionCount > 1 &&
+      currentItem?.layerId != null &&
+      callbacks.onSelectExactly
+    ) {
       callbacks.onSelectExactly([currentItem.layerId]);
       return { handled: true, nextFocusedKey: currentItem.key };
     }
@@ -310,6 +323,11 @@ export function handleTreeNavigationKeyDown({
   }
 
   if (key === "ArrowRight") {
+    // ⌘/Ctrl+←→ belong to the editor shortcut stage, exactly like ⌘/Ctrl+↑↓:
+    // the stage nudges the artwork for the modified chord, so the tree must
+    // not also expand or descend for the same keydown.
+    if (metaKey || ctrlKey)
+      return { handled: false, nextFocusedKey: currentFocusedKey };
     if (!currentItem)
       return { handled: false, nextFocusedKey: currentFocusedKey };
 
@@ -357,6 +375,8 @@ export function handleTreeNavigationKeyDown({
   }
 
   if (key === "ArrowLeft") {
+    if (metaKey || ctrlKey)
+      return { handled: false, nextFocusedKey: currentFocusedKey };
     if (!currentItem)
       return { handled: false, nextFocusedKey: currentFocusedKey };
 

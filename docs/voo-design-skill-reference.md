@@ -6,7 +6,7 @@ house aesthetic prompt injected into every agent turn (see `formatEnabledSkillsP
 
 ## Current size
 
-11,690 bytes / 134 lines (v4.6). The per-turn prompt (VOO Design + up to 3 selected skills)
+11,810 bytes / 134 lines (v4.6). The per-turn prompt (VOO Design + up to 3 selected skills)
 is about 14 KB in the default install.
 
 ## Section bytes
@@ -14,18 +14,21 @@ is about 14 KB in the default install.
 | Section | Bytes |
 |---|---:|
 | `# VOO Design Skill v4.6` | 25 |
-| 0. Read the brief | 1,515 |
-| 0.5 Clarify, or assume out loud | 971 |
-| 1. Fonts and colors: only what exists | 790 |
+| 0. Read the brief | 1,558 |
+| 0.5 Clarify, or assume out loud | 972 |
+| 1. Fonts and colors: only what exists | 792 |
 | 2. One art direction, then obey it | 161 |
-| 3. Reference → decompose → assign a medium | 1,570 |
-| 4. Compose in layers, not framed photos | 1,477 |
-| 5. Frame safety (the #1 failure) | 1,013 |
+| 3. Reference → decompose → assign a medium | 1,582 |
+| 4. Compose in layers, not framed photos | 1,489 |
+| 5. Frame safety (the #1 failure) | 1,017 |
 | 6. Skeleton rules | 795 |
-| 7. Format playbooks | 1,400 |
-| 8. Signature moves (pick 2–3, rotate) | 790 |
-| 9. Copy | 418 |
-| 10. Self-audit before answering | 766 |
+| 7. Format playbooks | 1,422 |
+| 8. Signature moves (pick 2–3, rotate) | 802 |
+| 9. Copy | 420 |
+| 10. Self-audit before answering | 775 |
+
+Each row counts UTF-8 bytes including the section's trailing newline, so the rows sum to
+the 11,810-byte total.
 
 ## Redundancy notes
 
@@ -44,22 +47,25 @@ Candidates and measured outcome, using `tests/unit/canvas_agent_local_context.te
 | Section 10 self-audit + HTML example + compressed sections 7–8 | 10,067 B | fails (`seenLengths[2] < seenLengths[1]`, both 12135) |
 | HTML skeleton example only | 11,287 B | fails |
 
+The candidate sizes were recorded as JavaScript string lengths before the byte fix; they are
+indicative sizes of the trimmed variants, not UTF-8 byte counts of the shipped skill.
+
 The test is prompt-size sensitive: once the pruned base shrinks below a boundary, the retry
 produces an identical prompt length. Any removal from the skill moves that boundary, so
 shortening the skill is not safe under this check, regardless of how small the removed text is.
 
 A same-prompt A/B on the local Qwen 4 model (2 styles, full vs 10,067 B) showed no visible
 quality collapse, but two samples cannot prove no degradation, and the regression test is
-the binding criterion. The content therefore stays inline at 11,690 B.
+the binding criterion. The content therefore stays inline at 11,810 B.
 
 ## Decision: how to reach the 9-10KB target
 
-The context is 11,690 B against a 9-10 KiB target (9,216-10,240 B), i.e. 1,450 B over the
+The context is 11,810 B against a 9-10 KiB target (9,216-10,240 B), i.e. 1,570 B over the
 upper bound. Three options, with their cost and evidence:
 
 | Option | Size | Cost | Evidence |
 |---|---:|---|---|
-| A. Keep 11,690 B | 11,690 B | Stays over target by 1,450 B; no functional risk. | Full suite green apart from unrelated upstream failures; no prompt change. |
+| A. Keep 11,810 B | 11,810 B | Stays over target by 1,570 B; no functional risk. | Full suite green apart from unrelated upstream failures; no prompt change. |
 | B. Externalise part of the content | 10,067 B candidate | The model no longer sees the removed guidance at generation time (docs are not injected). Every removal, even the 416 B HTML example, breaks the local-context regression. | Trim to 10,067 B: `canvas_agent_local_context` fails with `expected 12135 to be less than 12135`. Remove only the HTML example (11,287 B): same failure. Exact line duplication against docs/other skills: 0. |
 | C. Accept the regression for a smaller context | 10,067 B (or less) | `trimMessagesForLocalContext` retry no longer shrinks an overflowing prompt; the test must be updated or the behaviour fixed. | A/B on Qwen 4, 2 styles, full vs 10,067 B: no visible quality collapse, but 2 samples cannot prove no degradation. |
 
@@ -79,7 +85,7 @@ run (state in `node_modules/.cache/skills-check-last.json`, override with `SKILL
 | Field | Meaning |
 |---|---|
 | `ok` | `true` when every check passed |
-| `context.houseSkillBytes` | `VOO_DESIGN_SKILL_CONTENT` length in bytes |
+| `context.houseSkillBytes` | `VOO_DESIGN_SKILL_CONTENT` UTF-8 byte length (not JavaScript string length) |
 | `context.houseSkillLines` | Line count of the house skill |
 | `context.targetMin` / `targetMax` | 9-10 KiB bounds (9,216 / 10,240 bytes) |
 | `context.deltaToTarget` | Bytes over the upper bound (positive) or under the lower bound (negative); `0` inside |
