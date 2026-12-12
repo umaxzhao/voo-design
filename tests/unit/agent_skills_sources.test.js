@@ -1379,6 +1379,14 @@ describe("exportSkillFileName", () => {
     expect(exportSkillFileName({ id: "x", name: "Same" }, list)).toBe("same-3.md");
   });
 
+  it("distinguishes skills without IDs by reference when their export names collide", () => {
+    const list = [{ name: "Swiss Grid" }, { name: "swiss-grid!" }];
+    expect(exportSkillFileName(list[0], list)).toBe("swiss-grid-1.md");
+    expect(exportSkillFileName(list[1], list)).toBe("swiss-grid-2.md");
+    expect(exportSkillFileName({ name: "Swiss Grid" }, list)).toBe("swiss-grid-3.md");
+    expect(exportSkillFileName(list[1], [list[0]])).toBe("swiss-grid-2.md");
+  });
+
   it("reserves the only matching row's file when exporting a skill outside the list", () => {
     const list = [{ id: "a", name: "Swiss Grid" }];
     expect(exportSkillFileName(list[0], list)).toBe("swiss-grid.md");
