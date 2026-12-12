@@ -20,7 +20,7 @@ cd native/gpui-editor && cargo test
 | 智能对齐 / 等距吸附 | `editor/scene_snapping.js`、`shape_snapping.js` | `document.rs::snap_move`、`snap_move_to_grid`、`SpacingGuide` | 边对齐、等距与 8px 网格（Cmd/Ctrl 关闭）已覆盖 |
 | Alt 测量 | `editor/alt_distance_guides.js` | `document.rs::measure_gaps`、`view.rs::alt_measures`、`hover_measure` | 已覆盖：拖拽与 Alt 悬停测量 |
 | 深层选择 / 进组 | `move-gesture-start.js`（meta/ctrl）、`editor_pointer_events.js`（双击进组）、`frame-selection-unit.js` | `document.rs::hit_test`、`hit_stack`、`view.rs::cycle_hit_stack` | 已覆盖（原生选择单元是叶子层，见 §5） |
-| Auto Layout | `editor/scene_auto_layout.js`、`auto-layout-reflow.js` | `document.rs::reflow` + `--frame` | 核心流式/包裹/填充有单测；交互式改尺寸未验 |
+| Auto Layout | `editor/scene_auto_layout.js`、`auto-layout-reflow.js` | `document.rs::reflow`、`resize_subtree` + `--frame` | 核心流式/包裹/填充有单测；改尺寸已固定轴向并重排 |
 | 锁定 / 位置锁定 | `content_constraints.js`、`doc_ops_move.js`、`doc_ops_nodes.js` | `document.rs::is_locked`、`refuse_locked`、`set_locked`，`view.rs` 图层锁按钮 | 已覆盖：命中、框选、移动、缩放、旋转、对齐、删除、复制、排序受锁保护 |
 | 撤销重做 | Web 历史栈 | `document.rs::History`（上限 200） | 已覆盖 |
 | 保存重开 | — | `voo.rs::Project::open/save`、CLI `--history` | 已覆盖 |
@@ -95,7 +95,11 @@ cd native/gpui-editor && cargo test
 - 原生 `Document::reflow` 已有流式堆叠、gap/padding、主轴 fill 分配、
   cross 轴居中/拉伸、hug、wrap 等单测（`reflow_*`、`committing_an_edit_reflows_auto_layout`）。
 - `--frame` CLI 可设置 `direction/gap/padding/justifyContent/alignItems/wrap/widthMode/heightMode`。
-- 未验证：拖动 frame 手柄时 hug/fixed 的交互反馈，以及文本变化后的重新 hug。
+- 改尺寸：`resize_subtree` 对 Auto Layout frame 不再缩放子树，而是写入新的
+  x/y/width/height，把 `widthMode`/`heightMode` 固定为 `fixed` 后立即 `reflow`，
+  对应 Figma 拖动手柄时 hug 轴转为固定。手柄拖拽与 W/H 属性输入共用该路径。
+- 测试：`document::tests::resizing_an_auto_layout_frame_pins_its_axes_and_leaves_children_alone`。
+- 未验证：文本内容变化后的重新 hug。
 
 ### 7. 撤销重做
 

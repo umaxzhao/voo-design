@@ -1419,8 +1419,25 @@ impl Document {
         }
         let scale_x = width / old_width;
         let scale_y = height / old_height;
+        let auto_layout = target.is_frame && target.extra.contains_key("autoLayout");
         let ids = self.subtree_ids(&HashSet::from([root.to_owned()]));
         self.refuse_locked(&ids, true)?;
+        if auto_layout {
+            // An Auto Layout frame owns its children's geometry: resizing the
+            // frame pins its axes and reflows them instead of scaling them.
+            if let Some(node) = self.nodes.iter_mut().find(|node| node.id == root) {
+                node.x = x;
+                node.y = y;
+                node.width = width;
+                node.height = height;
+                if let Some(layout) = node.extra.get_mut("autoLayout").and_then(Value::as_object_mut) {
+                    layout.insert("widthMode".into(), Value::from("fixed"));
+                    layout.insert("heightMode".into(), Value::from("fixed"));
+                }
+            }
+            self.reflow();
+            return Ok(());
+        }
         for node in &mut self.nodes {
             if !ids.contains(&node.id) { continue; }
             node.x = x + (node.x - old_x) * scale_x;
@@ -3392,6 +3409,36 @@ mod tests {
         let node = document.nodes.iter().find(|node| node.id == frame_id).unwrap();
         assert_eq!(node.width, 40.0 + 4.0 + 30.0 + 7.0 + 3.0);
         assert_eq!(node.height, 25.0 + 2.0 + 5.0);
+    }
+
+    #[test]
+    fn resizing_an_auto_layout_frame_pins_its_axes_and_leaves_children_alone() {
+        let mut document = Document::new(500.0, 400.0);
+        let mut frame = Node::frame(10.0, 10.0, 200.0, 100.0);
+        frame.extra.insert("autoLayout".into(), serde_json::json!({
+            "direction": "horizontal", "gap": 0, "padding": 0,
+            "widthMode": "hug", "heightMode": "hug"
+        }));
+        let frame_id = document.add(frame);
+        let child = document.add_to(Node::rect(0.0, 0.0, 50.0, 40.0), &frame_id).unwrap();
+        document.reflow();
+        let size = |document: &Document, id: &str| {
+            let node = document.nodes.iter().find(|node| node.id == id).unwrap();
+            (node.width, node.height)
+        };
+        assert_eq!(size(&document, &frame_id), (50.0, 40.0));
+
+        document.resize_subtree(&frame_id, 10.0, 10.0, 180.0, 90.0).unwrap();
+        document.reflow();
+
+        assert_eq!(size(&document, &frame_id), (180.0, 90.0));
+        assert_eq!(size(&document, &child), (50.0, 40.0));
+        let child_node = document.nodes.iter().find(|node| node.id == child).unwrap();
+        assert_eq!((child_node.x, child_node.y), (10.0, 10.0));
+        let layout = document.nodes.iter().find(|node| node.id == frame_id).unwrap()
+            .extra["autoLayout"].as_object().unwrap().clone();
+        assert_eq!(layout["widthMode"], "fixed");
+        assert_eq!(layout["heightMode"], "fixed");
     }
 
     #[test]
