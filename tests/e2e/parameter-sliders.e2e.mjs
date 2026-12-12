@@ -79,6 +79,21 @@ await withEditorBrowser(async ({ page, tool }) => {
   await mobileNumber.press("Enter");
   await waitOpacity(37);
   await page.waitForFunction(() => document.querySelector('[data-testid="mobile-edit-properties"] input[type=range]').value === "37");
+  // Reopening the sheet must show the committed value, not a stale snapshot.
+  await page.keyboard.press("Escape");
+  await page.getByTestId("mobile-tools-toggle").click({ timeout: 5000 });
+  await mobileRange.waitFor({ timeout: 5000 });
+  assert.equal(await mobileRange.inputValue(), "37", "reopened mobile sheet keeps the committed opacity");
+  assert.equal(await mobileNumber.inputValue(), "37", "reopened mobile sheet keeps the numeric field in sync");
+  // The sheet's fill swatch must still open the full gradient editor at 390px.
+  await mobile.getByRole("button", { name: "Fill", exact: true }).click();
+  const fillPicker = page.getByRole("dialog", { name: "Fill", exact: true });
+  await fillPicker.waitFor({ timeout: 5000 });
+  await fillPicker.getByTestId("picker-paint-type-gradient").click();
+  await fillPicker.getByRole("button", { name: "Linear", exact: true }).waitFor({ timeout: 5000 });
+  assert.ok(await fillPicker.locator("[data-stop-handle]").count() >= 2, "the gradient control keeps its stops at 390px");
+  await page.keyboard.press("Escape");
+  await fillPicker.waitFor({ state: "detached" });
   console.log(`PASS mobile opacity range ${Math.round(narrowTrack.width)}px and input ${Math.round(narrowField.width)}px at 390px`);
   console.log(`PASS opacity range ${Math.round(track.width)}px and input ${Math.round(field.width)}px; pointer preview, input sync, keyboard, single undo/redo and cancellation`);
 });

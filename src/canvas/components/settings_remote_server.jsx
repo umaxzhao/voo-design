@@ -31,12 +31,42 @@ import {
 import { useI18n } from "../use_i18n.js";
 import { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
 import EditorTooltip from "./editor_tooltip.jsx";
+import { nextTabIndex } from "./tab_roving.js";
 
 const MODE_OPTIONS = [
   { id: VOO_REMOTE_SERVER_MODE.LAN, labelKey: "settings.remoteServer.modeLan" },
   { id: VOO_REMOTE_SERVER_MODE.TAILSCALE, labelKey: "settings.remoteServer.modeTailscale" },
   { id: VOO_REMOTE_SERVER_MODE.CLOUDFLARE, labelKey: "settings.remoteServer.modeCloudflare" },
 ];
+
+/**
+ * Roving index for the share-transport tablist. A selected transport that is
+ * not in the list starts from the first tab, matching the rendered selection.
+ */
+export function remoteTransportTabIndex(selectedMode, key) {
+  const index = MODE_OPTIONS.findIndex((option) => option.id === selectedMode);
+  const target = nextTabIndex(key, Math.max(index, 0), MODE_OPTIONS.length);
+  return target === null ? null : MODE_OPTIONS[target].id;
+}
+
+/**
+ * Props shared by the tablist and its tabs: one tab stop on the selected
+ * transport, arrows/Home/End move the selection (wrapping), and focus follows
+ * it because the tabs are siblings inside the tablist.
+ */
+export function remoteTransportTabsProps(selectedMode, mode, { onSelect } = {}) {
+  return {
+    tabIndex: mode === selectedMode ? 0 : -1,
+    onKeyDown: (event) => {
+      const targetId = remoteTransportTabIndex(selectedMode, event.key);
+      if (targetId === null) return;
+      event.preventDefault();
+      onSelect?.(targetId);
+      const targetIndex = MODE_OPTIONS.findIndex((option) => option.id === targetId);
+      event.currentTarget.querySelectorAll('[role="tab"]')[targetIndex]?.focus();
+    },
+  };
+}
 
 function errorKeyForCode(code) {
   switch (code) {
@@ -379,6 +409,11 @@ export default function SettingsRemoteServer() {
                 <div
                   role="tablist"
                   aria-label={t("settings.remoteServer.accessMode")}
+                  onKeyDown={(event) =>
+                    remoteTransportTabsProps(selectedMode, selectedMode, {
+                      onSelect: handleSelectMode,
+                    }).onKeyDown(event)
+                  }
                   className="relative flex items-center rounded-xl bg-white/[0.04] p-0.5"
                 >
                   <span
@@ -397,6 +432,7 @@ export default function SettingsRemoteServer() {
                         type="button"
                         role="tab"
                         aria-selected={active}
+                        tabIndex={remoteTransportTabsProps(selectedMode, option.id).tabIndex}
                         disabled={hostBusy}
                         onClick={() => handleSelectMode(option.id)}
                         className={`relative z-10 flex h-7 min-w-0 flex-1 basis-0 items-center justify-center rounded-lg px-2 text-[11px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${

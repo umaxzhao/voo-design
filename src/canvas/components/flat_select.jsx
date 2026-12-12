@@ -5,7 +5,7 @@
  * brightness-layered) instead of the browser's system popup, so every
  * dropdown in VOO looks identical across platforms.
  *
- * Supports keyboard navigation (Up/Down/Enter/Escape), click-outside close,
+ * Supports keyboard navigation (Up/Down/Home/End/Enter/Escape), click-outside close,
  * and auto up/down expansion based on available space.
  */
 
@@ -125,6 +125,7 @@ export default function FlatSelect({
 
   const select = (opt) => {
     if (opt.disabled) return;
+    triggerRef.current?.focus();
     onChange?.(opt.value);
     setOpen(false);
   };
@@ -151,6 +152,15 @@ export default function FlatSelect({
       triggerRef.current?.focus();
       return;
     }
+    if (open && (event.key === "Home" || event.key === "End")) {
+      event.preventDefault();
+      const enabled = (opt) => !opt.disabled;
+      const target = event.key === "Home"
+        ? normalized.find(enabled)
+        : normalized.findLast(enabled);
+      if (target && target.value !== value) onChange?.(target.value);
+      return;
+    }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
     if (!open) {
@@ -158,14 +168,13 @@ export default function FlatSelect({
       return;
     }
     const currentIndex = normalized.findIndex((opt) => opt.value === value);
-    const nextIndex = Math.max(
-      0,
-      Math.min(
-        normalized.length - 1,
-        currentIndex + (event.key === "ArrowDown" ? 1 : -1),
-      ),
-    );
-    if (normalized[nextIndex]) onChange?.(normalized[nextIndex].value);
+    // With no selection, either arrow starts at the first enabled option.
+    const step = currentIndex < 0 || event.key === "ArrowDown" ? 1 : -1;
+    for (let index = currentIndex + step; normalized[index]; index += step) {
+      if (normalized[index].disabled) continue;
+      onChange?.(normalized[index].value);
+      break;
+    }
   };
 
   const renderOption = (opt) => {
@@ -222,6 +231,16 @@ export default function FlatSelect({
       onKeyDown={(event) => {
         if (closeOnMenuEscape(event)) {
           triggerRef.current?.focus();
+          return;
+        }
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          const items = [...event.currentTarget.querySelectorAll('[role="option"]')]
+            .filter((item) => !item.disabled);
+          const index = items.indexOf(event.target);
+          if (index < 0) return;
+          event.preventDefault();
+          event.stopPropagation();
+          items[index + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
           return;
         }
         if (event.key === "Tab") {

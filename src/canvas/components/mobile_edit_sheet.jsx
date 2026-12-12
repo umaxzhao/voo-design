@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { TOOL } from "../editor/editor_constants.js";
 import ScrubField from "./scrub_field.jsx";
+import { Swatch } from "./editor_properties/colour_swatch.jsx";
 import { useDialogA11y } from "./editor_hooks/use_dialog_a11y.js";
 import { useI18n } from "../use_i18n.js";
 import { useDesignStore } from "../../store/design_store.js";
@@ -466,6 +467,34 @@ export default function MobileEditSheet({ onClose = null }) {
                   <span className="text-[10px] text-neutral-400">
                     {t("mobile.edit.fill")}
                   </span>
+                  {/* The quick swatches below only cover flat presets; the
+                      swatch opens the full fill editor (solid, gradient,
+                      image) so the gradient control stays reachable on a
+                      phone-width layout. */}
+                  <div className="flex items-center gap-2">
+                    <Swatch
+                      value={selectedNode.fill}
+                      ariaLabel={t("mobile.edit.fill")}
+                      opacity={Math.round((selectedNode.fillOpacity ?? 1) * 100)}
+                      onOpacityChange={(opacity) => editor?.updateNode?.(selectedNode.id, { fillOpacity: opacity / 100 }, { commit: false })}
+                      onOpacityCommit={() => editor?.commit?.()}
+                      blendMode={selectedNode.fillBlendMode ?? "source-over"}
+                      onBlendModeChange={(fillBlendMode) => {
+                        editor?.updateNode?.(selectedNode.id, { fillBlendMode });
+                        editor?.commit?.();
+                      }}
+                      allowMedia
+                      onPick={(fill) => {
+                        editor?.updateNode?.(selectedNode.id, { fill });
+                        editor?.commit?.();
+                      }}
+                    />
+                    <span className="min-w-0 flex-1 truncate text-[10px] text-neutral-300">
+                      {/gradient/i.test(String(selectedNode.fill))
+                        ? t("editor.props.gradientLabel")
+                        : selectedNode.fill || ""}
+                    </span>
+                  </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {QUICK_SWATCHES.map((hex) => (
                       <button

@@ -38,6 +38,46 @@ import {
   readHfEndpointPreference,
   resolveHfEndpoint,
 } from "../../shared/hf_endpoint_preference.js";
+import { handleRadioGroupKeyDown } from "./ui/radio_group.js";
+import { nextTabIndex } from "./tab_roving.js";
+
+export const DOWNLOAD_SOURCE_VALUES = [VOO_HF_HUB_ORIGIN, VOO_HF_MIRROR_ORIGIN];
+
+/**
+ * APG radio keys for the download-source picker: arrows move the selection
+ * (wrapping), Home/End jump to the ends, and focus follows the checked radio.
+ */
+export function handleDownloadSourceKeyDown(event, activeValue, onSelect) {
+  handleRadioGroupKeyDown(event, DOWNLOAD_SOURCE_VALUES, activeValue, onSelect);
+}
+
+/**
+ * Roving index for the capability category tablist. A selected category that
+ * is no longer rendered starts from the first tab, matching the tab stop.
+ */
+export function localEngineCategoryTabIndex(ids, activeId, key) {
+  const index = Math.max(ids.indexOf(activeId), 0);
+  const target = nextTabIndex(key, index, ids.length);
+  return target === null ? null : ids[target];
+}
+
+/** One tab stop on the selected category; unknown selections fall back to the first. */
+export function localEngineCategoryTabStop(ids, activeId, id) {
+  const selected = ids.includes(activeId) ? activeId : ids[0];
+  return id === selected ? 0 : -1;
+}
+
+/**
+ * Arrow keys move the selected category (wrapping), Home/End jump to the ends,
+ * and focus follows the selection because the tabs are siblings in the tablist.
+ */
+export function handleCategoryTabsKeyDown(event, ids, activeId, onSelect) {
+  const targetId = localEngineCategoryTabIndex(ids, activeId, event.key);
+  if (targetId === null) return;
+  event.preventDefault();
+  onSelect?.(targetId);
+  event.currentTarget.querySelectorAll('[role="tab"]')[ids.indexOf(targetId)]?.focus();
+}
 import { useI18n } from "../use_i18n.js";
 import LocalModelDeleteConfirm from "./local_model_delete_confirm.jsx";
 import { deleteBlockedReason, freedBytesForModel } from "./local_model_management.js";
@@ -529,6 +569,11 @@ export default function SettingsLocalEngine() {
     return groups;
   }, [state.models]);
 
+  const categoryIds = useMemo(
+    () => ["all", ...groupedCategories.map((group) => group.id)],
+    [groupedCategories],
+  );
+
   const visibleGroups =
     activeCategory === "all"
       ? groupedCategories
@@ -667,6 +712,9 @@ export default function SettingsLocalEngine() {
           <div
             role="radiogroup"
             aria-label={t("localEngine.panel.downloadSource")}
+            onKeyDown={(event) =>
+              handleDownloadSourceKeyDown(event, hfEndpoint, pickHfEndpoint)
+            }
             className="inline-flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5"
           >
             {[
@@ -688,6 +736,7 @@ export default function SettingsLocalEngine() {
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  tabIndex={active ? 0 : -1}
                   data-testid={`local-engine-hf-${opt.id}`}
                   onClick={() => pickHfEndpoint(opt.value)}
                   className={`rounded-md px-2.5 py-1 text-[11px] outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
@@ -734,12 +783,16 @@ export default function SettingsLocalEngine() {
         <div
           role="tablist"
           aria-label={t("localEngine.panel.title")}
+          onKeyDown={(event) =>
+            handleCategoryTabsKeyDown(event, categoryIds, activeCategory, setActiveCategory)
+          }
           className="flex flex-wrap items-center gap-1 pt-1"
         >
           <button
             type="button"
             role="tab"
             aria-selected={activeCategory === "all"}
+            tabIndex={localEngineCategoryTabStop(categoryIds, activeCategory, "all")}
             data-testid="local-engine-cat-all"
             onClick={() => setActiveCategory("all")}
             className={`rounded-lg px-2.5 py-1 text-[11px] outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
@@ -758,6 +811,7 @@ export default function SettingsLocalEngine() {
                 type="button"
                 role="tab"
                 aria-selected={selected}
+                tabIndex={localEngineCategoryTabStop(categoryIds, activeCategory, group.id)}
                 data-testid={`local-engine-cat-${group.id}`}
                 onClick={() => setActiveCategory(group.id)}
                 className={`rounded-lg px-2.5 py-1 text-[11px] outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
