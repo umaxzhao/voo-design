@@ -75,6 +75,36 @@ it('does not mix old IDs with a changed selection or a replaced editor', () => {
   } finally { vi.unstubAllGlobals(); }
 });
 
+it.each(['副标题', 'Subtitle'])('prioritizes a late %s over layout and text distractors and refreshes inherited state', name => {
+  const { nodes, read } = page('cn', true);
+  const stale = read();
+  for (const layer of nodes) {
+    if (layer.name === 'Label') layer.layoutWidth = 'fill';
+    if (layer.id === 'body') layer.locked = true;
+    if (layer.id === 'sub-cn') layer.name = name;
+  }
+  const message = promptWithSelection(`Edit ${name}`, stale);
+  const { related, truncated } = payload(message);
+  expect(truncated).toBe(true);
+  expect(related.find(n => n.nodeId === 'sub-cn')).toMatchObject({
+    parentId: 'body', name, locked: true, constraints: { horizontal: 'stretch', vertical: 'top' },
+  });
+  expect(related.findIndex(n => n.nodeId === 'sub-cn')).toBeLessThan(related.findIndex(n => n.nodeId === 'decoration-0'));
+  expect(Buffer.byteLength(message)).toBeLessThan(13000);
+});
+
+it('resolves component peers despite renamed instances and terminates on malformed parent cycles', () => {
+  const { nodes, read } = page('cn', true);
+  const get = id => nodes.find(n => n.id === id);
+  get('card').sourceCanvasId = 'master';
+  get('peer-cn').sourceCanvasId = 'master';
+  get('peer-cn').name = 'Renamed';
+  get('frame').parentId = 'row';
+  const { related } = payload(promptWithSelection('match style', read()));
+  expect(related.find(n => n.nodeId === 'peer-cn')).toMatchObject({ sourceCanvasId: 'master' });
+  expect(new Set(related.map(n => n.nodeId)).size).toBe(related.length);
+});
+
 it('bounds escaped multibyte selections and flags omitted targets without cutting IDs', () => {
   const { read, nodes, select } = page('cn', true);
   const selected = nodes.slice(2, 102);
