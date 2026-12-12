@@ -137,9 +137,16 @@ export function trimMessagesForLocalContext(messages, maxChars = 32000) {
     if (endIdx >= messages.length - 1) break;
     messages.splice(firstRoundIdx, endIdx - firstRoundIdx);
   }
-  // 5. Last resort: cap oversized system prompt tail while keeping core workflow instructions.
-  if (totalChars() > maxChars && typeof messages[0]?.content === "string" && messages[0].content.length > 10000) {
-    messages[0] = { ...messages[0], content: `${messages[0].content.slice(0, 10000)}\n...(trimmed for local 32K context)` };
+  // 5. Last resort: cap the system prompt tail while keeping core workflow instructions.
+  // The cap follows the remaining budget, not a fixed 10K: a retry budget below the
+  // old cap left nothing to trim when the rest of the turn was already small.
+  const systemSuffix = "\n...(trimmed for local 32K context)";
+  if (totalChars() > maxChars && typeof messages[0]?.content === "string") {
+    const otherChars = totalChars() - messageCharLength(messages[0]);
+    const budget = Math.max(400, maxChars - otherChars - systemSuffix.length);
+    if (messages[0].content.length > budget) {
+      messages[0] = { ...messages[0], content: `${messages[0].content.slice(0, budget)}${systemSuffix}` };
+    }
   }
   return messages;
 }
