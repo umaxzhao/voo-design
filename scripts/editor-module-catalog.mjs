@@ -205,7 +205,7 @@ export const EDITOR_MODULES = [
       "src/canvas/components/image_editor.jsx", "src/canvas/editor/*frame*", "src/canvas/editor/*reparent*", "src/canvas/editor/*duplicate*",
       "src/canvas/editor/*paste*", "src/canvas/editor/*clipboard*", "src/canvas/editor/group-structure.js", "src/canvas/editor/doc_ops_groups.js",
       "src/canvas/editor/editor_engine_groups.js", "src/canvas/editor/group_bounds.js", "tests/unit/group_bounds.test.js", "src/canvas/editor/doc_ops_groups_helpers.js", "src/canvas/editor/reorder-layer-batch.js",
-      "src/canvas/components/editor_image_batch.js", "src/canvas/components/layer_drag_autoscroll.js", "tests/unit/layer_drag_autoscroll.test.js", "src/canvas/components/use_editor_dnd.js", "tests/unit/clipboard_paste_formats.test.js", "tests/unit/batch-layer-reorder.test.js",
+      "src/canvas/components/editor_image_batch.js", "src/canvas/components/layer_drag_autoscroll.js", "tests/unit/layer_drag_autoscroll.test.js", "src/canvas/components/use_editor_dnd.js", "tests/unit/clipboard_paste_formats.test.js", "tests/unit/batch-layer-reorder.test.js", "tests/unit/layer-clipboard-boundaries.test.js",
       "tests/unit/layer-hierarchy-stack.test.js", "tests/unit/container-command-boundaries.test.js",
       "tests/unit/layer_row_indent.test.jsx",
       "src/canvas/components/editor_canvas_tree_model.js", "src/canvas/components/editor_canvas_tree_nav.js", "src/canvas/components/tab_roving.js", "tests/unit/editor_layer_tree_cache.test.js", "tests/unit/editor_layer_focus.test.js", "tests/unit/layers_tree_keyboard_home_end.test.js", "tests/unit/layers_tabs_keyboard.test.jsx", "tests/unit/layers_tree_key_ownership.test.js", "tests/unit/layers_search_ime.test.js", "tests/unit/layers_background_row_focus.test.js", "src/shared/settings.js",
@@ -224,7 +224,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "editor-layers-composition", "image-layer-window", "frame-alt-duplicate", "frame-reparent-contracts", "nested-placement",
-      "nested-object-lifecycle", "container-command-boundaries", "layers-panel-width", "input-focus-competition", "frame-tool-first-gesture", "layer-canvas-hover", "cross-document-paste", "layer-drag-autoscroll", "group-bounds-mixed",
+      "nested-object-lifecycle", "container-command-boundaries", "layers-panel-width", "input-focus-competition", "frame-tool-first-gesture", "layer-canvas-hover", "cross-document-paste", "layer-clipboard-roundtrip", "layer-drag-autoscroll", "group-bounds-mixed",
     ],
     remaining: [
       "Browser File drops are injected DataTransfer events, not Finder/Explorer drag certification.",
@@ -575,6 +575,7 @@ export const EDITOR_MODULES = [
       "skills-legacy-format",
       "skills-pack-refresh",
       "skills-panel-narrow",
+      "skills-write-failures",
       "app-error-recovery", "collab-undo", "undo-shortcuts", "undo-batch", "group-undo", "text-edit-history", "text-edit-caret-zoom", "text-edit-mixed-caret", "text-edit-paste", "text-edit-word-paragraph", "text-edit-scroll-caret", "text-edit-click-away", "text-edit-escape-twice", "paste-undo-hierarchy", "lock-batch-undo", "batch-property-undo", "align-undo", "reparent-undo", "duplicate-selection-offset", "layer-search-batch", "search-hidden-locked-batch", "layer-annotation-undo", "nudge-undo-step", "delete-backspace-parity", "alt-drag-duplicate-undo", "multi-drag-constraints", "view-api-history", "canvas-create-keyboard-undo", "marquee-zoom-pan", "style-copy-reorder-bounds", "cross-page-cut-undo", "selection-export-empty", "paste-viewport-center", "drop-media-position", "media-import-failure", "export-resume-cache", "onboarding-once",
       "desktop-window-controls",
       "editor-fixture-startup", "browser-drawer", "browser-import-frame-resizer", "browser-import-wysiwyg-parity", "browser-topbar-actions",
