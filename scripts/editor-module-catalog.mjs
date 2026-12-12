@@ -4,7 +4,7 @@ export const EDITOR_MODULES = [
     id: "workspace",
     title: "Workspace and resources",
     paths: [
-      "website/index.html",
+      "website/index.html", "website/discover/index.html", "website/discover/catalog.json", "scripts/nginx-homepage.conf", "scripts/deploy-homepage.mjs", "scripts/build-discovery-catalog.mjs", "tests/e2e/website-discovery.e2e.mjs", "tests/e2e/community-templates-preview.e2e.mjs",
       "src/canvas/components/community_templates_view.jsx", "src/canvas/components/community_styles_gallery.jsx",
       "src/canvas/components/community-image-prompt.js", "tests/unit/community_image_prompt.test.js",
       "src/canvas/components/community_image_prompt.jsx", "src/canvas/components/community-template-selection.js", "tests/unit/community-template-selection.test.js",
@@ -34,7 +34,7 @@ export const EDITOR_MODULES = [
       "workspace.touch-file-open", "workspace.file-actions-ready", "workspace.cold-start-new", "workspace.import-references",
       "workspace.community-brand-covers", "workspace.inspiration-categories",
       "workspace.inspiration-prompts", "workspace.brand-carousel",
-      "workspace.inspiration-mixed-feed", "workspace.inspiration-all-content", "workspace.community-prompt-use",
+      "workspace.inspiration-mixed-feed", "workspace.inspiration-all-content", "workspace.community-prompt-use", "workspace.community-discovery",
       "workspace.bitmap-import", "workspace.open-save-formats", "workspace.source-export-separation", "workspace.home-model-default",
     ],
     suites: [
@@ -49,6 +49,7 @@ export const EDITOR_MODULES = [
       "community-style-performance",
       "community-templates-preview",
       "community-discussions",
+      "website-discovery",
       "icon-contrast",
     ],
     remaining: [
@@ -491,6 +492,7 @@ export const EDITOR_MODULES = [
     title: "Agent, runtime and platform integration",
     paths: [
       "src/shared/agent-defaults.js", "src/shared/cloud_models_catalog.js", "tests/unit/astra_model_defaults.test.js", "tests/unit/agent_model_catalog.test.js", "tests/unit/reference_image_placement.test.js",
+      "src/shared/agent_skills.js", "src/shared/i18n/design-systems-en.js", "src/shared/i18n/design-systems-zh.js", "src/canvas/components/agent_skills_settings.jsx", "src/canvas/components/thesvg_icon.jsx", "tests/unit/agent_skills_sources.test.js",
       "tests/unit/collab_resource_security.test.js", "tests/unit/collab_undo.test.js", "tests/e2e/collab-undo.e2e.mjs",
       "tests/unit/agent_variants.test.js", "tests/unit/agent-design-system.test.js",
       "src/shared/app_error_boundary.jsx", "src/shared/app-error-boundary.module.css",
@@ -582,7 +584,7 @@ export const EDITOR_MODULES = [
       "platform.lightweight-gemini-design",
       "platform.web-image-batch", "platform.web-prompt-expansion", "platform.mcp-http-gateway",
       "platform.dsh-plugin-market", "platform.offline-app-shell",
-      "platform.codex-preferred-model-menu",
+      "platform.codex-preferred-model-menu", "platform.agent-skills-catalog",
     ],
     suites: [
       "confirm-action-modal",

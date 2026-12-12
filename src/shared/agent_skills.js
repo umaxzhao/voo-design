@@ -17,6 +17,16 @@ export const EXTERNAL_SKILL_PACKAGES = Object.freeze([
     installCommand: "npx skills add appllama/appllama-skills",
     descriptionKey: "agent.skills.external.appllama",
   }),
+  Object.freeze({
+    id: "external-lottiefiles-motion-design",
+    name: "Motion Design Skill",
+    author: "LottieFiles",
+    icon: "lottiefiles",
+    sourceUrl: "https://github.com/LottieFiles/motion-design-skill",
+    version: "1.0.0",
+    installCommand: "npx skills add LottieFiles/motion-design-skill",
+    descriptionKey: "agent.skills.external.lottieMotion",
+  }),
 ]);
 
 const EXTERNAL_PACK_STATUSES = Object.freeze(["installable", "pending"]);

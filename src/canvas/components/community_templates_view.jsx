@@ -136,6 +136,7 @@ function AuthorAvatar({ name, iconUrl = "" }) {
   const initial = String(name || "V").trim().charAt(0).toUpperCase() || "V";
   return (
     <span
+      data-testid="community-author-avatar"
       aria-hidden="true"
       className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/[0.1] text-[10px] font-medium text-neutral-200"
     >
@@ -144,6 +145,20 @@ function AuthorAvatar({ name, iconUrl = "" }) {
       ) : (
         initial
       )}
+    </span>
+  );
+}
+
+function CommunityPostIcon({ item, authorName }) {
+  const isSkill = item?.kind === COMMUNITY_POST_KIND.SKILL || Boolean(item?.skillContent);
+  if (!isSkill) return <AuthorAvatar name={authorName} iconUrl={item?.iconUrl} />;
+  return (
+    <span
+      data-testid="community-skill-icon"
+      aria-hidden="true"
+      className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md bg-black text-white"
+    >
+      <CommunitySkillIcon item={item} />
     </span>
   );
 }
@@ -323,7 +338,7 @@ function TemplateDialog({
           {/* Author Header */}
           <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3">
             <div className="flex min-w-0 items-center gap-2">
-              <AuthorAvatar name={author.name} iconUrl={template.iconUrl} />
+              <CommunityPostIcon item={template} authorName={author.name} />
               <div className="min-w-0">
                 <div className="flex items-center gap-1">
                   <span className="truncate text-xs font-medium text-neutral-100">{author.name}</span>
@@ -865,6 +880,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                       className="flex min-w-0 flex-1 items-start gap-2.5 text-left focus-visible:outline-none"
                     >
                       <span
+                        data-testid="community-skill-icon"
                         aria-hidden="true"
                         className="mt-0.5 flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-black text-white"
                       >
@@ -1048,7 +1064,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                     {/* Instagram-style author header */}
                     <div className="flex items-center justify-between gap-2 px-3 py-2.5">
                       <div className="flex min-w-0 items-center gap-2">
-                        <AuthorAvatar name={author.name} iconUrl={template.iconUrl} />
+                        <CommunityPostIcon item={template} authorName={author.name} />
                         <span className="truncate text-[11px] font-medium text-neutral-200">
                           {author.name}
                         </span>

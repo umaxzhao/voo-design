@@ -71,6 +71,13 @@ await withEditorBrowser(
     for (const tab of ["styles", "skills", "discussions"]) {
       await page.getByTestId(`community-tab-${tab}`).click();
       await page.waitForTimeout(1200);
+      if (tab === "skills") {
+        const skills = page.getByTestId("community-skill-card");
+        const count = await skills.count();
+        assert.ok(count > 0);
+        assert.equal(await page.getByTestId("community-skill-icon").count(), count);
+        assert.equal(await page.getByTestId("community-author-avatar").count(), 0);
+      }
       assert.equal(
         await page.locator(apiPreview).count(),
         0,
@@ -89,5 +96,5 @@ await withEditorBrowser(
   },
 );
 console.log(
-  "Community inspiration: 24 API templates now render loaded preview images, no empty cards, with prompt handoff to home.",
+  "Community inspiration, template prompt handoff, and Skill-owned icons verified.",
 );

@@ -123,6 +123,21 @@
   align-items: center;
   gap: 6px;
 }
+.nav-discover {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--p-muted);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  transition: color 180ms var(--ease-out), background-color 180ms var(--ease-out);
+}
+.nav-discover:hover {
+  color: var(--p-ink);
+  background: rgba(255, 255, 255, 0.06);
+}
 .lang-btn {
   min-width: 44px;
   height: 44px;
@@ -680,6 +695,11 @@ footer.closing.architect-screen-2 > .wrap {
     align-items: center;
     gap: 2px;
   }
+  .nav-discover {
+    min-height: 38px;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
   .lang-btn {
     min-width: 38px;
     height: 38px;
@@ -929,6 +949,7 @@ footer.closing.architect-screen-2 > .wrap {
       <span>VOO Create</span>
     </a>
     <div class="nav__actions">
+      <a class="nav-discover" href="/discover/" data-i18n="navDiscover">Discover</a>
       <button type="button" class="lang-btn" id="lang-toggle" aria-label="切换到中文">中文</button>
       <a class="nav-icon-link" href="https://github.com/umaxzhao/voo-design" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -1142,6 +1163,7 @@ footer.closing.architect-screen-2 > .wrap {
   const COPY = {
     zh: {
       skip: "跳到主要内容",
+      navDiscover: "发现",
       ctaPrimary: "开始设计",
       ctaDownload: "下载客户端",
       heroTitle: "AI 驱动设计，生成即可编辑",
@@ -1168,6 +1190,7 @@ footer.closing.architect-screen-2 > .wrap {
     },
     en: {
       skip: "Skip to content",
+      navDiscover: "Discover",
       ctaPrimary: "Start designing",
       ctaDownload: "Download the app",
       heroTitle: "AI-powered design. Ready to edit.",

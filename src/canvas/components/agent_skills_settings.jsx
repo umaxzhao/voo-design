@@ -1289,7 +1289,7 @@ export default function AgentSkillsSettings() {
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <TheSvgIcon
-                  brand={pack.name}
+                  brand={pack.icon || pack.name}
                   size={16}
                   fallback={<Sparkle size={14} strokeWidth={1.7} className="shrink-0 text-neutral-400" aria-hidden="true" />}
                 />

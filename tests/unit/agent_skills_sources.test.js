@@ -77,8 +77,21 @@ import en from "../../src/shared/i18n/design-systems-en.js";
 import zh from "../../src/shared/i18n/design-systems-zh.js";
 
 const appllama = EXTERNAL_SKILL_PACKAGES[0];
+const motionDesign = EXTERNAL_SKILL_PACKAGES.find((pack) => pack.id === "external-lottiefiles-motion-design");
 
 describe("external skill packs", () => {
+  it("lists LottieFiles Motion Design with its own motion icon and install command", () => {
+    expect(motionDesign).toMatchObject({
+      name: "Motion Design Skill",
+      icon: "lottiefiles",
+      sourceUrl: "https://github.com/LottieFiles/motion-design-skill",
+      installCommand: "npx skills add LottieFiles/motion-design-skill",
+      version: "1.0.0",
+    });
+    const entry = classifyAgentSkills([], undefined).find((skill) => skill.id === motionDesign.id);
+    expect(entry).toMatchObject({ source: "installable", enabled: false });
+  });
+
   it("defaults every external pack to installable", () => {
     const packs = resolveExternalSkillPacks(undefined);
     expect(packs[appllama.id].status).toBe("installable");
@@ -766,8 +779,9 @@ describe("external pack pending state machine", () => {
   it("cancel leaves no half-finished state and a re-install starts fresh", () => {
     const pending = setExternalSkillPackStatus(undefined, id, "pending");
     const cancelled = setExternalSkillPackStatus(pending, id, "installable");
-    expect(cancelled).toEqual({ [id]: { status: "installable", requestedAt: null, version: null } });
-    expect(Object.keys(cancelled)).toEqual([id]);
+    expect(cancelled[id]).toEqual({ status: "installable", requestedAt: null, version: null });
+    expect(cancelled).toEqual(resolveExternalSkillPacks(undefined));
+    expect(Object.keys(cancelled)).toEqual(EXTERNAL_SKILL_PACKAGES.map((pack) => pack.id));
     expect(resolveExternalSkillPacks(cancelled)).toEqual(cancelled);
 
     const again = setExternalSkillPackStatus(cancelled, id, "pending");
@@ -819,7 +833,7 @@ describe("external pack display and cleanup", () => {
       ...setExternalSkillPackStatus(undefined, pack.id, "pending"),
       "gone-pack": { status: "pending", requestedAt: 1 },
     };
-    expect(Object.keys(resolveExternalSkillPacks(state))).toEqual([pack.id]);
+    expect(Object.keys(resolveExternalSkillPacks(state))).toEqual(EXTERNAL_SKILL_PACKAGES.map((entry) => entry.id));
   });
 });
 
@@ -896,9 +910,11 @@ describe("skills list performance", () => {
     console.log(`filterSkillsList: ${perOp.toFixed(3)} ms/op for 300 skills`);
     expect(result.visibleCustomSkills).toHaveLength(300);
     // The list maps every visible row on each keystroke; with 300 custom skills
-    // and no query that is 334 rows (33 presets + 300 custom + 1 pack), without virtualisation.
+    // and no query that is one row per preset/custom skill/external pack.
     const all = filterSkillsList({ query: "", customSkills: many });
-    expect(all.visiblePresets.length + all.visibleCustomSkills.length + all.visiblePacks.length).toBe(334);
+    expect(all.visiblePresets.length + all.visibleCustomSkills.length + all.visiblePacks.length).toBe(
+      DESIGN_SKILL_PRESETS.length + 300 + EXTERNAL_SKILL_PACKAGES.length,
+    );
     expect(perOp).toBeLessThan(5);
   });
 
@@ -947,7 +963,7 @@ describe("skills list performance", () => {
     const all = filterSkillsList({ query: "", customSkills: huge });
     const rows = all.visiblePresets.length + all.visibleCustomSkills.length + all.visiblePacks.length;
     console.log(`rows mapped per keystroke: ${rows}`);
-    expect(rows).toBe(1034);
+    expect(rows).toBe(DESIGN_SKILL_PRESETS.length + 1000 + EXTERNAL_SKILL_PACKAGES.length);
   });
 });
 

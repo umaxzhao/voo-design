@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050506">
+  <title>Discover · VOO Create</title>
+  <meta name="description" content="Explore design inspiration shared by the VOO community.">
+  <link rel="canonical" href="https://voo.run/discover/">
+  <link rel="icon" href="/assets/voo-mark.svg" type="image/svg+xml">
+  <link rel="preload" href="/editor/fonts/octarine.bold.otf" as="font" type="font/otf" crossorigin>
+  <link rel="preload" href="/editor/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <style>
+    @font-face { font-family: Octarine; font-weight: 700; font-display: swap; src: url("/editor/fonts/octarine.bold.otf"); }
+    @font-face { font-family: Inter; font-weight: 100 900; font-display: swap; src: url("/editor/fonts/inter.woff2"); }
+    :root {
+      color-scheme: dark;
+      --bg: #050506;
+      --panel: #101012;
+      --raised: #19191c;
+      --ink: #f7f7f8;
+      --muted: #a2a2ab;
+      --line: rgba(255,255,255,.08);
+      --mint: #b2ffd6;
+      --purple: #b984ff;
+      --text: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      --display: Octarine, Inter, system-ui, sans-serif;
+      font-family: var(--text);
+      background: var(--bg);
+      color: var(--ink);
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-width: 320px; min-height: 100vh;
+      background:
+        radial-gradient(ellipse 48% 560px at 14% 0%, rgba(49,112,77,.22), transparent 100%),
+        radial-gradient(ellipse 48% 560px at 86% 0%, rgba(101,62,137,.2), transparent 100%),
+        linear-gradient(180deg, #09090b 0%, #050506 540px, var(--bg) 100%);
+    }
+    a { color: inherit; }
+    button, input { font: inherit; }
+    .nav {
+      position: sticky;
+      z-index: 5;
+      top: 0;
+      border-bottom: 1px solid var(--line);
+      background: rgba(5,5,6,.86);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    .nav__inner, .page { width: min(1420px, calc(100% - 64px)); margin-inline: auto; }
+    .nav__inner { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .logo { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-size: 18px; font-weight: 700; line-height: 1; letter-spacing: -.025em; }
+    .logo svg { display: block; width: 22px; height: 22px; flex: none; }
+    .nav__links { display: flex; align-items: center; gap: 8px; }
+    .nav__link, .lang {
+      min-height: 40px; padding: 0 12px; border: 0; border-radius: 999px;
+      display: inline-flex; align-items: center; justify-content: center;
+      color: var(--muted); background: transparent; text-decoration: none; font-size: 13px; cursor: pointer;
+    }
+    .nav__link:hover, .lang:hover { color: var(--ink); background: rgba(255,255,255,.06); }
+    .nav__link--active { color: var(--mint); background: rgba(178,255,214,.08); }
+    .nav__link--editor { color: #09090a; background: var(--mint); }
+    .nav__link--editor:hover { color: #09090a; background: #d4ffe7; }
+    .page { position: relative; isolation: isolate; padding: 76px 0 88px; }
+    .page::before {
+      content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: 680px; pointer-events: none;
+      background-image: radial-gradient(circle, rgba(178,255,214,.52) .8px, transparent 1px);
+      background-size: 28px 28px;
+      mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,.62) 40%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,.62) 40%, transparent 100%);
+      opacity: .2;
+    }
+    .intro { max-width: 760px; margin: 0 auto 42px; text-align: center; }
+    .eyebrow { margin: 0 0 14px; color: var(--mint); font: 600 11px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .16em; text-transform: uppercase; }
+    h1 {
+      margin: 0;
+      font-family: var(--display);
+      font-size: clamp(36px, 5vw, 64px);
+      line-height: 1.08;
+      letter-spacing: -.04em;
+      text-wrap: balance;
+      background: linear-gradient(105deg, var(--mint) 8%, #def7e9 42%, #dec3ff 76%, var(--purple));
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .intro__copy { max-width: 58ch; margin: 18px auto 0; color: var(--muted); font-size: 16px; line-height: 1.65; text-wrap: pretty; }
+    .section-tabs { display: flex; align-items: center; gap: 8px; margin: 0 0 22px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+    .section-tab { min-height: 42px; padding: 0 16px; border: 1px solid transparent; border-radius: 999px; display: inline-flex; align-items: center; gap: 9px; color: var(--muted); background: transparent; font-size: 13px; cursor: pointer; transition: color .16s ease, background .16s ease, border-color .16s ease; }
+    .section-tab:hover { color: var(--ink); background: rgba(255,255,255,.05); }
+    .section-tab[aria-selected="true"] { border-color: rgba(178,255,214,.22); color: var(--mint); background: rgba(178,255,214,.08); }
+    .section-tab__count { color: #85858e; font: 10px/1 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .toolbar { display: grid; grid-template-columns: minmax(220px, 360px) 1fr; align-items: center; gap: 20px; margin-bottom: 26px; }
+    .search { position: relative; }
+    .search svg { position: absolute; left: 15px; top: 50%; width: 17px; height: 17px; color: #85858e; transform: translateY(-50%); pointer-events: none; }
+    .search input { width: 100%; height: 46px; padding: 0 16px 0 43px; border: 1px solid var(--line); border-radius: 14px; outline: none; color: var(--ink); background: var(--panel); }
+    .search input::placeholder { color: #81818a; }
+    .search input:focus { border-color: rgba(178,255,214,.42); box-shadow: 0 0 0 3px rgba(178,255,214,.08); }
+    .filters { display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+    .filters::-webkit-scrollbar { display: none; }
+    .filter {
+      flex: none; min-height: 36px; padding: 0 13px; border: 1px solid transparent; border-radius: 999px;
+      color: var(--muted); background: transparent; font-size: 12px; white-space: nowrap; cursor: pointer;
+      transition: color .16s ease, background .16s ease, border-color .16s ease;
+    }
+    .filter:hover { color: var(--ink); background: rgba(255,255,255,.06); }
+    .filter[aria-pressed="true"] { color: var(--mint); border-color: rgba(178,255,214,.2); background: rgba(178,255,214,.08); }
+    .feed-meta { min-height: 24px; margin: 0 0 14px; color: #85858e; font-size: 12px; }
+    .feed-meta strong { color: #dedee2; font-weight: 500; }
+    .feed { columns: 5 210px; column-gap: 16px; }
+    .card { display: inline-block; width: 100%; margin: 0 0 16px; overflow: hidden; break-inside: avoid; border: 1px solid rgba(255,255,255,.07); border-radius: 16px; background: var(--panel); vertical-align: top; }
+    .card__image { position: relative; display: block; overflow: hidden; background: #171719; text-decoration: none; }
+    .card__specimen { min-height: 260px; padding: 22px; display: flex; flex-direction: column; justify-content: space-between; }
+    .card__specimen-kicker { font: 10px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
+    .card__specimen-title { max-width: 11ch; font-family: var(--display); font-size: clamp(24px, 3vw, 42px); line-height: 1.05; letter-spacing: -.04em; }
+    .card__swatches { display: flex; gap: 7px; }
+    .card__swatch { width: 22px; height: 22px; border: 1px solid rgba(0,0,0,.1); border-radius: 50%; }
+    .card__image img { display: block; width: 100%; height: auto; min-height: 130px; object-fit: cover; transition: transform .45s cubic-bezier(.2,.75,.25,1), opacity .2s ease; }
+    .card__image:hover img { transform: scale(1.025); opacity: .92; }
+    .card__open { position: absolute; right: 12px; bottom: 12px; width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.16); border-radius: 50%; color: white; background: rgba(12,12,14,.72); opacity: 0; transform: translateY(4px); transition: opacity .18s ease, transform .18s ease; }
+    .card__image:hover .card__open, .card__image:focus-visible .card__open { opacity: 1; transform: translateY(0); }
+    .card__open svg { width: 16px; height: 16px; }
+    .card__body { padding: 14px 14px 15px; }
+    .card__meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; color: #85858e; font-size: 10px; }
+    .card__category { max-width: 70%; overflow: hidden; color: var(--mint); text-overflow: ellipsis; white-space: nowrap; }
+    .card h2 { margin: 0; color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.4; }
+    .card__description { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+    .card__author { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); color: #909098; font-size: 10px; }
+    .avatar { width: 22px; height: 22px; display: grid; flex: none; place-items: center; border-radius: 50%; color: #09090a; background: linear-gradient(135deg, var(--mint), #d7b4ff); font-size: 9px; font-weight: 700; }
+    .status { padding: 48px 20px; color: var(--muted); text-align: center; font-size: 14px; }
+    .retry { margin-top: 14px; min-height: 38px; padding: 0 15px; border: 1px solid rgba(178,255,214,.22); border-radius: 999px; color: var(--mint); background: rgba(178,255,214,.08); cursor: pointer; }
+    .foot { padding: 20px 0 30px; border-top: 1px solid var(--line); color: #85858e; font-size: 12px; }
+    .foot__inner { width: min(1420px, calc(100% - 64px)); margin: auto; display: flex; justify-content: space-between; gap: 16px; }
+    .foot a { color: inherit; text-decoration: none; }
+    .foot a:hover { color: var(--ink); }
+    :focus-visible { outline: 2px solid rgba(178,255,214,.7); outline-offset: 3px; }
+    @media (max-width: 1120px) { .feed { columns: 4 200px; } }
+    @media (max-width: 860px) {
+      .nav__inner, .page, .foot__inner { width: min(100% - 40px, 680px); }
+      .page { padding-top: 62px; }
+      .toolbar { grid-template-columns: 1fr; gap: 12px; }
+      .feed { columns: 3 180px; column-gap: 12px; }
+      .card { margin-bottom: 12px; border-radius: 14px; }
+    }
+    @media (max-width: 560px) {
+      .nav__inner, .page, .foot__inner { width: calc(100% - 32px); }
+      .nav__inner { min-height: 58px; }
+      .logo { gap: 8px; font-size: 16px; }
+      .logo svg { width: 20px; height: 20px; }
+      .nav__links { gap: 2px; }
+      .nav__link, .lang { min-height: 36px; padding-inline: 9px; font-size: 12px; }
+      .page { padding-top: 48px; padding-bottom: 60px; }
+      .intro { margin-bottom: 30px; }
+      h1 { font-size: 38px; }
+      .intro__copy { margin-top: 14px; font-size: 14px; }
+      .toolbar { margin-bottom: 20px; }
+      .feed { columns: 2 135px; column-gap: 10px; }
+      .card { margin-bottom: 10px; border-radius: 13px; }
+      .card__body { padding: 11px 11px 12px; }
+      .card h2 { font-size: 12px; }
+      .card__description { font-size: 11px; }
+      .card__author { font-size: 9px; }
+      .card__image img { min-height: 100px; }
+      .card__specimen { min-height: 220px; padding: 16px; }
+      .foot__inner { flex-wrap: wrap; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="nav__inner">
+      <a class="logo" href="/" aria-label="VOO Create, home" data-en-label="VOO Create, home" data-zh-label="VOO Create，返回首页">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 6.25V16.75L11.5 22L2 16.75V6.25L11.5 1L21 6.25ZM11.5 22L21 6.25H2L11.5 22ZM11.5 6.66c2.78 0 5.03 2.17 5.03 4.84s-2.25 4.84-5.03 4.84-5.03-2.17-5.03-4.84 2.25-4.84 5.03-4.84Z" fill="currentColor"/></svg>
+        <span>VOO Create</span>
+      </a>
+      <nav class="nav__links" aria-label="Main navigation" data-en-label="Main navigation" data-zh-label="主导航">
+        <a class="nav__link nav__link--active" href="/discover/" aria-current="page" data-copy="discoverNav">Discover</a>
+        <a class="nav__link nav__link--editor" href="/editor/" data-copy="openEditor">Open editor</a>
+        <button class="lang" id="lang-toggle" type="button" aria-label="Switch to Chinese">中文</button>
+      </nav>
+    </div>
+  </header>
+  <main class="page">
+    <section class="intro" aria-labelledby="discover-title">
+      <p class="eyebrow" data-copy="eyebrow">VOO COMMUNITY · DISCOVER</p>
+      <h1 id="discover-title" data-copy="title">Ideas, in the open.</h1>
+      <p class="intro__copy" data-copy="intro">Explore work, prompts and visual ideas shared by the VOO community. Every card links to its original preview.</p>
+    </section>
+    <section aria-label="Community">
+      <div class="section-tabs" role="tablist" aria-label="Community collections" data-en-label="Community collections" data-zh-label="社区内容分类">
+        <button class="section-tab" id="tab-styles" role="tab" type="button" aria-selected="true" aria-controls="feed-panel" data-tab="styles"><span data-copy="stylesTab">Design styles</span><span class="section-tab__count" id="styles-count">300</span></button>
+        <button class="section-tab" id="tab-inspiration" role="tab" type="button" aria-selected="false" aria-controls="feed-panel" data-tab="inspiration"><span data-copy="inspirationTab">Inspiration</span><span class="section-tab__count" id="inspiration-count">—</span></button>
+      </div>
+      <div class="toolbar">
+        <label class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+          <input id="search" type="search" autocomplete="off" data-en-placeholder="Search the community" data-zh-placeholder="搜索社区内容" placeholder="Search the community">
+        </label>
+        <div class="filters" id="filters" role="group" aria-label="Filter community work" data-en-label="Filter community work" data-zh-label="筛选社区内容">
+          <button class="filter" type="button" aria-pressed="true" data-category="all" data-copy="all">All</button>
+        </div>
+      </div>
+      <div id="feed-panel" role="tabpanel" aria-labelledby="tab-styles">
+        <p class="feed-meta" id="feed-meta" aria-live="polite"></p>
+        <div class="feed" id="feed" aria-label="Community masonry"></div>
+      </div>
+      <div class="status" id="status" role="status" data-copy="loading">Loading community work…</div>
+    </section>
+  </main>
+  <footer class="foot">
+    <div class="foot__inner">
+      <span>© 2026 VOO.run</span>
+      <a href="/" data-copy="home">Home</a>
+    </div>
+  </footer>
+  <script>
+    (() => {
+      const COPY = {
+        en: {
+          discoverNav: "Discover", openEditor: "Open editor", eyebrow: "VOO COMMUNITY · DISCOVER",
+          title: "Ideas, in the open.", intro: "Explore work, prompts and visual ideas shared by the VOO community. Every card links to its original preview.",
+          stylesTab: "Design styles", inspirationTab: "Inspiration", styleKind: "Design style", inspirationKind: "Inspiration",
+          all: "All", loading: "Loading community work…", empty: "No community work matches your search.",
+          error: "We couldn’t load the community feed.", retry: "Try again", works: "works", by: "by", home: "Home",
+          searchLabel: "Search the community", filterLabel: "Filter community work", mainNav: "Main navigation",
+          openPreview: "Open original preview", noDescription: "Shared by the VOO community"
+        },
+        zh: {
+          discoverNav: "发现", openEditor: "打开编辑器", eyebrow: "VOO 社区 · 发现",
+          title: "发现正在发生的创意。", intro: "浏览 VOO 社区分享的设计、提示词与视觉灵感。每张卡片都链接到原始预览。",
+          stylesTab: "设计风格", inspirationTab: "灵感", styleKind: "设计风格", inspirationKind: "灵感",
+          all: "全部", loading: "正在加载社区内容…", empty: "没有找到符合条件的社区内容。",
+          error: "暂时无法加载社区内容。", retry: "重试", works: "个作品", by: "作者", home: "首页",
+          searchLabel: "搜索社区内容", filterLabel: "筛选社区内容", mainNav: "主导航",
+          openPreview: "打开原始预览", noDescription: "来自 VOO 社区的分享"
+        }
+      };
+      const $ = (selector) => document.querySelector(selector);
+      const feed = $("#feed"), filters = $("#filters"), status = $("#status"), search = $("#search"), meta = $("#feed-meta");
+      let lang = "en", category = "all", tab = "styles", styleRecords = [], inspirationRecords = [], categories = [];
+
+      function localized(value) {
+        if (typeof value === "string") return value;
+        if (!value || typeof value !== "object") return "";
+        return String(value[lang] || value.en || value.zh || "");
+      }
+      function safePreview(raw) {
+        if (typeof raw !== "string" || !raw.trim()) return "";
+        try {
+          const url = new URL(raw, `${location.origin}/editor/`);
+          if (url.protocol !== "https:" && url.origin !== location.origin) return "";
+          return url.href;
+        } catch { return ""; }
+      }
+      function categoryTitle(item) {
+        const ids = Array.isArray(item.categories) ? item.categories : [];
+        const found = categories.find((entry) => ids.includes(entry.id));
+        return localized(found || "");
+      }
+      function renderFilters() {
+        const visible = categories.filter((entry) => inspirationRecords.some((item) => (item.categories || []).includes(entry.id)));
+        filters.replaceChildren();
+        const all = document.createElement("button");
+        all.className = "filter"; all.type = "button"; all.dataset.category = "all"; all.setAttribute("aria-pressed", String(category === "all"));
+        all.textContent = COPY[lang].all; all.addEventListener("click", () => setCategory("all")); filters.append(all);
+        for (const entry of visible) {
+          const button = document.createElement("button");
+          button.className = "filter"; button.type = "button"; button.dataset.category = entry.id;
+          button.setAttribute("aria-pressed", String(category === entry.id)); button.textContent = localized(entry);
+          button.addEventListener("click", () => setCategory(entry.id)); filters.append(button);
+        }
+        filters.hidden = tab !== "inspiration";
+        filters.setAttribute("aria-label", COPY[lang].filterLabel);
+      }
+      function createCard(item) {
+        const article = document.createElement("article"); article.className = "card";
+        const preview = safePreview(item.preview);
+        if (preview) {
+          const link = document.createElement("a"); link.className = "card__image"; link.href = preview; link.target = "_blank"; link.rel = "noopener noreferrer";
+          link.setAttribute("aria-label", `${COPY[lang].openPreview}: ${localized(item.title)}`);
+          const image = document.createElement("img"); image.src = preview; image.alt = localized(item.title); image.loading = "lazy"; image.decoding = "async";
+          image.addEventListener("error", () => { link.remove(); }, { once: true });
+          const open = document.createElement("span"); open.className = "card__open"; open.setAttribute("aria-hidden", "true");
+          open.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></svg>';
+          link.append(image, open); article.append(link);
+        } else if (item.mediaType === "style") {
+          const specimen = document.createElement("div"); specimen.className = "card__image card__specimen";
+          const colors = item.colors || {};
+          const background = /^#[\da-f]{3,8}$/i.test(colors.canvas || "") ? colors.canvas : "#19191c";
+          const foreground = /^#[\da-f]{3,8}$/i.test(colors.text || "") ? colors.text : "#f7f7f8";
+          specimen.style.backgroundColor = background; specimen.style.color = foreground;
+          const kicker = document.createElement("span"); kicker.className = "card__specimen-kicker"; kicker.textContent = item.sourceName || "VOO Design";
+          const name = document.createElement("div"); name.className = "card__specimen-title"; name.textContent = localized(item.title);
+          const swatches = document.createElement("div"); swatches.className = "card__swatches";
+          for (const color of [colors.action, colors.surface, colors.surfaceMuted, colors.textMuted]) {
+            if (!/^#[\da-f]{3,8}$/i.test(color || "")) continue;
+            const dot = document.createElement("span"); dot.className = "card__swatch"; dot.style.backgroundColor = color; swatches.append(dot);
+          }
+          specimen.append(kicker, name, swatches); article.append(specimen);
+        }
+        const body = document.createElement("div"); body.className = "card__body";
+        const info = document.createElement("div"); info.className = "card__meta";
+        const type = document.createElement("span"); type.className = "card__category"; type.textContent = categoryTitle(item) || (item.mediaType === "style" ? (item.section === "styles" ? COPY[lang].styleKind : COPY[lang].inspirationKind) : item.mediaType === "video" ? (lang === "zh" ? "视频" : "Video") : COPY[lang].inspirationKind);
+        const date = document.createElement("time"); date.textContent = item.updatedAt ? new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en", { month: "short", day: "numeric" }).format(new Date(item.updatedAt)) : "";
+        info.append(type, date); body.append(info);
+        const title = document.createElement("h2"); title.textContent = localized(item.title); body.append(title);
+        const descriptionText = localized(item.description) || COPY[lang].noDescription;
+        if (descriptionText) { const description = document.createElement("p"); description.className = "card__description"; description.textContent = descriptionText; body.append(description); }
+        const author = document.createElement("div"); author.className = "card__author";
+        const avatar = document.createElement("span"); avatar.className = "avatar"; avatar.setAttribute("aria-hidden", "true");
+        const authorName = typeof item.author === "string" ? item.author : localized(item.author);
+        avatar.textContent = (authorName || "V").trim().slice(0, 1).toUpperCase();
+        const authorText = document.createElement("span"); authorText.textContent = `${COPY[lang].by} ${authorName || "VOO"}`;
+        author.append(avatar, authorText); body.append(author); article.append(body); return article;
+      }
+      function render() {
+        const query = search.value.trim().toLocaleLowerCase(lang === "zh" ? "zh-CN" : "en");
+        const source = tab === "styles" ? styleRecords : inspirationRecords;
+        const shown = source.filter((item) => {
+          const hasCategory = category === "all" || (item.categories || []).includes(category);
+          const text = [localized(item.title), localized(item.description), item.author, item.sourceName, ...(item.categories || []).map(id => categories.find(c => c.id === id)?.[lang] || "")].join(" ").toLocaleLowerCase(lang === "zh" ? "zh-CN" : "en");
+          return hasCategory && (!query || text.includes(query));
+        });
+        feed.replaceChildren(...shown.map(createCard));
+        status.hidden = true; meta.hidden = false;
+        meta.innerHTML = `<strong>${shown.length}</strong> ${COPY[lang].works}`;
+        if (!shown.length) { status.hidden = false; status.textContent = COPY[lang].empty; }
+        $("#feed-panel").setAttribute("aria-labelledby", tab === "styles" ? "tab-styles" : "tab-inspiration");
+      }
+      function setCategory(id) { category = id; renderFilters(); render(); }
+      function setTab(next) {
+        tab = next; category = "all"; search.value = "";
+        document.querySelectorAll("[data-tab]").forEach((button) => {
+          const active = button.dataset.tab === tab;
+          button.setAttribute("aria-selected", String(active));
+          button.tabIndex = active ? 0 : -1;
+        });
+        renderFilters(); render();
+      }
+      function applyLanguage() {
+        document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+        document.title = lang === "zh" ? "发现 · VOO Create" : "Discover · VOO Create";
+        document.querySelectorAll("[data-copy]").forEach((element) => {
+          const value = COPY[lang][element.dataset.copy]; if (value) element.textContent = value;
+        });
+        document.querySelectorAll("[data-en-label]").forEach((element) => element.setAttribute("aria-label", lang === "zh" ? element.dataset.zhLabel : element.dataset.enLabel));
+        document.querySelectorAll("[data-en-placeholder]").forEach((element) => { element.placeholder = lang === "zh" ? element.dataset.zhPlaceholder : element.dataset.enPlaceholder; });
+        $("#lang-toggle").textContent = lang === "zh" ? "EN" : "中文";
+        $("#search").setAttribute("aria-label", COPY[lang].searchLabel);
+        renderFilters(); render();
+      }
+      search.addEventListener("input", render);
+      document.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("click", () => setTab(button.dataset.tab)));
+      $("#lang-toggle").addEventListener("click", () => { lang = lang === "en" ? "zh" : "en"; applyLanguage(); });
+      async function load() {
+        status.hidden = false; status.textContent = COPY[lang].loading; meta.hidden = true; feed.replaceChildren();
+        try {
+          const [catalogResponse, response] = await Promise.all([
+            fetch("/discover/catalog.json", { headers: { Accept: "application/json" } }),
+            fetch("/api/v1/templates", { headers: { Accept: "application/json" } }),
+          ]);
+          if (!response.ok) throw new Error(`Community API returned ${response.status}`);
+          if (!catalogResponse.ok) throw new Error(`Design catalog returned ${catalogResponse.status}`);
+          const [catalog, data] = await Promise.all([catalogResponse.json(), response.json()]);
+          if (!Array.isArray(catalog)) throw new Error("Invalid design catalog");
+          if (!Array.isArray(data.templates) || !Array.isArray(data.categories)) throw new Error("Invalid community catalog");
+          styleRecords = catalog.filter((item) => item.section === "styles").map((item) => ({ ...item, title: { en: item.name, zh: item.nameZh }, description: { en: item.tagline, zh: item.taglineZh }, preview: item.coverImage, categories: [], author: item.sourceName, mediaType: "style" }));
+          const uiInspiration = catalog.filter((item) => item.section === "inspiration").map((item) => ({ ...item, title: { en: item.name, zh: item.nameZh }, description: { en: item.tagline, zh: item.taglineZh }, preview: item.coverImage, categories: [], author: item.sourceName, mediaType: "style" }));
+          const communityInspiration = data.templates.filter((item) => item && item.id && item.title && safePreview(item.preview)).map((item) => ({ ...item, section: "inspiration" }));
+          inspirationRecords = [...communityInspiration, ...uiInspiration];
+          categories = data.categories;
+          $("#styles-count").textContent = styleRecords.length;
+          $("#inspiration-count").textContent = inspirationRecords.length;
+          if (!styleRecords.length && !inspirationRecords.length) { status.textContent = COPY[lang].empty; return; }
+          renderFilters(); render();
+        } catch (error) {
+          console.error("[VOO] Community discovery failed:", error);
+          status.hidden = false; status.textContent = "";
+          const message = document.createElement("p"); message.textContent = COPY[lang].error;
+          const retry = document.createElement("button"); retry.className = "retry"; retry.type = "button"; retry.textContent = COPY[lang].retry; retry.addEventListener("click", load);
+          status.append(message, retry); meta.hidden = true;
+        }
+      }
+      document.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const next = event.key === "ArrowRight" ? "inspiration" : "styles";
+        setTab(next); $(`[data-tab="${next}"]`).focus();
+      }));
+      applyLanguage(); load();
+    })();
+  </script>
+</body>
+</html>

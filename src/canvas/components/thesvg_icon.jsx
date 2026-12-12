@@ -75,6 +75,7 @@ export const THESVG_BRAND_MAP = Object.freeze({
   "shadcn-ui": { slug: "shadcn-ui", variant: "dark" },
   apple: { slug: "apple", variant: "dark" },
   framer: { slug: "framer", variant: "dark" },
+  lottiefiles: { slug: "lottiefiles", variant: "default" },
   motion: { slug: "framer", variant: "dark" },
   react: { slug: "react", variant: "default" },
   tailwindcss: { slug: "tailwindcss", variant: "default" },

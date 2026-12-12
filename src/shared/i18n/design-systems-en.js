@@ -23,6 +23,7 @@ export default {
   "agent.skills.cancelInstall": "Cancel",
   "agent.skills.externalNoAuto": "External install scripts are never run automatically. Run the command yourself.",
   "agent.skills.external.appllama": "Official Appllama skill pack, installed with the skills CLI.",
+  "agent.skills.external.lottieMotion": "LottieFiles motion design principles for timing, easing, choreography, and UI animation.",
   "agent.skills.searchPlaceholder": "Search skills",
   "agent.skills.searchEmpty": "No matching skills",
   "agent.skills.copying": "Copying...",

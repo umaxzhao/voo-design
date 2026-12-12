@@ -23,6 +23,7 @@ export default {
   "agent.skills.cancelInstall": "取消",
   "agent.skills.externalNoAuto": "不会自动执行外部安装脚本，请自行运行上面的命令。",
   "agent.skills.external.appllama": "Appllama 官方 Skill 包，通过 skills CLI 安装。",
+  "agent.skills.external.lottieMotion": "LottieFiles 动效设计原则，涵盖节奏、缓动、编排与界面动画。",
   "agent.skills.searchPlaceholder": "搜索 Skill",
   "agent.skills.searchEmpty": "没有匹配的 Skill",
   "agent.skills.copying": "复制中…",
