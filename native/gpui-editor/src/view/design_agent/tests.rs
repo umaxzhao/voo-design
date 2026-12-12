@@ -279,12 +279,20 @@ fn reflow_moving_a_sibling_is_rejected_before_commit() {
 #[test]
 #[ignore = "writes two synthetic .voo files for manual desktop acceptance"]
 fn export_agent_fixtures() {
-    let dir = std::env::temp_dir().join(format!("voo-agent-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir(&dir).unwrap();
-    for name in ["first.voo", "second.voo"] {
+    // VOO_AGENT_FIXTURES_DIR keeps the samples across runs; by default they go
+    // to a fresh temp directory printed below.
+    let dir = std::env::var_os("VOO_AGENT_FIXTURES_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join(format!("voo-agent-{}", uuid::Uuid::new_v4())));
+    std::fs::create_dir_all(&dir).unwrap();
+    // Same layer IDs in both files, different content: a write meant for the
+    // first document is visible in the second if isolation breaks.
+    let mut second = document();
+    second.nodes[0].extra.insert("text".into(), json!("第二文档标题"));
+    for (name, document) in [("first.voo", document()), ("second.voo", second)] {
         let project = Project {
             path: dir.join(name),
-            document: document(),
+            document,
             assets: vec![],
         };
         project.save().unwrap();
@@ -294,6 +302,105 @@ fn export_agent_fixtures() {
         );
         println!("{}", project.path.display());
     }
+}
+
+/// Two project files share layer IDs. Opening the other file while a request
+/// is in flight, then editing A across two turns, must stay scoped to one
+/// document through undo, redo, save and reopen. Page round trips and a retry
+/// on B use the same history the page strip and selection use.
+#[test]
+fn dual_documents_with_shared_ids_stay_isolated_across_reopen_and_page_switches() {
+    let dir = std::env::temp_dir().join(format!("voo-agent-dual-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&dir).unwrap();
+    let first_path = dir.join("first.voo");
+    let second_path = dir.join("second.voo");
+    let mut second = document();
+    second.nodes[0].extra.insert("text".into(), json!("第二文档标题"));
+    for (path, document) in [(&first_path, document()), (&second_path, second)] {
+        Project { path: path.clone(), document, assets: vec![] }.save().unwrap();
+    }
+    let first = Project::open(&first_path).unwrap().document;
+    let other = Project::open(&second_path).unwrap().document;
+    assert_eq!(first.nodes[0].id, other.nodes[0].id);
+
+    let mut agent = Agent { draft: "标题改为春季新品".into(), ..Default::default() };
+    let a = ["A".into()];
+    let mut h = History::new(first.clone());
+    let (serial, context, _cancel) = agent.begin(h.document(), &a).unwrap();
+    // The user opens the second project before the reply arrives: IDs, page
+    // and selection all match, so only the document revision can catch it.
+    h = History::new(Project::open(&second_path).unwrap().document);
+    agent.finish(serial, &mut h, &a, result(context, response(vec![title("A")])));
+    assert_eq!(agent.status, STALE);
+    assert!(!h.undo());
+    assert_eq!(h.document().nodes, other.nodes);
+
+    // First document: title, then size, keeping the first turn's result.
+    let mut h = History::new(Project::open(&first_path).unwrap().document);
+    let initial = h.document().nodes.clone();
+    submit(&mut agent, &mut h, "A", "标题改为春季新品", response(vec![title("A")]));
+    let after_title = h.document().nodes.clone();
+    assert_eq!(after_title[0].extra["text"], "春季新品");
+    assert_eq!(&after_title[1..], &initial[1..]);
+    agent.draft = "宽度 320、高度 64".into();
+    let (serial, context, _cancel) = agent.begin(h.document(), &a).unwrap();
+    assert_eq!(context["selection"]["text"], "春季新品");
+    agent.finish(
+        serial,
+        &mut h,
+        &a,
+        result(
+            context,
+            response(vec![call(
+                "mutate_layer_layout",
+                "A",
+                json!({"width":320,"height":64}),
+            )]),
+        ),
+    );
+    assert_eq!((h.document().nodes[0].width, h.document().nodes[0].height), (320., 64.));
+    assert_eq!(h.document().nodes[0].extra["text"], "春季新品");
+    let edited = h.document().nodes.clone();
+    assert!(h.undo());
+    assert_eq!(h.document().nodes, after_title);
+    assert!(h.undo());
+    assert_eq!(h.document().nodes, initial);
+    assert!(h.redo());
+    assert!(h.redo());
+    assert_eq!(h.document().nodes, edited);
+    Project { path: first_path.clone(), document: h.document().clone(), assets: vec![] }
+        .save()
+        .unwrap();
+    assert_eq!(Project::open(&first_path).unwrap().document.nodes, edited);
+    assert_eq!(Project::open(&second_path).unwrap().document.nodes, other.nodes);
+
+    // Page switches in the editor go through History::commit. Returning to
+    // the original page must still reject the reply frozen on the old page.
+    let mut h = History::new(Project::open(&first_path).unwrap().document);
+    agent.draft = "标题改为夏季新品".into();
+    let (serial, context, _cancel) = agent.begin(h.document(), &a).unwrap();
+    for page in ["two", "one"] {
+        h.commit(|document| {
+            if document.activate_page(page) { Ok(()) } else { Err(format!("unknown page {page}")) }
+        })
+        .unwrap();
+    }
+    let page_one = h.document().nodes.clone();
+    agent.finish(serial, &mut h, &a, result(context, response(vec![title("A")])));
+    assert_eq!(agent.status, STALE);
+    assert_eq!(h.document().nodes, page_one);
+
+    // A retry on B is accepted and leaves A untouched.
+    submit(
+        &mut agent,
+        &mut h,
+        "B",
+        "标题改为夏季新品",
+        response(vec![call("mutate_layer_text", "B", json!({"text":"夏季新品"}))]),
+    );
+    assert_eq!(h.document().nodes[1].extra["text"], "夏季新品");
+    assert_eq!(h.document().nodes[0], page_one[0]);
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
