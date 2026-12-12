@@ -1,7 +1,7 @@
 import { readSseJson, CHAT_ERROR, DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_STREAM_IDLE_TIMEOUT_MS, normalizeToolMessageOrder } from "./chat_stream.js";
 import { buildStallDiagnostic, reportStall } from "./stall_diagnostics.js";
 import { googleEndpoint, normalizeGoogleModel } from "../../shared/providers/provider_google_adapter.js";
-import { creditsBalanceFromPayload, creditsBalanceFromResponse } from "../../shared/providers/provider_credentials.js";
+import { creditsBalanceFromPayload, creditsBalanceFromResponse, providerErrorCode } from "../../shared/providers/provider_credentials.js";
 
 /**
  * Simple JSON Schema keywords passed through unchanged. Everything else is
@@ -397,11 +397,26 @@ export async function streamGoogleVertexChatTurn({ config, messages, tools, sign
     try {
       parsedError = errorDetail ? JSON.parse(errorDetail) : null;
     } catch {}
+    // Same credits family as the OpenAI-compatible stream: 402 means no
+    // credits left, 403 means the model has no price. Both answer with
+    // `{ balance, required }`, and the hint table treats modelNotPriced like
+    // insufficientCredits, so an unpriced model must not read as a generic
+    // HTTP error with no next step.
+    const creditsCode = providerErrorCode(parsedError, response.status, true);
     if (
       response.status === 402 ||
+      response.status === 403 ||
       parsedError?.error === "insufficientCredits" ||
-      parsedError?.code === "insufficientCredits"
+      parsedError?.code === "insufficientCredits" ||
+      parsedError?.error === "modelNotPriced" ||
+      parsedError?.code === "modelNotPriced"
     ) {
+      const code =
+        creditsCode === "modelNotPriced" || creditsCode === "insufficientCredits"
+          ? creditsCode
+          : response.status === 403
+            ? "modelNotPriced"
+            : "insufficientCredits";
       // Same as the OpenAI-compatible stream: the body's balance is the only
       // number left when the header is stripped, and the UI caches it.
       const bodyBalance = creditsBalanceFromPayload(parsedError);
@@ -414,8 +429,8 @@ export async function streamGoogleVertexChatTurn({ config, messages, tools, sign
           new CustomEvent("voo-credits-balance", { detail: { balance: bodyBalance } }),
         );
       }
-      throw Object.assign(new Error("insufficientCredits"), {
-        code: "insufficientCredits",
+      throw Object.assign(new Error(code), {
+        code,
         status: response.status,
         balance: Number.isFinite(Number(parsedError?.balance))
           ? Number(parsedError.balance)
