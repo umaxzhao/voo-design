@@ -1134,14 +1134,17 @@ fn draw_mask_subtree(
     let y = f64::from(container.y - origin.1);
     let width = f64::from(container.width);
     let height = f64::from(container.height);
+    let local_shape = matches!(container.kind.as_str(), "ellipse" | "rect");
+    if local_shape {
+        context.save();
+        context.translate(x + width / 2.0, y + height / 2.0);
+        context.rotate(f64::from(container.rotation()).to_radians());
+        context.translate(-width / 2.0, -height / 2.0);
+    }
     match container.kind.as_str() {
-        "ellipse" => context.fill_ellipse_in_rect(rect(x, y, width, height)),
+        "ellipse" => context.fill_ellipse_in_rect(rect(0.0, 0.0, width, height)),
         "rect" if container.extra.contains_key("cornerRadius") => {
             let [tl, tr, br, bl] = container.mask_corner_radii().map(f64::from);
-            context.save();
-            context.translate(x + width / 2.0, y + height / 2.0);
-            context.rotate(f64::from(container.rotation()).to_radians());
-            context.translate(-width / 2.0, -height / 2.0);
             // Cubic control point offset for a quarter circle.
             let k = 4.0 * (std::f64::consts::SQRT_2 - 1.0) / 3.0;
             context.begin_path();
@@ -1156,14 +1159,18 @@ fn draw_mask_subtree(
             context.add_curve_to_point(0.0, tl - k * tl, tl - k * tl, 0.0, tl, 0.0);
             context.close_path();
             context.fill_path();
-            context.restore();
         }
+        "rect" => context.fill_rect(rect(0.0, 0.0, width, height)),
         "path" => {
             draw_svg_path(context, container);
             if !container.extra.contains_key("svgPath") { draw_pen_path(context, container); }
             context.fill_path();
         }
         _ => context.fill_rect(rect(x, y, width, height)),
+    }
+    if local_shape {
+        // Children have their own document coordinates.
+        context.restore();
     }
     if let Some(grandchildren) = children.get(&Some(container.id.as_str())) {
         for child in grandchildren {
@@ -1442,6 +1449,21 @@ mod tests {
         // The same node reuses its cached bitmap.
         let again = layers.text_bitmap(&node, 1.0, None, None).unwrap();
         assert_eq!(image.as_ptr(), again.as_ptr());
+    }
+
+    #[test]
+    fn ellipse_and_plain_rect_masks_rotate_about_their_centers() {
+        for mut mask in [Node::ellipse(20.0, 50.0, 80.0, 40.0), Node::rect(20.0, 50.0, 80.0, 40.0)] {
+            mask.extra.insert("rotation".into(), Value::from(90.0));
+            let image = render_bitmap(100.0, 100.0, 1.0, |ctx| {
+                draw_mask_subtree(ctx, &mask, (10.0, 20.0), &HashMap::new());
+            }).unwrap();
+            let pixels = bitmap_pixels(&image);
+            let alpha = |x: usize, y: usize| pixels[(y * 100 + x) * 4 + 3];
+            assert_eq!(alpha(50, 20), 255, "{} long axis", mask.kind);
+            assert_eq!(alpha(20, 50), 0, "{} short axis", mask.kind);
+            assert_eq!(alpha(32, 12), if mask.kind == "ellipse" { 0 } else { 255 });
+        }
     }
 
     #[test]
