@@ -420,7 +420,7 @@
 
   [data-testid="editor-more-menu"] button[role="menuitem"] {
     min-height: 2.75rem;
-    font-size: 0.8125rem;
+    font-size: 12px;
   }
 }
 

@@ -29,6 +29,16 @@ describe("editor menu keyboard ownership", () => {
     expect(ownerDocument.activeElement).toBe(items[3]);
   });
 
+  it("reveals the keyboard target without scrolling outer panels", () => {
+    const { items, menu, event } = fixture();
+    items[3].scrollIntoView = vi.fn();
+    moveEditorMenuFocus(event("End"), menu);
+    expect(items[3].focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(items[3].scrollIntoView).toHaveBeenCalledWith({
+      block: "nearest", inline: "nearest", container: "nearest",
+    });
+  });
+
   it("can drive a plain button list with the same keys", () => {
     const { items, menu, event, ownerDocument } = fixture();
     expect(moveEditorMenuFocus(event("ArrowDown"), menu, "button:not(:disabled)")).toBe(true);

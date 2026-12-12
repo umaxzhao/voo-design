@@ -32,3 +32,8 @@ foreign-types = "0.5"
 
 [build-dependencies]
 embed-resource = "3.0.12"
+
+# GPUI's test harness (TestAppContext/VisualTestContext) powers the input
+# dispatch tests in view.rs; it is never part of a normal build.
+[dev-dependencies]
+gpui = { version = "=0.2.2", default-features = false, features = ["font-kit", "test-support"] }

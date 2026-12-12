@@ -222,8 +222,16 @@ const ARBITRARY_RADIUS =
 const NAMED_RADIUS =
   /\brounded(?:-(?:t|b|l|r|tl|tr|bl|br|s|e|ss|se|es|ee))?(?:-([a-z0-9]+))?\b(?!-\[)/g;
 
-/** Arbitrary font sizes, e.g. text-[13px]. */
-const ARBITRARY_TYPE = /\btext-\[(\d+(?:\.\d+)?)px\]/g;
+/**
+ * Arbitrary font sizes, e.g. text-[13px] or text-[0.8125rem].
+ *
+ * 1rem is 16px on the default root, so a size written in rem is a size like
+ * any other: judging only the px spelling let the same off-scale size pass by
+ * being written `text-[0.875rem]` instead of `text-[14px]`. `em` is not read,
+ * because it is relative to the parent and the gate cannot know the parent.
+ * The unit is captured so the message can quote the token as written.
+ */
+const ARBITRARY_TYPE = /\btext-\[((?:\d*\.)?\d+)([pP][xX]|[rR][eE][mM])\]/g;
 
 /** Named font sizes, e.g. text-sm. */
 const NAMED_TYPE = /\btext-(xs|sm|base|lg|xl|[2-9]xl)\b/g;

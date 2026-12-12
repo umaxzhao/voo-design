@@ -96,6 +96,8 @@ export default {
   "agent.mcp.hideForm": "Cancel",
   "agent.skills.removed": "Skill removed",
   "agent.skills.removeCancelled": "Removal cancelled",
+  "agent.skills.undoRemove": "Undo",
+  "agent.skills.removeUndone": "Removal undone",
   "agent.mcp.remove": "Remove",
   "agent.mcp.invalid": "Check the unique server ID, transport fields, and JSON values.",
   "agent.mcp.presets": "Presets",

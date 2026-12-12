@@ -29,6 +29,8 @@ import {
   AGENT_SKILLS_KEY,
   DESIGN_SKILL_PRESETS,
   EXTERNAL_SKILL_PACKS_KEY,
+  UNDO_REMOVE_MS,
+  beginSkillRemoval,
   classifyAgentSkills,
   clearExternalPackForSkill,
   exportSkillFileName,
@@ -62,6 +64,7 @@ import {
   removeConfirmKeyAction,
   resolveAgentSkills,
   uninstallSkill,
+  undoSkillRemoval,
   updateSkill,
   validateSkillFields,
   resolveExternalSkillPacks,
@@ -895,7 +898,15 @@ export default function AgentSkillsSettings() {
 
   const [confirmingId, setConfirmingId] = useState(null);
   const [announcement, setAnnouncement] = useState({ message: "", revision: 0 });
+  const [undoRemoval, setUndoRemoval] = useState(null);
   const announce = (message) => setAnnouncement((prev) => nextAnnouncement(prev, message));
+
+  // The undo offer is temporary: after the window the stashed entry is gone.
+  useEffect(() => {
+    if (!undoRemoval) return undefined;
+    const timer = setTimeout(() => setUndoRemoval(null), UNDO_REMOVE_MS);
+    return () => clearTimeout(timer);
+  }, [undoRemoval]);
 
   const pendingFocusRef = useRef(null);
   useEffect(() => {
@@ -917,11 +928,28 @@ export default function AgentSkillsSettings() {
     const index = skills.findIndex((item) => item.id === id);
     const next = skills[index + 1] ?? skills[index - 1] ?? null;
     pendingFocusRef.current = next ? `[data-testid="agent-skill-details-${next.id}"]` : '[data-testid="agent-skills-list"]';
+    const { undo } = beginSkillRemoval(skillsRef.current, id, externalPacks);
     try {
       save((current) => current.filter((item) => item.id !== id));
       if (removed) saveExternalPacks(clearExternalPackForSkill(externalPacks, removed));
       setConfirmingId(null);
+      setUndoRemoval(undo);
       setAnnouncement(t("agent.skills.removed"));
+    } catch (err) {
+      setError(skillErrorMessage(err));
+    }
+  };
+
+  const handleUndoRemove = () => {
+    if (!undoRemoval) return;
+    const restored = undoSkillRemoval(skillsRef.current, undoRemoval);
+    try {
+      save(restored.skills);
+      if (restored.externalPacks !== undefined) saveExternalPacks(restored.externalPacks);
+      pendingFocusRef.current = `[data-testid="agent-skill-details-${undoRemoval.skill.id}"]`;
+      setUndoRemoval(null);
+      setError(null);
+      setAnnouncement(t("agent.skills.removeUndone"));
     } catch (err) {
       setError(skillErrorMessage(err));
     }
@@ -1563,6 +1591,19 @@ export default function AgentSkillsSettings() {
       {upgradedNotice && (
         <p role="status" data-testid="agent-skills-upgraded" className="text-[11px] text-neutral-400">
           {t("agent.skills.upgraded")}
+        </p>
+      )}
+      {undoRemoval && (
+        <p role="status" data-testid="agent-skills-undo-notice" className="text-xs text-neutral-400">
+          {t("agent.skills.removed")}
+          <button
+            type="button"
+            data-testid="agent-skills-undo-remove"
+            className="ml-2 underline underline-offset-2"
+            onClick={handleUndoRemove}
+          >
+            {t("agent.skills.undoRemove")}
+          </button>
         </p>
       )}
       {notice && (

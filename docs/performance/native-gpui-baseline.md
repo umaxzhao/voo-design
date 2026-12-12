@@ -1,5 +1,7 @@
 # Native GPUI editor baseline
 
+For live pan, wheel zoom and drag measurements see [GPUI window input replay](native-gpui-window-input.md).
+
 Environment: macOS arm64, Apple M4 Pro, rustc/cargo 1.100.0, release build
 (`cargo build --release`) of `native/gpui-editor` on branch
 `milestone/canvas-frame-cache`, based on `release/consolidate-3` (`7e46124e3`).

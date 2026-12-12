@@ -26,7 +26,8 @@
  *    (`tailwind_lite.css`, passed as `generated`): it is produced from the
  *    installed Tailwind package so agent-authored documents can speak the
  *    standard palette, so hue/gray scales there are the product it ships,
- *    not VOO chrome. Its radius/type/hex checks still run.
+ *    not VOO chrome. Its radius and type ladders are Tailwind's too, so those
+ *    rules stand down there as well; its hex checks still run.
  *
  * A rule that fires on legitimate code trains people to reach for a disable
  * comment, and then it stops working even where it is right. Narrow and
@@ -90,6 +91,40 @@ function inConditionPrelude(css, index) {
   const open = (segment.match(/\(/g) || []).length;
   const close = (segment.match(/\)/g) || []).length;
   return open > close;
+}
+
+/**
+ * A font size written in px or rem, measured at the 16px root, or null when
+ * it is relative to something the scanner cannot know (`em`, `%`, a keyword).
+ * 1rem is 16px on the default root, exactly as a radius in rem is: judging
+ * only px let the same off-scale size pass by spelling it in rem.
+ */
+function fontSizeToken(token) {
+  const m = /^((?:\d*\.)?\d+)(px|rem)$/i.exec(token);
+  if (!m) return null;
+  const unit = m[2].toLowerCase();
+  return { token, px: parseFloat(m[1]) * (unit === "rem" ? 16 : 1) };
+}
+
+/**
+ * The size component of a `font` shorthand, or null when it carries none.
+ *
+ * `font: 13px/1.4 sans-serif` sets font-size exactly as `font-size: 13px`
+ * does, so judging only the longhand let the same off-scale size pass by
+ * spelling it shorter. The shorthand grammar puts the size after the style,
+ * variant, weight and stretch keywords and before the family, with an
+ * optional `/ line-height` right behind it: the first length token before
+ * the slash is the size, and nothing after the slash is (16px there is a
+ * line-height, and a family name may contain a number too).
+ */
+function fontShorthandSize(value) {
+  const [beforeSlash] = value.split("/");
+  const tokens = beforeSlash.trim().split(/\s+/);
+  for (let i = tokens.length - 1; i >= 0; i -= 1) {
+    const size = fontSizeToken(tokens[i]);
+    if (size) return size;
+  }
+  return null;
 }
 
 function nearestRadius(px) {
@@ -304,13 +339,21 @@ function scanCss(source, { generated = false } = {}) {
     const at = m.index + rawProp.length;
     const prelude = inConditionPrelude(css, m.index);
 
-    if (prop === "border-radius" || prop.startsWith("border-") && prop.endsWith("-radius")) {
+    // A prelude declaration is a capability test, not an applied style: the
+    // `(font: 13px sans-serif)` of `@supports` asks whether the shorthand
+    // parses, it does not set a 13px font. Only the colour checks used to
+    // honour that, so the same condition was reported as a real declaration.
+
+    // The generated Tailwind sheet ships Tailwind's own radius ladder, not
+    // VOO's (its `rounded` is 0.25rem), so it is not judged here.
+    if (!generated && !prelude && (prop === "border-radius" || prop.startsWith("border-") && prop.endsWith("-radius"))) {
       for (const token of value.split(/\s+/)) {
-        if (CAPSULE.has(token)) continue;
-        const px = /^(\d+(?:\.\d+)?)px$/.exec(token);
-        if (!px) continue;
-        const n = parseFloat(px[1]);
-        if (isExempt(selectorAt(css, m.index), prop, token)) continue;
+        const normalized = token.toLowerCase();
+        if (CAPSULE.has(normalized)) continue;
+        const length = /^((?:\d*\.)?\d+)(px|rem)$/.exec(normalized);
+        if (!length) continue;
+        const n = parseFloat(length[1]) * (length[2] === "rem" ? 16 : 1);
+        if (isExempt(selectorAt(css, m.index), prop, normalized)) continue;
         if (!Object.prototype.hasOwnProperty.call(RADIUS_PX, n)) {
           push(at, "radius",
             `\`border-radius: ${token}\` is off the radius ladder. Use ${nearestRadius(n)} (${Object.entries(RADIUS_PX).find(([, k]) => k === nearestRadius(n))[0]}px) — the scale is 6/8/12/16/24px, or 999px for a capsule (Design.md §4).`);
@@ -318,22 +361,35 @@ function scanCss(source, { generated = false } = {}) {
       }
     }
 
-    if (prop === "font-size") {
-      const px = /^(\d+(?:\.\d+)?)px$/.exec(value);
-      if (px && !T.TYPE_SCALE.includes(parseFloat(px[1]))) {
+    // The generated Tailwind sheet ships Tailwind's own type scale, not
+    // VOO's (`text-sm` there is 0.875rem), so it is not judged here.
+    if (!generated && !prelude && prop === "font-size") {
+      const size = fontSizeToken(value);
+      if (size && !T.TYPE_SCALE.includes(size.px)) {
         const near = T.TYPE_SCALE.reduce((a, b) =>
-          Math.abs(b - parseFloat(px[1])) < Math.abs(a - parseFloat(px[1])) ? b : a);
+          Math.abs(b - size.px) < Math.abs(a - size.px) ? b : a);
         push(at, "type",
           `\`font-size: ${value}\` is off the type scale. Use ${near}px — the scale is ${T.TYPE_SCALE.join("/")}px (Design.md §3).`);
       }
     }
 
-    if (prop === "box-shadow" && /\binset\b/.test(value)) {
+    // The shorthand sets the same property: judge the size it carries too.
+    if (!generated && !prelude && prop === "font") {
+      const size = fontShorthandSize(value);
+      if (size && !T.TYPE_SCALE.includes(size.px)) {
+        const near = T.TYPE_SCALE.reduce((a, b) =>
+          Math.abs(b - size.px) < Math.abs(a - size.px) ? b : a);
+        push(at, "type",
+          `\`font: ${value}\` sets ${size.token} as its size, which is off the type scale. Use ${near}px — the scale is ${T.TYPE_SCALE.join("/")}px (Design.md §3).`);
+      }
+    }
+
+    if (!prelude && prop === "box-shadow" && /\binset\b/.test(value)) {
       push(at, "flat",
         "`box-shadow: … inset` is skeuomorphic — use a darker fill instead (Design.md §1).");
     }
 
-    if (prop === "accent-color") {
+    if (!prelude && prop === "accent-color") {
       push(at, "flat",
         "`accent-color` renders platform-specific skeuomorphic controls — use `.flat-range` / `.flat-check` (Design.md §5).");
     }
@@ -403,7 +459,7 @@ function scanCss(source, { generated = false } = {}) {
       }
     }
 
-    if (T.EMOJI.test(value) && prop === "content") {
+    if (!prelude && T.EMOJI.test(value) && prop === "content") {
       push(at, "emoji",
         "Emoji in CSS `content`. VOO uses no emoji as icons or decoration (Design.md §1).");
     }
