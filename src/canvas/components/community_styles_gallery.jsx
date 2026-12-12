@@ -20,6 +20,13 @@ import {
 import CommunityCoverImage, { RetryableImage, coverImageProps } from "./community_cover_image.jsx";
 
 const PAGE_SIZE = 24;
+const inspirationTypes = new Set(STRINGERS_APP_TYPES.map(item => item.slug));
+const isInspiration = style => style.appTypes?.some(type => inspirationTypes.has(type));
+const collections = {
+  all: COMMUNITY_STYLE_PRESETS,
+  brands: COMMUNITY_STYLE_PRESETS.filter(style => !isInspiration(style)),
+  inspiration: COMMUNITY_STYLE_PRESETS.filter(isInspiration),
+};
 const CHIP_BASE =
   "rounded-lg px-3 py-1.5 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 max-sm:min-h-11";
 const CHIP_ACTIVE = `${CHIP_BASE} bg-white/10 text-white`;
@@ -81,7 +88,19 @@ function ReferenceSet({ style, all = false }) {
     setFailedSrc(null);
     setAttempt(0);
   }, [style.id]);
-  const shots = all ? style.previews : [style.cardPreview ? { label: "Card", src: style.cardPreview } : style.previews[0]];
+  // The editor ships three WebP sizes per brand. Full PNGs live on the website.
+  if (!all && coverImageProps(style).srcSet) {
+    return (
+      <div data-testid="community-style-stage" className="relative aspect-video overflow-hidden rounded-2xl bg-neutral-900">
+        <CommunityCoverImage style={style} alt="" loading="lazy" decoding="async"
+          className="aspect-video w-full object-cover object-top" />
+      </div>
+    );
+  }
+  const shots = all ? style.previews.map(shot =>
+    style.id.startsWith("brand-") && shot.src.startsWith("community/brand-references/")
+      ? { ...shot, src: new URL(shot.src, "https://voo.run/editor/").href } : shot
+  ) : [style.cardPreview ? { label: "Card", src: style.cardPreview } : style.previews[0]];
   const current = Math.min(activeShot, shots.length - 1);
   const shotLabel = (label) => {
     const key = `welcome.community.shot.${String(label).toLowerCase()}`;
@@ -399,14 +418,20 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
 }
 
 export default function CommunityStylesGallery({
+  collection = "all",
+  inspirationCategory = "all",
+  hideEmpty = false,
   searchQuery = "",
   onClearSearch,
   onSelectDesignStyle,
 }) {
   const { t, locale } = useI18n();
-  const [category, setCategory] = useState("all");
+  const inspiration = collection === "inspiration";
+  const presets = collections[collection];
+  const [localCategory, setCategory] = useState("all");
+  const category = inspiration ? inspirationCategory : localCategory;
   const [mode, setMode] = useState("all");
-  const [kind, setKind] = useState(() => readCommunityStyleKind(globalThis.location?.search));
+  const [kind, setKind] = useState(() => collection === "all" ? readCommunityStyleKind(globalThis.location?.search) : "all");
   const [sort, setSort] = useState(() => readCommunityStyleSort(globalThis.location?.search));
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [activeStyle, setActiveStyle] = useState(null);
@@ -440,8 +465,8 @@ export default function CommunityStylesGallery({
   };
 
   const facetStyles = useMemo(
-    () => filterDesignSystems(COMMUNITY_STYLE_PRESETS, { category, mode, query, t }),
-    [category, mode, query, t],
+    () => filterDesignSystems(presets, { category, mode, query, t }),
+    [presets, category, mode, query, t],
   );
   const filtered = useMemo(
     () => filterCommunityStylesByKind(facetStyles, kind),
@@ -454,8 +479,8 @@ export default function CommunityStylesGallery({
 
   // A reload restores the kind and sort filters from the query string.
   useEffect(() => {
-    syncCommunityStyleFiltersToUrl({ kind, sort });
-  }, [kind, sort]);
+    if (!inspiration) syncCommunityStyleFiltersToUrl({ kind, sort });
+  }, [inspiration, kind, sort]);
 
   const sortedStyles = useMemo(
     () => sortCommunityStyles(filtered, sort, locale),
@@ -562,9 +587,10 @@ export default function CommunityStylesGallery({
     }
   };
 
+  if (hideEmpty && !filtered.length) return null;
   return (
     <div className="space-y-5" data-testid="community-styles-gallery">
-      <div className="relative" data-testid="community-style-search">
+      {collection === "all" && <div className="relative" data-testid="community-style-search">
         <svg className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-500" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <circle cx="10.5" cy="10.5" r="7" />
           <path d="m16 16 5 5" />
@@ -601,9 +627,9 @@ export default function CommunityStylesGallery({
             </svg>
           </button>
         ) : null}
-      </div>
+      </div>}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1" role="group" aria-label={t("welcome.community.categories")}>
+        {!inspiration && <div className="flex flex-wrap gap-1" role="group" aria-label={t("welcome.community.categories")}>
           <button
             type="button"
             aria-pressed={category === "all"}
@@ -613,7 +639,7 @@ export default function CommunityStylesGallery({
           >
             {t("welcome.community.all")}
           </button>
-          {STRINGERS_APP_TYPES.map((item) => (
+          {collection === "all" && STRINGERS_APP_TYPES.map((item) => (
             <button
               key={item.slug}
               type="button"
@@ -637,7 +663,7 @@ export default function CommunityStylesGallery({
               {locale === "zh" ? item.zh : item.en}
             </button>
           ))}
-        </div>
+        </div>}
         <div className="flex flex-wrap items-center gap-2">
           <div
             className="flex items-center gap-1 rounded-xl bg-white/[0.04] p-0.5"
@@ -657,7 +683,7 @@ export default function CommunityStylesGallery({
               </button>
             ))}
           </div>
-          <div
+          {collection === "all" && <div
             className="flex items-center gap-1 rounded-xl bg-white/[0.04] p-0.5"
             role="group"
             aria-label={t("welcome.community.styleKinds")}
@@ -680,7 +706,7 @@ export default function CommunityStylesGallery({
                 {opt.label} ({opt.count})
               </button>
             ))}
-          </div>
+          </div>}
           <div className="flex items-center gap-1 rounded-xl bg-white/[0.04] p-0.5" role="group">
             {modeOptions.map((opt) => (
               <button
@@ -702,7 +728,7 @@ export default function CommunityStylesGallery({
             aria-live="polite"
             aria-atomic="true"
           >
-            {filtered.length} / {COMMUNITY_STYLE_PRESETS.length}
+            {filtered.length} / {presets.length}
           </span>
         </div>
       </div>

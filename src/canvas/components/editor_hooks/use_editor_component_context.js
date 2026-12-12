@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect } from "react";
 import { countInstances } from "../../editor/component_extract.js";
 import { getCanvasType } from "../../editor/canvas-composition-model.js";
 import { useDesignStore } from "../../../store/design_store.js";
@@ -50,39 +50,11 @@ export function useEditorComponentContext({
           node.sourceCanvasId === selectedInstanceChild.sourceCanvasId,
       )
     : null;
-  const nestedSourcePageId = nestedInstance
-    ? nodes.find(
-        (node) =>
-          node.id === nestedInstance.sourceCanvasId ||
-          node.data?.editorDoc?.canvasId === nestedInstance.sourceCanvasId,
-      )?.id
-    : null;
-  const nestedEngineState = nestedSourcePageId
-    ? enginesRef.current.get(nestedSourcePageId)
-    : null;
-  const nestedEngine = nestedEngineState?.ready
-    ? nestedEngineState.engine
-    : null;
-  const nestedDoc = nestedInstance
-    ? (nestedEngine?.getDocument() ??
-      resolveCanvas(nestedInstance.sourceCanvasId))
-    : null;
-  const nestedNodeIds = useMemo(
-    () =>
-      Array.isArray(selectedInstanceChild?.nodeIds) &&
-      selectedInstanceChild.nodeIds.length > 0
-        ? selectedInstanceChild.nodeIds
-        : selectedInstanceChild?.nodeId
-          ? [selectedInstanceChild.nodeId]
-          : [],
-    [selectedInstanceChild?.nodeId, selectedInstanceChild?.nodeIds],
-  );
-  const nestedNode = nestedDoc?.nodes.find(
-    (node) => node.id === nestedNodeIds[0],
-  );
-  const nestedNodes = (nestedDoc?.nodes ?? []).filter((node) =>
-    nestedNodeIds.includes(node.id),
-  );
+  // A descendant selection belongs to its host. Never select or write the master engine.
+  const nestedDoc = nestedInstance ? resolveCanvas(nestedInstance.sourceCanvasId) : null;
+  const nestedNodeIds = selectedInstanceChild?.nodeIds?.length
+    ? selectedInstanceChild.nodeIds : [selectedInstanceChild?.nodeId];
+  const nestedNode = nestedDoc?.nodes.find(node => node.id === nestedNodeIds[0]);
   const instanceSources = (doc?.nodes ?? [])
     .filter((node) => node.kind === "canvasInstance")
     .map((node) => ({
@@ -91,17 +63,7 @@ export function useEditorComponentContext({
       doc: resolveCanvas(node.sourceCanvasId),
     }))
     .filter((entry) => entry.doc);
-  useEffect(() => {
-    if (!selectedInstanceChild || !nestedEngine || nestedNodes.length === 0)
-      return;
-    const currentSelected = nestedEngine.getSelectedIds?.() ?? [];
-    const isSame =
-      currentSelected.length === nestedNodeIds.length &&
-      nestedNodeIds.every((id) => currentSelected.includes(id));
-    if (!isSame) {
-      nestedEngine.selectExactly(nestedNodeIds);
-    }
-  }, [selectedInstanceChild, nestedEngine, nestedNodes, nestedNodeIds]);
+
   useEffect(() => {
     setSelectedInstanceChild(null);
   }, [focusedId, setSelectedInstanceChild]);
@@ -128,5 +90,5 @@ export function useEditorComponentContext({
     };
   });
 
-  return { resolveCanvas, nestedEngine, nestedDoc, nestedNode, instanceSources, instanceCounts, usesOfPage, canvasPages };
+  return { resolveCanvas, nestedInstance, nestedNodeIds, nestedNode, instanceSources, instanceCounts, usesOfPage, canvasPages };
 }

@@ -29,13 +29,24 @@ const TEXT_FIELD =
  */
 export default function EditorInstanceOverrides({
   sourceDoc,
+  nodeIds = null,
   instance,
   onPreview,
   onCommit,
   onPatch,
   t,
 }) {
-  const rows = overridableNodes(sourceDoc);
+  const byId = nodeIds && new Map((sourceDoc?.nodes ?? []).map(node => [node.id, node]));
+  const rows = overridableNodes(sourceDoc).filter(({ node }) => {
+    if (!nodeIds) return true;
+    // A frame selection exposes its descendants without making the frame editable.
+    const seen = new Set();
+    for (let cur = node; cur && !seen.has(cur.id); cur = byId.get(cur.parentId ?? cur.clipTo)) {
+      if (nodeIds.includes(cur.id)) return true;
+      seen.add(cur.id);
+    }
+    return false;
+  });
   if (rows.length === 0) return null;
   const preview = (nodeId, patch) =>
     onPreview({ instance: setNodeOverride(instance, nodeId, patch) });
@@ -44,7 +55,7 @@ export default function EditorInstanceOverrides({
       title={t("editor.instance.overrides")}
       testId="editor-instance-overrides-group"
       extra={
-        hasOverrides(instance) ? (
+        !nodeIds && hasOverrides(instance) ? (
           <EditorTooltip title={t("editor.instance.resetOverrides")}>
             <button
               type="button"
@@ -162,6 +173,7 @@ export default function EditorInstanceOverrides({
 }
 
 EditorInstanceOverrides.propTypes = {
+  nodeIds: PropTypes.arrayOf(PropTypes.string),
   sourceDoc: PropTypes.object,
   instance: PropTypes.object.isRequired,
   onPreview: PropTypes.func.isRequired,

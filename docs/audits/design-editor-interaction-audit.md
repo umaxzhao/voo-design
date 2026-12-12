@@ -1,5 +1,11 @@
 # Design editor interaction audit
 
+### 2026-12-12 · Community, instance descendants and model controls
+
+Windows Web on c9eb3e4f with gallery a7aa950a, 3D controls 632f04ff and instance interactions 8c22d4e0. Local Studio-Board evidence in gallery-final.log (153 tests, 21 files), gallery-confirm.log (300 decoded WebPs across eight brand categories, six inspiration filters over 351 unique entries), model-before.log and model-after.log (rotation input widths 0/0/1 to 44/45/45 CSS pixels), drill.log (double-click, edit one of two navigation instances, reset). Earlier failures are retained in gallery-before.log and md-final.log. The contextual taskbar test now targets the existing quick action group and checks all four available image actions with its fixture.
+
+Text, fill and visibility overrides are local to the selected instance. Structural changes require explicit master editing. Full Figma parity, arbitrary nested swaps, offline high-resolution brand detail images, other browsers and desktop clients have not been verified.
+
 ### 2026-12-12 · Instance alignment, selection and inspector
 
 Windows Web on e8b101ff with instance content e79a0a7d, overrides 4f32f76f and selection 4f30299d. Before fixes, 3 alignment, 2 heading and 4 selection/override regressions failed. After fixes, 95 tests across 14 files passed, including mixed selections. In VYRA-Live, six label centers differed from their box centers by at most 0.003 CSS px horizontally. Navigation showed three 28px rows without overflow, five transparent headings, a purple selection and a successful edit/reset. Local evidence under Studio-Board in buttons-qa.log, voo-buttons.webm and purple-final.log. Not tested on desktop, with other browser engines or every locale.

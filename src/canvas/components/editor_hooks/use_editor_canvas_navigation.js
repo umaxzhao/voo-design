@@ -4,7 +4,7 @@ import { useDesignStore } from "../../../store/design_store.js";
 /** Keep deferred selections and component-source return contexts in one session. */
 export function useEditorCanvasNavigation({ focusedId, nodeIds, nodes, multi,
   engine, enginesRef, pendingCanvasSelectionRef, focusEditorPage,
-  openExistingEditorPage, handleBeforeDispose, setSelectedInstanceChild,
+  openExistingEditorPage, setSelectedInstanceChild,
   setCanvasBackgroundSelected }) {
   const [returnCanvasId, setReturnCanvasId] = useState(null);
   const [navigationError, setNavigationError] = useState(false);
@@ -156,35 +156,11 @@ export function useEditorCanvasNavigation({ focusedId, nodeIds, nodes, multi,
           node.kind === "canvasInstance" &&
           node.sourceCanvasId === selection.sourceCanvasId,
       );
-      const source = nodes.find(
-        (node) =>
-          node.id === selection.sourceCanvasId ||
-          node.data?.editorDoc?.canvasId === selection.sourceCanvasId,
-      );
-      if (!instance || !source) return;
-      if (!nodeIds.includes(source.id)) {
-        // A master opened from another workflow node must join this editor
-        // session so its live engine participates in save and undo.
-        if (nodeIds.length === 1 && enginesRef.current.get(focusedId)?.ready) {
-          void handleBeforeDispose(focusedId, engine, true);
-        }
-        if (!openExistingEditorPage(source.id)) return;
-        focusEditorPage(focusedId);
-      }
+      if (!instance) return;
       engine.selectExactly([]);
       setSelectedInstanceChild(selection);
     },
-    [
-      engine,
-      nodes,
-      nodeIds,
-      focusedId,
-      handleBeforeDispose,
-      openExistingEditorPage,
-      focusEditorPage,
-      enginesRef,
-      setSelectedInstanceChild,
-    ],
+    [engine, setSelectedInstanceChild],
   );
 
   return { returnCanvasId, navigationError, pendingNavigationRef,

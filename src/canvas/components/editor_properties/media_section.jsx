@@ -11,7 +11,6 @@ import {
   Download,
   Droplets,
   Eye,
-  Globe,
   Maximize2,
   MoveVertical,
   Sparkle,
@@ -325,14 +324,14 @@ export default function MediaSection({
                 }),
               );
             }}
-            className="flex h-7 w-full items-center justify-center gap-1.5 rounded-lg bg-white/[0.06] px-2 text-[11px] text-neutral-200 transition-colors hover:bg-white/10"
+            className="flex h-7 w-full items-center justify-center gap-1.5 rounded-xl bg-neutral-800 px-2 text-[11px] text-neutral-200 transition-colors hover:bg-white/10"
           >
             <Box size={13} strokeWidth={1.5} className="shrink-0 text-neutral-400" aria-hidden="true" />
             <span className="truncate">{t("hy3d.inspect3d")}</span>
           </button>
 
           {/* 3D Rotation X / Y / Z */}
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
             {[
               ["x", "X", "editor.media.rotationX"],
               ["y", "Y", "editor.media.rotationY"],
@@ -358,10 +357,6 @@ export default function MediaSection({
                 }
               />
             ))}
-          </div>
-
-          {/* Scale & Exposure */}
-          <div className="grid grid-cols-2 gap-1.5">
             <ScrubField
               prefix={<Maximize2 size={11} strokeWidth={1.5} />}
               suffix="×"
@@ -375,200 +370,218 @@ export default function MediaSection({
               ariaLabel={t("editor.media.scale")}
               scrubHint={t("editor.media.scale")}
             />
-            <ScrubField
-              prefix={<Sun size={11} strokeWidth={1.5} />}
-              min={0}
-              max={10}
-              step={0.05}
-              precision={2}
-              value={model.exposure ?? 1}
-              onValueChange={(value) => patchModel("exposure", value)}
-              onCommit={commitNow}
-              ariaLabel={t("editor.media.exposure")}
-              scrubHint={t("editor.media.exposure")}
-            />
           </div>
-
-          {/* Camera: Azimuth / Elevation / Distance / FOV */}
-          <div className="grid grid-cols-2 gap-1.5">
-            <ScrubField
-              prefix={<Compass size={11} strokeWidth={1.5} />}
-              suffix="°"
-              min={-360}
-              max={360}
-              step={1}
-              value={model.camera?.azimuth ?? 0}
-              onValueChange={(value) => patchNested("camera", "azimuth", value)}
-              onCommit={commitNow}
-              ariaLabel={t("editor.media.azimuth")}
-              scrubHint={t("editor.media.azimuth")}
-              trailing={<MotionKeyframeButton motionKey={motionKey} property="cameraAzimuth" />}
-            />
-            <ScrubField
-              prefix={<MoveVertical size={11} strokeWidth={1.5} />}
-              suffix="°"
-              min={-90}
-              max={90}
-              step={1}
-              value={model.camera?.elevation ?? 0}
-              onValueChange={(value) => patchNested("camera", "elevation", value)}
-              onCommit={commitNow}
-              ariaLabel={t("editor.media.elevation")}
-              scrubHint={t("editor.media.elevation")}
-              trailing={<MotionKeyframeButton motionKey={motionKey} property="cameraElevation" />}
-            />
-            <ScrubField
-              prefix={<ZoomIn size={11} strokeWidth={1.5} />}
-              min={0.1}
-              max={100}
-              step={0.1}
-              precision={1}
-              value={model.camera?.distance ?? 3}
-              onValueChange={(value) => patchNested("camera", "distance", value)}
-              onCommit={commitNow}
-              ariaLabel={t("editor.media.distance")}
-              scrubHint={t("editor.media.distance")}
-              trailing={<MotionKeyframeButton motionKey={motionKey} property="cameraDistance" />}
-            />
-            <ScrubField
-              prefix={<Eye size={11} strokeWidth={1.5} />}
-              suffix="°"
-              min={1}
-              max={179}
-              step={1}
-              value={model.camera?.fov ?? 40}
-              onValueChange={(value) => patchNested("camera", "fov", value)}
-              onCommit={commitNow}
-              ariaLabel={t("editor.media.fov")}
-              scrubHint={t("editor.media.fov")}
-              trailing={<MotionKeyframeButton motionKey={motionKey} property="cameraFov" />}
-            />
-          </div>
-
-          {/* Material: Metalness & Roughness */}
-          <div className="grid grid-cols-2 gap-1.5">
-            <ScrubField
-              prefix={<Sparkle size={11} strokeWidth={1.5} />}
-              min={0}
-              max={1}
-              step={0.01}
-              precision={2}
-              value={model.metalness ?? 0.12}
-              onValueChange={(value) => patchModel("metalness", value)}
-              onCommit={commitNow}
-              ariaLabel={t("editor.media.metalness")}
-              scrubHint={t("editor.media.metalness")}
-              trailing={<MotionKeyframeButton motionKey={motionKey} property="metalness" />}
-            />
-            <ScrubField
-              prefix={<Droplets size={11} strokeWidth={1.5} />}
-              min={0}
-              max={1}
-              step={0.01}
-              precision={2}
-              value={model.roughness ?? 0.68}
-              onValueChange={(value) => patchModel("roughness", value)}
-              onCommit={commitNow}
-              ariaLabel={t("editor.media.roughness")}
-              scrubHint={t("editor.media.roughness")}
-              trailing={<MotionKeyframeButton motionKey={motionKey} property="roughness" />}
-            />
-          </div>
-
-          {/* Color swatch + Environment select on one compact row */}
-          <div className="flex items-center gap-1.5">
-            <EditorTooltip title={t("editor.media.color")} side="top">
-              <label className="relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-neutral-800 transition-colors hover:bg-neutral-700">
-                <span
-                  className="h-4 w-4 rounded-md border border-white/20"
-                  style={{
-                    backgroundColor: /^#[\da-fA-F]{6}$/.test(model.color ?? "")
-                      ? model.color
-                      : "#ffffff",
-                  }}
+          <CollapsibleSection title={t("editor.three.camera")} storageKey="model3d.camera" defaultOpen={false}>
+            {/* Camera: Azimuth / Elevation / Distance / FOV */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className="truncate px-1 text-[10px] text-neutral-400">{t("editor.media.azimuth")}</span>
+                <ScrubField
+                  prefix={<Compass size={11} strokeWidth={1.5} />}
+                  suffix="°"
+                  min={-360}
+                  max={360}
+                  step={1}
+                  value={model.camera?.azimuth ?? 0}
+                  onValueChange={(value) => patchNested("camera", "azimuth", value)}
+                  onCommit={commitNow}
+                  ariaLabel={t("editor.media.azimuth")}
+                  scrubHint={t("editor.media.azimuth")}
+                  trailing={<MotionKeyframeButton motionKey={motionKey} property="cameraAzimuth" />}
                 />
-                <input
-                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                  type="color"
-                  aria-label={t("editor.media.color")}
-                  value={
-                    /^#[\da-fA-F]{6}$/.test(model.color ?? "")
-                      ? model.color
-                      : "#ffffff"
-                  }
+              </div>
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className="truncate px-1 text-[10px] text-neutral-400">{t("editor.media.elevation")}</span>
+                <ScrubField
+                  prefix={<MoveVertical size={11} strokeWidth={1.5} />}
+                  suffix="°"
+                  min={-90}
+                  max={90}
+                  step={1}
+                  value={model.camera?.elevation ?? 0}
+                  onValueChange={(value) => patchNested("camera", "elevation", value)}
+                  onCommit={commitNow}
+                  ariaLabel={t("editor.media.elevation")}
+                  scrubHint={t("editor.media.elevation")}
+                  trailing={<MotionKeyframeButton motionKey={motionKey} property="cameraElevation" />}
+                />
+              </div>
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className="truncate px-1 text-[10px] text-neutral-400">{t("editor.media.distance")}</span>
+                <ScrubField
+                  prefix={<ZoomIn size={11} strokeWidth={1.5} />}
+                  min={0.1}
+                  max={100}
+                  step={0.1}
+                  precision={1}
+                  value={model.camera?.distance ?? 3}
+                  onValueChange={(value) => patchNested("camera", "distance", value)}
+                  onCommit={commitNow}
+                  ariaLabel={t("editor.media.distance")}
+                  scrubHint={t("editor.media.distance")}
+                  trailing={<MotionKeyframeButton motionKey={motionKey} property="cameraDistance" />}
+                />
+              </div>
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className="truncate px-1 text-[10px] text-neutral-400">{t("editor.media.fov")}</span>
+                <ScrubField
+                  prefix={<Eye size={11} strokeWidth={1.5} />}
+                  suffix="°"
+                  min={1}
+                  max={179}
+                  step={1}
+                  value={model.camera?.fov ?? 40}
+                  onValueChange={(value) => patchNested("camera", "fov", value)}
+                  onCommit={commitNow}
+                  ariaLabel={t("editor.media.fov")}
+                  scrubHint={t("editor.media.fov")}
+                  trailing={<MotionKeyframeButton motionKey={motionKey} property="cameraFov" />}
+                />
+              </div>
+            </div>
+          </CollapsibleSection>
+          <CollapsibleSection title={t("editor.three.lighting")} storageKey="model3d.lighting" defaultOpen={false}>
+            <div className="flex items-center gap-2">
+              <span className="shrink-0 text-[11px] text-neutral-400">{t("editor.media.exposure")}</span>
+              <ScrubField className="flex-1"
+                prefix={<Sun size={11} strokeWidth={1.5} />}
+                min={0}
+                max={10}
+                step={0.05}
+                precision={2}
+                value={model.exposure ?? 1}
+                onValueChange={(value) => patchModel("exposure", value)}
+                onCommit={commitNow}
+                ariaLabel={t("editor.media.exposure")}
+                scrubHint={t("editor.media.exposure")}
+              />
+            </div>
+
+            {/* Color swatch + Environment select on one compact row */}
+            <div className="flex items-center gap-1.5">
+              <EditorTooltip title={t("editor.media.color")} side="top">
+                <label className="relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-neutral-800 transition-colors hover:bg-neutral-700">
+                  <span
+                    className="h-4 w-4 rounded-md border border-white/20"
+                    style={{
+                      backgroundColor: /^#[\da-fA-F]{6}$/.test(model.color ?? "")
+                        ? model.color
+                        : "#ffffff",
+                    }}
+                  />
+                  <input
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                    type="color"
+                    aria-label={t("editor.media.color")}
+                    value={
+                      /^#[\da-fA-F]{6}$/.test(model.color ?? "")
+                        ? model.color
+                        : "#ffffff"
+                    }
+                    onChange={(event) =>
+                      editAndCommit({
+                        model: { ...model, color: event.target.value },
+                      })
+                    }
+                  />
+                </label>
+              </EditorTooltip>
+              <CustomSelect
+                  rootClassName="min-w-0 flex-1"
+                  className="h-7 w-full bg-transparent pr-6 text-[11px] text-neutral-200 outline-none"
+                  aria-label={t("editor.media.environment")}
+                  value={model.environment ?? "studio"}
                   onChange={(event) =>
                     editAndCommit({
-                      model: { ...model, color: event.target.value },
+                      model: { ...model, environment: event.target.value },
                     })
                   }
+                  onKeyDown={(event) => event.stopPropagation()}
+                >
+                  <option value="studio">
+                    {t("editor.media.environmentStudio")}
+                  </option>
+                  <option value="neutral">
+                    {t("editor.media.environmentNeutral")}
+                  </option>
+                </CustomSelect>
+              <label
+                title={t("editor.media.environmentMap")}
+                className="relative flex h-7 shrink-0 cursor-pointer items-center rounded-xl bg-neutral-800 px-2 text-[10px] text-neutral-300 transition-colors hover:bg-neutral-700"
+              >
+                HDRI
+                <input
+                  type="file"
+                  accept=".hdr,image/png,image/jpeg,image/webp"
+                  aria-label={t("editor.media.environmentMap")}
+                  className="absolute inset-0 cursor-pointer opacity-0"
+                  onChange={async (event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    if (!file) return;
+                    const assetId = `env-${crypto.randomUUID()}`;
+                    await putImage(assetId, file);
+                    editAndCommit({ model: { ...model, environmentAssetId: assetId } });
+                  }}
                 />
               </label>
-            </EditorTooltip>
-            <div className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-lg bg-neutral-800 pl-2">
-              <Globe
-                size={12}
-                strokeWidth={1.5}
-                className="shrink-0 text-neutral-400"
-                aria-hidden="true"
-              />
-              <CustomSelect
-                rootClassName="min-w-0 flex-1"
-                className="h-7 w-full bg-transparent pr-6 text-[11px] text-neutral-200 outline-none"
-                aria-label={t("editor.media.environment")}
-                value={model.environment ?? "studio"}
-                onChange={(event) =>
-                  editAndCommit({
-                    model: { ...model, environment: event.target.value },
-                  })
-                }
-                onKeyDown={(event) => event.stopPropagation()}
-              >
-                <option value="studio">
-                  {t("editor.media.environmentStudio")}
-                </option>
-                <option value="neutral">
-                  {t("editor.media.environmentNeutral")}
-                </option>
-              </CustomSelect>
+              {model.environmentAssetId ? (
+                <button
+                  type="button"
+                  aria-label={t("editor.media.clearEnvironment")}
+                  title={t("editor.media.clearEnvironment")}
+                  onClick={() => editAndCommit({ model: { ...model, environmentAssetId: null } })}
+                  className="flex h-7 w-6 shrink-0 items-center justify-center rounded-xl bg-neutral-800 text-neutral-400 hover:bg-neutral-700 hover:text-white"
+                >
+                  ×
+                </button>
+              ) : null}
             </div>
-            <label
-              title={t("editor.media.environmentMap")}
-              className="relative flex h-7 shrink-0 cursor-pointer items-center rounded-lg bg-neutral-800 px-2 text-[10px] text-neutral-300 transition-colors hover:bg-neutral-700"
-            >
-              HDRI
-              <input
-                type="file"
-                accept=".hdr,image/png,image/jpeg,image/webp"
-                aria-label={t("editor.media.environmentMap")}
-                className="absolute inset-0 cursor-pointer opacity-0"
-                onChange={async (event) => {
-                  const file = event.currentTarget.files?.[0];
-                  event.currentTarget.value = "";
-                  if (!file) return;
-                  const assetId = `env-${crypto.randomUUID()}`;
-                  await putImage(assetId, file);
-                  editAndCommit({ model: { ...model, environmentAssetId: assetId } });
-                }}
-              />
-            </label>
-            {model.environmentAssetId ? (
-              <button
-                type="button"
-                aria-label={t("editor.media.clearEnvironment")}
-                title={t("editor.media.clearEnvironment")}
-                onClick={() => editAndCommit({ model: { ...model, environmentAssetId: null } })}
-                className="flex h-7 w-6 shrink-0 items-center justify-center rounded-lg bg-neutral-800 text-neutral-400 hover:bg-neutral-700 hover:text-white"
-              >
-                ×
-              </button>
-            ) : null}
-          </div>
-          <MaterialGraphEditor
-            graph={model.materialGraph}
-            onChange={(next) =>
-              editAndCommit({ model: { ...model, materialGraph: next } })
-            }
-          />
+          </CollapsibleSection>
+          <CollapsibleSection title={t("editor.three.material")} storageKey="model3d.material" defaultOpen={Boolean(model.materialGraph)}>
+            {/* Material: Metalness & Roughness */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className="truncate px-1 text-[10px] text-neutral-400">{t("editor.media.metalness")}</span>
+                <ScrubField
+                  prefix={<Sparkle size={11} strokeWidth={1.5} />}
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  precision={2}
+                  value={model.metalness ?? 0.12}
+                  onValueChange={(value) => patchModel("metalness", value)}
+                  onCommit={commitNow}
+                  ariaLabel={t("editor.media.metalness")}
+                  scrubHint={t("editor.media.metalness")}
+                  trailing={<MotionKeyframeButton motionKey={motionKey} property="metalness" />}
+                />
+              </div>
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className="truncate px-1 text-[10px] text-neutral-400">{t("editor.media.roughness")}</span>
+                <ScrubField
+                  prefix={<Droplets size={11} strokeWidth={1.5} />}
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  precision={2}
+                  value={model.roughness ?? 0.68}
+                  onValueChange={(value) => patchModel("roughness", value)}
+                  onCommit={commitNow}
+                  ariaLabel={t("editor.media.roughness")}
+                  scrubHint={t("editor.media.roughness")}
+                  trailing={<MotionKeyframeButton motionKey={motionKey} property="roughness" />}
+                />
+              </div>
+            </div>
+
+            <MaterialGraphEditor
+              graph={model.materialGraph}
+              onChange={(next) =>
+                editAndCommit({ model: { ...model, materialGraph: next } })
+              }
+            />
+          </CollapsibleSection>
         </div>
       )}
     </CollapsibleSection>

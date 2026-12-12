@@ -42,6 +42,7 @@ import {
 } from "./community_posts.js";
 import CommunityPostComposer from "./community_post_composer.jsx";
 import CommunityStylesGallery from "./community_styles_gallery.jsx";
+import { STRINGERS_APP_TYPES } from "../stringers_styles_index.js";
 import CommunityDiscussionsBbs from "./community_discussions_bbs.jsx";
 import { debounce, SEARCH_DEBOUNCE_MS } from "../community_search.js";
 import { resolveTheSvgUrl, TheSvgIcon } from "./thesvg_icon.jsx";
@@ -552,6 +553,9 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
   const onlinePromptTemplates = onlineTemplatesForTab("prompts", onlineTemplates);
   const isPromptMode = viewMode === "prompts";
   const isSkillMode = viewMode === "skills";
+  const inInspiration = viewMode === "templates";
+  const styleCategory = inInspiration && STRINGERS_APP_TYPES.some(item => item.slug === selectedCategory);
+  const showInspiration = styleCategory || (inInspiration && selectedCategory === "all" && sortBy !== "saved");
   const templates = isSkillMode
     ? [...userSkillPosts, ...BUILTIN_COMMUNITY_SKILLS]
     : isPromptMode
@@ -800,7 +804,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
       </div>
 
       {viewMode === "styles" ? (
-        <CommunityStylesGallery searchQuery={searchQuery} onClearSearch={clearSearch} onSelectDesignStyle={onSelectDesignStyle} />
+        <CommunityStylesGallery collection="brands" searchQuery={searchQuery} onClearSearch={clearSearch} onSelectDesignStyle={onSelectDesignStyle} />
       ) : viewMode === "discussions" ? (
         <CommunityDiscussionsBbs
           userDiscussions={userDiscussionPosts}
@@ -933,11 +937,19 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                     {category.id === "all" ? t("welcome.community.all") : (category.label ? t(category.label) : categoryLabel(category.id))}
                   </button>
                 ))}
+                {inInspiration && STRINGERS_APP_TYPES.map(item => (
+                  <button key={item.slug} type="button" aria-pressed={selectedCategory === item.slug}
+                    data-testid={`community-style-cat-${item.slug}`}
+                    onClick={() => setSelectedCategory(item.slug)}
+                    className={`rounded-lg px-3 py-1.5 text-xs transition-colors ${selectedCategory === item.slug ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}>
+                    {locale === "zh" ? item.zh : item.en}
+                  </button>
+                ))}
               </div>
             ) : <div />}
 
             {/* Instagram-style feed sort: Popular / Newest / Saved */}
-            <div className="flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5" role="group">
+            {!styleCategory && <div className="flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5" role="group">
               {[
                 { id: "popular", labelKey: "welcome.community.sortPopular" },
                 { id: "newest", labelKey: "welcome.community.sortNewest" },
@@ -958,10 +970,10 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                   {t(opt.labelKey)}
                 </button>
               ))}
-            </div>
+            </div>}
           </div>
 
-          {loadState === "loading" ? (
+          {styleCategory ? null : loadState === "loading" ? (
             <div
               role="status"
               aria-label={t("welcome.community.loading")}
@@ -1143,12 +1155,18 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                 );
               })}
             </div>
-          ) : (
+          ) : showInspiration ? null : (
             <div className="py-20 text-center">
               <p role="status" className="text-xs text-neutral-400">{t("welcome.community.empty")}</p>
               <button type="button" onClick={() => { clearSearch(); setSelectedCategory("all"); setSortBy("popular"); }}
                 className="mt-3 text-xs text-neutral-300 hover:text-white hover:underline">{t("welcome.community.reset")}</button>
             </div>
+          )}
+          {showInspiration && (
+            <CommunityStylesGallery collection="inspiration" inspirationCategory={selectedCategory}
+              hideEmpty={!styleCategory && filteredTemplates.length > 0} searchQuery={searchQuery}
+              onClearSearch={() => { clearSearch(); setSelectedCategory("all"); }}
+              onSelectDesignStyle={onSelectDesignStyle} />
           )}
           {activeModalTemplate && (
             <TemplateDialog

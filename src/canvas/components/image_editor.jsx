@@ -802,7 +802,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     },
     [nodes, focusedId, t],
   );
-  const { resolveCanvas, nestedEngine, nestedDoc, nestedNode, instanceSources, instanceCounts, usesOfPage, canvasPages } = useEditorComponentContext({
+  const { resolveCanvas, nestedInstance, nestedNodeIds, nestedNode, instanceSources, instanceCounts, usesOfPage, canvasPages } = useEditorComponentContext({
     doc, nodes, nodeIds, focusedId, selected, selectedInstanceChild,
     setSelectedInstanceChild, enginesRef, snapshotsRef, pageTitle,
   });
@@ -811,6 +811,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     enginesRef.current,
     { focusedCanvasId: focusedId, selectedInstanceChild },
   );
+  const inspectedInstance = nestedNode ? nestedInstance :
+    propertyObject?.kind === "canvasInstance" ? propertyObject : null;
   const panelLayout = editorPanelLayout({
     stageWidth: editorWidth,
     swapped: swapPanels,
@@ -872,7 +874,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     handleSelectCanvasLayer, handleFocusCanvas, openCanvasSource,
     returnToCanvasInstance, selectInstanceChild } = useEditorCanvasNavigation({
     focusedId, nodeIds, nodes, multi, engine, enginesRef, pendingCanvasSelectionRef,
-    focusEditorPage, openExistingEditorPage, handleBeforeDispose,
+    focusEditorPage, openExistingEditorPage,
     setSelectedInstanceChild, setCanvasBackgroundSelected,
   });
   useEffect(() => {
@@ -2414,77 +2416,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           </p>
         ) : null}
 
-        {!commentsOpen && propertiesOpen && nestedNode && nestedEngine ? (
-          nestedNode.kind === "canvasInstance" ? (
-            <PropertiesPanelShell
-              testId="editor-properties-panel"
-              swapSide={inspectorSwap}
-              onToggleSide={toggleSwapPanels}
-            onClosePanels={() => setPanelsHidden(true)}
-              mobileExpanded={mobilePropertiesExpanded}
-              onMobileToggleExpanded={toggleMobilePropertiesExpanded}
-              onPointerEnter={keepHoveredPanels}
-              onPointerLeave={scheduleHideHoveredPanels}
-            >
-              <Suspense fallback={null}>
-                <EditorCanvasInstanceProperties
-                  node={nestedNode}
-                  engine={nestedEngine}
-                  sourceDoc={resolveCanvas(nestedNode.sourceCanvasId)}
-                  onPatch={(patch) =>
-                    nestedEngine.updateNode(nestedNode.id, patch)
-                  }
-                  onPreview={(patch) =>
-                    nestedEngine.updateNode(nestedNode.id, patch, {
-                      commit: false,
-                    })
-                  }
-                  onCommit={() =>
-                    nestedEngine.commit("editor.history.entry.layer")
-                  }
-                  onOpenSource={() =>
-                    openCanvasSource(nestedNode.sourceCanvasId, nestedNode.id)
-                  }
-                  onResetInstanceCamera={() => {
-                    const current = nestedEngine
-                      .getDocument()
-                      ?.nodes.find((item) => item.id === nestedNode.id);
-                    if (current)
-                      nestedEngine.updateNode(current.id, {
-                        instance: clearInstanceCamera(current.instance),
-                      });
-                  }}
-                  onToggleInstanceViewLock={() => {
-                    const current = nestedEngine
-                      .getDocument()
-                      ?.nodes.find((item) => item.id === nestedNode.id);
-                    if (current)
-                      nestedEngine.updateNode(current.id, {
-                        instance: setInstanceViewLocked(
-                          current.instance,
-                          current.instance?.overrides?.viewLocked !== true,
-                        ),
-                      });
-                  }}
-                />
-              </Suspense>
-            </PropertiesPanelShell>
-          ) : (
-            <EditorProperties
-              resolveCanvas={resolveCanvas}
-              engine={nestedEngine}
-              object={nestedNode}
-              docSize={nestedDoc}
-              tool={TOOL.SELECT}
-              mobileExpanded={mobilePropertiesExpanded}
-              onMobileToggleExpanded={toggleMobilePropertiesExpanded}
-              onMutate={(patch) =>
-                nestedEngine.updateNode(nestedNode.id, patch, { commit: false })
-              }
-              onCommit={() => nestedEngine.commit("editor.history.entry.layer")}
-            />
-          )
-        ) : !commentsOpen && propertiesOpen && propertyObject?.kind === "canvasInstance" ? (
+        {!commentsOpen && propertiesOpen && inspectedInstance ? (
           <PropertiesPanelShell
             testId="editor-properties-panel"
             swapSide={inspectorSwap}
@@ -2497,37 +2429,38 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           >
             <Suspense fallback={null}>
               <EditorCanvasInstanceProperties
-                node={propertyObject}
+                node={inspectedInstance}
+                childIds={nestedNode ? nestedNodeIds : null}
                 engine={engine}
-                sourceDoc={resolveCanvas(propertyObject.sourceCanvasId)}
+                sourceDoc={resolveCanvas(inspectedInstance.sourceCanvasId)}
                 onPatch={(patch) =>
-                  engine?.updateNode(propertyObject.id, patch)
+                  engine?.updateNode(inspectedInstance.id, patch)
                 }
                 onPreview={(patch) =>
-                  engine?.updateNode(propertyObject.id, patch, {
+                  engine?.updateNode(inspectedInstance.id, patch, {
                     commit: false,
                   })
                 }
                 onCommit={() => engine?.commit("editor.history.entry.layer")}
                 onOpenSource={() =>
                   openCanvasSource(
-                    propertyObject.sourceCanvasId,
-                    propertyObject.id,
+                    inspectedInstance.sourceCanvasId,
+                    inspectedInstance.id,
                   )
                 }
-                onDetach={() => handleDetachInstance(propertyObject.id)}
+                onDetach={() => handleDetachInstance(inspectedInstance.id)}
                 onAdjustView={
                   getCanvasType(
-                    resolveCanvas(propertyObject.sourceCanvasId),
+                    resolveCanvas(inspectedInstance.sourceCanvasId),
                   ) === "3d" &&
-                  propertyObject.instance?.overrides?.viewLocked !== true
-                    ? () => beginInstanceCameraAdjustment(propertyObject.id)
+                  inspectedInstance.instance?.overrides?.viewLocked !== true
+                    ? () => beginInstanceCameraAdjustment(inspectedInstance.id)
                     : null
                 }
                 onResetInstanceCamera={() => {
                   const current = engine
                     ?.getDocument()
-                    ?.nodes.find((item) => item.id === propertyObject.id);
+                    ?.nodes.find((item) => item.id === inspectedInstance.id);
                   if (!current) return;
                   engine.updateNode(current.id, {
                     instance: clearInstanceCamera(current.instance),
@@ -2536,7 +2469,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                 onToggleInstanceViewLock={() => {
                   const current = engine
                     ?.getDocument()
-                    ?.nodes.find((item) => item.id === propertyObject.id);
+                    ?.nodes.find((item) => item.id === inspectedInstance.id);
                   if (!current) return;
                   engine.updateNode(current.id, {
                     instance: setInstanceViewLocked(

@@ -37,6 +37,18 @@ function renderWithLocation(search, element) {
 }
 
 describe("CommunityStylesGallery & Stringers prompt integration", () => {
+  it("separates brand systems from inspiration and uses bundled responsive brand covers", () => {
+    const brands = renderToStaticMarkup(<CommunityStylesGallery collection="brands" />);
+    expect(brands).toContain("300 / 300");
+    expect(brands).toContain("community-style-cat-brand-hardware-tech");
+    expect(brands).not.toContain("community-style-cat-bold-graphic");
+    expect(brands).toContain("apple-640.webp");
+    expect(brands).not.toContain("apple-desktop.png");
+    const inspiration = renderToStaticMarkup(<CommunityStylesGallery collection="inspiration" inspirationCategory="bold-graphic" />);
+    expect(inspiration).toContain("94 / 351");
+    expect(inspiration).not.toContain("community-style-card-brand-");
+    expect(inspiration).not.toContain("community-style-cat-brand-hardware-tech");
+  });
   it("renders the category gallery with mode filter and the full styles count", () => {
     const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="" />);
     expect(html).toContain('data-testid="community-styles-gallery"');

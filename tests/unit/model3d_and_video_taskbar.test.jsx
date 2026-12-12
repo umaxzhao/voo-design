@@ -85,7 +85,7 @@ describe("Phase 2 & 3: 3D snapshot & video contextual taskbar", () => {
     expect(html).toContain('data-testid="editor-taskbar-video-to-video"');
   });
 
-  it("keeps the four image actions in the bar and secondary AI tools out of it", () => {
+  it("keeps the four available image actions in the quick toolbar", () => {
     const node = { id: "img-1", kind: "image", x: 0, y: 0, width: 320, height: 240 };
     const html = renderToStaticMarkup(
       <EditorContextualTaskbar
@@ -100,14 +100,13 @@ describe("Phase 2 & 3: 3D snapshot & video contextual taskbar", () => {
       />,
     );
     expect(html).toContain('data-testid="editor-taskbar-image-actions"');
-    const primaryIdx = html.indexOf('data-testid="editor-taskbar-image-primary"');
+    const primaryIdx = html.indexOf('data-testid="editor-taskbar-quick-ai"');
     expect(primaryIdx).toBeGreaterThan(-1);
     for (const id of ["ai-remove-bg", "ai-repaint-btn", "ai-outpaint", "ai-upscale"]) {
       expect(html.indexOf(`data-testid="editor-taskbar-${id}"`, primaryIdx)).toBeGreaterThan(primaryIdx);
     }
-    // The AI split owns the full AI menu; More keeps the edit actions.
     expect(html).toContain('data-testid="editor-taskbar-ai-tools"');
-    expect(html).toContain('data-testid="editor-taskbar-ai-menu"');
+    expect(html).toContain('data-testid="editor-taskbar-ai-group"');
     expect(html).toContain('data-testid="editor-taskbar-more"');
   });
 });

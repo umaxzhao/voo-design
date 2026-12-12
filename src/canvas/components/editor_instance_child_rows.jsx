@@ -3,7 +3,8 @@ import {
   IconBox3,
   IconFolder,
   IconImage,
-  IconLayers,
+  IconDiamond,
+  IconText,
   IconSquare,
   IconVideo,
   ICON_STROKE_WIDTH,
@@ -19,7 +20,9 @@ function SourceNodeIcon({ kind }) {
       : kind === "group"
         ? IconFolder
         : kind === "canvasInstance"
-          ? IconLayers
+          ? IconDiamond
+          : kind === "text"
+            ? IconText
           : kind === "image"
             ? IconImage
             : kind === "video"
@@ -97,14 +100,14 @@ export default function EditorInstanceChildRows({
               });
             }
           }}
-          className={`flex h-7 w-full items-center gap-2 rounded-xl pr-2 text-left text-[11px] font-mono transition-colors ${
+          className={`flex h-7 w-full items-center gap-2 rounded-xl pr-2 text-left text-[11px] text-[#e5b2ff] transition-colors ${
             selected
-              ? "bg-[#2a2a2a] text-white"
-              : "text-neutral-400 hover:bg-[#222222] hover:text-neutral-200"
+              ? "bg-[#2a2a2a]"
+              : "hover:bg-[#222222]"
           }`}
           style={{ paddingLeft: layerIndentPx(depth + 1 + sourceDepth) }}
         >
-          <span className="shrink-0 text-neutral-400">
+          <span className="shrink-0">
             <SourceNodeIcon kind={node.kind} />
           </span>
           <span className="min-w-0 flex-1 truncate">{label}</span>

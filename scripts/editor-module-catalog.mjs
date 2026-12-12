@@ -4,6 +4,7 @@ export const EDITOR_MODULES = [
     id: "workspace",
     title: "Workspace and resources",
     paths: [
+      "src/canvas/components/community_templates_view.jsx", "src/canvas/components/community_styles_gallery.jsx",
       "tests/unit/generation_intent.test.js", "tests/unit/community_styles_gallery.test.jsx", "tests/unit/signature-design-systems.test.js", "tests/unit/onboarding_guide.test.jsx",
       "src/app_title_bar.jsx", "src/welcome_settings.css", "src/canvas/components/welcome*", "src/canvas/components/welcome_dashboard/*",
       "src/canvas/components/editor*resources*", "src/canvas/components/editor_layers_assets*", "src/canvas/components/titlebar*",
@@ -27,6 +28,7 @@ export const EDITOR_MODULES = [
     features: [
       "workspace.projects", "workspace.covers", "workspace.assets", "workspace.asset-batch-import", "workspace.templates", "workspace.settings-entry", "workspace.project-tabs",
       "workspace.touch-file-open", "workspace.file-actions-ready", "workspace.cold-start-new", "workspace.import-references",
+      "workspace.community-brand-covers", "workspace.inspiration-categories",
       "workspace.bitmap-import", "workspace.open-save-formats", "workspace.source-export-separation", "workspace.home-model-default",
     ],
     suites: [
@@ -229,6 +231,7 @@ export const EDITOR_MODULES = [
     features: [
       "layers.nesting", "layers.placement", "layers.reparent", "layers.duplicate-delete-lock", "layers.container-boundaries", "layers.model-cache",
       "layers.keyboard-navigation",
+      "layers.instance-descendant-color",
       "layers.panel-group-dividers", "layers.panel-width", "layers.section-container", "layers.frame-tool-first-gesture",
       "layers.paint-layer-selection",
     ],
@@ -407,6 +410,11 @@ export const EDITOR_MODULES = [
     paths: [
       "src/canvas/components/editor_canvas_instances.jsx", "src/canvas/components/editor_hooks/use_editor_component_context.js", "src/canvas/components/editor_layer_name.jsx",
       "src/canvas/components/editor_canvas_instance_content.jsx",
+      "src/canvas/components/editor_instance_child_rows.jsx", "src/canvas/components/editor_hooks/use_editor_canvas_navigation.js",
+      "src/canvas/components/editor_properties/media_section.jsx", "tests/unit/media_section_engine_lookup.test.jsx",
+      "tests/unit/instance_child_and_model_panel.test.jsx",
+      "src/canvas/components/editor_page_interactions.js", "src/canvas/components/instance-fit.js",
+      "tests/unit/model3d_and_video_taskbar.test.jsx",
       "tests/unit/properties_panel_spacing.test.jsx",
       "src/canvas/components/editor_instance_overrides.jsx", "src/canvas/components/editor_canvas_instance_properties.jsx",
       "src/canvas/components/inspector_primitives.jsx", "src/canvas/components/editor_properties/variants_section.jsx",
@@ -451,6 +459,8 @@ export const EDITOR_MODULES = [
       "inspector.instance-text-alignment",
       "inspector.section-header-surface",
       "inspector.compact-instance-properties",
+      "inspector.model3d-field-layout", "inspector.local-instance-child",
+      "inspector.instance-drill-down",
       "inspector.frame-preview-components", "inspector.numeric-scrub", "inspector.parameter-sliders", "inspector.section-dividers", "inspector.control-hierarchy", "inspector.typography-clarity", "inspector.export-opt-in", "inspector.unified-fill",
       "inspector.impeccable-polish", "inspector.context-submenus", "inspector.field-commit", "inspector.menu-focus", "inspector.responsive",
       "inspector.locale-lifecycle", "inspector.mobile-targets", "inspector.comments-panel-slot", "inspector.global-overlay-stacking",

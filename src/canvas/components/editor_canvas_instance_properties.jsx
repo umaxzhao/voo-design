@@ -28,6 +28,7 @@ const BUTTON_CLASS =
  */
 export default function EditorCanvasInstanceProperties({
   node,
+  childIds = null,
   engine,
   sourceDoc,
   onPatch,
@@ -110,6 +111,10 @@ export default function EditorCanvasInstanceProperties({
           ) : null}
         </div>
       </InspectorGroup>
+      {childIds ? (
+        <EditorInstanceOverrides sourceDoc={sourceDoc} instance={instance} nodeIds={childIds}
+          onPatch={onPatch} onPreview={onPreview} onCommit={onCommit} t={t} />
+      ) : <>
       <VariantsSection engine={engine} node={node} sourceDoc={sourceDoc} />
       <InspectorGroup title={t("editor.three.transform")}>
         <VectorRow
@@ -288,11 +293,13 @@ export default function EditorCanvasInstanceProperties({
           ) : null}
         </InspectorGroup>
       ) : null}
+      </>}
     </div>
   );
 }
 
 EditorCanvasInstanceProperties.propTypes = {
+  childIds: PropTypes.arrayOf(PropTypes.string),
   node: PropTypes.object.isRequired,
   sourceDoc: PropTypes.object,
   onPatch: PropTypes.func.isRequired,

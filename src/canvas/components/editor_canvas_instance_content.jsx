@@ -8,6 +8,7 @@ import {
 } from "../editor/instance-view.js";
 import { normalizeCornerRadius } from "../editor/scene_model_core.js";
 import { mixedLayerSegments } from "./editor-mixed-layer-segments.js";
+import { fitTransform, sourceSize } from "./instance-fit.js";
 
 function vectorSource(node) {
   const svg = documentToSvg({
@@ -19,28 +20,6 @@ function vectorSource(node) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-function sourceSize(sourceDoc) {
-  return {
-    width: Math.max(1, sourceDoc.width || 1),
-    height: Math.max(1, sourceDoc.height || 1),
-  };
-}
-
-function fitTransform(sourceDoc, targetWidth, targetHeight, layoutMode) {
-  const source = sourceSize(sourceDoc);
-  const scaleX = targetWidth / source.width;
-  const scaleY = targetHeight / source.height;
-  if (layoutMode === "fill") {
-    return { scaleX, scaleY, left: 0, top: 0 };
-  }
-  const scale = Math.min(scaleX, scaleY);
-  return {
-    scaleX: scale,
-    scaleY: scale,
-    left: (targetWidth - source.width * scale) / 2,
-    top: (targetHeight - source.height * scale) / 2,
-  };
-}
 
 function SceneLayers({
   doc,
@@ -196,9 +175,8 @@ export default function CanvasInstanceContent({
     instance,
   );
   const evaluated = sourceDoc;
-  const selectedNode = evaluated.nodes.find(
-    (node) => node.id === selectedNodeId,
-  );
+  const selection = selectedNodeIds?.length ? selectedNodeIds : selectedNodeId ? [selectedNodeId] : [];
+  const selectedNodes = selection.length ? evaluated.nodes.filter(node => selection.includes(node.id)) : [];
   const source = sourceSize(sourceDoc);
   const fit = fitTransform(sourceDoc, width, height, instance?.layoutMode);
   return (
@@ -220,13 +198,13 @@ export default function CanvasInstanceContent({
         depth={depth}
         selectedNodeId={selectedNodeId}
       />
-      {selectedNode &&
-      selectedNode ? (
-        <div data-ui-guide="canvas-selection"
+      {selectedNodes.map(selectedNode => (
+        <div key={selectedNode.id} data-ui-guide="canvas-selection"
           data-testid="editor-instance-child-selection"
           data-source-node-id={selectedNode.id}
-          className="pointer-events-none absolute ring-1 ring-[#E5B2FF]"
+          className="pointer-events-none absolute"
           style={{
+            boxShadow: `inset 0 0 0 ${1 / Math.max(0.01, fit.scaleX)}px #E5B2FF`,
             left: selectedNode.x,
             top: selectedNode.y,
             width: selectedNode.width,
@@ -236,7 +214,7 @@ export default function CanvasInstanceContent({
               : undefined,
           }}
         />
-      ) : null}
+      ))}
     </div>
   );
 }
