@@ -29,6 +29,15 @@ function makeSaver({ readDoc, persist }) {
   return { saver, savedArgs, marks };
 }
 
+function countingEngine(getDoc, calls) {
+  const engine = fakeEngine(() => {
+    calls.count += 1;
+    return getDoc();
+  });
+  engine.getDocument = getDoc;
+  return engine;
+}
+
 describe("editor draft autosave", () => {
   it("reports a clean save when nothing changed during the write", async () => {
     const doc = { nodes: [1] };
@@ -53,5 +62,39 @@ describe("editor draft autosave", () => {
     expect(savedArgs).toEqual([true]);
     // A newer edit is not durable yet: the engine must stay dirty.
     expect(marks.count).toBe(0);
+  });
+
+  it("serialises a page once per save cycle", async () => {
+    const doc = { nodes: [1] };
+    const calls = { count: 0 };
+    const saver = createEditorDraftSaver({
+      getPages: () => [{ nodeId: "page-1", engine: countingEngine(() => doc, calls) }],
+      persist: async () => {},
+      schedule: () => 0,
+      cancel: () => {},
+    });
+    await saver.flush();
+    // The signature computed for the write is reused by the post-write dirty
+    // check and the queued follow-up check instead of serialising again.
+    expect(calls.count).toBe(1);
+  });
+
+  it("serialises again only when the page changed during the write", async () => {
+    let doc = { nodes: [1] };
+    const calls = { count: 0 };
+    const savedArgs = [];
+    const saver = createEditorDraftSaver({
+      getPages: () => [{ nodeId: "page-1", engine: countingEngine(() => doc, calls) }],
+      persist: async () => {
+        doc = { nodes: [1, 2] };
+      },
+      onSaved: (hasNewerChanges) => savedArgs.push(hasNewerChanges),
+      schedule: () => 0,
+      cancel: () => {},
+    });
+    await saver.flush();
+    // One serialisation for the write, one for the changed snapshot.
+    expect(calls.count).toBe(2);
+    expect(savedArgs).toEqual([true]);
   });
 });
