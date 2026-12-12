@@ -315,10 +315,17 @@ fn inspect_project(project: &voo::Project) -> serde_json::Value {
 /// Synthetic document for the headless benchmark. `text` adds one text node
 /// per five layers so shaping can be compared with a rect-only document.
 fn synthetic_document(count: usize, text: bool) -> document::Document {
-    let mut document = document::Document::new(1600.0, 1200.0);
+    synthetic_layout(count, text, false)
+}
+
+fn synthetic_layout(count: usize, text: bool, unique: bool) -> document::Document {
+    let rows = if unique { count.div_ceil(40).max(30) } else { 30 };
+    let mut document = document::Document::new(1600.0, rows as f32 * 40.0);
     for index in 0..count {
-        let x = (index % 40) as f32 * 40.0;
-        let y = ((index / 40) % 30) as f32 * 40.0;
+        // A long inventory grid, with alternating rows offset by a few pixels.
+        let offset = if unique && (index / 40) % 2 == 0 { 6.0 } else { 0.0 };
+        let x = (index % 40) as f32 * 40.0 + offset;
+        let y = ((index / 40) % rows) as f32 * 40.0;
         match index % 5 {
             0 if text => {
                 let mut node = document::Node::text(x, y, &format!("Label {index}"));
@@ -1119,7 +1126,7 @@ fn main() -> ExitCode {
     }
     if args.get(1).map(String::as_str) == Some("--bench-window") {
         let (Some(input), Some(output)) = (args.get(2), args.get(3)) else {
-            eprintln!("usage: voo-gpui-editor --bench-window <input.voo|nodes:N> <output.json> [frames] [--input (nodes only)]");
+            eprintln!("usage: voo-gpui-editor --bench-window <input.voo|nodes:N> <output.json> [frames] [--input (nodes only)] [--unique]");
             return ExitCode::FAILURE;
         };
         let frames = args.get(4).and_then(|value| value.parse::<usize>().ok()).unwrap_or(180);
@@ -1136,7 +1143,8 @@ fn main() -> ExitCode {
                 };
                 let path = std::env::temp_dir().join(format!("voo-bench-window-{}.voo", std::process::id()));
                 let project = voo::Project { path: path.clone(),
-                    document: synthetic_document(count, true), assets: Vec::new() };
+                    document: synthetic_layout(count, true, args.get(6).is_some_and(|arg| arg == "--unique")),
+                    assets: Vec::new() };
                 if let Err(error) = project.save() { eprintln!("{error}"); return ExitCode::FAILURE; }
                 path
             }

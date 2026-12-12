@@ -225,6 +225,12 @@ struct FrameCosts {
     input_us: u128,
     paint_us: u128,
     cull_us: u128,
+    text_ns: u64,
+    ellipse_ns: u64,
+    ellipses: usize,
+    hits: usize,
+    clears: usize,
+    clear_ns: u64,
     culled: usize,
     dragging: bool,
     revision: u64,
@@ -3351,7 +3357,18 @@ impl EditorView {
                 }
             }
             if let (Some(started), Some(bench)) = (paint_started, self.window_bench.as_mut()) {
-                bench.profile.record(node.kind.as_str(), started.elapsed().as_nanos() as u64);
+                let elapsed = started.elapsed().as_nanos() as u64;
+                bench.profile.record(node.kind.as_str(), elapsed);
+                if let Some(cost) = bench.costs.last_mut() {
+                    match node.kind.as_str() {
+                        "text" => cost.text_ns += elapsed,
+                        "ellipse" => {
+                            cost.ellipse_ns += elapsed;
+                            cost.ellipses += 1;
+                        }
+                        _ => {}
+                    }
+                }
             }
             if let (Some(started), Some(bench)) = (loop_started, self.window_bench.as_mut()) {
                 bench.profile.loop_ns += started.elapsed().as_nanos() as u64;
