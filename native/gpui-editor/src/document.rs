@@ -2282,7 +2282,9 @@ impl Document {
                 return false;
             };
             if !parent.visible || parent.opacity <= 0.0 { return false; }
-            if parent.is_frame && !parent.contains(x, y) { return false; }
+            let clips = parent.is_frame
+                && parent.extra.get("clipContent").and_then(Value::as_bool) != Some(false);
+            if clips && !parent.contains(x, y) { return false; }
             parent_id = parent.parent_id.as_deref();
         }
         match node.clip_to() {
@@ -4509,6 +4511,21 @@ mod tests {
         assert_eq!(document.hit_test(50.0, 15.0).map(|node| &node.id), Some(&clipped));
         assert_eq!(document.hit_test(35.0, 15.0).map(|node| &node.id), Some(&background));
         assert_eq!(document.hit_stack(35.0, 15.0), vec![background]);
+    }
+
+    #[test]
+    fn hit_testing_respects_disabled_frame_clipping_for_a_layer_and_its_mask() {
+        let mut document = Document::new(200.0, 200.0);
+        let mut frame = Node::frame(0.0, 0.0, 50.0, 50.0);
+        frame.extra.insert("clipContent".into(), Value::Bool(false));
+        let frame = document.add(frame);
+        let base = document.add_to(Node::rect(0.0, 0.0, 80.0, 80.0), &frame).unwrap();
+        let clipped = document.add_to(Node::rect(0.0, 0.0, 100.0, 100.0), &frame).unwrap();
+        document.set_clip_to(&clipped, Some(&base)).unwrap();
+
+        assert_eq!(document.hit_test(60.0, 60.0).map(|node| &node.id), Some(&clipped));
+        assert_eq!(document.hit_stack(60.0, 60.0), vec![clipped, base]);
+        assert!(document.hit_stack(90.0, 90.0).is_empty(), "outside the mask");
     }
 
     #[test]
