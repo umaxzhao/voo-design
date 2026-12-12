@@ -1134,7 +1134,7 @@ fn draw_mask_subtree(
     let y = f64::from(container.y - origin.1);
     let width = f64::from(container.width);
     let height = f64::from(container.height);
-    let local_shape = matches!(container.kind.as_str(), "ellipse" | "rect");
+    let local_shape = matches!(container.kind.as_str(), "ellipse" | "rect" | "path");
     if local_shape {
         context.save();
         context.translate(x + width / 2.0, y + height / 2.0);
@@ -1449,6 +1449,29 @@ mod tests {
         // The same node reuses its cached bitmap.
         let again = layers.text_bitmap(&node, 1.0, None, None).unwrap();
         assert_eq!(image.as_ptr(), again.as_ptr());
+    }
+
+    #[test]
+    fn path_masks_use_their_position_and_rotation_relative_to_the_bitmap_origin() {
+        for (key, geometry) in [
+            ("svgPath", serde_json::json!([["M",20,50],["L",100,50],["L",100,90],["L",20,90],["Z"]])),
+            ("points", serde_json::json!([{"x":0,"y":0},{"x":80,"y":0},{"x":80,"y":40},{"x":0,"y":40}])),
+        ] {
+            let mut mask = Node::rect(20.0, 50.0, 80.0, 40.0);
+            mask.kind = "path".into();
+            mask.extra.insert(key.into(), geometry);
+            for (rotation, top, left) in [(0, 0, 255), (90, 255, 0)] {
+                mask.extra.insert("rotation".into(), Value::from(rotation));
+                let image = render_bitmap(100.0, 100.0, 1.0, |ctx| {
+                    draw_mask_subtree(ctx, &mask, (10.0, 20.0), &HashMap::new());
+                }).unwrap();
+                let pixels = bitmap_pixels(&image);
+                let alpha = |x: usize, y: usize| pixels[(y * 100 + x) * 4 + 3];
+                assert_eq!(alpha(50, 50), 255, "{key} center at {rotation}°");
+                assert_eq!(alpha(50, 20), top, "{key} top at {rotation}°");
+                assert_eq!(alpha(20, 50), left, "{key} left at {rotation}°");
+            }
+        }
     }
 
     #[test]
