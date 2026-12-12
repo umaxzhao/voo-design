@@ -59,7 +59,8 @@ def run(binary, directory, count, repeat, unique=False, diagnose=False):
 
 
 if __name__ == "__main__":
-    diagnose = sys.argv[1:2] == ["--diagnose"]
+    focused = sys.argv[1:2] == ["--pan-check"]
+    diagnose = focused or sys.argv[1:2] == ["--diagnose"]
     binaries = sys.argv[2:] if diagnose else sys.argv[1:]
     labels = ("control", "v1", "v2") if diagnose else ("before-run", "after-run")
     builds = list(zip(binaries, labels, strict=True))
@@ -68,13 +69,17 @@ if __name__ == "__main__":
         columns += " layout text50_us text95_us ellipse50_us ellipse95_us ellipses hits clears clear_total_us clear_max_us tail_text_us tail_ellipse_us tail_clear_us tail_cull_us"
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(columns.split())
-    for repeat in range(1, 4):
+    for repeat in range(1, 7 if focused else 4):
         cases = [(400, False), (1000, False), (5000, False)]
-        if diagnose:
+        if focused:
+            cases = [(1000, False)]
+        elif diagnose:
             cases.append((5000, True))
         for count, unique in cases:
             root = Path("target")
-            if diagnose:
+            if focused:
+                root /= "pan-check"
+            elif diagnose:
                 root /= "unique" if unique else "wrapped"
             reference = None
             for binary, label in builds:

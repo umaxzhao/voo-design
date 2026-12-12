@@ -3288,6 +3288,8 @@ impl EditorView {
         };
         let rastered = use_raster && self.raster_preview(document, bounds, window, cx);
         if !rastered {
+        self.ellipses.begin_frame(page.origin, self.zoom,
+            self.window_bench.as_mut().and_then(|bench| bench.costs.last_mut()));
         for (node, skip) in paint_document.nodes.iter().zip(skipped) {
             if skip || document.is_mask_related(node) { continue; }
             let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
@@ -4472,6 +4474,12 @@ fn culled_nodes(document: &Document, viewport: Bounds<Pixels>, margin: impl Fn(&
 }
 
 fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &EditorView) -> Option<Bounds<Pixels>> {
+    inherited_clip(node, document, origin, view.pan, view.zoom, &view.clip_cache,
+        |frame| view.node_bounds(frame, origin))
+}
+
+fn inherited_clip(node: &Node, document: &Document, origin: Bounds<Pixels>, pan: Point<Pixels>,
+                  zoom: f32, cache: &ClipCache, bounds_for: impl Fn(&Node) -> Bounds<Pixels>) -> Option<Bounds<Pixels>> {
     // A root has no inherited clip. Siblings share the entire ancestor chain.
     let parent_id = node.parent_id.as_deref()?;
     // The generation folds everything that moves the clip: content, viewport.
@@ -4479,15 +4487,15 @@ fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &
     document.revision().hash(&mut hasher);
     f32::from(origin.origin.x).to_bits().hash(&mut hasher);
     f32::from(origin.origin.y).to_bits().hash(&mut hasher);
-    f32::from(view.pan.x).to_bits().hash(&mut hasher);
-    f32::from(view.pan.y).to_bits().hash(&mut hasher);
-    view.zoom.to_bits().hash(&mut hasher);
+    f32::from(pan.x).to_bits().hash(&mut hasher);
+    f32::from(pan.y).to_bits().hash(&mut hasher);
+    zoom.to_bits().hash(&mut hasher);
     let generation = std::hash::Hasher::finish(&hasher);
     let mut key_hasher = std::collections::hash_map::DefaultHasher::new();
     parent_id.hash(&mut key_hasher);
     let key = std::hash::Hasher::finish(&key_hasher);
 
-    view.clip_cache.get(key, generation, || {
+    cache.get(key, generation, || {
         let mut clip: Option<Bounds<Pixels>> = None;
         let mut parent = node.parent_id.as_deref();
         let mut visited = HashSet::new();
@@ -4495,7 +4503,7 @@ fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &
             if !visited.insert(id) { break; }
             let Some(frame) = document.nodes.iter().find(|candidate| candidate.id == id) else { break; };
             if frame.is_frame && frame.extra.get("clipContent").and_then(Value::as_bool) != Some(false) {
-                let bounds = view.node_bounds(frame, origin);
+                let bounds = bounds_for(frame);
                 clip = Some(match clip {
                     None => bounds,
                     Some(current) => {
@@ -4590,31 +4598,51 @@ fn rotated_point(x: f32, y: f32, cx: f32, cy: f32, sin: f32, cos: f32) -> (f32, 
 }
 
 #[derive(Default)]
-struct EllipseCache(HashMap<[u32; 5], gpui::Path<Pixels>>);
+struct EllipseCache {
+    paths: HashMap<[u32; 5], gpui::Path<Pixels>>,
+    camera: Option<[u32; 3]>,
+    cold: bool,
+    repeated: bool,
+    bypass: bool,
+}
 
 impl EllipseCache {
+    fn begin_frame(&mut self, origin: Point<Pixels>, zoom: f32, cost: Option<&mut FrameCosts>) {
+        let camera = [f32::from(origin.x), f32::from(origin.y), zoom].map(f32::to_bits);
+        let moving = self.camera.replace(camera).is_some_and(|old| old != camera);
+        // Only hits on an initially empty frame prove that shapes repeat within
+        // one paint. Stationary-frame hits alone cannot justify caching a pan.
+        self.bypass = moving && !self.repeated;
+        if moving && !self.paths.is_empty() {
+            let started = cost.as_ref().map(|_| std::time::Instant::now());
+            self.paths.clear();
+            if let (Some(start), Some(cost)) = (started, cost) {
+                cost.clears += 1;
+                cost.clear_ns += start.elapsed().as_nanos() as u64;
+            }
+        }
+        self.cold = self.paths.is_empty();
+        if self.cold { self.repeated = false; }
+    }
+
     // Store only modest fills. Exact screen coordinates include the camera and
     // stage offset. GPUI applies the current colour and content mask at paint.
     fn fill(&mut self, bounds: Bounds<Pixels>, rotation: f32, cost: Option<&mut FrameCosts>) -> Option<gpui::Path<Pixels>> {
+        if self.bypass { return ellipse_paths(bounds, rotation, None).0; }
         let [x, y, w, h] = [bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height]
             .map(f32::from);
         let key = [x, y, w, h, rotation].map(f32::to_bits);
-        if let Some(path) = self.0.get(&key) {
+        if let Some(path) = self.paths.get(&key) {
+            self.repeated |= self.cold;
             if let Some(cost) = cost { cost.hits += 1; }
             return Some(path.clone());
         }
         let (path, _) = ellipse_paths(bounds, rotation, None);
         let path = path?;
-        if w <= 512.0 && h <= 512.0 {
-            if self.0.len() >= 512 {
-                let started = cost.as_ref().map(|_| std::time::Instant::now());
-                self.0.clear();
-                if let (Some(start), Some(cost)) = (started, cost) {
-                    cost.clears += 1;
-                    cost.clear_ns += start.elapsed().as_nanos() as u64;
-                }
-            }
-            self.0.insert(key, path.clone());
+        // Saturation keeps existing hits instead of cycling through every path
+        // when the visible set exceeds capacity.
+        if w <= 512.0 && h <= 512.0 && self.paths.len() < 512 {
+            self.paths.insert(key, path.clone());
         }
         Some(path)
     }
@@ -8971,13 +8999,13 @@ mod tests {
                 assert_eq!(format!("{fresh:?}"), format!("{cached:?}"));
             }
         }
-        assert_eq!(cache.0.len(), 4);
+        assert_eq!(cache.paths.len(), 4);
         assert!(ellipse_paths(bounds(0.0, 36.0), 30.0, Some(2.0)).1.is_some());
         cache.fill(bounds(0.0, 800.0), 0.0, None).unwrap();
-        assert_eq!(cache.0.len(), 4);
+        assert_eq!(cache.paths.len(), 4);
         for i in 0..600 {
             cache.fill(bounds(i as f32, 40.0), 0.0, None).unwrap();
-            assert!(cache.0.len() <= 512);
+            assert!(cache.paths.len() <= 512);
         }
     }
 
@@ -9004,6 +9032,73 @@ mod tests {
         doc.nodes[2].extra.remove("shadow");
         doc.nodes[0].extra.insert("clipContent".into(), Value::Bool(false));
         assert_eq!(cull_flags(&doc, viewport(0.0), node_paint_margin), [true, false, true, false]);
+    }
+
+    #[test]
+    fn ellipse_admission_needs_in_frame_reuse_while_moving() {
+        let mut cache = EllipseCache::default();
+        let mut cost = FrameCosts::default();
+        let origin = point(px(10.0), px(12.0));
+        let b = Bounds::new(origin, size(px(24.0), px(18.0)));
+        for _ in 0..2 {
+            cache.begin_frame(origin, 1.0, Some(&mut cost));
+            cache.fill(b, 0.0, Some(&mut cost)).unwrap();
+        }
+        assert_eq!(cost.hits, 1);
+        cache.begin_frame(origin, 1.5, Some(&mut cost));
+        assert!(cache.bypass);
+        let fresh = ellipse_paths(b, 0.0, None).0.unwrap();
+        let bypassed = cache.fill(b, 0.0, Some(&mut cost)).unwrap();
+        assert_eq!(format!("{bypassed:?}"), format!("{fresh:?}"));
+        assert!(cache.paths.is_empty());
+        cache.begin_frame(origin, 1.5, Some(&mut cost));
+        for _ in 0..2 { cache.fill(b, 0.0, Some(&mut cost)).unwrap(); }
+        assert_eq!(cost.hits, 2);
+        cache.begin_frame(point(px(11.0), px(12.0)), 1.5, Some(&mut cost));
+        assert!(!cache.bypass);
+        assert_eq!(cost.clears, 2);
+    }
+
+    #[test]
+    fn inherited_clip_tracks_siblings_reorder_edits_and_undo() {
+        let mut doc = Document::new(800.0, 600.0);
+        let outer = doc.add(Node::frame(10.0, 10.0, 100.0, 100.0));
+        let inner = doc.add_to(Node::frame(20.0, 20.0, 120.0, 120.0), &outer).unwrap();
+        let a = doc.add_to(Node::text(25.0, 25.0, "A"), &inner).unwrap();
+        let b = doc.add_to(Node::rect(30.0, 30.0, 12.0, 12.0), &inner).unwrap();
+        let cache = ClipCache::default();
+        let mut history = History::new(doc);
+        let clip = |history: &History, id: &str, scale: f32| {
+            let doc = history.document();
+            let node = doc.nodes.iter().find(|n| n.id == id).unwrap();
+            inherited_clip(node, doc, Bounds::default(), Point::default(), scale, &cache, |frame| {
+                Bounds::new(point(px(frame.x * scale), px(frame.y * scale)),
+                    size(px(frame.width * scale), px(frame.height * scale)))
+            })
+        };
+        assert!(clip(&history, &outer, 1.0).is_none());
+        let initial = clip(&history, &a, 1.0).unwrap();
+        assert_eq!(initial.size.width, px(90.0));
+        assert_eq!(clip(&history, &b, 1.0), Some(initial));
+        assert_eq!((cache.hits.get(), cache.misses.get()), (1, 1));
+        assert_eq!(clip(&history, &inner, 1.0).unwrap().size.width, px(100.0));
+        history.commit(|d| { assert!(d.reorder(&a, true)?); Ok(()) }).unwrap();
+        assert_eq!(clip(&history, &b, 1.0), Some(initial));
+        history.commit(|d| {
+            d.nodes.iter_mut().find(|n| n.id == inner).unwrap().width = 42.0;
+            d.nodes.iter_mut().find(|n| n.id == a).unwrap().parent_id = Some(outer.clone());
+            Ok(())
+        }).unwrap();
+        assert_eq!(clip(&history, &a, 1.0).unwrap().size.width, px(100.0));
+        assert_eq!(clip(&history, &b, 1.0).unwrap().size.width, px(42.0));
+        assert_eq!(clip(&history, &b, 2.0).unwrap().size.width, px(84.0));
+        assert!(history.undo());
+        assert_eq!(clip(&history, &b, 1.0), Some(initial));
+        assert_eq!(clip(&history, &a, 1.0), Some(initial));
+        assert!(history.undo());
+        assert_eq!(clip(&history, &a, 1.0), Some(initial));
+        assert!(history.redo() && history.redo());
+        assert_eq!(clip(&history, &b, 1.0).unwrap().size.width, px(42.0));
     }
 
     #[test]
