@@ -34,6 +34,16 @@ describe("the design gate measures the type scale in rem as well as px", () => {
     expect(await typeFindings("text-[.75rem]")).toEqual([]);
   });
 
+  it.each(["14PX", ".875ReM"])("reports off-scale %s with its original spelling", async (value) => {
+    const findings = await typeFindings(`text-[${value}]`);
+    expect(findings).toHaveLength(1);
+    expect(findings[0].message).toContain(`text-[${value}]`);
+  });
+
+  it("ignores case only for units and converts mixed-case rem on the 16px root", async () => {
+    expect(await typeFindings("text-[.75ReM] text-[12PX] TEXT-[14px]")).toEqual([]);
+  });
+
   it("reads rem on the 16px root and accepts every on-scale step", async () => {
     for (const value of [
       "0.5625rem", // 9px

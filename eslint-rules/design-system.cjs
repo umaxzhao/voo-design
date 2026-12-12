@@ -168,7 +168,7 @@ module.exports = {
       for (const m of text.matchAll(T.ARBITRARY_TYPE)) {
         // The scale is in px, and 1rem is 16px on the default root: the same
         // size must be judged the same whether it is written in px or rem.
-        const px = parseFloat(m[1]) * (m[2] === "rem" ? 16 : 1);
+        const px = parseFloat(m[1]) * (m[2].toLowerCase() === "rem" ? 16 : 1);
         if (!T.TYPE_SCALE.includes(px)) {
           report(node, "typeArbitrary", {
             token: m[0],
