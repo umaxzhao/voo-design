@@ -116,7 +116,13 @@ export function useEditorEngineRegistry({ nodeIds, nodes, focusedId, selectedIns
 
     // Publish a synchronous fallback first so a failed async flush never
     // discards the user's latest in-memory edit.
-    writeSnapshot(engine.exportPng());
+    let preview = null;
+    try {
+      if (engine.isDirty()) preview = engine.exportPng();
+    } catch (error) {
+      console.warn("Snapshot preview unavailable", nodeId, error);
+    }
+    writeSnapshot(preview);
     try {
       if (engine.getSelectionTransform?.()) {
         await engine.applySelectionTransform?.();

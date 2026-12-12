@@ -366,7 +366,7 @@ function EditorProperties({
           />
         ) : canPrototype && prototypeOpen ? (
           <div id="editor-prototype-panel" data-testid="editor-prototype-panel">
-            <PrototypeSection object={object} engine={engine} />
+            <PrototypeSection object={object} engine={engine} resolveCanvas={resolveCanvas} />
           </div>
         ) : (
           <>

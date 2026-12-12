@@ -1,5 +1,10 @@
 # 项目检查总进度
 
+## 2026-12-12 · 跨页面组件预览和错误提示（局部验证）
+
+- 基于 `bd682ee8`，预览器 Git blob `cc1d57fa0370a6c92a7edc585542c2fbfafc5830`。VYRA-Studio 原生草稿可以从画框工具栏进入预览。Chromium 验证 2496 px 长页在 1001 px 视口滚动 850 px，滚动条隐藏，Esc 返回。隔离触发错误页，标志为白色。
+- 相关单测 18/18，模块注册和设计检查通过。未验证桌面客户端、跨平台与全量套件。见[复测范围](audits/design-editor-interaction-audit.md#frame-preview-with-component-pages)。
+
 ## 2026-12-12 · Platform 设计 Bot 头像（局部验证）
 
 - 基线 c3f3f05e，验证的 Git 对象为图形 a1be9ac5、面板 93e49de6、画布 a90b8345、回归用例 57943b45。Voo 和 Blue 原先轮廓相同，新增轮廓断言修改前失败、修改后通过。

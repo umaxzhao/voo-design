@@ -3374,9 +3374,9 @@ export default {
   "settings.cloudModels.originalTimezone": "原时区{tz}",
   "settings.cloudModels.localTimezone": "本地{tz}",
 
-  "app.error.title": "应用程序遇到意外错误",
-  "app.error.body": "编辑器出现了未预期的错误。重新加载后可能仍可恢复最近的本地草稿。",
-  "app.error.reload": "重新加载应用",
+  "app.error.title": "编辑器遇到了问题",
+  "app.error.body": "请重新加载编辑器。如果有本地草稿，可以尝试恢复最近的编辑。",
+  "app.error.reload": "重新加载",
   "app.error.details": "显示详情",
   "app.error.copyDiagnostics": "复制诊断信息",
   "app.error.copied": "已复制",

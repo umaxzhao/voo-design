@@ -25,14 +25,21 @@ import EditorTooltip from "../editor_tooltip.jsx";
 const BAR_CLASS = "flex items-center gap-2 px-3 py-2";
 const OVERLAY_WIDTH = 0.62;
 
-function frameImage(engine, doc, frameId) {
+function frameImage(engine, doc, frameId, resolveCanvas) {
   if (!frameId || !engine?.exportSelectionPng) return null;
   const ids = frameSubtreeIds(doc, frameId);
-  const result = engine.exportSelectionPng(ids, {
-    scale: 1,
-    transparent: false,
-  });
-  return typeof result === "string" ? result : result?.dataUrl ?? null;
+  try {
+    const result = engine.exportSelectionPng(ids, {
+      scale: 1,
+      transparent: false,
+      resolveCanvas,
+    });
+    return typeof result === "string" ? result : result?.dataUrl ?? null;
+  } catch (error) {
+    // A broken reference must not unmount the editor or discard active edits.
+    console.warn("Frame preview unavailable", frameId, error);
+    return null;
+  }
 }
 
 /**
@@ -234,7 +241,7 @@ export default function PrototypeRunner({ doc, engine, startFrameId, onClose, in
     for (const id of [currentId, ...overlays.map((overlay) => overlay.frameId)]) {
       if (!id || map.has(id)) continue;
       const html = frameHtml(engine, doc, id, resolveCanvas);
-      map.set(id, { html, image: html ? null : frameImage(engine, doc, id) });
+      map.set(id, { html, image: html ? null : frameImage(engine, doc, id, resolveCanvas) });
     }
     return map;
   }, [currentId, doc, engine, overlays, resolveCanvas]);
@@ -313,7 +320,11 @@ export default function PrototypeRunner({ doc, engine, startFrameId, onClose, in
 
   if (!frame) return null;
 
-  const scale = frameDisplayScale(frame, viewport);
+  // Preserve device-frame fitting. Desktop-width long pages scroll at reading size.
+  const scrollPage = frame.width >= 768 && frame.height > frame.width;
+  const scale = scrollPage
+    ? Math.min(1, viewport.width * 0.92 / frame.width)
+    : frameDisplayScale(frame, viewport);
   const displayWidth = Math.round(frame.width * scale);
   const displayHeight = Math.round(frame.height * scale);
   const duration = transition?.duration ?? 0;
@@ -381,26 +392,31 @@ export default function PrototypeRunner({ doc, engine, startFrameId, onClose, in
       </div>
       <div className="relative flex flex-1 items-center justify-center overflow-hidden">
         <div
-          className="relative shrink-0 overflow-hidden rounded-md"
+          key={currentId}
+          className={scrollPage
+            ? "no-scrollbar relative max-h-full shrink-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-md"
+            : "relative shrink-0 overflow-hidden rounded-md"}
           style={{ width: displayWidth, height: displayHeight }}
         >
-          <div
-            className="relative"
-            style={{
-              width: frame.width,
-              height: frame.height,
-              transform: `scale(${scale})`,
-              transformOrigin: "top left",
-            }}
-          >
-            <FrameSurface
-              key={`${currentId}-${transitionKey}`}
-              preview={previews.get(currentId)}
-              name={frame.name}
-              style={pageStyle}
-              emptyLabel={t("editor.prototype.runner.empty")}
-            />
-            <Hotspots doc={doc} frameId={currentId} onAction={act} />
+          <div className="relative overflow-hidden" style={{ width: displayWidth, height: displayHeight }}>
+            <div
+              className="relative"
+              style={{
+                width: frame.width,
+                height: frame.height,
+                transform: `scale(${scale})`,
+                transformOrigin: "top left",
+              }}
+            >
+              <FrameSurface
+                key={`${currentId}-${transitionKey}`}
+                preview={previews.get(currentId)}
+                name={frame.name}
+                style={pageStyle}
+                emptyLabel={t("editor.prototype.runner.empty")}
+              />
+              <Hotspots doc={doc} frameId={currentId} onAction={act} />
+            </div>
           </div>
         </div>
 

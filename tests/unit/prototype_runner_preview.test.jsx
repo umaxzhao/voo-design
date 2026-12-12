@@ -22,6 +22,41 @@ const engine = {
 };
 
 describe("frame preview", () => {
+  it("uses a scrollbar-free viewport for a long desktop page", () => {
+    const frame = { ...doc.nodes[0], width: 1440, height: 2496 };
+    const html = renderToStaticMarkup(
+      <PrototypeRunner doc={{ ...doc, nodes: [frame, doc.nodes[1]] }} engine={engine}
+        startFrameId="frame" inline onClose={() => {}} />,
+    );
+    expect(html).toContain("no-scrollbar");
+    expect(html).toContain("overflow-y-auto");
+  });
+
+  it("keeps the page resolver when a frame needs raster fallback", () => {
+    const resolveCanvas = vi.fn();
+    const exportSelectionPng = vi.fn((_ids, options) => {
+      if (options.resolveCanvas !== resolveCanvas) throw new Error("EXPORT_COMPONENT_SOURCE_MISSING");
+      return "data:image/png;base64,AAAA";
+    });
+    const image = { ...doc.nodes[1], kind: "image", imageId: "undecoded" };
+    const html = renderToStaticMarkup(
+      <PrototypeRunner doc={{ ...doc, nodes: [doc.nodes[0], image] }} engine={{ exportSelectionPng }}
+        resolveCanvas={resolveCanvas} startFrameId="frame" inline onClose={() => {}} />,
+    );
+    expect(html).toContain("data:image/png;base64,AAAA");
+  });
+
+  it("keeps preview controls available when a component source is gone", () => {
+    const missing = { ...doc.nodes[1], kind: "canvasInstance", sourceCanvasId: "missing" };
+    const exportSelectionPng = vi.fn(() => { throw new Error("EXPORT_COMPONENT_SOURCE_MISSING"); });
+    const html = renderToStaticMarkup(
+      <PrototypeRunner doc={{ ...doc, nodes: [doc.nodes[0], missing] }} engine={{ exportSelectionPng }}
+        resolveCanvas={() => null} startFrameId="frame" inline onClose={() => {}} />,
+    );
+    expect(exportSelectionPng).toHaveBeenCalled();
+    expect(html).toContain('data-testid="frame-preview"');
+  });
+
   it("grows small frames to fit instead of capping at 100%", () => {
     expect(frameDisplayScale({ width: 100, height: 100 }, { width: 1280, height: 800 })).toBeGreaterThan(1);
     expect(frameDisplayScale({ width: 4000, height: 4000 }, { width: 1280, height: 800 })).toBeLessThan(1);

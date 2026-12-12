@@ -1,5 +1,11 @@
 # Design editor interaction audit
 
+## Frame preview with component pages
+
+On `bd682ee8`, the HTML fallback lost the page resolver during PNG export and threw EXPORT_COMPONENT_SOURCE_MISSING. Both regression cases failed before the fix. The runner now forwards the resolver through both entry points and contains rendering errors locally. Failed thumbnails no longer prevent the first snapshot write.
+
+Runner blob `cc1d57fa0370a6c92a7edc585542c2fbfafc5830` passed the targeted suite. Local Output/VOO-Create/Studio-Board evidence includes preview-before.log, preview-final.log, qa-preview4.log and voo-preview.webm. Toolbar preview rendered the VYRA image, scrolled and returned to the editor. The error boundary rendered a white mark under a separate forced exception. Live scripting, prototype inspector navigation, recovery of dirty snapshots and desktop clients were not verified.
+
 ## GLB on a page with instances
 
 On baseline `9f9f1578`, the mixed compositor skipped the GLB layer even though the model runtime produced 47,806 nontransparent pixels. `documents.glb-mixed-instances` routes model frames through the existing engine paint pass in stacking order. The regression in `tests/unit/model3d_insertion.test.js` failed on the baseline and passed with segmenter blob `28e02fc76c5ddd6582d24d838a1ba9a0d7c22d44`.

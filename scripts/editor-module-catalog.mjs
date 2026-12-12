@@ -399,6 +399,7 @@ export const EDITOR_MODULES = [
     id: "inspector",
     title: "Inspector, menus and shared UI",
     paths: [
+      "src/canvas/components/editor_properties/prototype_runner.jsx", "src/canvas/components/editor_properties/prototype_section.jsx", "tests/unit/prototype_runner_preview.test.jsx",
       "tests/e2e/editor-layers-composition.e2e.mjs", "tests/unit/legacy-panel-effects.test.js",
       "src/canvas/components/panel_number_input.jsx", "src/canvas/components/use_scrub_drag.js", "tests/unit/scrub_opacity_bounds.test.js", "tests/unit/selection_mixed_values.test.js", "src/canvas/components/editor_properties/transform-field-patches.js", "tests/unit/transform_dimension_bounds.test.js", "tests/unit/layer_rename_ime.test.js", "src/canvas/components/vector_row.jsx", "src/canvas/components/scrub_field.jsx", "tests/e2e/inspector-control-cases.mjs", "tests/e2e/typography-inspector-cases.mjs", "tests/e2e/inspector-dropdown-surfaces.mjs",
       "src/canvas/components/editor_hooks/use_editor_palette_actions.js",
@@ -435,7 +436,7 @@ export const EDITOR_MODULES = [
       "selection", "layers", "text", "images", "layout",
     ],
     features: [
-      "inspector.numeric-scrub", "inspector.parameter-sliders", "inspector.section-dividers", "inspector.control-hierarchy", "inspector.typography-clarity", "inspector.export-opt-in", "inspector.unified-fill",
+      "inspector.frame-preview-components", "inspector.numeric-scrub", "inspector.parameter-sliders", "inspector.section-dividers", "inspector.control-hierarchy", "inspector.typography-clarity", "inspector.export-opt-in", "inspector.unified-fill",
       "inspector.impeccable-polish", "inspector.context-submenus", "inspector.field-commit", "inspector.menu-focus", "inspector.responsive",
       "inspector.locale-lifecycle", "inspector.mobile-targets", "inspector.comments-panel-slot", "inspector.global-overlay-stacking",
       "inspector.lazy-module-recovery", "inspector.comments-mobile-modal",

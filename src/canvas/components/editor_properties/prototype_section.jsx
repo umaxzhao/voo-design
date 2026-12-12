@@ -47,7 +47,7 @@ const TRANSITION_LABEL = {
   "move-down": "editor.prototype.transition.moveDown",
 };
 
-export default function PrototypeSection({ object, engine }) {
+export default function PrototypeSection({ object, engine, resolveCanvas }) {
   const { t } = useI18n();
   const [running, setRunning] = useState(false);
   const doc = engine?.getDocument?.();
@@ -239,6 +239,7 @@ export default function PrototypeSection({ object, engine }) {
         <PrototypeRunner
           doc={doc}
           engine={engine}
+          resolveCanvas={resolveCanvas}
           startFrameId={startFrameId ?? object.id}
           onClose={() => setRunning(false)}
         />
@@ -248,6 +249,7 @@ export default function PrototypeSection({ object, engine }) {
 }
 
 PrototypeSection.propTypes = {
+  resolveCanvas: PropTypes.func,
   object: PropTypes.object.isRequired,
   engine: PropTypes.object,
 };
