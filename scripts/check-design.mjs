@@ -83,6 +83,17 @@ export async function runDesignSelfTest() {
         findings.some((f) => f.label === "palette" && f.text.includes("cannot be judged")),
     },
     {
+      // CSS function names are case-insensitive, so a capitalised spelling is
+      // the same colour and must not slip past a case-sensitive match.
+      name: "Catches a colour function written in capitals",
+      code: ".bad { color: RGB(255 0 0); background: Oklch(0.7 0.2 150); }",
+      css: true,
+      assert: (findings) =>
+        findings.filter((f) => f.label === "palette").length === 2 &&
+        findings.some((f) => f.text.includes("RGB(255 0 0)")) &&
+        findings.some((f) => f.text.includes("cannot be judged")),
+    },
+    {
       name: "Permits a neutral colour written as hsl()",
       code: ".good { color: hsl(0 0% 9%); }",
       css: true,

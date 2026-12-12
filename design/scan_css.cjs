@@ -267,7 +267,7 @@ function maskNonColourText(value) {
  * spellings it must judge, and reports the rest instead of guessing.
  */
 const UNJUDGEABLE_COLOR =
-  /(?<![\w-])(oklch|oklab|lab|lch|hwb|color-mix|color|device-cmyk)\(/g;
+  /(?<![\w-])(oklch|oklab|lab|lch|hwb|color-mix|color|device-cmyk)\(/gi;
 
 /**
  * Why a colour is off-palette (`"tinted"` / `"hue"`), or null when it may be
@@ -358,8 +358,8 @@ function scanCss(source, { generated = false } = {}) {
     // spelled with rgb()) sail through a gate that rejects its hex twin.
     if (!generated && !prelude) {
       const functional = [
-        { name: "rgb()", re: /\brgba?\(([^)]*)\)/g, read: rgbChannels },
-        { name: "hsl()", re: /\bhsla?\(([^)]*)\)/g, read: hslChannels },
+        { name: "rgb()", re: /\brgba?\(([^)]*)\)/gi, read: rgbChannels },
+        { name: "hsl()", re: /\bhsla?\(([^)]*)\)/gi, read: hslChannels },
       ];
       for (const { name, re, read } of functional) {
         for (const fn of value.matchAll(re)) {
