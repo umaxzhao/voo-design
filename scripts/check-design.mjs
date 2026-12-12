@@ -94,6 +94,15 @@ export async function runDesignSelfTest() {
         findings.some((f) => f.text.includes("cannot be judged")),
     },
     {
+      // The shorthand sets the same property as the longhand, so an
+      // off-scale size must not pass by being written shorter.
+      name: "Catches an off-scale size in the font shorthand",
+      code: ".bad { font: 13px/1.4 sans-serif; }",
+      css: true,
+      assert: (findings) =>
+        findings.some((f) => f.label === "type" && f.text.includes("13px")),
+    },
+    {
       name: "Permits a neutral colour written as hsl()",
       code: ".good { color: hsl(0 0% 9%); }",
       css: true,

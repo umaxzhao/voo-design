@@ -92,6 +92,27 @@ function inConditionPrelude(css, index) {
   return open > close;
 }
 
+/**
+ * The size component of a `font` shorthand, or null when it carries none.
+ *
+ * `font: 13px/1.4 sans-serif` sets font-size exactly as `font-size: 13px`
+ * does, so judging only the longhand let the same off-scale size pass by
+ * spelling it shorter. The shorthand grammar puts the size after the style,
+ * variant, weight and stretch keywords and before the family, with an
+ * optional `/ line-height` right behind it: the first length token before
+ * the slash is the size, and nothing after the slash is (16px there is a
+ * line-height, and a family name may contain a number too).
+ */
+function fontShorthandSize(value) {
+  const [beforeSlash] = value.split("/");
+  const tokens = beforeSlash.trim().split(/\s+/);
+  for (let i = tokens.length - 1; i >= 0; i -= 1) {
+    const px = /^(\d+(?:\.\d+)?)px$/i.exec(tokens[i]);
+    if (px) return { token: tokens[i], px: parseFloat(px[1]) };
+  }
+  return null;
+}
+
 function nearestRadius(px) {
   const steps = Object.keys(RADIUS_PX).map(Number);
   return RADIUS_PX[steps.reduce((a, b) => (Math.abs(b - px) < Math.abs(a - px) ? b : a))];
@@ -325,6 +346,17 @@ function scanCss(source, { generated = false } = {}) {
           Math.abs(b - parseFloat(px[1])) < Math.abs(a - parseFloat(px[1])) ? b : a);
         push(at, "type",
           `\`font-size: ${value}\` is off the type scale. Use ${near}px — the scale is ${T.TYPE_SCALE.join("/")}px (Design.md §3).`);
+      }
+    }
+
+    // The shorthand sets the same property: judge the size it carries too.
+    if (prop === "font") {
+      const size = fontShorthandSize(value);
+      if (size && !T.TYPE_SCALE.includes(size.px)) {
+        const near = T.TYPE_SCALE.reduce((a, b) =>
+          Math.abs(b - size.px) < Math.abs(a - size.px) ? b : a);
+        push(at, "type",
+          `\`font: ${value}\` sets ${size.token} as its size, which is off the type scale. Use ${near}px — the scale is ${T.TYPE_SCALE.join("/")}px (Design.md §3).`);
       }
     }
 
