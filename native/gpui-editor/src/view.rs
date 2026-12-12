@@ -19,6 +19,8 @@ use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+mod move_drag;
+
 const MINT: u32 = 0xa7ffd4;
 const STAGE: u32 = 0x0c0c0c;
 const TOOLBAR: u32 = 0x17191b;
@@ -261,9 +263,8 @@ fn bench_summary(intervals: &[(String, f64)], phase: &str) -> serde_json::Value 
     })
 }
 
-#[derive(Clone, Copy)]
 enum DragMode {
-    Move,
+    Move(move_drag::MoveState),
     Resize(Handle),
     Rotate(RotateState),
     Marquee,
@@ -1109,6 +1110,7 @@ impl EditorView {
     /// Write a crash-recovery draft at most every few seconds, and only when
     /// the document actually changed.
     fn maybe_autosave(&mut self) {
+        if self.moving() { return; }
         let Some(path) = self.path.clone() else { return };
         let revision = self.history.document().revision();
         if !should_autosave(self.last_draft_revision, revision, self.last_draft_at.elapsed()) {
@@ -1322,6 +1324,7 @@ impl EditorView {
     /// Right click selects what is under the pointer and opens the menu,
     /// except while text, a field or a composition owns input.
     fn on_right_click(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.moving() { return; }
         if let Some(origin) = self.stage_origin {
             let (x, y) = self.screen_to_document(event.position, origin);
             if let Some(id) = self.history.document().hit_test(x, y).map(|node| node.id.clone()) {
@@ -1708,17 +1711,11 @@ impl EditorView {
     }
 
     fn undo(&mut self, cx: &mut Context<Self>) {
-        if self.history.undo() { self.prune_selection(); cx.notify(); }
+        if self.history.undo_selected(&mut self.selected) { cx.notify(); }
     }
 
     fn redo(&mut self, cx: &mut Context<Self>) {
-        if self.history.redo() { self.prune_selection(); cx.notify(); }
-    }
-
-    fn prune_selection(&mut self) {
-        let existing: HashSet<String> = self.history.document().nodes.iter()
-            .map(|node| node.id.clone()).collect();
-        self.selected.retain(|id| existing.contains(id));
+        if self.history.redo_selected(&mut self.selected) { cx.notify(); }
     }
 
     fn zoom_by(&mut self, factor: f32, cx: &mut Context<Self>) {
@@ -1889,7 +1886,29 @@ impl EditorView {
         })
     }
 
+    fn moving(&self) -> bool {
+        matches!(self.drag.as_ref().map(|drag| &drag.mode), Some(DragMode::Move(_)))
+    }
+
+    fn cancel_move(&mut self, cx: &mut Context<Self>) {
+        if !self.moving() { return; }
+        if let Some(drag) = self.drag.take() {
+            move_drag::finish(drag, &mut self.history, &mut self.selected, true);
+            self.end_drag_state();
+            cx.notify();
+        }
+    }
+
+    fn on_modifiers_changed(&mut self, event: &gpui::ModifiersChangedEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.moving() { return; }
+        if let Some(drag) = self.drag.as_mut() {
+            move_drag::modifiers_changed(drag, &mut self.history, &mut self.selected, event, self.zoom, &mut self.alt_measures);
+            cx.notify();
+        }
+    }
+
     fn on_middle_down(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if self.moving() { return; }
         self.drag = Some(Drag {
             mode: DragMode::Pan,
             start: event.position,
@@ -1904,6 +1923,7 @@ impl EditorView {
     }
 
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.cancel_move(cx);
         self.focus_handle.focus(window);
         if self.editing_name.is_some() {
             self.commit_name(cx);
@@ -2044,21 +2064,13 @@ impl EditorView {
         } else if additive || self.selected.is_empty() {
             None
         } else {
-            // Option-drag leaves the original in place and moves a copy; with
-            // deep select Alt is cycling the hit stack instead.
-            if event.modifiers.alt && !deep_select {
-                self.duplicate_selected(cx);
+            let mut drag = move_drag::start(&self.selected, event);
+            if let DragMode::Move(state) = &mut drag.mode {
+                state.activation = Some(cx.observe_window_activation(window, |view, window, cx| {
+                    if !window.is_window_active() { view.cancel_move(cx); }
+                }));
             }
-            Some(Drag {
-                mode: DragMode::Move,
-                start: event.position,
-                last: event.position,
-                snapshot: Some(self.history.document().clone()),
-                guides: Vec::new(),
-                spacings: Vec::new(),
-                additive: false,
-                moved: false,
-            })
+            Some(drag)
         };
         cx.notify();
     }
@@ -2082,8 +2094,11 @@ impl EditorView {
             }
             return;
         }
-        if !event.dragging() { return; }
-        if matches!(self.drag.as_ref().map(|drag| drag.mode), Some(DragMode::TextSelect)) {
+        if !event.dragging() {
+            if event.pressed_button.is_none() { self.cancel_move(cx); }
+            return;
+        }
+        if matches!(self.drag.as_ref().map(|drag| &drag.mode), Some(DragMode::TextSelect)) {
             let Some(origin) = self.stage_origin else { return };
             let Some(id) = self.editing_text.clone() else { return };
             let Some(node) = self.history.document().nodes.iter().find(|node| node.id == id) else { return };
@@ -2096,6 +2111,11 @@ impl EditorView {
                 }
                 cx.notify();
             }
+            return;
+        }
+        if let Some(drag @ Drag { mode: DragMode::Move(_), .. }) = self.drag.as_mut() {
+            move_drag::update(drag, &mut self.history, &mut self.selected, event, self.zoom, &mut self.alt_measures);
+            cx.notify();
             return;
         }
         let selection = self.selection_bounds();
@@ -2115,37 +2135,7 @@ impl EditorView {
                 drag.moved = true;
                 cx.notify();
             }
-            DragMode::TextSelect => {}
-            DragMode::Move => {
-                if self.selected.is_empty() { return; }
-                let ids: HashSet<String> = self.selected.iter().cloned().collect();
-                let (snap, roots) = {
-                    let document = self.history.document();
-                    let roots = document.selection_roots(&ids);
-                    // Cmd/Ctrl temporarily disables snapping, as in the web editor.
-                    let grid = if event.modifiers.control || event.modifiers.platform { 0.0 } else { 8.0 };
-                    (document.snap_move_to_grid(&ids, dx, dy, 6.0 / self.zoom, grid), roots)
-                };
-                if self.history.document_mut().move_nodes(&roots, snap.dx, snap.dy).is_ok() {
-                    drag.guides = snap.guides;
-                    drag.spacings = snap.spacings;
-                    drag.moved = true;
-                    // Alt measures the moved selection against the nearest layer.
-                    self.alt_measures = if event.modifiers.alt {
-                        let document = self.history.document();
-                        roots_box(document, &roots).and_then(|selection| {
-                            document.nodes.iter()
-                                .filter(|node| node.visible && !roots.contains(&node.id))
-                                .min_by(|a, b| box_gap(selection, node_box(a))
-                                    .total_cmp(&box_gap(selection, node_box(b))))
-                                .map(|node| crate::document::measure_gaps(selection, node_box(node)))
-                        }).unwrap_or_default()
-                    } else {
-                        Vec::new()
-                    };
-                    cx.notify();
-                }
-            }
+            DragMode::TextSelect | DragMode::Move(_) => {}
             DragMode::Resize(handle) => {
                 let Some((left, top, width, height)) = selection else { return };
                 let (x, y, w, h) = resize_box(handle, left, top, width, height,
@@ -2251,10 +2241,15 @@ impl EditorView {
         }
     }
 
-    fn on_mouse_up(&mut self, _: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_mouse_up(&mut self, event: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if self.moving() && event.button != MouseButton::Left { return; }
         self.end_drag_state();
         let Some(drag) = self.drag.take() else { return };
         match drag.mode {
+            DragMode::Move(_) => {
+                move_drag::release(drag, &mut self.history, &mut self.selected, event, self.zoom);
+                cx.notify();
+            }
             DragMode::Marquee => {
                 if drag.moved {
                     if let Some(origin) = self.stage_origin {
@@ -2328,6 +2323,11 @@ impl EditorView {
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
+        // A live document preview must never become another command's baseline.
+        if self.moving() {
+            if event.keystroke.key == "escape" { self.cancel_move(cx); }
+            return;
+        }
         if self.context_menu.is_some() {
             let items = context_menu_items(self.selected.len(), self.selected_instance());
             match event.keystroke.key.as_str() {
@@ -4101,6 +4101,7 @@ impl Render for EditorView {
             .track_focus(&self.focus_handle)
             .key_context("NativeEditor")
             .on_key_down(cx.listener(Self::on_key_down))
+            .on_modifiers_changed(cx.listener(Self::on_modifiers_changed))
             .child(
                 div()
                     .h(px(42.0))

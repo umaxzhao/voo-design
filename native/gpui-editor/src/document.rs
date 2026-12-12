@@ -2381,10 +2381,17 @@ impl Clipboard {
 /// Undo entries kept; older snapshots are dropped to bound memory.
 pub const HISTORY_LIMIT: usize = 200;
 
+struct HistoryEntry {
+    document: Document,
+    // Move transactions own their selection on both sides of the edit. Other
+    // edits retain the existing behavior of pruning deleted IDs only.
+    selection: Option<(Vec<String>, Vec<String>)>,
+}
+
 pub struct History {
     document: Document,
-    undo: Vec<Document>,
-    redo: Vec<Document>,
+    undo: Vec<HistoryEntry>,
+    redo: Vec<HistoryEntry>,
 }
 
 impl History {
@@ -2402,44 +2409,49 @@ impl History {
     pub fn commit(&mut self, edit: impl FnOnce(&mut Document) -> Result<(), String>) -> Result<(), String> {
         let previous = self.document.clone();
         edit(&mut self.document)?;
-        self.document.reflow();
-        self.document.touch();
-        self.undo.push(previous);
-        if self.undo.len() > HISTORY_LIMIT {
-            self.undo.remove(0);
-        }
-        self.redo.clear();
+        self.commit_snapshot(previous);
         Ok(())
     }
 
-    /// Commit a document snapshot captured before a live pointer gesture.
     pub fn commit_snapshot(&mut self, previous: Document) {
+        self.record(HistoryEntry { document: previous, selection: None });
+    }
+
+    pub fn commit_move(&mut self, previous: Document, source: Vec<String>, result: &[String]) {
+        self.record(HistoryEntry { document: previous, selection: Some((source, result.to_vec())) });
+    }
+
+    fn record(&mut self, entry: HistoryEntry) {
         self.document.reflow();
         self.document.touch();
-        self.undo.push(previous);
+        self.undo.push(entry);
         if self.undo.len() > HISTORY_LIMIT {
             self.undo.remove(0);
         }
         self.redo.clear();
     }
 
-    pub fn undo(&mut self) -> bool {
-        if let Some(previous) = self.undo.pop() {
-            let mut restored = previous;
-            restored.touch();
-            self.redo.push(std::mem::replace(&mut self.document, restored));
-            true
-        } else { false }
+    fn step(&mut self, redo: bool, selected: Option<&mut Vec<String>>) -> bool {
+        let (from, to) = if redo { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) };
+        let Some(mut entry) = from.pop() else { return false };
+        std::mem::swap(&mut self.document, &mut entry.document);
+        self.document.touch();
+        if let Some(ids) = selected {
+            if let Some((before, after)) = &entry.selection {
+                ids.clone_from(if redo { after } else { before });
+            } else {
+                let existing: HashSet<_> = self.document.nodes.iter().map(|node| &node.id).collect();
+                ids.retain(|id| existing.contains(id));
+            }
+        }
+        to.push(entry);
+        true
     }
 
-    pub fn redo(&mut self) -> bool {
-        if let Some(next) = self.redo.pop() {
-            let mut restored = next;
-            restored.touch();
-            self.undo.push(std::mem::replace(&mut self.document, restored));
-            true
-        } else { false }
-    }
+    pub fn undo_selected(&mut self, selected: &mut Vec<String>) -> bool { self.step(false, Some(selected)) }
+    pub fn redo_selected(&mut self, selected: &mut Vec<String>) -> bool { self.step(true, Some(selected)) }
+    pub fn undo(&mut self) -> bool { self.step(false, None) }
+    pub fn redo(&mut self) -> bool { self.step(true, None) }
 }
 
 fn new_id(prefix: &str) -> String {
