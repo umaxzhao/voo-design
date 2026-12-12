@@ -1086,6 +1086,9 @@ impl Document {
                 height: node.height.max(0.0),
                 original_width: node.width,
                 original_height: node.height,
+                origin_x: node.x,
+                origin_y: node.y,
+                rotation: node.rotation(),
                 layout_width: node.extra.get("layoutWidth").and_then(Value::as_str).map(str::to_owned),
                 layout_height: node.extra.get("layoutHeight").and_then(Value::as_str).map(str::to_owned),
                 auto_layout: node.is_frame && node.extra.contains_key("autoLayout"),
@@ -1297,8 +1300,8 @@ impl Document {
                     }
                 }
             }
-            let Some(node) = self.nodes.iter().find(|node| node.id == child.id) else { continue };
-            let (dx, dy) = (child.target_x - node.x, child.target_y - node.y);
+            let (box_x, box_y) = child.visual_origin();
+            let (dx, dy) = (child.target_x - box_x, child.target_y - box_y);
             let _ = self.move_nodes(&HashSet::from([child.id.clone()]), dx, dy);
         }
 
@@ -2424,6 +2427,12 @@ struct LayoutChild {
     height: f32,
     original_width: f32,
     original_height: f32,
+    /// Stored box origin, kept so placement can cancel a rotated child's AABB
+    /// overhang (the stored x/y is the unrotated box, not its visual top-left).
+    origin_x: f32,
+    origin_y: f32,
+    /// Rotation about the box centre, in degrees.
+    rotation: f32,
     layout_width: Option<String>,
     layout_height: Option<String>,
     auto_layout: bool,
@@ -2434,12 +2443,31 @@ struct LayoutChild {
 }
 
 impl LayoutChild {
+    /// The box auto layout reserves for this child: a rotated child occupies
+    /// its axis-aligned visual bounds, like the web reflow's `layoutBox`.
+    fn visual_size(&self) -> (f32, f32) {
+        let (width, height) = (self.width.max(0.0), self.height.max(0.0));
+        if self.rotation == 0.0 { return (width, height); }
+        let (sin, cos) = self.rotation.to_radians().sin_cos();
+        ((width * cos).abs() + (height * sin).abs(),
+            (width * sin).abs() + (height * cos).abs())
+    }
+
+    /// Top-left of that visual box, relative to the stored box centre.
+    fn visual_origin(&self) -> (f32, f32) {
+        let (width, height) = self.visual_size();
+        (self.origin_x + (self.width - width) / 2.0,
+            self.origin_y + (self.height - height) / 2.0)
+    }
+
     fn extent(&self, horizontal: bool) -> f32 {
-        if horizontal { self.width.max(0.0) } else { self.height.max(0.0) }
+        let (width, height) = self.visual_size();
+        if horizontal { width } else { height }
     }
 
     fn cross_extent(&self, horizontal: bool) -> f32 {
-        if horizontal { self.height.max(0.0) } else { self.width.max(0.0) }
+        let (width, height) = self.visual_size();
+        if horizontal { height } else { width }
     }
 
     fn main_mode(&self, horizontal: bool) -> Option<&str> {
@@ -3409,6 +3437,62 @@ mod tests {
         let node = document.nodes.iter().find(|node| node.id == frame_id).unwrap();
         assert_eq!(node.width, 40.0 + 4.0 + 30.0 + 7.0 + 3.0);
         assert_eq!(node.height, 25.0 + 2.0 + 5.0);
+    }
+
+    #[test]
+    fn reflow_reserves_a_rotated_childs_visual_bounds() {
+        let mut document = Document::new(500.0, 400.0);
+        let mut frame = Node::frame(40.0, 30.0, 0.0, 0.0);
+        frame.extra.insert("autoLayout".into(), serde_json::json!({
+            "direction": "horizontal", "gap": 10,
+            "padding": { "top": 10, "right": 10, "bottom": 10, "left": 10 },
+            "alignItems": "center", "justifyContent": "start",
+            "widthMode": "hug", "heightMode": "hug"
+        }));
+        let frame_id = document.add(frame);
+        document.add_to(Node::rect(0.0, 0.0, 100.0, 50.0), &frame_id).unwrap();
+        let rotated = document.add_to(Node::rect(0.0, 0.0, 100.0, 50.0), &frame_id).unwrap();
+        document.set_rotation(&rotated, 90.0).unwrap();
+        document.reflow();
+        // Web auto-layout-reflow.js::layoutBox reserves the rotated child's AABB:
+        // 10 + 100 + 10 + 50 (rotated width) + 10 wide, 10 + 100 + 10 tall.
+        let node = document.nodes.iter().find(|node| node.id == frame_id).unwrap();
+        assert_eq!((node.x, node.y, node.width, node.height), (40.0, 30.0, 180.0, 120.0));
+        // The stored box is still 100x50; only its visual footprint is 50x100.
+        let child = document.nodes.iter().find(|node| node.id == rotated).unwrap();
+        assert_eq!((child.width, child.height), (100.0, 50.0));
+        // Placed by its visual top-left: the AABB overhang is cancelled.
+        assert_eq!(child.x + 25.0, 160.0);
+        assert_eq!(child.y - 25.0, 40.0);
+    }
+
+    #[test]
+    fn reflow_wraps_on_rotated_visual_widths() {
+        let mut document = Document::new(500.0, 400.0);
+        let mut frame = Node::frame(0.0, 0.0, 200.0, 0.0);
+        frame.extra.insert("autoLayout".into(), serde_json::json!({
+            "direction": "horizontal", "wrap": true, "gap": 10, "crossGap": 10,
+            "alignItems": "start", "justifyContent": "start", "alignContent": "start",
+            "widthMode": "fixed", "heightMode": "hug"
+        }));
+        let frame_id = document.add(frame);
+        let first = document.add_to(Node::rect(0.0, 0.0, 100.0, 50.0), &frame_id).unwrap();
+        let rotated = document.add_to(Node::rect(0.0, 0.0, 100.0, 50.0), &frame_id).unwrap();
+        document.set_rotation(&rotated, 90.0).unwrap();
+        let third = document.add_to(Node::rect(0.0, 0.0, 100.0, 50.0), &frame_id).unwrap();
+        document.reflow();
+        let position = |document: &Document, id: &str| {
+            let node = document.nodes.iter().find(|node| node.id == id).unwrap();
+            (node.x, node.y)
+        };
+        // a (100) + gap (10) + b's visual width (50) fits in 200; c wraps.
+        assert_eq!(position(&document, &first), (0.0, 0.0));
+        let child = document.nodes.iter().find(|node| node.id == rotated).unwrap();
+        assert_eq!(child.x + 25.0, 110.0);
+        assert_eq!(child.y - 25.0, 0.0);
+        assert_eq!(position(&document, &third), (0.0, 110.0));
+        let frame = document.nodes.iter().find(|node| node.id == frame_id).unwrap();
+        assert_eq!(frame.height, 160.0);
     }
 
     #[test]
