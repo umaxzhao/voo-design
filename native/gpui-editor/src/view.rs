@@ -4742,6 +4742,19 @@ fn ellipse_paths(bounds: Bounds<Pixels>, rotation: f32, stroke: Option<f32>) -> 
     (path.build().ok(), stroke_path.and_then(|builder| builder.build().ok()))
 }
 
+/// The triangulation lyon produces for a non-degenerate triangle, built
+/// without running the tessellator.
+fn triangle_path(a: Point<Pixels>, b: Point<Pixels>, c: Point<Pixels>) -> Option<gpui::Path<Pixels>> {
+    let cross = (f32::from(b.x) - f32::from(a.x)) * (f32::from(c.y) - f32::from(a.y))
+        - (f32::from(b.y) - f32::from(a.y)) * (f32::from(c.x) - f32::from(a.x));
+    if cross.abs() < f32::EPSILON { return None; }
+    let mut path = gpui::Path::new(a);
+    // lyon normalises fill winding; match it so the two paths rasterise alike.
+    let triangle = if cross > 0.0 { (a, c, b) } else { (a, b, c) };
+    path.push_triangle(triangle, (point(0., 1.), point(0., 1.), point(0., 1.)));
+    Some(path)
+}
+
 fn paint_svg_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32, rotation: f32) {
     let Some(segments) = node.extra.get("svgPath").and_then(Value::as_array) else { return };
     let center_x = f32::from(bounds.origin.x) + f32::from(bounds.size.width) / 2.0;
@@ -4759,6 +4772,32 @@ fn paint_svg_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom
             gpui::FillOptions::default().with_fill_rule(gpui::FillRule::EvenOdd)));
     }
     let stroke = path_stroke(node, zoom);
+    let even_odd = node.extra.get("fillRule").and_then(Value::as_str) == Some("evenodd");
+    // A closed triangle is already its own tessellation: lyon emits exactly one
+    // triangle, so build it directly and skip the tessellator.
+    if stroke.is_none() && !even_odd {
+        if let [m, l1, l2, z] = segments.as_slice() {
+            fn command(segment: &Value) -> Option<&str> { segment.get(0).and_then(Value::as_str) }
+            if command(m) == Some("M") && command(l1) == Some("L")
+                && command(l2) == Some("L") && command(z) == Some("Z")
+            {
+                let coordinate = |segment: &Value, index: usize| segment.get(index).and_then(Value::as_f64);
+                if let (Some(mx), Some(my), Some(x1), Some(y1), Some(x2), Some(y2)) = (
+                    coordinate(m, 1), coordinate(m, 2),
+                    coordinate(l1, 1), coordinate(l1, 2),
+                    coordinate(l2, 1), coordinate(l2, 2),
+                ) {
+                    let a = to_screen(mx, my);
+                    let b = to_screen(x1, y1);
+                    let c = to_screen(x2, y2);
+                    if let Some(path) = triangle_path(a, b, c) {
+                        window.paint_path(path, with_opacity(color(node.fill.as_deref().unwrap_or("#000000")), node.opacity));
+                        return;
+                    }
+                }
+            }
+        }
+    }
     let mut stroke_path = stroke.map(|(_, width)| PathBuilder::stroke(px(width)));
     for segment in segments {
         let Some(command) = segment.get(0).and_then(Value::as_str) else { continue };
@@ -8554,6 +8593,30 @@ mod tests {
         assert_eq!(caret, 3);
         apply_edit_key(&mut text, &mut caret, &mut anchor, "backspace", false);
         assert_eq!((text.as_str(), caret), ("文", 0));
+    }
+
+    #[test]
+    fn triangle_fast_path_matches_the_tessellator() {
+        let (a, b, c) = (point(px(10.0), px(20.0)), point(px(42.0), px(20.0)), point(px(26.0), px(44.0)));
+        let fast = triangle_path(a, b, c).expect("non-degenerate triangle");
+        let mut builder = PathBuilder::fill();
+        builder.move_to(a);
+        builder.line_to(b);
+        builder.line_to(c);
+        builder.close();
+        let tessellated = builder.build().expect("tessellates");
+        // Path does not implement PartialEq and lyon may start the fan at any
+        // vertex, so compare the vertices up to rotation plus the bounds.
+        let vertices = |path: &gpui::Path<Pixels>| {
+            let debug = format!("{path:?}");
+            let list = debug.split("vertices: [").nth(1).unwrap().split("], color").next().unwrap().to_owned();
+            let mut items: Vec<String> = list.split("PathVertex {").skip(1).map(|item| item.split(" }").next().unwrap().to_owned()).collect();
+            let start = items.iter().position(|item| item.contains("x: 10px")).unwrap();
+            items.rotate_left(start);
+            (items, debug.split("bounds:").nth(1).unwrap().split("}, content_mask").next().unwrap().to_owned())
+        };
+        assert_eq!(vertices(&fast), vertices(&tessellated));
+        assert!(triangle_path(a, b, point(px(24.0), px(20.0))).is_none());
     }
 
     #[test]
