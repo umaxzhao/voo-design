@@ -47,6 +47,16 @@ import SettingsLocalEngine from "../../src/canvas/components/settings_local_engi
 
 const cleanups = [];
 
+// The engine queue waits for free VRAM on a real GPU; keep this test
+// independent of the host's momentary memory by injecting a stable reading.
+function ampleGpuMemory() {
+  return {
+    supported: true,
+    read: async () => ({ available: true, pressure: "ok", freeMiB: 24 * 1024, reserveMiB: 1536 }),
+    invalidate() {},
+  };
+}
+
 afterEach(async () => {
   setConnectedVooEngineEndpoint(null);
   while (cleanups.length > 0) {
@@ -74,6 +84,7 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
       port: 0,
       stateDir,
       modelsRoot: path.join(stateDir, "models"),
+      gpuMemoryMonitor: ampleGpuMemory(),
       jobHandlers: {
         "3d": async () => ({
           glbBase64: Buffer.from("glTFmock").toString("base64"),

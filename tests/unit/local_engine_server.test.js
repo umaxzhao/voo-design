@@ -27,6 +27,16 @@ function makeTempDir(prefix = "voo-local-engine-test-") {
   return dir;
 }
 
+// The queue waits for VRAM on a real GPU; tests inject a stable reading so
+// they do not depend on how much memory the host happens to have free.
+function ampleGpuMemory() {
+  return {
+    supported: true,
+    read: async () => ({ available: true, pressure: "ok", freeMiB: 24 * 1024, reserveMiB: 1536 }),
+    invalidate() {},
+  };
+}
+
 async function startRangeFileServer(payloadBuffer) {
   const requests = [];
   const server = http.createServer((req, res) => {
@@ -800,6 +810,7 @@ describe("VOO Local Engine unified daemon", () => {
       modelsRoot: path.join(stateDir, "models"),
       idleUnloadMs: 10,
       idleCheckIntervalMs: 0,
+      gpuMemoryMonitor: ampleGpuMemory(),
       jobHandlers: {
         image: async (input, { jobId }) => {
           executionOrder.push(`start:${input.tag}`);
@@ -872,6 +883,7 @@ describe("VOO Local Engine unified daemon", () => {
       stateDir,
       modelsRoot: path.join(stateDir, "models"),
       jobTimeoutMs: 40,
+      gpuMemoryMonitor: ampleGpuMemory(),
       jobHandlers: {
         image: async (input, { signal }) => {
           if (input.tag === "fast") return { ok: true };
@@ -1102,6 +1114,7 @@ describe("VOO Local Engine unified daemon", () => {
       stateDir,
       modelsRoot,
       spawnImpl: fakeSpawn,
+      gpuMemoryMonitor: ampleGpuMemory(),
     });
     const started = await server.start();
     cleanups.push(() => server.stop());

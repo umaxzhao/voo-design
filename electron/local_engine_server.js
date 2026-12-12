@@ -883,6 +883,7 @@ export function createLocalEngineServer({
   idleCheckIntervalMs = DEFAULT_IDLE_CHECK_MS,
   allowCustomSourceUrls = false,
   availableDiskBytes: availableDiskBytesImpl = null,
+  gpuMemoryMonitor: injectedGpuMemoryMonitor = null,
 } = {}) {
   const effectiveHost =
     host ?? env.VOO_LOCAL_ENGINE_HOST ?? VOO_LOCAL_ENGINE_DEFAULT_HOST;
@@ -1674,7 +1675,9 @@ export function createLocalEngineServer({
 
   // Never start heavy work on a nearly full card: wait for room and let
   // /queue explain why, instead of an OOM that can take the engine down.
-  const gpuMemory = createGpuMemoryMonitor({
+  // Tests and embedders can inject the VRAM reading so the queue is not
+  // gated on the host GPU's momentary free memory.
+  const gpuMemory = injectedGpuMemoryMonitor ?? createGpuMemoryMonitor({
     execFileImpl: execFile,
     reserveMiB: Number(process.env.VOO_GPU_RESERVE_MIB) || undefined,
     lowMiB: Number(process.env.VOO_GPU_LOW_MIB) || undefined,
