@@ -275,6 +275,21 @@ impl Node {
         self.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32
     }
 
+    /// The axis-aligned box this node paints, in document coordinates. A
+    /// rotated layer occupies its rotated footprint, not its stored rect, so
+    /// anything that lines up what the eye sees (alignment, distribution)
+    /// measures this box. Untransformed nodes keep their stored box exactly.
+    pub fn visual_box(&self) -> (f32, f32, f32, f32) {
+        let (width, height) = (self.width.max(0.0), self.height.max(0.0));
+        let rotation = self.rotation();
+        if rotation == 0.0 { return (self.x, self.y, width, height); }
+        let (sin, cos) = rotation.to_radians().sin_cos();
+        let box_width = (width * cos).abs() + (height * sin).abs();
+        let box_height = (width * sin).abs() + (height * cos).abs();
+        (self.x + (width - box_width) / 2.0, self.y + (height - box_height) / 2.0,
+            box_width, box_height)
+    }
+
     /// Map a document point into the node's unrotated space. Rotation happens
     /// about the node center, so hit testing and marquee tests share this.
     fn to_local(&self, x: f32, y: f32) -> (f32, f32) {
@@ -1815,9 +1830,11 @@ impl Document {
     pub fn align_nodes(&mut self, ids: &HashSet<String>, edge: &str) -> Result<(), String> {
         let roots = self.selection_roots(ids);
         self.refuse_locked(&roots, true)?;
+        // Measured by the painted box: a rotated layer's stored rect is
+        // invisible, so aligning it would line up something the user cannot see.
         let bounds: Vec<(String, f32, f32, f32, f32)> = self.nodes.iter()
             .filter(|node| roots.contains(&node.id))
-            .map(|node| (node.id.clone(), node.x, node.y, node.width, node.height))
+            .map(|node| { let (x, y, width, height) = node.visual_box(); (node.id.clone(), x, y, width, height) })
             .collect();
         if bounds.len() < 2 { return Ok(()); }
         let left = bounds.iter().map(|node| node.1).fold(f32::INFINITY, f32::min);
@@ -2053,7 +2070,7 @@ impl Document {
         let roots = self.selection_roots(ids);
         let mut bounds: Vec<(String, f32, f32, f32, f32)> = self.nodes.iter()
             .filter(|node| roots.contains(&node.id))
-            .map(|node| (node.id.clone(), node.x, node.y, node.width, node.height))
+            .map(|node| { let (x, y, width, height) = node.visual_box(); (node.id.clone(), x, y, width, height) })
             .collect();
         if bounds.len() < 3 { return Ok(()); }
         bounds.sort_by(|a, b| if horizontal { a.1.total_cmp(&b.1) } else { a.2.total_cmp(&b.2) });
@@ -3549,6 +3566,44 @@ mod tests {
         document.set_name(&id, "Hero card").unwrap();
         assert_eq!(document.nodes[0].extra["name"], "Hero card");
         assert!(document.set_name("missing", "x").is_err());
+    }
+
+    #[test]
+    fn aligning_a_rotated_layer_uses_the_box_it_paints() {
+        let mut document = Document::new(800.0, 600.0);
+        let rotated = document.add(Node::rect(0.0, 0.0, 100.0, 20.0));
+        document.set_rotation(&rotated, 90.0).unwrap();
+        let plain = document.add(Node::rect(200.0, 0.0, 10.0, 10.0));
+        document.align_nodes(&HashSet::from([rotated.clone(), plain.clone()]), "left").unwrap();
+        let x = |id: &str| document.nodes.iter().find(|node| node.id == id).unwrap().x;
+        // A 100x20 layer turned 90 degrees paints a 20x100 box whose left edge is
+        // 40, not its stored x (0). Web align_ops.js lines up that painted box.
+        assert_eq!(x(&rotated), 0.0);
+        assert_eq!(x(&plain), 40.0);
+    }
+
+    #[test]
+    fn distributing_nodes_equalizes_the_painted_gaps_of_a_rotated_layer() {
+        let mut document = Document::new(1000.0, 600.0);
+        let rotated = document.add(Node::rect(0.0, 0.0, 100.0, 20.0));
+        document.set_rotation(&rotated, 90.0).unwrap();
+        let middle = document.add(Node::rect(30.0, 0.0, 10.0, 10.0));
+        let last = document.add(Node::rect(200.0, 0.0, 10.0, 10.0));
+        document.distribute_nodes(&HashSet::from([rotated.clone(), middle.clone(), last.clone()]), true).unwrap();
+        let mut boxes: Vec<(f32, f32)> = [&rotated, &middle, &last].iter()
+            .map(|id| {
+                let node = document.nodes.iter().find(|node| &node.id == *id).unwrap();
+                let (x, _, width, _) = node.visual_box();
+                (x, x + width)
+            })
+            .collect();
+        boxes.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // Equal painted gaps: the rotated layer's stored rect is invisible, so
+        // only the box it paints may be used to even the spacing out.
+        let first_gap = boxes[1].0 - boxes[0].1;
+        let second_gap = boxes[2].0 - boxes[1].1;
+        assert!((first_gap - second_gap).abs() < 0.001, "gaps {first_gap} and {second_gap}");
+        assert!((first_gap - 70.0).abs() < 0.001, "gap {first_gap}");
     }
 
     #[test]
