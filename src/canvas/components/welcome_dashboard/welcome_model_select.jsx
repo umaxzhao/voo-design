@@ -73,11 +73,13 @@ export default function WelcomeModelSelect({
   // the guest cannot tell that the model needs an account, and the agent panel
   // already offers the same next step.
   const trialSelected = isVooTrialModel(selectedModel);
+  const selectedOption = options.find((option) => option.value === selectedModel)
+    ?? (trialSelected ? options.find((option) => isVooTrialModel(option.value)) : undefined);
   const selectedNeedsAccount =
     !signedIn &&
     String(selectedModel ?? "").startsWith(`${PROVIDER_ID.CREDITS}::`) &&
     !trialSelected &&
-    !options.some((option) => option.value === selectedModel);
+    !selectedOption;
   // The trial is the only VOO Cloud route a guest can run, and this screen has
   // no balance line: once it is spent the picker is the one place that can say
   // so before a submit that cannot succeed. The agent panel shows it already.
@@ -99,7 +101,7 @@ export default function WelcomeModelSelect({
   return (
     <>
       <FlatSelect
-        value={options.some(option => option.value === selectedModel) ? selectedModel : ""}
+        value={selectedOption?.value ?? ""}
         onChange={onSelectModel}
         label={label}
         placeholder={t("agent.selectModel")}

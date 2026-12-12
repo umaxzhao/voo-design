@@ -54,10 +54,12 @@ describe("the welcome model picker for a signed-out visitor", () => {
     expect(html).not.toContain('data-testid="welcome-model-signin"');
   });
 
-  // The trial is the only VOO Cloud route a guest can run, and the welcome
-  // screen has no balance line: with the trial spent, the picker still showed
-  // the free model as if nothing were wrong, and the guest only learned
-  // otherwise from a failed submit. The agent panel already says it up front.
+  it("shows the selected cloud trial for a stored bare trial id", () => {
+    const html = render({ selectedModel: "voo-trial" });
+    expect(html).toContain("Test Model");
+    expect(html).not.toContain(t("agent.selectModel"));
+  });
+
   it("offers sign-in once the free trial is used up", () => {
     useUserStore.setState({ creditsBalance: 0 });
     const html = render({ selectedModel: "credits::voo-trial" });
@@ -75,6 +77,7 @@ describe("the welcome model picker for a signed-out visitor", () => {
         { cliId: "custom", name: "Custom", models: [{ id: selectedModel, label: "Custom trial" }] },
       ],
     });
+    expect(html).toContain("Custom trial");
     expect(html).not.toContain('data-testid="welcome-model-signin"');
   });
 
