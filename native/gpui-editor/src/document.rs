@@ -2249,11 +2249,23 @@ impl Document {
         Ok(())
     }
 
+    /// Whether `node` is pickable at the point: it paints there and every
+    /// clipping mask above it shows there too.
     fn visible_at(&self, node: &Node, x: f32, y: f32) -> bool {
+        self.covers_at(node, x, y, &mut HashSet::new())
+    }
+
+    /// Whether `node` paints at the point for the purpose of clipping coverage:
+    /// its own box holds it, its clipping ancestors and frames do, and the base
+    /// it is clipped into covers the point too. Recursion follows `clipTo`, the
+    /// way nested clipping masks do.
+    fn covers_at(&self, node: &Node, x: f32, y: f32, seen: &mut HashSet<String>) -> bool {
+        if !node.visible || node.opacity <= 0.0 { return false; }
+        if !seen.insert(node.id.clone()) { return false; }
+        if !node.contains(x, y) { return false; }
         let mut parent_id = node.parent_id.as_deref();
-        let mut visited = HashSet::new();
         while let Some(id) = parent_id {
-            if !visited.insert(id) { return false; }
+            if !seen.insert(id.to_owned()) { return false; }
             let Some(parent) = self.nodes.iter().find(|candidate| candidate.id == id) else {
                 return false;
             };
@@ -2261,7 +2273,11 @@ impl Document {
             if parent.is_frame && !parent.contains(x, y) { return false; }
             parent_id = parent.parent_id.as_deref();
         }
-        true
+        match node.clip_to() {
+            Some(container) => self.nodes.iter().find(|candidate| candidate.id == container)
+                .is_some_and(|base| self.covers_at(base, x, y, seen)),
+            None => true,
+        }
     }
 }
 
@@ -4464,6 +4480,31 @@ mod tests {
         // Locked layers are skipped, exactly like hit_test.
         document.set_locked(&top, true).unwrap();
         assert_eq!(document.hit_stack(30.0, 30.0), vec![middle, bottom]);
+    }
+
+    #[test]
+    fn hit_testing_respects_the_coverage_of_a_clipping_mask() {
+        let mut document = Document::new(200.0, 200.0);
+        // A small base with a much larger layer clipped into it: only the base's
+        // coverage paints, so the part of the clipped layer outside it must not
+        // take the click.
+        let base = document.add(Node::rect(0.0, 0.0, 20.0, 20.0));
+        let clipped = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        document.set_clip_to(&clipped, Some(&base)).unwrap();
+        assert_eq!(document.hit_test(10.0, 10.0).map(|node| node.id.clone()), Some(clipped.clone()));
+        assert!(document.hit_test(80.0, 80.0).is_none(), "outside the base's coverage");
+        assert!(!document.hit_stack(80.0, 80.0).contains(&clipped));
+
+        // Clipping nests: a base clipped into a narrower base only covers their
+        // intersection, like the web editor's `maskContains` recursion.
+        let outer = document.add(Node::rect(0.0, 0.0, 10.0, 100.0));
+        document.set_clip_to(&base, Some(&outer)).unwrap();
+        let stack = document.hit_stack(5.0, 10.0);
+        assert!(stack.contains(&clipped), "inside every base: {stack:?}");
+        // At 15 the outer base has ended: the clipped layer and the base it is
+        // clipped into are both unpickable, and the outer base does not reach.
+        assert!(document.hit_test(15.0, 10.0).is_none(), "outside the outer base");
+        assert!(!document.hit_stack(15.0, 10.0).contains(&clipped));
     }
 
     #[test]
