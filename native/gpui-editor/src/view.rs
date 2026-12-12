@@ -4802,38 +4802,13 @@ fn split_gradient_arguments(text: &str) -> Vec<&str> {
     parts
 }
 
-/// Angle and the first/last stop of a CSS linear gradient. GPUI paints two
-/// stops, so intermediate stops are dropped.
+mod gradient;
+
+// GPUI's live two-stop preview uses the extremes. SVG and PNG consume the
+// full gradient separately so the preview cannot truncate exported colours.
 fn parse_linear_gradient(value: &str) -> Option<(f32, (f32, Rgba), (f32, Rgba))> {
-    let value = value.trim();
-    let inner = value.strip_prefix("linear-gradient(")?.strip_suffix(')')?;
-    let parts = split_gradient_arguments(inner);
-    if parts.len() < 2 {
-        return None;
-    }
-    let mut angle = 180.0;
-    let mut stops = parts.as_slice();
-    if let Some(first) = stops.first() {
-        if let Some(degrees) = first.strip_suffix("deg").and_then(|degrees| degrees.trim().parse::<f32>().ok()) {
-            angle = degrees;
-            stops = &stops[1..];
-        }
-    }
-    if stops.len() < 2 {
-        return None;
-    }
-    let parse_stop = |part: &str, fallback: f32| -> Option<(f32, Rgba)> {
-        let mut words = part.split_whitespace();
-        let stop_color = try_color(words.next()?)?;
-        let position = words.next()
-            .and_then(|word| word.trim_end_matches('%').parse::<f32>().ok())
-            .map(|position| position / 100.0)
-            .unwrap_or(fallback);
-        Some((position.clamp(0.0, 1.0), stop_color))
-    };
-    let from = parse_stop(stops.first()?, 0.0)?;
-    let to = parse_stop(stops.last()?, 1.0)?;
-    Some((angle, from, to))
+    let gradient = gradient::parse(value)?;
+    Some((gradient.angle, *gradient.stops.first()?, *gradient.stops.last()?))
 }
 
 /// Resolved linear gradient of a node: angle and the first/last stops.
@@ -6841,18 +6816,12 @@ pub(crate) fn document_to_svg_with_text(
     out.push_str(&format!("  <rect width=\"{}\" height=\"{}\" fill=\"{}\"/>\n",
         document.width, document.height, svg_escape(&document.background_color)));
     let mut gradient_defs = String::new();
+    let mut gradient_ids = std::collections::HashSet::new();
     for node in &document.nodes {
         if !node.visible || node.opacity <= 0.0 { continue; }
-        if let Some((angle, (from_position, from), (to_position, to))) =
-            node_paints(node).iter().find_map(|paint| parse_linear_gradient(paint))
-        {
-            let radians = angle.to_radians();
-            let (dx, dy) = (radians.sin(), -radians.cos());
-            gradient_defs.push_str(&format!(
-                "    <linearGradient id=\"grad-{}\" x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\">\n      <stop offset=\"{}\" stop-color=\"{}\"/>\n      <stop offset=\"{}\" stop-color=\"{}\"/>\n    </linearGradient>\n",
-                node.id,
-                0.5 - dx * 0.5, 0.5 - dy * 0.5, 0.5 + dx * 0.5, 0.5 + dy * 0.5,
-                from_position, hex_color(from), to_position, hex_color(to)));
+        if let Some(gradient) = node_paints(node).iter().find_map(|paint| gradient::parse(paint)) {
+            gradient.append_svg(node, &mut gradient_defs);
+            gradient_ids.insert(&node.id);
         }
     }
     if !gradient_defs.is_empty() {
@@ -6999,12 +6968,13 @@ pub(crate) fn document_to_svg_with_text(
             out.push_str(&format!("  <g mask=\"url(#mask-{})\">\n", node.id));
             wrappers += 1;
         }
-        let gradient = node_paints(node).iter().find_map(|paint| parse_linear_gradient(paint));
-        let fill = match gradient {
-            Some((_, (_, from), _)) => hex_color(from),
-            None => node.fill.clone().unwrap_or_else(|| "#808080".into()),
+        let fill = if gradient_ids.contains(&node.id) {
+            format!("url(#grad-{})", node.id)
+        } else {
+            node.fill.as_deref()
+                .filter(|paint| !paint.trim_start().starts_with("linear-gradient("))
+                .unwrap_or("#808080").to_owned()
         };
-        let fill = if gradient.is_some() { format!("url(#grad-{})", node.id) } else { fill };
         let fill = fill.as_str();
         let opacity = if node.opacity < 1.0 { format!(" opacity=\"{}\"", node.opacity) } else { String::new() };
         let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
@@ -7443,6 +7413,9 @@ pub(crate) fn color(value: &str) -> Rgba {
     let alpha = hex.get(6..8).and_then(|alpha| u8::from_str_radix(alpha, 16).ok()).unwrap_or(255);
     rgba((value << 8) | u32::from(alpha))
 }
+
+#[cfg(test)]
+mod gradient_tests;
 
 #[cfg(test)]
 mod tests {
