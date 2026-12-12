@@ -145,6 +145,7 @@ export async function createSkiaHost(canvas) {
       hiddenNodeId = null,
       transparencyGrid = false,
       pointerPos = null,
+      cameraMoving = false,
     }) {
       const panX = viewport?.panX ?? viewport?.x ?? 0;
       const panY = viewport?.panY ?? viewport?.y ?? 0;
@@ -193,8 +194,18 @@ export async function createSkiaHost(canvas) {
           spatialIndex: nativeIndex,
           visibleRect,
           hiddenNodeId,
+          // Sub-pixel layers are dropped only while the camera moves; the
+          // settle repaint (camera_motion.js) draws the exact scene again.
+          cameraMoving,
+          zoom,
         }),
       };
+      // Test hook (?voo-test=1): the element count of the frame just built,
+      // so a browser test can prove the moving frame was reduced and the
+      // settled repaint restored the exact scene.
+      if (typeof window !== "undefined" && window.location?.search?.includes("voo-test=1")) {
+        window.__vooTestSkiaFrame = { elements: snapshot.elements.length, cameraMoving };
+      }
       const resourcesChanged = !lastScene || lastScene.revision !== revision ||
         lastScene.docs.length !== docs.length ||
         docs.some((doc, index) => doc !== lastScene.docs[index]);

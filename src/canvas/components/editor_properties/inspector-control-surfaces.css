@@ -11,7 +11,8 @@
 }
 
 /* Separate top-level property groups while leaving their internal fields together. */
-[data-testid="editor-properties-panel"] > div > [data-inspector-section] + [data-inspector-section] {
+[data-testid="editor-properties-panel"] > div > [data-inspector-section] + [data-inspector-section],
+[data-testid="editor-properties-panel"] #editor-properties-content > div > [data-inspector-section] + [data-inspector-section] {
   border-top: 1px solid rgb(255 255 255 / 6%);
 }
 

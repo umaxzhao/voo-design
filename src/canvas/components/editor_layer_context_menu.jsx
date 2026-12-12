@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { canConvertToPath, convertShapeToPathNode } from "../editor/scene_model.js";
 import { layerPanelModelType } from "./editor_layers_contract.js";
-import { closeMenuOnEscape, moveEditorMenuFocus } from "./editor_menu_navigation.js";
+import { closeMenuOnEscape, closeMenuOnTab, moveEditorMenuFocus } from "./editor_menu_navigation.js";
 const RASTERIZABLE_NODE_KINDS = new Set(["image", "text", "rect", "ellipse", "path", "boolean", "group"]);
 export default function EditorLayerContextMenu({
   model
@@ -50,6 +50,10 @@ export default function EditorLayerContextMenu({
         ref={menuRef}
         role="menu"
         onKeyDown={(event) => {
+          if (closeMenuOnTab(event, {
+            onClose: () => setContextMenu(null),
+            returnFocusTo: invokerRef.current,
+          })) return;
           if (moveEditorMenuFocus(event, menuRef.current)) return;
           closeMenuOnEscape(event, {
             onClose: () => setContextMenu(null),

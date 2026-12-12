@@ -9,7 +9,8 @@ await withEditorBrowser(async ({ page, tool }) => {
     localStorage.setItem("ciw.locale", JSON.stringify("en"));
   });
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "New", exact: true }).click();
+  // The title-bar button shows "New" but announces itself as "New File".
+  await page.getByRole("button", { name: "New File", exact: true }).click();
   await page.waitForFunction(() => !!window.__vooEditor, null, { timeout: 90000 });
   await page.waitForFunction(
     () => document.querySelector('[data-testid="design-editor"] [data-open-guard]')?.getAttribute("data-open-guard") === "off",

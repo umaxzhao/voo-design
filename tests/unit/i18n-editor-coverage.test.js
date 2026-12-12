@@ -139,6 +139,7 @@ const DYNAMIC_KEY_FAMILIES = [
   ["editor.props.layoutMode.", ["none", "horizontal", "vertical"]],
   ["editor.constraints.", ["left", "right", "leftRight", "center", "scale", "top", "bottom", "topBottom"]],
   ["editor.mask.", ["erase", "restore"]],
+  ["editor.importWarningReason.", ["use-external-href", "use-missing-target"]],
   ["agent.authoring.", ["reference", "directions", "selection", "generation", "critique", "repair", "images", "cancelled", "failed"]],
 ];
 
@@ -164,7 +165,7 @@ describe("dynamic template key coverage", () => {
   it("enumerates the complete value domain of every templated key", () => {
     expect(COMMUNITY_TEMPLATE_IDS).toHaveLength(9);
     expect(new Set(dynamicKeys()).size).toBe(
-      4 + 6 + 2 + 3 + 8 + 2 + 9 + FIRST_RUN_STEPS.length * 2 + COMMUNITY_TEMPLATE_IDS.length,
+      4 + 6 + 2 + 3 + 8 + 2 + 2 + 9 + FIRST_RUN_STEPS.length * 2 + COMMUNITY_TEMPLATE_IDS.length,
     );
   });
 

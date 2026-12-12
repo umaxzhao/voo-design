@@ -41,7 +41,7 @@ html[data-theme="light"] .agent-composer {
 
 html[data-theme="light"] .prompt-composer {
   background: #ffffff padding-box !important;
-  box-shadow: 0 0 18px rgb(15 122 79 / 0.12), 0 0 36px rgb(120 80 200 / 0.1) !important;
+  box-shadow: 0 0 18px rgb(13 118 71 / 0.12), 0 0 36px rgb(229 178 255 / 0.1) !important;
 }
 
 /* Neutral surfaces ---------------------------------------------------------- */
@@ -144,8 +144,7 @@ html[data-theme="light"] [class*="text-white/50"] {
 }
 
 /* Brand mint is unreadable on white: darker green keeps the hue with >= 4.5:1 contrast. */
-html[data-theme="light"] [class*="text-[#a7ffd4]"],
-html[data-theme="light"] [class*="text-[#b2ffd6]"] {
+html[data-theme="light"] [class*="text-[#a7ffd4]"] {
   color: #0d7647 !important;
 }
 
@@ -188,7 +187,7 @@ html[data-theme="light"] [role="listbox"] {
 
 html[data-theme="light"] [role="dialog"],
 html[data-theme="light"] [role="menu"] {
-  box-shadow: 0 18px 48px rgba(15, 15, 20, 0.18) !important;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.18) !important;
 }
 
 html[data-theme="light"] input,
@@ -215,9 +214,22 @@ html[data-theme="light"] :focus-visible {
   outline-offset: 2px;
 }
 
+/*
+ * Semantic state colours are consumed as `var(--voo-*)` by arbitrary values
+ * (`text-[color:var(--voo-error)]`), so the class-based remaps above never
+ * reach them: on #f5f5f5 the dark-theme shades measured rose-400 2.47:1,
+ * amber-300 1.32:1 and mint 1.08:1. Keep each role's hue and take a
+ * light-theme text step instead (AA is 4.5:1).
+ */
+html[data-theme="light"] {
+  --voo-error: #be123c; /* rose-700 — 5.76:1 on #f5f5f5 */
+  --voo-warning: #92400e; /* amber-800 — 6.50:1 on #f5f5f5 */
+  --voo-success: #0d7647; /* mint light-theme text variant (design/tokens.cjs) — 5.21:1 */
+}
+
 html[data-theme="light"] .shadow-panel,
 html[data-theme="light"] .shadow-pop {
-  box-shadow: 0 18px 40px rgba(15, 15, 20, 0.16) !important;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.16) !important;
 }
 
 /* Scrollbars */

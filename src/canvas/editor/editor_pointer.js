@@ -245,6 +245,15 @@ export function attachPointerHandlers({
     },
   });
 
+  // The first click of a double-click can select the container that owns the
+  // leaf. Keep the selection from before the click sequence so the
+  // double-click can tell an intentional container selection from that
+  // incidental one.
+  const DOUBLE_CLICK_INTERVAL_MS = 500;
+  const DOUBLE_CLICK_SLOP = 8;
+  let previousDown = null;
+  let selectionBeforeClickSequence = null;
+
   const onPointerDown = (event) => {
     if (event.button !== 0 && event.button !== 1) return;
     if (event.button === 1) {
@@ -261,6 +270,24 @@ export function attachPointerHandlers({
       onPointerUp(event);
     }
     if (!onCanvas(event)) return;
+
+    const now = event.timeStamp || performance.now();
+    const selectionIds = api.getSelectedIds?.() ?? [];
+    const continuesSequence = Boolean(
+      previousDown &&
+        now - previousDown.time <= DOUBLE_CLICK_INTERVAL_MS &&
+        Math.abs(event.clientX - previousDown.x) <= DOUBLE_CLICK_SLOP &&
+        Math.abs(event.clientY - previousDown.y) <= DOUBLE_CLICK_SLOP,
+    );
+    selectionBeforeClickSequence = continuesSequence
+      ? previousDown.selectionIds
+      : selectionIds;
+    previousDown = {
+      time: now,
+      x: event.clientX,
+      y: event.clientY,
+      selectionIds,
+    };
 
     lastPointerEvent = event;
 
@@ -385,7 +412,13 @@ export function attachPointerHandlers({
 
   const onDoubleClick = (event) => {
     if (!onCanvasAfterCapture(event)) return;
-    handleEditorDoubleClick(event, { api, nodeHandleUnder });
+    handleEditorDoubleClick(event, {
+      api,
+      nodeHandleUnder,
+      selectionBeforeSequence: selectionBeforeClickSequence,
+    });
+    selectionBeforeClickSequence = null;
+    previousDown = null;
   };
 
   const onPointerLeave = () => {

@@ -75,6 +75,10 @@ describe("title bar actions", () => {
       expect(actions.slice(0, 2).map(visibleText)).toEqual([
         "titlebar.open", welcomeOpen ? "welcome.header.new" : "editor.export",
       ]);
+      // The New action keeps its visible "New" label but is named "New File" for
+      // assistive tech, so e2e locators by role name must use that accessible name.
+      expect(actions[0].props["aria-label"]).toBe("titlebar.openTitle");
+      expect(actions[1].props["aria-label"]).toBe(welcomeOpen ? "welcome.actions.newFile" : "editor.export");
       actions[0].props.onClick();
       if (welcomeOpen) expect(dispatchEvent.mock.calls[0][0].detail).toEqual({ action: "open-file" });
       actions[1].props.onClick();

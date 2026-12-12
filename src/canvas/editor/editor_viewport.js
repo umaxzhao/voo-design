@@ -10,6 +10,7 @@ import { isTileDocument } from "./raster_tiles.js";
 import { ZOOM_MAX, ZOOM_STEP, clampZoom, fitScale } from "./editor_constants.js";
 import { effectivePage } from "./scene_model.js";
 import { documentContentBounds } from "./content-bounds.js";
+import { nodeAABB } from "./scene_geometry_bounds.js";
 import {
   beginCustomBlendInteraction,
   endCustomBlendInteraction,
@@ -202,18 +203,43 @@ export function createViewport({
     };
   }
 
+  /**
+   * The union of the selection's painted boxes. A rotated or sheared node
+   * covers more than its stored rect, so framing the raw x/y/width/height
+   * would clip its corners; `nodeAABB` is the same box snapping and cropping
+   * already reason about. Nodes without finite geometry are skipped.
+   */
+  function selectionBounds(nodes) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const node of nodes ?? []) {
+      if (!node) continue;
+      const box = nodeAABB(node);
+      if (
+        !Number.isFinite(box.x) ||
+        !Number.isFinite(box.y) ||
+        !Number.isFinite(box.width) ||
+        !Number.isFinite(box.height)
+      )
+        continue;
+      minX = Math.min(minX, box.x);
+      minY = Math.min(minY, box.y);
+      maxX = Math.max(maxX, box.x + box.width);
+      maxY = Math.max(maxY, box.y + box.height);
+    }
+    if (minX === Infinity) return null;
+    return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+  }
+
   function zoomToSelection(selectedNodes) {
-    if (!selectedNodes || selectedNodes.length === 0 || !stage?.clientWidth || !stage?.clientHeight) return;
-    const xs = selectedNodes.map((n) => n.x);
-    const ys = selectedNodes.map((n) => n.y);
-    const rights = selectedNodes.map((n) => n.x + n.width);
-    const bottoms = selectedNodes.map((n) => n.y + n.height);
-    const minX = Math.min(...xs);
-    const minY = Math.min(...ys);
-    const maxX = Math.max(...rights);
-    const maxY = Math.max(...bottoms);
-    const selWidth = Math.max(1, maxX - minX);
-    const selHeight = Math.max(1, maxY - minY);
+    if (!stage?.clientWidth || !stage?.clientHeight) return;
+    const bounds = selectionBounds(selectedNodes);
+    if (!bounds) return;
+    const { x: minX, y: minY } = bounds;
+    const selWidth = Math.max(1, bounds.width);
+    const selHeight = Math.max(1, bounds.height);
     if (cameraPublishedExternally && typeof window !== "undefined") {
       window.dispatchEvent(
         new CustomEvent("voo:focus-canvas-rect", {
@@ -251,6 +277,11 @@ export function createViewport({
     zoomToSelection,
     zoomAt,
     zoomStep: (direction) => zoomAt(ZOOM_STEP ** direction, stageCentre()),
+    // View > Zoom In / Zoom Out (and Cmd/Ctrl+Plus/Minus) reach the engine as
+    // zoomIn/zoomOut. They are one step of the same ladder as zoomStep, so the
+    // menu and the zoom bar cannot drift apart.
+    zoomIn: () => zoomAt(ZOOM_STEP, stageCentre()),
+    zoomOut: () => zoomAt(1 / ZOOM_STEP, stageCentre()),
     zoomToHundred: () => zoomAt(1 / viewport.zoom, stageCentre()),
     panBy,
     toDocPoint,

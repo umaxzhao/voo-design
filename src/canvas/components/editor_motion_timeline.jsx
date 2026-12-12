@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { ChevronLeft, ChevronRight, Diamond, Pause, Play, Repeat, SkipBack, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
-import { changeMotionKeyframe, evaluateMotionTrack, getMotionTimeline, MOTION_PROPERTIES, setMotionKeyframeEasing } from "../editor/scene-motion.js";
+import { changeMotionKeyframe, evaluateMotionTrack, getMotionTimeline, MOTION_PROPERTIES, retimeMotionKeyframes, setMotionKeyframeEasing } from "../editor/scene-motion.js";
 import { setMotionPlayhead } from "./editor_properties/motion_playhead.js";
 import { setAutoKeyEnabled, useAutoKeyEnabled } from "./editor_properties/motion_auto_key.js";
 import BezierEasingEditor from "./bezier_easing_editor.jsx";
@@ -14,8 +14,8 @@ const readStoredHeight = () => {
   return Number.isFinite(value) && value > 0 ? Math.min(520, Math.max(96, value)) : 168;
 };
 
-const ICON_BTN = "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-neutral-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#b2ffd6] disabled:opacity-35";
-const FIELD = "h-7 rounded-lg bg-white/[0.06] px-2 text-[11px] text-neutral-100 tabular-nums outline-none transition-colors hover:bg-white/[0.1] focus:bg-white/[0.12] focus:ring-1 focus:ring-[#b2ffd6]/60";
+const ICON_BTN = "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-neutral-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4] disabled:opacity-35";
+const FIELD = "h-7 rounded-lg bg-white/[0.06] px-2 text-[11px] text-neutral-100 tabular-nums outline-none transition-colors hover:bg-white/[0.1] focus:bg-white/[0.12] focus:ring-1 focus:ring-[#a7ffd4]/60";
 const propertyKey = (property) => `editor.motion.property${property[0].toUpperCase()}${property.slice(1)}`;
 
 function formatTimecode(seconds) {
@@ -46,6 +46,20 @@ export function snapMotionTime(time, targets, threshold) {
     }
   }
   return best;
+}
+
+/** Seek step for keys the editor pipeline yields to the timeline. */
+export function motionSeekForKey(key, { time = 0, duration = 0, fps = 30, shiftKey = false } = {}) {
+  const rate = fps > 0 ? fps : 30;
+  const clamp = (value) => Math.min(duration, Math.max(0, value));
+  const frames = shiftKey ? 10 : 1;
+  switch (key) {
+    case "ArrowLeft": return clamp((Math.round(time * rate) - frames) / rate);
+    case "ArrowRight": return clamp((Math.round(time * rate) + frames) / rate);
+    case "Home": return 0;
+    case "End": return clamp(duration);
+    default: return null;
+  }
 }
 
 function buildRulerTicks(duration) {
@@ -214,6 +228,14 @@ export default function EditorMotionTimeline({
         pasteKeyframes();
         return;
       }
+      if (event.target?.closest?.('[data-testid="editor-motion-timeline"]')) {
+        const nextTime = motionSeekForKey(event.key, { time, duration, fps, shiftKey: event.shiftKey });
+        if (nextTime !== null && nextTime !== time) {
+          event.preventDefault();
+          seek(nextTime);
+          return;
+        }
+      }
       if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
         deleteSelectedKeyframes();
@@ -231,7 +253,7 @@ export default function EditorMotionTimeline({
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [playing, time, duration]);
+  }, [playing, time, duration, fps]);
 
   function seek(nextValue) {
     const next = Math.min(duration, Math.max(0, Number(nextValue) || 0));
@@ -299,16 +321,22 @@ export default function EditorMotionTimeline({
   /** Move or duplicate one keyframe in time as a single undoable edit. */
   function retimeFrame(drag) {
     const live = engine.getDocument();
-    const node = live.nodes.find((item) => item.id === drag.nodeId);
-    const track = node?.animations?.find((item) => item.property === drag.property);
-    const source = track?.keyframes?.find((frame) => frame.time === drag.fromTime);
-    if (!source || drag.time === drag.fromTime) return;
-    let next = live;
-    if (!drag.copy) {
-      next = changeMotionKeyframe({ ...next, timeline: getMotionTimeline(next) }, drag.nodeId, drag.property, drag.fromTime, null);
-    }
-    next = changeMotionKeyframe(next, drag.nodeId, drag.property, drag.time, source.value);
+    const draggedKey = keyId(drag.nodeId, drag.property, drag.fromTime);
+    const selection = selectedKeysRef.current;
+    // A selected keyframe drags its whole selection as one undoable edit.
+    const entries = selection.has(draggedKey)
+      ? [...selection.values()]
+      : [{ nodeId: drag.nodeId, property: drag.property, time: drag.fromTime }];
+    const delta = drag.time - drag.fromTime;
+    if (!delta) return;
+    const next = retimeMotionKeyframes(live, entries, delta, { copy: drag.copy });
+    if (next === live) return;
     engine.setDoc(next, { name: t(drag.copy ? "editor.motion.duplicateKeyframe" : "editor.motion.moveKeyframe") });
+    const round = (time) => Math.round(time * 1e6) / 1e6;
+    setSelectedKeys(new Map(entries.map((entry) => {
+      const time = Math.max(0, round(entry.time + delta));
+      return [keyId(entry.nodeId, entry.property, time), { ...entry, time }];
+    })));
     seek(drag.time);
   }
 
@@ -414,7 +442,7 @@ export default function EditorMotionTimeline({
         onPointerCancel={() => { heightDragRef.current = null; }}
         className="group/resize flex h-2 shrink-0 cursor-ns-resize items-center justify-center touch-none"
       >
-        <span className="h-0.5 w-8 rounded-full bg-white/15 transition-colors group-hover/resize:bg-[#b2ffd6]/70" />
+        <span className="h-0.5 w-8 rounded-full bg-white/15 transition-colors group-hover/resize:bg-[#a7ffd4]/70" />
       </div>
       {/* Top Transport & Keyframe Bar */}
       <header className="no-scrollbar flex min-h-8 shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-2 py-1">
@@ -463,9 +491,9 @@ export default function EditorMotionTimeline({
             type="button"
             data-testid="motion-play"
             aria-label={t(playing ? "editor.motion.pause" : "editor.motion.play")}
-            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#b2ffd6] ${
+            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#a7ffd4] ${
               playing
-                ? "bg-[#b2ffd6] text-black hover:bg-[#a7ffd4]"
+                ? "bg-[#a7ffd4] text-black hover:bg-[#a7ffd4]"
                 : "bg-white/10 text-white hover:bg-white/15"
             }`}
             onClick={() => {
@@ -492,7 +520,7 @@ export default function EditorMotionTimeline({
                 const timeline = { ...getMotionTimeline(live), loop: !loop };
                 engine.setDoc({ ...live, timeline }, { name: t("editor.motion.loop") });
               }}
-              className={`${ICON_BTN} ${loop ? "bg-[#b2ffd6]/15 text-[#b2ffd6]" : ""}`}
+              className={`${ICON_BTN} ${loop ? "bg-[#a7ffd4]/15 text-[#a7ffd4]" : ""}`}
             >
               <Repeat size={13} />
             </button>
@@ -506,7 +534,7 @@ export default function EditorMotionTimeline({
             onClick={() => setAutoKeyEnabled(!autoKey)}
             className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-1.5 text-[9px] font-mono transition-colors ${
               autoKey
-                ? "bg-[#b2ffd6]/15 text-[#b2ffd6]"
+                ? "bg-[#a7ffd4]/15 text-[#a7ffd4]"
                 : "text-neutral-400 hover:bg-white/10 hover:text-white"
             }`}
           >
@@ -578,9 +606,9 @@ export default function EditorMotionTimeline({
                 data-testid="motion-keyframe"
                 aria-label={t(currentFrame ? "editor.motion.removeKeyframe" : "editor.motion.addKeyframe")}
                 title={t(currentFrame ? "editor.motion.removeKeyframe" : "editor.motion.addKeyframe")}
-                className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#b2ffd6] ${
+                className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#a7ffd4] ${
                   currentFrame
-                    ? "bg-[#b2ffd6]/15 text-[#b2ffd6] hover:bg-[#b2ffd6]/25"
+                    ? "bg-[#a7ffd4]/15 text-[#a7ffd4] hover:bg-[#a7ffd4]/25"
                     : "text-neutral-400 hover:bg-white/10 hover:text-white"
                 }`}
                 onClick={() => editFrame(currentFrame ? null : value)}
@@ -596,7 +624,7 @@ export default function EditorMotionTimeline({
                 aria-expanded={easingOpen}
                 title={t("editor.motion.easing")}
                 onClick={() => setEasingOpen((open) => !open)}
-                className={`${FIELD} h-6 max-w-[98px] truncate bg-neutral-900/80 px-1.5 text-left text-[10px] ${easingOpen ? "text-[#b2ffd6]" : ""}`}
+                className={`${FIELD} h-6 max-w-[98px] truncate bg-neutral-900/80 px-1.5 text-left text-[10px] ${easingOpen ? "text-[#a7ffd4]" : ""}`}
               >
                 {String(currentFrame.easing ?? "linear").startsWith("cubic-bezier")
                   ? t("editor.motion.easing.custom")
@@ -652,8 +680,8 @@ export default function EditorMotionTimeline({
                 style={{ left: `${playheadPct}%` }}
                 className="pointer-events-none absolute inset-y-0 z-10 -translate-x-1/2"
               >
-                <div className="mx-auto mt-0.5 h-2 w-2.5 rounded-full bg-[#b2ffd6]" />
-                <div className="mx-auto h-full w-0.5 rounded-full bg-[#b2ffd6]" />
+                <div className="mx-auto mt-0.5 h-2 w-2.5 rounded-full bg-[#a7ffd4]" />
+                <div className="mx-auto h-full w-0.5 rounded-full bg-[#a7ffd4]" />
               </div>
               {/* Accessible Scrubber Overlay */}
               <input
@@ -758,7 +786,7 @@ export default function EditorMotionTimeline({
             const rect = tracksRef.current.getBoundingClientRect();
             return (
               <div
-                className="pointer-events-none absolute z-30 rounded-md border border-[#b2ffd6] bg-[#b2ffd6]/10"
+                className="pointer-events-none absolute z-30 rounded-md border border-[#a7ffd4] bg-[#a7ffd4]/10"
                 style={{
                   left: Math.min(marquee.x1, marquee.x2) - rect.left,
                   top: Math.min(marquee.y1, marquee.y2) - rect.top,
@@ -803,7 +831,7 @@ export default function EditorMotionTimeline({
                         data-testid={`motion-row-keyframe-${node.id}-${key}`}
                         aria-label={t(hasKeyAtPlayhead ? "editor.motion.removeKeyframe" : "editor.motion.addKeyframe")}
                         onClick={() => toggleRowKeyframe({ node, property: key, keyframes })}
-                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors ${hasKeyAtPlayhead ? "text-[#b2ffd6] hover:bg-[#b2ffd6]/15" : "text-neutral-400 hover:bg-white/10 hover:text-white"}`}
+                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors ${hasKeyAtPlayhead ? "text-[#a7ffd4] hover:bg-[#a7ffd4]/15" : "text-neutral-400 hover:bg-white/10 hover:text-white"}`}
                       >
                         <Diamond size={9} fill={hasKeyAtPlayhead ? "currentColor" : "none"} />
                       </button>
@@ -830,13 +858,13 @@ export default function EditorMotionTimeline({
                         {minPct !== null && maxPct !== null ? (
                           <div
                             style={{ left: `${minPct}%`, width: `${Math.max(0.5, maxPct - minPct)}%` }}
-                            className="pointer-events-none absolute top-1/2 h-3 -translate-y-1/2 rounded-full bg-[#b2ffd6]/20"
+                            className="pointer-events-none absolute top-1/2 h-3 -translate-y-1/2 rounded-full bg-[#a7ffd4]/20"
                           />
                         ) : null}
                         {/* Continuous playhead line */}
                         <div
                           style={{ left: `${playheadPct}%` }}
-                          className="pointer-events-none absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 rounded-full bg-[#b2ffd6]/70"
+                          className="pointer-events-none absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 rounded-full bg-[#a7ffd4]/70"
                         />
                         {/* Keyframe diamonds */}
                         {keyframes.map((frame) => {
@@ -862,8 +890,8 @@ export default function EditorMotionTimeline({
                                 title={formatTimecode(shownTime)}
                                 style={{ left: `${(shownTime / duration) * 100}%` }}
                                 className={`absolute top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none rounded-md p-0.5 transition-transform hover:scale-125 ${
-                                  activeKf ? "text-white" : "text-[#b2ffd6]"
-                                } ${frameSelected ? "ring-1 ring-[#b2ffd6]" : ""}`}
+                                  activeKf ? "text-white" : "text-[#a7ffd4]"
+                                } ${frameSelected ? "ring-1 ring-[#a7ffd4]" : ""}`}
                                 onClick={(event) => event.stopPropagation()}
                                 onDoubleClick={(event) => event.stopPropagation()}
                                 onPointerDown={(event) => {

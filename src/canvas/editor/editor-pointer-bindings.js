@@ -84,13 +84,20 @@ export function createPointerKeyboard({ stage, shared, getGesture, getLastPointe
     setSpaceDown(false);
     if (!getGesture()) stage.style.cursor = "default";
   };
+  const onLostPointerCapture = event => {
+    // Normal release has already consumed the gesture. Ignore bubbling losses
+    // from child controls and unrelated pointers sharing the stage.
+    if (event.target === stage && getGesture()?.pointerId === event.pointerId) {
+      cancelActiveGesture();
+    }
+  };
   const onWindowBlur = () => {
     cancelActiveGesture();
     clearHover?.();
     setSpaceDown(false);
     if (!getGesture()) stage.style.cursor = "default";
   };
-  return { onKeyDown, onKeyUp, onWindowBlur, cancelActiveGesture };
+  return { onKeyDown, onKeyUp, onWindowBlur, onLostPointerCapture, cancelActiveGesture };
 }
 
 /** Bind and unbind exactly the same listeners, including cancelled/unmounted drafts. */
@@ -102,6 +109,7 @@ export function bindPointerEvents({ stage, shared, api, hover, pan, keyboard, hi
   };
   if (api) api.beginFrameMove = beginFrameMove;
   const stageEvents = { pointerdown: handlers.onPointerDown, pointermove: handlers.onPointerMove,
+    lostpointercapture: keyboard.onLostPointerCapture,
     pointerup: handlers.onPointerUp, pointercancel: handlers.onPointerUp,
     pointerleave: handlers.onPointerLeave, auxclick: handlers.onAuxClick, dblclick: handlers.onDoubleClick };
   const windowEvents = { keyup: keyboard.onKeyUp, blur: keyboard.onWindowBlur };

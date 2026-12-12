@@ -16,7 +16,7 @@ beforeAll(async () => {
   });
   await server.listen();
   baseUrl = server.resolvedUrls.local[0];
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, args: ["--in-process-gpu"] });
 }, 120_000);
 
 afterAll(async () => {
@@ -82,6 +82,8 @@ describe("IME composition across other text inputs", () => {
 
   it("agent composer: pinyin stays local and Escape does not close during composition", async () => {
     const page = await openHarness();
+    const pageErrors = [];
+    page.on("pageerror", (error) => pageErrors.push(String(error)));
     try {
       // Real typing exercises the normal commit path.
       await page.locator('[data-testid="composer"] input').fill("你");
@@ -119,6 +121,9 @@ describe("IME composition across other text inputs", () => {
       });
       expect(result.during).toMatchObject({ value: "ni", dispatches: [], closed: 0 });
       expect(result.escapeDuring).toBe(0);
+      // A missing isComposingEvent import surfaces only as a page error from the
+      // React keydown handler, so assert the handler never threw.
+      expect(pageErrors).toEqual([]);
     } finally {
       await page.close();
     }

@@ -543,8 +543,10 @@ describe("Frame fit-to-content on handle double-click", () => {
 
     handleEditorDoubleClick({ clientX: 0, clientY: 0 }, { api });
 
-    expect(api.select).toHaveBeenCalledWith("t1");
-    expect(api.beginTextEdit).not.toHaveBeenCalled();
+    // The text leaf edits in place even when its frame owns the selection;
+    // the frame must not be fitted to its content.
+    expect(api.selectExactly).toHaveBeenCalledWith(["t1"]);
+    expect(api.beginTextEdit).toHaveBeenCalledWith("t1");
     expect(updateNode).not.toHaveBeenCalled();
   });
 
@@ -578,8 +580,10 @@ describe("Frame fit-to-content on handle double-click", () => {
 
     handleEditorDoubleClick({ clientX: 0, clientY: 0 }, { api });
 
-    expect(api.select).toHaveBeenCalledWith("p1");
-    expect(api.beginEdit).not.toHaveBeenCalled();
+    // An open pen path enters anchor editing in place instead of drilling
+    // out to its frame, and the frame is not fitted to its content.
+    expect(api.selectExactly).toHaveBeenCalledWith(["p1"]);
+    expect(api.beginEdit).toHaveBeenCalledWith("p1");
     expect(updateNode).not.toHaveBeenCalled();
   });
 

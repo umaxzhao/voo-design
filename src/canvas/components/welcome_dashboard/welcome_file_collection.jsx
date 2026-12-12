@@ -110,7 +110,7 @@ export function WelcomeFileCollection({
               <button
                 type="button"
                 onClick={() => setViewMode("grid")}
-                className={`p-1 rounded-lg cursor-pointer transition-colors ${
+                className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
                   viewMode === "grid" ? "text-white bg-neutral-800" : "hover:text-neutral-200"
                 }`}
                 title={t("welcome.view.grid")}
@@ -122,7 +122,7 @@ export function WelcomeFileCollection({
               <button
                 type="button"
                 onClick={() => setViewMode("list")}
-                className={`p-1 rounded-lg cursor-pointer transition-colors ${
+                className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
                   viewMode === "list" ? "text-white bg-neutral-800" : "hover:text-neutral-200"
                 }`}
                 title={t("welcome.view.list")}
@@ -374,7 +374,7 @@ export function WelcomeFileCollection({
                         type="button"
                         title={item.starred ? t("welcome.actions.unstar") : t("welcome.actions.star")}
                         onClick={(e) => handleToggleStar(e, item.id)}
-                        className={`p-1 rounded-xl transition-colors ${
+                        className={`p-1.5 rounded-xl transition-colors ${
                           item.starred ? "text-neutral-100" : "text-neutral-400 hover:text-neutral-200"
                         }`}
                       >
@@ -419,7 +419,7 @@ export function WelcomeFileCollection({
                         setSortMenuOpen(false);
                         setActiveMenuId(isMenuOpen ? null : item.id);
                       }}
-                      className="p-1 rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors"
+                      className="p-1.5 rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors"
                     >
                       <MoreHorizontal size={14} />
                     </button>

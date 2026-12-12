@@ -7,6 +7,28 @@ import { useI18n } from "../../use_i18n.js";
 import { StaticSection, sectionRowClass } from "./property_section.jsx";
 import ToolSliderField from "./tool_slider_field.jsx";
 import EditorTooltip from "../editor_tooltip.jsx";
+import { handleRadioGroupKeyDown } from "../ui/radio_group.js";
+
+const CROP_MODE_OPTIONS = [
+  { value: "free", labelKey: "editor.crop.modeFree" },
+  { value: "ratio", labelKey: "editor.crop.modeRatio" },
+  { value: "size", labelKey: "editor.crop.modeSize" },
+];
+const CROP_MODE_VALUES = CROP_MODE_OPTIONS.map(({ value }) => value);
+
+const CROP_RATIO_PRESETS = [
+  { ratio: 1, label: "1:1" },
+  { ratio: 4 / 3, label: "4:3" },
+  { ratio: 3 / 2, label: "3:2" },
+  { ratio: 16 / 9, label: "16:9" },
+  { ratio: 9 / 16, label: "9:16" },
+  { ratio: 3 / 4, label: "3:4" },
+  { ratio: 4 / 5, label: "4:5" },
+  { ratio: 21 / 9, label: "21:9" },
+];
+const CROP_RATIO_VALUES = CROP_RATIO_PRESETS.map(({ ratio }) => ratio);
+
+export { handleRadioGroupKeyDown };
 
 export default function CropProperties({
   cropRatio = null,
@@ -33,6 +55,8 @@ export default function CropProperties({
   const showCropWidth = cropFields.includes("width");
   const showCropHeight = cropFields.includes("height");
   const activeCropRatio = cropMode === "ratio" && cropRatio > 0 ? cropRatio : 0;
+  const activeRatioIndex = CROP_RATIO_VALUES.indexOf(activeCropRatio);
+  const ratioTabStop = activeRatioIndex === -1 ? 0 : activeRatioIndex;
 
   const toggleClass = (active) =>
     `${sectionRowClass} justify-center px-1 text-[10px] ${
@@ -45,21 +69,21 @@ export default function CropProperties({
         className="grid grid-cols-3 gap-1"
         role="radiogroup"
         aria-label={t("editor.cropMode")}
+        onKeyDown={(event) =>
+          handleRadioGroupKeyDown(event, CROP_MODE_VALUES, cropMode, onCropMode)
+        }
       >
-        {[
-          { value: "free", label: t("editor.crop.modeFree") },
-          { value: "ratio", label: t("editor.crop.modeRatio") },
-          { value: "size", label: t("editor.crop.modeSize") },
-        ].map(({ value, label }) => (
+        {CROP_MODE_OPTIONS.map(({ value, labelKey }) => (
           <button
             key={value}
             type="button"
             role="radio"
             aria-checked={cropMode === value}
+            tabIndex={cropMode === value ? 0 : -1}
             onClick={() => onCropMode?.(value)}
             className={toggleClass(cropMode === value)}
           >
-            {label}
+            {t(labelKey)}
           </button>
         ))}
       </div>
@@ -95,22 +119,22 @@ export default function CropProperties({
             className="grid grid-cols-4 gap-1"
             role="radiogroup"
             aria-label={t("editor.crop.ratioPreset")}
+            onKeyDown={(event) =>
+              handleRadioGroupKeyDown(
+                event,
+                CROP_RATIO_VALUES,
+                activeCropRatio,
+                onCropRatio,
+              )
+            }
           >
-            {[
-              { ratio: 1, label: "1:1" },
-              { ratio: 4 / 3, label: "4:3" },
-              { ratio: 3 / 2, label: "3:2" },
-              { ratio: 16 / 9, label: "16:9" },
-              { ratio: 9 / 16, label: "9:16" },
-              { ratio: 3 / 4, label: "3:4" },
-              { ratio: 4 / 5, label: "4:5" },
-              { ratio: 21 / 9, label: "21:9" },
-            ].map(({ ratio, label }) => (
+            {CROP_RATIO_PRESETS.map(({ ratio, label }, index) => (
               <button
                 key={label}
                 type="button"
                 role="radio"
                 aria-checked={activeCropRatio === ratio}
+                tabIndex={ratioTabStop === index ? 0 : -1}
                 onClick={() => onCropRatio?.(ratio)}
                 className={toggleClass(activeCropRatio === ratio)}
               >

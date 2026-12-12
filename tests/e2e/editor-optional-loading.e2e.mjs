@@ -57,7 +57,7 @@ for (const platform of ["linux", "darwin", "win32"]) {
       };
     };
 
-    await page.getByTestId("editor-top-bar").getByRole("button", { name: "New", exact: true }).click();
+    await page.getByTestId("editor-top-bar").getByRole("button", { name: "New File", exact: true }).click();
     await page.waitForFunction(() => window.__vooEditor?.getDocument()?.isCanvasRoot);
     await createAuthoredFrame(page);
     await page.waitForLoadState("networkidle");

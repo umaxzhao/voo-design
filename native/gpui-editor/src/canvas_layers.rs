@@ -12,7 +12,7 @@
 
 #![allow(unexpected_cfgs)]
 
-use crate::document::{Document, Node};
+use crate::document::{Document, Node, selection_bounds};
 use crate::view::{apply_text_case, color, text_line_height, text_stroke, vertical_glyphs, with_opacity, wrap_text};
 use crate::voo::Asset;
 use core_foundation::array::CFArray;
@@ -508,7 +508,7 @@ impl CanvasLayers {
         let bitmap = self.bitmap_for_key(&format!("clip-{}", node.id), fingerprint,
             width.max(1.0) / zoom.max(0.01), height.max(1.0) / zoom.max(0.01), scale, |ctx| {
             // Draw the container subtree at the node's local origin.
-            draw_mask_subtree(ctx, container, origin, children, state);
+            draw_mask_subtree(ctx, container, origin, children);
         })?;
         let mask = new_layer();
         set_frame(mask, top_left_frame(0.0, 0.0, width, height, height));
@@ -863,24 +863,6 @@ fn bitmap_key(node: &Node) -> u64 {
     hasher.finish()
 }
 
-fn selection_bounds(document: &Document, selection: &[String]) -> Option<(f32, f32, f32, f32)> {
-    let mut left = f32::INFINITY;
-    let mut top = f32::INFINITY;
-    let mut right = f32::NEG_INFINITY;
-    let mut bottom = f32::NEG_INFINITY;
-    let mut found = false;
-    for id in selection {
-        if let Some(node) = document.nodes.iter().find(|node| &node.id == id) {
-            found = true;
-            left = left.min(node.x);
-            top = top.min(node.y);
-            right = right.max(node.x + node.width);
-            bottom = bottom.max(node.y + node.height);
-        }
-    }
-    found.then(|| (left, top, right - left, bottom - top))
-}
-
 fn corner_radius(node: &Node) -> f32 {
     match node.extra.get("cornerRadius") {
         Some(value) if value.is_number() => value.as_f64().unwrap_or(0.0) as f32,
@@ -1144,7 +1126,6 @@ fn draw_mask_subtree(
     container: &Node,
     origin: (f32, f32),
     children: &HashMap<Option<&str>, Vec<&Node>>,
-    state: &CanvasState,
 ) {
     let fill = container.fill.as_deref().unwrap_or("#ffffff");
     let rgba = color(fill);
@@ -1153,22 +1134,54 @@ fn draw_mask_subtree(
     let y = f64::from(container.y - origin.1);
     let width = f64::from(container.width);
     let height = f64::from(container.height);
+    let local_shape = matches!(container.kind.as_str(), "ellipse" | "rect" | "path");
+    if local_shape {
+        context.save();
+        context.translate(x + width / 2.0, y + height / 2.0);
+        context.rotate(f64::from(container.rotation()).to_radians());
+        context.translate(-width / 2.0, -height / 2.0);
+    }
     match container.kind.as_str() {
-        "ellipse" => context.fill_ellipse_in_rect(rect(x, y, width, height)),
+        "ellipse" => context.fill_ellipse_in_rect(rect(0.0, 0.0, width, height)),
+        "rect" if container.extra.contains_key("cornerRadius") => {
+            let [tl, tr, br, bl] = container.mask_corner_radii().map(f64::from);
+            // Cubic control point offset for a quarter circle.
+            let k = 4.0 * (std::f64::consts::SQRT_2 - 1.0) / 3.0;
+            context.begin_path();
+            context.move_to_point(tl, 0.0);
+            context.add_line_to_point(width - tr, 0.0);
+            context.add_curve_to_point(width - tr + k * tr, 0.0, width, tr - k * tr, width, tr);
+            context.add_line_to_point(width, height - br);
+            context.add_curve_to_point(width, height - br + k * br, width - br + k * br, height, width - br, height);
+            context.add_line_to_point(bl, height);
+            context.add_curve_to_point(bl - k * bl, height, 0.0, height - bl + k * bl, 0.0, height - bl);
+            context.add_line_to_point(0.0, tl);
+            context.add_curve_to_point(0.0, tl - k * tl, tl - k * tl, 0.0, tl, 0.0);
+            context.close_path();
+            context.fill_path();
+        }
+        "rect" => context.fill_rect(rect(0.0, 0.0, width, height)),
         "path" => {
             draw_svg_path(context, container);
             if !container.extra.contains_key("svgPath") { draw_pen_path(context, container); }
-            context.fill_path();
+            if container.extra.get("fillRule").and_then(Value::as_str) == Some("evenodd") {
+                context.eo_fill_path();
+            } else {
+                context.fill_path();
+            }
         }
         _ => context.fill_rect(rect(x, y, width, height)),
+    }
+    if local_shape {
+        // Children have their own document coordinates.
+        context.restore();
     }
     if let Some(grandchildren) = children.get(&Some(container.id.as_str())) {
         for child in grandchildren {
             if !child.visible || child.opacity <= 0.0 { continue; }
-            draw_mask_subtree(context, child, origin, children, state);
+            draw_mask_subtree(context, child, origin, children);
         }
     }
-    let _ = state;
 }
 
 /// Resolves the canvas font family, mapping GPUI's `.SystemUIFont` alias to
@@ -1440,6 +1453,126 @@ mod tests {
         // The same node reuses its cached bitmap.
         let again = layers.text_bitmap(&node, 1.0, None, None).unwrap();
         assert_eq!(image.as_ptr(), again.as_ptr());
+    }
+
+    #[test]
+    fn path_masks_use_their_position_and_rotation_relative_to_the_bitmap_origin() {
+        for (key, geometry) in [
+            ("svgPath", serde_json::json!([["M",20,50],["L",100,50],["L",100,90],["L",20,90],["Z"]])),
+            ("points", serde_json::json!([{"x":0,"y":0},{"x":80,"y":0},{"x":80,"y":40},{"x":0,"y":40}])),
+        ] {
+            let mut mask = Node::rect(20.0, 50.0, 80.0, 40.0);
+            mask.kind = "path".into();
+            mask.extra.insert(key.into(), geometry);
+            for (rotation, top, left) in [(0, 0, 255), (90, 255, 0)] {
+                mask.extra.insert("rotation".into(), Value::from(rotation));
+                let image = render_bitmap(100.0, 100.0, 1.0, |ctx| {
+                    draw_mask_subtree(ctx, &mask, (10.0, 20.0), &HashMap::new());
+                }).unwrap();
+                let pixels = bitmap_pixels(&image);
+                let alpha = |x: usize, y: usize| pixels[(y * 100 + x) * 4 + 3];
+                assert_eq!(alpha(50, 50), 255, "{key} center at {rotation}°");
+                assert_eq!(alpha(50, 20), top, "{key} top at {rotation}°");
+                assert_eq!(alpha(20, 50), left, "{key} left at {rotation}°");
+            }
+        }
+    }
+
+    #[test]
+    fn path_mask_picking_matches_rendered_alpha() {
+        let outer = vec![
+            serde_json::json!(["M", 20, 20]), serde_json::json!(["L", 80, 20]),
+            serde_json::json!(["L", 80, 80]), serde_json::json!(["L", 20, 80]),
+            serde_json::json!(["Z"]),
+        ];
+        let inner_same = vec![
+            serde_json::json!(["M", 35, 35]), serde_json::json!(["L", 65, 35]),
+            serde_json::json!(["L", 65, 65]), serde_json::json!(["L", 35, 65]),
+            serde_json::json!(["Z"]),
+        ];
+        let inner_opposite = vec![
+            serde_json::json!(["M", 35, 35]), serde_json::json!(["L", 35, 65]),
+            serde_json::json!(["L", 65, 65]), serde_json::json!(["L", 65, 35]),
+            serde_json::json!(["Z"]),
+        ];
+        let double_same: Vec<Value> = outer.iter().chain(inner_same.iter()).cloned().collect();
+        let double_opposite: Vec<Value> = outer.iter().chain(inner_opposite.iter()).cloned().collect();
+        let mask = |extra: Vec<(&str, Value)>, fill_rule: Option<&str>, rotation: f32| {
+            let mut mask = Node::rect(20.0, 20.0, 60.0, 60.0);
+            mask.kind = "path".into();
+            mask.extra.insert("isMask".into(), Value::Bool(true));
+            for (key, value) in extra {
+                mask.extra.insert(key.into(), value);
+            }
+            if let Some(rule) = fill_rule { mask.extra.insert("fillRule".into(), Value::from(rule)); }
+            if rotation != 0.0 { mask.extra.insert("rotation".into(), Value::from(rotation)); }
+            mask
+        };
+        let svg = |segments: Vec<Value>| vec![("svgPath", Value::Array(segments))];
+        // A single-anchor pen path has no contour, so it paints no area.
+        let degenerate = mask(vec![("points", serde_json::json!([{"x": 30, "y": 30}]))], None, 0.0);
+        let cases = vec![
+            ("single contour", mask(svg(outer), None, 0.0), vec![(50, 50), (10, 10)]),
+            ("same-direction double contour", mask(svg(double_same.clone()), None, 0.0), vec![(50, 50), (30, 30)]),
+            ("opposite-direction double contour", mask(svg(double_opposite.clone()), None, 0.0), vec![(50, 50), (30, 30)]),
+            ("even-odd fill rule", mask(svg(double_same), Some("evenodd"), 0.0), vec![(50, 50)]),
+            // Rotating 90 degrees maps local (45,45) inside the hole to document (55,45).
+            ("rotated hole", mask(svg(double_opposite), None, 90.0), vec![(55, 45), (30, 30)]),
+            ("empty path", mask(svg(Vec::new()), None, 0.0), vec![(50, 50)]),
+            ("degenerate path", degenerate, vec![(50, 50), (40, 60)]),
+        ];
+        let mut mismatches = Vec::new();
+        for (name, mask, samples) in cases {
+            let image = render_bitmap(100.0, 100.0, 1.0, |ctx| {
+                draw_mask_subtree(ctx, &mask, (0.0, 0.0), &HashMap::new());
+            }).unwrap();
+            let pixels = bitmap_pixels(&image);
+            let alpha = |x: usize, y: usize| pixels[(y * 100 + x) * 4 + 3];
+            let mut document = Document::new(100.0, 100.0);
+            document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+            let base = document.add(mask);
+            let clipped = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+            document.set_clip_to(&clipped, Some(&base)).unwrap();
+            for (x, y) in samples {
+                let painted = alpha(x, y) > 127;
+                let picked = document.hit_test(x as f32 + 0.5, y as f32 + 0.5)
+                    .is_some_and(|node| node.id == clipped);
+                if picked != painted {
+                    mismatches.push(format!("{name} at ({x},{y}): picked={picked}, alpha={}", alpha(x, y)));
+                }
+            }
+        }
+        assert!(mismatches.is_empty(), "picking and rendering disagree:\n{}", mismatches.join("\n"));
+    }
+
+    #[test]
+    fn ellipse_and_plain_rect_masks_rotate_about_their_centers() {
+        for mut mask in [Node::ellipse(20.0, 50.0, 80.0, 40.0), Node::rect(20.0, 50.0, 80.0, 40.0)] {
+            mask.extra.insert("rotation".into(), Value::from(90.0));
+            let image = render_bitmap(100.0, 100.0, 1.0, |ctx| {
+                draw_mask_subtree(ctx, &mask, (10.0, 20.0), &HashMap::new());
+            }).unwrap();
+            let pixels = bitmap_pixels(&image);
+            let alpha = |x: usize, y: usize| pixels[(y * 100 + x) * 4 + 3];
+            assert_eq!(alpha(50, 20), 255, "{} long axis", mask.kind);
+            assert_eq!(alpha(20, 50), 0, "{} short axis", mask.kind);
+            assert_eq!(alpha(32, 12), if mask.kind == "ellipse" { 0 } else { 255 });
+        }
+    }
+
+    #[test]
+    fn rounded_rect_mask_bitmap_preserves_square_corners_after_rotation() {
+        let mut mask = Node::rect(10.0, 30.0, 80.0, 40.0);
+        mask.extra.insert("cornerRadius".into(), serde_json::json!({"tl": 10}));
+        mask.extra.insert("rotation".into(), Value::from(90.0));
+        let image = render_bitmap(100.0, 100.0, 1.0, |ctx| {
+            draw_mask_subtree(ctx, &mask, (0.0, 0.0), &HashMap::new());
+        }).unwrap();
+        let pixels = bitmap_pixels(&image);
+        let alpha = |x: usize, y: usize| pixels[(y * 100 + x) * 4 + 3];
+        assert_eq!(alpha(31, 11), 255);
+        assert_eq!(alpha(68, 11), 0);
+        assert_eq!(alpha(65, 15), 255);
     }
 
     #[test]

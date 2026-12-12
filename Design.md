@@ -13,14 +13,14 @@ lines:
   default: "rgba(255, 255, 255, 0.06)"  # border-line
   strong: "rgba(255, 255, 255, 0.14)"   # border-line-strong
 shell:
-  outerBorder: "2px solid #b2ffd6"      # .editor-shell (radius 16px)
+  outerBorder: "2px solid #a7ffd4"      # .editor-shell (radius 16px)
   innerRadius: "12px"                   # .editor-shell-inner (bg #000; embed 模式去边框与圆角)
 breakpoints:
   compact: "920px"
   mobile: "768px"                       # 单行 56px 顶栏、底部互斥抽屉、pointer: coarse 触控优化
   narrow: "560px"
 accents:
-  frame: "#b2ffd6"        # 绿色外框（产品特色，严禁移除）及图像端口
+  frame: "#a7ffd4"        # 绿色外框（产品特色，严禁移除）及图像端口（与 mint 同一值）
   mint: "#a7ffd4"         # 系统强调、连接状态、选中与 Focus Ring
   purple: "#E5B2FF"       # AI 动作、蒙版、编辑器高亮（紫底文字用 #eed0ff）
   yellow: "#ffe066"       # 素材库与资源高亮
@@ -117,7 +117,7 @@ icons:
 ### 1. 风格定位与扁平原则
 
 - **纯深色专业工具**（UI 对标 Figma，图像处理对标 Affinity，不做浅色版）。
-- **绿色外框 `#b2ffd6` 是产品标志性特色，严禁移除**；Linux 隐藏系统顶栏与菜单栏，标题栏不放保存按钮。
+- **绿色外框 `#a7ffd4` 是产品标志性特色，严禁移除**；Linux 隐藏系统顶栏与菜单栏，标题栏不放保存按钮。
 - **扁平、克制、无拟物**：
   - 禁止 UI 渐变（`bg-gradient-to-*`）、内阴影（`shadow-inner`）、组件级阴影（`shadow-md` / `shadow-lg` / `drop-shadow`）与原生 `accent-color`（使用 `.flat-range` / `.flat-check`）。
   - 层次通过**明度阶梯**表达（`#000000` → `neutral-900` → `neutral-800` → `bg-white/[0.08]`），而非边框堆砌。
@@ -126,7 +126,7 @@ icons:
 
 - **结构灰阶**：严格使用 Tailwind `neutral-*`（R=G=B 无偏色）或语义 surface 类（`bg-surface-panel` / `bg-surface-raised` / `bg-surface-card`），禁用 `zinc` / `gray` / `stone` / `slate` 及偏色灰 hex。
 - **双核心强调色**：
-  - `#a7ffd4`（`accent-mint`，连同 `#b2ffd6` 外框/端口）：系统状态、聚焦环（`focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40`）、选中与连线。
+  - `#a7ffd4`（`accent-mint`，外框与图像端口同为此值）：系统状态、聚焦环（`focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40`）、选中与连线。
   - `#E5B2FF`（`accent-purple`，紫底文字 `#eed0ff` / `accent-purpleText`）：AI 能力、蒙版与编辑器高亮。
 - **语义色**：仅限 `emerald` / `amber` / `rose`；**禁止实心彩色徽章/标签**，一律采用低饱和底色 + 语义文字（如 `bg-rose-500/10 text-rose-400`），仅 `rounded-full` 小状态圆点允许实心。
 - **多 Agent 身份色 & 第三方品牌色**：
@@ -145,7 +145,7 @@ icons:
 ### 4. 边界、圆角与投影
 
 - **边框为最后手段**：优先用背景明度区分层次；确需分隔时只用 `border-line`（`white/6`）、`border-line-strong`（`white/14`）或 `border-white/*` 半透明白线，禁止 `border-neutral-*` 等实色灰边。
-- **应用外框（`.editor-shell`）**：独立窗口外层为 `2px solid #b2ffd6`、`16px` 圆角，内层 `.editor-shell-inner` 为 `12px` 圆角纯黑底；嵌入模式（`data-embed="true"`）自动去外框、去圆角铺满。
+- **应用外框（`.editor-shell`）**：独立窗口外层为 `2px solid #a7ffd4`、`16px` 圆角，内层 `.editor-shell-inner` 为 `12px` 圆角纯黑底；嵌入模式（`data-embed="true"`）自动去外框、去圆角铺满。
 - **圆角阶梯**：只允许 `rounded-md` (6px)、`rounded-lg` (8px)、`rounded-xl` (12px)、`rounded-2xl` (16px)、`rounded-3xl` (24px) 与 `rounded-full`；禁止裸 `rounded` 或任意 `rounded-[Npx]`。
 - **无投影扁平层次**：所有画布内 UI 面板、工具条、菜单与浮层均不加外阴影（`shadow-pop` / `shadow-menu` / `shadow-panel` 均解析为 `none`），层次仅靠明度阶梯与极轻半透明白线区分。
 

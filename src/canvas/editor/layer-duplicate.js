@@ -86,13 +86,19 @@ export function createLayerDuplicator({ getDoc, setDoc, getPixelSelection, layer
     const copiesById = new Map();
     for (const node of doc.nodes) {
       if (!set.has(node.id)) continue;
+      const detached = cloneNodeForDuplicate(node);
+      // Pointer copies translate only. Preserve fractional dimensions and the
+      // original path coordinate space, including any existing base dimensions.
+      if (!repeatTransform) {
+        copiesById.set(node.id, detached);
+        continue;
+      }
       const targetW = node.width !== undefined ? Math.round(node.width * scaleX) : undefined;
       const targetH = node.height !== undefined ? Math.round(node.height * scaleY) : undefined;
       const pointScaleX =
         node.baseWidth && targetW !== undefined ? targetW / node.baseWidth : scaleX;
       const pointScaleY =
         node.baseHeight && targetH !== undefined ? targetH / node.baseHeight : scaleY;
-      const detached = cloneNodeForDuplicate(node);
       const copy = {
         ...detached,
         x: (node.x ?? 0) + offsetX,

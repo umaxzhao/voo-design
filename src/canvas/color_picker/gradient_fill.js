@@ -36,7 +36,7 @@ export const DEFAULT_GRADIENT_GEOMETRY = {
 
 export function isCssGradient(value) {
   return (
-    /^(?:linear|radial|conic)-gradient\(/i.test(value?.trim() ?? "") ||
+    /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/i.test(value?.trim() ?? "") ||
     isDiamondGradient(value) ||
     isMeshGradient(value)
   );
@@ -130,13 +130,18 @@ function parseHexColor(value) {
 }
 
 function parseStop(value, fallbackPosition) {
-  const match = value.match(/^(.*?)(?:\s+(-?\d+(?:\.\d+)?)%)?$/);
+  // A two-value stop ("#f00 0 10px", "#00f 10px 20px") keeps its colour and
+  // ends at the second length; a single length keeps its own value.
+  const twoLengths = value.match(/^(.*?)\s+(-?\d+(?:\.\d+)?)(%|px|em|rem|vh|vw)?(?:\s+(-?\d+(?:\.\d+)?)(%|px|em|rem|vh|vw)?)?\s*$/);
+  const single = value.match(/^(.*?)(?:\s+(-?\d+(?:\.\d+)?)%?\s*(%|px|em|rem|vh|vw)?)?$/);
+  const match = twoLengths ?? single;
   const colorValue = match?.[1]?.trim() || "#FFFFFF";
-  const positionValue = match?.[2];
+  const positionValue = twoLengths ? twoLengths[2] : match?.[2];
+  const secondValue = twoLengths ? twoLengths[3] : undefined;
+  const unit = twoLengths ? (twoLengths[5] ?? twoLengths[3] ?? match?.[3] ?? "%") : match?.[3];
   const rgbaMatch = colorValue.match(
     /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/i,
   );
-
   let color = "#FFFFFF";
   let opacity = 100;
   if (rgbaMatch) {
@@ -153,7 +158,6 @@ function parseStop(value, fallbackPosition) {
   } else if (colorValue.startsWith("#")) {
     ({ color, opacity } = parseHexColor(colorValue));
   }
-
   return {
     color,
     opacity,
@@ -164,6 +168,9 @@ function parseStop(value, fallbackPosition) {
         positionValue === undefined ? fallbackPosition : Number(positionValue),
       ),
     ),
+    ...(secondValue !== undefined || (unit && unit !== "%" && positionValue !== undefined)
+      ? { _stopEnd: { value: secondValue === undefined ? Number(positionValue) : Number(secondValue), unit: unit ?? "%" } }
+      : {}),
   };
 }
 
@@ -281,6 +288,15 @@ export function parseGradient(value) {
   const stops = stopParts.map((part, index) =>
     parseStop(part, (index / lastIndex) * 100),
   );
+  // A repeating gradient's end position is its last stop's second length.
+  const lastStop = stops.at(-1);
+  if (lastStop?._stopEnd) {
+    const end = lastStop._stopEnd;
+    const fraction = end.unit === "%" ? end.value : end.value;
+    if (fraction !== null && fraction > lastStop.position && fraction <= 100) lastStop.position = fraction;
+    delete lastStop._stopEnd;
+  }
+  for (const stop of stops) delete stop._stopEnd;
   if (stops.length < 2) {
     return {
       type,

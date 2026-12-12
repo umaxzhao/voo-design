@@ -649,7 +649,22 @@ function resolveGradient(def, defsMap) {
   if (dx !== 0 || dy !== 0) {
     angle = Math.round(((Math.atan2(dy, dx) * 180) / Math.PI + 90 + 360) % 360);
   }
-  return `linear-gradient(${angle}deg, ${stopStrings.join(", ")})`;
+  const gradient = `linear-gradient(${angle}deg, ${stopStrings.join(", ")})`;
+  // Exported lines compensate for the box aspect with a positive scale.
+  // User-space coordinates need the painted object's bounds before conversion.
+  if (def.attrs.gradientTransform && def.attrs.gradientUnits !== "userSpaceOnUse") {
+    const matrix = resolveTransformMatrix(parseTransform(def.attrs.gradientTransform));
+    if (matrix && matrix[0] > 0 && matrix[3] > 0 && matrix[1] === 0 && matrix[2] === 0) {
+      const start = applyTransformToPoint(x1, y1, matrix);
+      const end = applyTransformToPoint(x2, y2, matrix);
+      const coords = [start.x, start.y, end.x, end.y];
+      if (coords.every(Number.isFinite)) {
+        const line = coords.map(value => `${Math.round(value * 10000) / 100}%`).join(" ");
+        return `${gradient} /* voo-gradient-line: ${line} */`;
+      }
+    }
+  }
+  return gradient;
 }
 
 function resolvePaintServer(value, defsMap) {

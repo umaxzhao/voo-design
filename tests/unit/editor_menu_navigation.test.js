@@ -29,6 +29,16 @@ describe("editor menu keyboard ownership", () => {
     expect(ownerDocument.activeElement).toBe(items[3]);
   });
 
+  it("reveals the keyboard target without scrolling outer panels", () => {
+    const { items, menu, event } = fixture();
+    items[3].scrollIntoView = vi.fn();
+    moveEditorMenuFocus(event("End"), menu);
+    expect(items[3].focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(items[3].scrollIntoView).toHaveBeenCalledWith({
+      block: "nearest", inline: "nearest", container: "nearest",
+    });
+  });
+
   it("can drive a plain button list with the same keys", () => {
     const { items, menu, event, ownerDocument } = fixture();
     expect(moveEditorMenuFocus(event("ArrowDown"), menu, "button:not(:disabled)")).toBe(true);
@@ -41,6 +51,17 @@ describe("editor menu keyboard ownership", () => {
     moveEditorMenuFocus(event("End"), menu);
     expect(ownerDocument.activeElement).toBe(items[3]);
     moveEditorMenuFocus(event("Home"), menu);
+    expect(ownerDocument.activeElement).toBe(items[0]);
+  });
+
+  it("wraps to the last entry with ArrowUp when no entry is focused", () => {
+    const { items, menu, event, ownerDocument } = fixture();
+    // Focus sat on a hidden entry (or was lost) while the menu stayed open.
+    ownerDocument.activeElement = null;
+    expect(moveEditorMenuFocus(event("ArrowUp", items[1]), menu)).toBe(true);
+    expect(ownerDocument.activeElement).toBe(items[3]);
+    ownerDocument.activeElement = null;
+    moveEditorMenuFocus(event("ArrowDown", items[1]), menu);
     expect(ownerDocument.activeElement).toBe(items[0]);
   });
 

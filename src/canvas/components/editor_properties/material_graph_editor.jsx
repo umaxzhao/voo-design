@@ -8,7 +8,7 @@ import {
 } from "../../editor/material_graph.js";
 
 const FIELD =
-  "h-6 min-w-0 rounded-md bg-neutral-900 px-1.5 text-[10px] text-neutral-100 outline-none focus:ring-1 focus:ring-[#b2ffd6]/60";
+  "h-6 min-w-0 rounded-md bg-neutral-900 px-1.5 text-[10px] text-neutral-100 outline-none focus:ring-1 focus:ring-[#a7ffd4]/60";
 
 export const DEFAULT_MATERIAL_GRAPH = Object.freeze({
   nodes: [
@@ -123,7 +123,7 @@ export default function MaterialGraphEditor({ graph, onChange }) {
               ))}
             </>
           ) : null}
-          <button type="button" onClick={() => removeNode(node.id)} aria-label={`${t("editor.materialGraph.remove")} ${node.id}`} className="ml-auto h-6 w-5 shrink-0 rounded-md text-neutral-500 hover:bg-white/10 hover:text-rose-300">×</button>
+          <button type="button" onClick={() => removeNode(node.id)} aria-label={`${t("editor.materialGraph.remove")} ${node.id}`} className="ml-auto h-6 w-6 shrink-0 rounded-md text-neutral-500 hover:bg-white/10 hover:text-rose-300">×</button>
         </div>
       ))}
     </div>

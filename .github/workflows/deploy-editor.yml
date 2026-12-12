@@ -30,6 +30,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run check:modules
       - run: npm run lint:design
       - run: npm run build
@@ -53,6 +54,11 @@ jobs:
           name: linux-window-evidence
           path: ${{ runner.temp }}/voo-window-evidence/
           if-no-files-found: ignore
+      # Unit suites rasterize canvas/SVG output in Chromium (bidi_visual_qa,
+      # ime_composition_overlay, ime_inputs_composition, ime_regression_e2e),
+      # so the build job needs the same browser the other jobs install.
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
       - run: npm test
         env:
           VOO_LEAK_CHECK_PATH: ${{ github.workspace }}

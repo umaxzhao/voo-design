@@ -239,24 +239,16 @@ fn add_path_with(path: &usvg::Path, transform: Transform, document: &mut Documen
         return;
     }
     if let Some(fill) = path.fill() {
-        if let Some(paint) = paint_value(fill.paint()) {
-            if let Some(data) = path.data().clone().transform(transform) {
-                if let Some(segments) = segments_of(&data) {
-                    push_node(document, &segments, &data, &paint, fill.opacity().get(), parent);
-                }
-            }
+        if let Some(data) = path.data().clone().transform(transform) {
+            push_node(document, &data, transform, fill.paint(), fill.opacity().get(), parent);
         }
     }
     if let Some(stroke) = path.stroke() {
-        if let Some(paint) = paint_value(stroke.paint()) {
-            let outline = stroke.to_tiny_skia();
-            if let Some(data) = path.data().clone().transform(transform)
-                .and_then(|data| data.stroke(&outline, 1.0))
-            {
-                if let Some(segments) = segments_of(&data) {
-                    push_node(document, &segments, &data, &paint, stroke.opacity().get(), parent);
-                }
-            }
+        let outline = stroke.to_tiny_skia();
+        if let Some(data) = path.data().clone().transform(transform)
+            .and_then(|data| data.stroke(&outline, 1.0))
+        {
+            push_node(document, &data, transform, stroke.paint(), stroke.opacity().get(), parent);
         }
     }
 }
@@ -303,36 +295,59 @@ fn hex_color(color: usvg::Color) -> String {
     format!("#{:02x}{:02x}{:02x}", color.red, color.green, color.blue)
 }
 
-/// Convert a usvg paint into our fill string. Linear gradients become CSS
-/// gradients; radial gradients and patterns fall back to their first stop
-/// colour instead of being dropped.
-fn paint_value(paint: &Paint) -> Option<String> {
+/// usvg has already composed objectBoundingBox units into the paint transform.
+/// Project the ramp into the same document coordinates as the flattened path.
+fn linear_paint(gradient: &usvg::LinearGradient, path: Transform, bounds: resvg::tiny_skia::Rect) -> Option<String> {
+    use std::fmt::Write;
+    let matrix = path.pre_concat(gradient.transform());
+    let inverse = matrix.invert()?;
+    let mut start = resvg::tiny_skia::Point::from_xy(gradient.x1(), gradient.y1());
+    matrix.map_point(&mut start);
+    let dx = gradient.x2() - gradient.x1();
+    let dy = gradient.y2() - gradient.y1();
+    // The gradient is the normal to a line of equal colour. Under nonuniform
+    // scale/skew the normal transforms by the inverse transpose, not by M.
+    let nx = inverse.sx * dx + inverse.ky * dy;
+    let ny = inverse.kx * dx + inverse.sy * dy;
+    let scale = (dx * dx + dy * dy) / (nx * nx + ny * ny);
+    let (vx, vy) = (nx * scale, ny * scale);
+    let x1 = (start.x - bounds.x()) / bounds.width() * 100.0;
+    let y1 = (start.y - bounds.y()) / bounds.height() * 100.0;
+    let x2 = x1 + vx / bounds.width() * 100.0;
+    let y2 = y1 + vy / bounds.height() * 100.0;
+    if ![x1, y1, x2, y2].iter().all(|v| v.is_finite()) || (x1 == x2 && y1 == y2) {
+        return None;
+    }
+    let mut paint = format!("linear-gradient({}deg", vy.atan2(vx).to_degrees() + 90.0);
+    for stop in gradient.stops() {
+        let alpha = (stop.opacity().get() * 255.0).round() as u8;
+        write!(paint, ", {}", hex_color(stop.color())).unwrap();
+        if alpha != 255 { write!(paint, "{alpha:02x}").unwrap(); }
+        write!(paint, " {}%", stop.offset().get() * 100.0).unwrap();
+    }
+    write!(paint, ") /* voo-gradient-line: {x1}% {y1}% {x2}% {y2}% */").unwrap();
+    Some(paint)
+}
+
+fn paint_value(paint: &Paint, transform: Transform, bounds: resvg::tiny_skia::Rect) -> Option<String> {
     match paint {
         Paint::Color(color) => Some(hex_color(*color)),
-        Paint::LinearGradient(gradient) => {
-            let stops = gradient.stops();
-            let first = stops.first()?;
-            let last = stops.last()?;
-            let (dx, dy) = (gradient.x2() - gradient.x1(), gradient.y2() - gradient.y1());
-            let angle = if dx == 0.0 && dy == 0.0 { 180.0 } else { dy.atan2(dx).to_degrees() + 90.0 };
-            Some(format!("linear-gradient({}deg, {} {}%, {} {}%)",
-                angle, hex_color(first.color()), first.offset().get() * 100.0,
-                hex_color(last.color()), last.offset().get() * 100.0))
-        }
+        Paint::LinearGradient(gradient) => linear_paint(gradient, transform, bounds)
+            .or_else(|| gradient.stops().last().map(|stop| hex_color(stop.color()))),
         Paint::RadialGradient(gradient) => gradient.stops().first().map(|stop| hex_color(stop.color())),
         Paint::Pattern(_) => None,
     }
 }
 
-fn push_node(document: &mut Document, segments: &[Value], data: &TinyPath, paint: &str, opacity: f32, parent: Option<&str>) {
-    let Some(bounds) = data.compute_tight_bounds() else {
-        return;
-    };
+fn push_node(document: &mut Document, data: &TinyPath, transform: Transform, paint: &Paint, opacity: f32, parent: Option<&str>) {
+    let Some(bounds) = data.compute_tight_bounds() else { return };
+    let Some(paint) = paint_value(paint, transform, bounds) else { return };
+    let Some(segments) = segments_of(data) else { return };
     let mut node = Node::rect(bounds.x(), bounds.y(), bounds.width(), bounds.height());
     node.kind = "path".into();
-    node.fill = Some(paint.to_owned());
+    node.fill = Some(paint);
     node.opacity = opacity.clamp(0.0, 1.0);
-    node.extra.insert("svgPath".into(), Value::Array(segments.to_vec()));
+    node.extra.insert("svgPath".into(), Value::Array(segments));
     node.parent_id = parent.map(str::to_owned);
     document.add(node);
 }

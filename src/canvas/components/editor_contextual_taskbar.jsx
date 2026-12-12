@@ -27,6 +27,7 @@ import { audioMixKey, renderStoryboardAudio } from "../storyboard/storyboard_aud
 import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
+import { MOBILE_LAYOUT_QUERY } from "../../shared/viewport_breakpoints.js";
 import { useMobileQuickbarPortal } from "./editor_hooks/use_mobile_quickbar_portal.js";
 import { VectorizeAdvancedControls, VectorizeModeToggle } from "./editor_ai_taskbar_buttons.jsx";
 import { useVectorizeDetail, useVectorizeMode, useVectorizeThreshold } from "../use_editor_setting.js";
@@ -53,7 +54,7 @@ const BUTTON = `${BUTTON_BASE} text-neutral-300 hover:bg-white/10 hover:text-whi
 const AI_BUTTON = `${BUTTON_BASE} text-accent-purple hover:bg-white/10 hover:text-white`;
 const ACTIVE_BUTTON = `${BUTTON_BASE} bg-white/15 text-white hover:bg-white/20`;
 const AI_SPLIT_MAIN = "flex h-7 w-6 shrink-0 items-center justify-center text-accent-purple transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]";
-const AI_SPLIT_CHEVRON = "flex h-7 w-5 shrink-0 items-center justify-center border-l border-white/10 text-accent-purple transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]";
+const AI_SPLIT_CHEVRON = "flex h-7 w-6 shrink-0 items-center justify-center border-l border-white/10 text-accent-purple transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]";
 
 /** The AI input opens on the web account the user picked during onboarding. */
 export function defaultAiInputMode() {
@@ -349,11 +350,26 @@ export function clampAiMenuLeft(triggerLeft, menuWidth, viewportWidth, gutter = 
 /** The AI quick actions that may share the action row with the P0 controls. */
 export const MAX_FACE_AI_ACTIONS = 4;
 
+/** Quick AI actions are 28px on a fine pointer, like the rest of the pill. */
+export const TASKBAR_ACTION_WIDTH = 28;
+
+/**
+ * editor_mobile_control_targets.css raises every taskbar control to 48px on
+ * the phone layout and on coarse pointers, so the limit has to reserve that
+ * width in the same cases.
+ */
+export const TASKBAR_TOUCH_ACTION_WIDTH = 48;
+export const TASKBAR_TOUCH_TARGET_QUERY = `${MOBILE_LAYOUT_QUERY}, (hover: none) and (pointer: coarse)`;
+
+export function quickAiItemWidth(touchTargets) {
+  return touchTargets ? TASKBAR_TOUCH_ACTION_WIDTH : TASKBAR_ACTION_WIDTH;
+}
+
 /**
  * How many 28px AI quick actions fit in the space left after the P0 controls.
  * A negative or unknown width yields none, so the menus stay the only home.
  */
-export function quickAiActionLimit(availableWidth, itemWidth = 28, gap = 2) {
+export function quickAiActionLimit(availableWidth, itemWidth = TASKBAR_ACTION_WIDTH, gap = 2) {
   if (!Number.isFinite(availableWidth) || availableWidth <= 0) return 0;
   const fit = Math.floor((availableWidth + gap) / (itemWidth + gap));
   return Math.max(0, Math.min(MAX_FACE_AI_ACTIONS, fit));
@@ -642,13 +658,13 @@ function EditorContextualTaskBar({
         widthOf('[data-testid="editor-taskbar-edit-segment"]') +
         widthOf('[data-testid="editor-taskbar-more"]') +
         48;
-      // The narrow layout expands every button to 48px; reserve the real size
-      // so the quick-action count cannot reintroduce overflow.
-      const narrow =
+      // Touch targets expand every button to 48px; reserve the real size so
+      // the quick-action count cannot reintroduce overflow.
+      const touchTargets =
         typeof window.matchMedia === "function" &&
-        window.matchMedia("(max-width: 640px)").matches;
+        window.matchMedia(TASKBAR_TOUCH_TARGET_QUERY).matches;
       setQuickAiLimit(
-        quickAiActionLimit(lane.clientWidth - reserved, narrow ? 48 : 28),
+        quickAiActionLimit(lane.clientWidth - reserved, quickAiItemWidth(touchTargets)),
       );
     };
     measure();

@@ -97,3 +97,21 @@ it("prunes oldest active-turn assistant(tool_calls)+tool rounds so 55+ step Opti
   expect(messages[1].role).toBe("user");
   expect(messages.at(-1).tool_call_id).toBe("tc-54");
 });
+
+it("brings the prompt under the budget when only the system prompt is oversized", () => {
+  // The retry budget can be smaller than the old fixed 10K system cap: with a
+  // 9K system prompt and a short active turn there is nothing else to drop, so
+  // the system prompt itself has to fit the remaining budget.
+  const user = "优化选中区域的排版层次、间距和对齐";
+  const messages = [
+    { role: "system", content: "S".repeat(9000) },
+    { role: "user", content: user },
+    { role: "assistant", content: null, tool_calls: [{ id: "t1", type: "function", function: { name: "inspect_layout", arguments: "{}" } }] },
+    { role: "tool", tool_call_id: "t1", content: "T".repeat(1500) },
+  ];
+  trimMessagesForLocalContext(messages, 6000);
+  const total = messages.reduce((s, m) => s + String(m.content || "").length, 0);
+  expect(total).toBeLessThanOrEqual(6000);
+  expect(messages[0].role).toBe("system");
+  expect(messages.some((m) => m.content === user)).toBe(true);
+});

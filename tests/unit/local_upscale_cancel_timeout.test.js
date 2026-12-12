@@ -30,13 +30,18 @@ import {
 import { createImageActions } from "../../src/canvas/components/editor_hooks/raster-image-actions.js";
 
 const setNavigatorGpu = (value) => {
-  if (typeof navigator === "object") {
-    Object.defineProperty(navigator, "gpu", {
-      value,
+  if (typeof globalThis.navigator !== "object" || globalThis.navigator === null) {
+    Object.defineProperty(globalThis, "navigator", {
+      value: {},
       configurable: true,
       writable: true,
     });
   }
+  Object.defineProperty(globalThis.navigator, "gpu", {
+    value,
+    configurable: true,
+    writable: true,
+  });
 };
 
 describe("local upscale cancellation and compile timeout", () => {
@@ -55,6 +60,11 @@ describe("local upscale cancellation and compile timeout", () => {
   afterEach(() => {
     releaseLocalUpscale();
     setNavigatorGpu(undefined);
+  });
+
+  it("stubs navigator.gpu even when the host has no global navigator", () => {
+    setNavigatorGpu({ adapter: "fake" });
+    expect(globalThis.navigator?.gpu).toEqual({ adapter: "fake" });
   });
 
   describe("checkShouldStop predicate", () => {

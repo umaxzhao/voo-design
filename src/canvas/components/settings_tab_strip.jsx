@@ -1,4 +1,7 @@
 import PropTypes from "prop-types";
+import { nextTabIndex } from "./tab_roving.js";
+
+export { nextTabIndex };
 
 /** Same tile look as the AI Providers tabs: selected is a brighter fill, never a new colour. */
 const TILE_BASE =
@@ -17,16 +20,6 @@ const DEFAULT_COLUMNS = "grid-cols-1 sm:grid-cols-3";
 
 export const tabDomId = (idPrefix, id) => `${idPrefix}-tab-${id}`;
 export const panelDomId = (idPrefix) => `${idPrefix}-panel`;
-
-/** Arrow keys move between tabs; Home and End jump to the ends. Returns null for any other key. */
-export function nextTabIndex(key, index, count) {
-  if (count === 0) return null;
-  if (key === "ArrowRight") return (index + 1) % count;
-  if (key === "ArrowLeft") return (index - 1 + count) % count;
-  if (key === "Home") return 0;
-  if (key === "End") return count - 1;
-  return null;
-}
 
 /**
  * Shared tab row for settings pages. Roving tabindex: only the selected tab is in the

@@ -3,9 +3,10 @@ import { Trash2 } from "lucide-react";
 import { useDesignStore } from "../../store/design_store.js";
 import { useI18n } from "../use_i18n.js";
 import { getSetting, onSettingChange } from "../../shared/settings.js";
-import { DEFAULT_AGENT_MODEL } from "../../shared/agent-defaults.js";
 import { AGENT_SETTING } from "../agent/agent-settings.js";
 import { getActiveBotModel, setActiveBotModel } from "../agent/agent-model-selection.js";
+import { useUserStore } from "../store/user_store.js";
+import { welcomeDefaultModel } from "./welcome_dashboard/welcome_default_model.js";
 import { openAgentModelSettings } from "./agent-panel/model-settings.js";
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
 import {
@@ -16,6 +17,21 @@ import {
 const DEFAULT_DESIGN_SYSTEM_SETTING = "voo.designSystems.default";
 const saveDefaultDesignSystemId = (id) =>
   import("../editor/design_system_registry.js").then((module) => module.saveDefaultDesignSystemId(id));
+
+/** The welcome screen only assumes the free trial where its gateway is served. */
+function welcomeIsHosted() {
+  const origin = typeof window !== "undefined" ? window.location?.origin ?? "" : "";
+  return origin === "https://voo.run" || origin === "https://www.voo.run";
+}
+
+/** The model the composer starts on, and the one a settings change re-syncs to. */
+function initialWelcomeModel() {
+  return welcomeDefaultModel({
+    storedModel: getActiveBotModel(),
+    signedIn: Boolean(useUserStore.getState().user?.isLoggedIn),
+    hosted: welcomeIsHosted(),
+  });
+}
 const CommunityTemplatesView = lazy(() => import("./community_templates_view.jsx"));
 import { AI_GEN_TYPES, CATEGORY_PILLS } from "./welcome_dashboard/welcome_constants.js";
 import { useWelcomeMenuDismiss } from "./welcome_dashboard/use_welcome_menu_dismiss.js";
@@ -65,7 +81,7 @@ export default function WelcomeDashboard() {
   const sidebarToggleRef = useRef(null);
 
   const [promptText, setPromptText] = useState("");
-  const [modelId, setModelId] = useState(() => getActiveBotModel() || DEFAULT_AGENT_MODEL);
+  const [modelId, setModelId] = useState(initialWelcomeModel);
   const [styleId, setStyleId] = useState(DEFAULT_STYLE_ID);
   const [designSystemId, setDesignSystemId] = useState(
     () => getSetting(DEFAULT_DESIGN_SYSTEM_SETTING) || DEFAULT_DESIGN_SYSTEM_ID,
@@ -81,7 +97,7 @@ export default function WelcomeDashboard() {
   const { attachments, attachmentError, addFiles: handleAttachmentsSelected } = references;
   const [candidates, setCandidates] = useState(1);
   const [submitting, setSubmitting] = useState(false);
-  const [configNotice, setConfigNotice] = useState("");
+  const [configNotice, setConfigNotice] = useState(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [activeMenuId, setActiveMenuId] = useState(null);
 
@@ -138,7 +154,7 @@ export default function WelcomeDashboard() {
   }, [mobileSearchOpen]);
 
   useEffect(() => {
-    const sync = () => setModelId(getActiveBotModel() || DEFAULT_AGENT_MODEL);
+    const sync = () => setModelId(initialWelcomeModel());
     sync();
     const offModel = onSettingChange(AGENT_SETTING.MODEL, sync);
     const offByBot = onSettingChange(AGENT_SETTING.MODEL_BY_BOT, sync);
@@ -172,7 +188,7 @@ export default function WelcomeDashboard() {
   const handleSelectModel = (nextModelId) => {
     setModelId(nextModelId);
     void setActiveBotModel(nextModelId);
-    setConfigNotice("");
+    setConfigNotice(null);
   };
 
   const openAgentSettings = openAgentModelSettings;

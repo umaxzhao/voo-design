@@ -29,8 +29,10 @@ import {
   AGENT_SKILLS_KEY,
   DESIGN_SKILL_PRESETS,
   EXTERNAL_SKILL_PACKS_KEY,
+  UNDO_REMOVE_MS,
+  beginSkillRemoval,
   classifyAgentSkills,
-  clearExternalPackForSkill,
+  createSkillWriteQueue,
   exportSkillFileName,
   filterSkillsList,
   formatSkillMarkdown,
@@ -53,6 +55,7 @@ import {
   persistSkillSetting,
   prepareSkillPreview,
   reconcileExternalSkillPacks,
+  recordFailedWrite,
   removeConfirmLabel,
   resultCountLabel,
   resolveCollapsedGroups,
@@ -62,11 +65,13 @@ import {
   removeConfirmKeyAction,
   resolveAgentSkills,
   uninstallSkill,
+  undoSkillRemoval,
   updateSkill,
   validateSkillFields,
   resolveExternalSkillPacks,
   saveExternalSkillPackVersion,
   setExternalSkillPackStatus,
+  settleFailedWrite,
   skillGroupCounts,
   SKILL_SOURCE_COLORS,
   shouldAnnounceEmptySearch,
@@ -184,9 +189,11 @@ function SkillRemoveButton({ id, label, onRemove, onAnnounce }) {
     const timer = setTimeout(() => setConfirming(false), 4000);
     return () => clearTimeout(timer);
   }, [confirming]);
-  // Move focus into the confirmation and back to the trigger on cancel.
+  // Move focus into the confirmation and back to the trigger on cancel. The
+  // cancel action takes focus: it is the safe choice for a destructive step.
+  const cancelRef = useRef(null);
   useEffect(() => {
-    if (confirming) confirmRef.current?.focus();
+    if (confirming) cancelRef.current?.focus();
     else if (wasConfirming.current) removeRef.current?.focus();
     wasConfirming.current = confirming;
   }, [confirming]);
@@ -232,6 +239,7 @@ function SkillRemoveButton({ id, label, onRemove, onAnnounce }) {
         {t("agent.skills.confirmRemove")}
       </button>
       <button
+        ref={cancelRef}
         type="button"
         data-testid={`agent-skill-remove-cancel-${id}`}
         className={LINK_BUTTON_CLASS}
@@ -604,35 +612,57 @@ export default function AgentSkillsSettings() {
     return () => clearTimeout(timer);
   }, [copiedPack]);
 
+  // Rapid toggles in one task would all read the same render's `skills`, so the
+  // updater runs against the latest value kept in the ref; a rollback syncs the
+  // ref too, or the next save would resurrect the failed value.
+  const skillsRef = useRef(skills);
+  const externalPacksRef = useRef(externalPacks);
+  const applySkills = (next) => {
+    skillsRef.current = next;
+    setSkills(next);
+  };
+  const applyExternalPacks = (next) => {
+    externalPacksRef.current = next;
+    setExternalPacks(next);
+  };
+
   // setSetting is async: a failed write rejects instead of throwing, so the
   // optimistic state is kept and the error is surfaced from the rejection.
-  // The failed write is kept so the user can retry it once storage recovers.
-  const [failedWrite, setFailedWrite] = useState(null);
+  // Writes are tracked per key: an older result never rolls back a newer one,
+  // and a failure on one key stays retryable next to a failure on another.
+  const writeQueue = useRef(createSkillWriteQueue());
+  const [failedWrites, setFailedWrites] = useState({});
+  const failedWritesRef = useRef({});
+  const settleFailed = (next) => {
+    failedWritesRef.current = next;
+    setFailedWrites(next);
+  };
   const persist = (key, value, previous, apply, onDone) => {
-    const seq = (writeSeq.current += 1);
+    const sequence = writeQueue.current.begin(key);
     persistSkillSetting(setSetting, key, value).then((ok) => {
-      // A newer write owns the state now; never roll it back from an old result.
-      if (seq !== writeSeq.current) return;
+      // A newer write for this key owns the state now; never roll it back
+      // from an old result, but let writes on other keys settle on their own.
+      if (!writeQueue.current.isLatest(key, sequence)) return;
       const result = skillWriteResult(ok, { previous, next: value });
       if (!ok) {
         // Roll the optimistic UI state back so it matches what was stored.
-        apply(result.value);
-        setFailedWrite({ key, value });
+        apply?.(result.value);
+        settleFailed(recordFailedWrite(failedWritesRef.current, key, { key, value, previous, apply }));
+        setError(result.errorKey);
       } else {
-        setFailedWrite(null);
+        const remaining = settleFailedWrite(failedWritesRef.current, key, true);
+        settleFailed(remaining);
+        // Another key may still be failed; never report success over it.
+        if (!Object.keys(remaining).length) setError(null);
       }
-      setError(result.errorKey);
       onDone?.(ok);
     });
   };
   const retryPersist = () => {
-    if (!failedWrite) return;
-    const { key, value } = failedWrite;
-    const previous = key === AGENT_SKILLS_KEY ? skillsRef.current : externalPacks;
-    const apply = key === AGENT_SKILLS_KEY ? setSkills : setExternalPacks;
-    apply(value);
-    setFailedWrite(null);
-    persist(key, value, previous, apply);
+    for (const entry of Object.values(failedWritesRef.current)) {
+      entry.apply?.(entry.value);
+      persist(entry.key, entry.value, entry.previous, entry.apply);
+    }
   };
   const moveGroupBy = (id, direction) => {
     const next = moveGroup(groupOrder, id, direction);
@@ -668,9 +698,10 @@ export default function AgentSkillsSettings() {
   };
 
   const saveExternalPacks = (next) => {
-    const previous = externalPacks;
-    setExternalPacks(next);
-    persist(EXTERNAL_SKILL_PACKS_KEY, next, previous, setExternalPacks);
+    const previous = externalPacksRef.current;
+    if (next === previous) return;
+    applyExternalPacks(next);
+    persist(EXTERNAL_SKILL_PACKS_KEY, next, previous, applyExternalPacks);
   };
 
   // The external install stays manual; refreshing records the version the
@@ -681,14 +712,14 @@ export default function AgentSkillsSettings() {
       setPackNotice({ id: pack.id, key: "agent.skills.packCurrent" });
       return;
     }
-    const previous = externalPacks;
+    const previous = externalPacksRef.current;
     const { ok } = await saveExternalSkillPackVersion(
       (next) =>
         new Promise((resolve) => {
-          setExternalPacks(next);
-          persist(EXTERNAL_SKILL_PACKS_KEY, next, previous, setExternalPacks, resolve);
+          applyExternalPacks(next);
+          persist(EXTERNAL_SKILL_PACKS_KEY, next, previous, applyExternalPacks, resolve);
         }),
-      externalPacks,
+      externalPacksRef.current,
       pack.id,
       pack.version,
     );
@@ -700,20 +731,21 @@ export default function AgentSkillsSettings() {
   useEffect(() => {
     const reconciled = reconcileExternalSkillPacks(skills, getSetting(EXTERNAL_SKILL_PACKS_KEY));
     if (!reconciled.changed) return;
-    setExternalPacks(reconciled.packs);
-    persist(EXTERNAL_SKILL_PACKS_KEY, reconciled.packs);
+    const previous = externalPacksRef.current;
+    applyExternalPacks(reconciled.packs);
+    persist(EXTERNAL_SKILL_PACKS_KEY, reconciled.packs, previous, applyExternalPacks);
   }, [skills]);
 
   const handleInstallPack = (pack) => {
-    if (externalPacks[pack.id]?.status === "pending") return;
-    saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "pending"));
+    if (externalPacksRef.current[pack.id]?.status === "pending") return;
+    saveExternalPacks(setExternalSkillPackStatus(externalPacksRef.current, pack.id, "pending"));
     setError(null);
     // The install button unmounts; keep the keyboard on the command actions.
     pendingFocusRef.current = `[data-testid="agent-skill-copy-${pack.id}"]`;
   };
 
   const handleCancelPack = (pack) => {
-    saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "installable"));
+    saveExternalPacks(setExternalSkillPackStatus(externalPacksRef.current, pack.id, "installable"));
     setError(null);
     pendingFocusRef.current = `[data-testid="agent-skill-install-${pack.id}"]`;
   };
@@ -734,17 +766,12 @@ export default function AgentSkillsSettings() {
     }
   };
 
-  // Rapid toggles in one task would all read the same render's `skills`, so the
-  // updater runs against the latest value kept in the ref.
-  const skillsRef = useRef(skills);
-  const writeSeq = useRef(0);
   const save = (updater) => {
     const next = typeof updater === "function" ? updater(skillsRef.current) : updater;
     const validated = validateAgentSkills(next);
     const previous = skillsRef.current;
-    skillsRef.current = validated;
-    setSkills(validated);
-    persist(AGENT_SKILLS_KEY, validated, previous, setSkills);
+    applySkills(validated);
+    persist(AGENT_SKILLS_KEY, validated, previous, applySkills);
   };
 
   const handleExport = (skill) => {
@@ -895,7 +922,15 @@ export default function AgentSkillsSettings() {
 
   const [confirmingId, setConfirmingId] = useState(null);
   const [announcement, setAnnouncement] = useState({ message: "", revision: 0 });
+  const [undoRemoval, setUndoRemoval] = useState(null);
   const announce = (message) => setAnnouncement((prev) => nextAnnouncement(prev, message));
+
+  // The undo offer is temporary: after the window the stashed entry is gone.
+  useEffect(() => {
+    if (!undoRemoval) return undefined;
+    const timer = setTimeout(() => setUndoRemoval(null), UNDO_REMOVE_MS);
+    return () => clearTimeout(timer);
+  }, [undoRemoval]);
 
   const pendingFocusRef = useRef(null);
   useEffect(() => {
@@ -909,19 +944,35 @@ export default function AgentSkillsSettings() {
   const handleCancelRemove = (id) => {
     pendingFocusRef.current = `[data-testid="agent-skill-remove-${id}"]`;
     setConfirmingId(null);
-    setAnnouncement(t("agent.skills.removeCancelled"));
+    announce("agent.skills.removeCancelled");
   };
 
   const handleRemove = (id) => {
-    const removed = skills.find((item) => item.id === id);
     const index = skills.findIndex((item) => item.id === id);
     const next = skills[index + 1] ?? skills[index - 1] ?? null;
     pendingFocusRef.current = next ? `[data-testid="agent-skill-details-${next.id}"]` : '[data-testid="agent-skills-list"]';
+    const removal = beginSkillRemoval(skillsRef.current, id, externalPacksRef.current);
     try {
-      save((current) => current.filter((item) => item.id !== id));
-      if (removed) saveExternalPacks(clearExternalPackForSkill(externalPacks, removed));
+      save(removal.skills);
+      // A plain skill leaves the pack setting untouched.
+      if (removal.externalPacks !== externalPacksRef.current) saveExternalPacks(removal.externalPacks);
       setConfirmingId(null);
-      setAnnouncement(t("agent.skills.removed"));
+      setUndoRemoval(removal.undo);
+    } catch (err) {
+      setError(skillErrorMessage(err));
+    }
+  };
+
+  const handleUndoRemove = () => {
+    if (!undoRemoval) return;
+    const restored = undoSkillRemoval(skillsRef.current, undoRemoval, externalPacksRef.current);
+    try {
+      save(restored.skills);
+      if (restored.externalPacks !== undefined) saveExternalPacks(restored.externalPacks);
+      pendingFocusRef.current = `[data-testid="agent-skill-details-${undoRemoval.skill.id}"]`;
+      setUndoRemoval(null);
+      setError(null);
+      announce("agent.skills.removeUndone");
     } catch (err) {
       setError(skillErrorMessage(err));
     }
@@ -1543,7 +1594,7 @@ export default function AgentSkillsSettings() {
       {error && (
         <p role="alert" data-testid="agent-skills-error" className="text-xs text-rose-400">
           {t(error)}
-          {failedWrite && (
+          {Object.keys(failedWrites).length > 0 && (
             <button
               type="button"
               data-testid="agent-skills-retry"
@@ -1563,6 +1614,19 @@ export default function AgentSkillsSettings() {
       {upgradedNotice && (
         <p role="status" data-testid="agent-skills-upgraded" className="text-[11px] text-neutral-400">
           {t("agent.skills.upgraded")}
+        </p>
+      )}
+      {undoRemoval && (
+        <p role="status" data-testid="agent-skills-undo-notice" className="text-xs text-neutral-400">
+          {t("agent.skills.removed")}
+          <button
+            type="button"
+            data-testid="agent-skills-undo-remove"
+            className="ml-2 underline underline-offset-2"
+            onClick={handleUndoRemove}
+          >
+            {t("agent.skills.undoRemove")}
+          </button>
         </p>
       )}
       {notice && (

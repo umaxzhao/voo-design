@@ -16,6 +16,7 @@ import { useI18n } from "../use_i18n.js";
 import { getSetting, onSettingChange, setSetting } from "../../shared/settings.js";
 import { DEFAULT_AGENT_MODEL } from "../../shared/agent-defaults.js";
 import { runAgentTurn } from "../agent/canvas_agent.js";
+import { createTurnGuard } from "../agent/turn_verification.js";
 import { errorText, resolvedErrorCode } from "../error_text.js";
 import { abortable } from "../agent/abortable.js";
 import { AGENT_DEFAULTS, AGENT_SETTING, CANVAS_TOOL_SCHEMAS, executeCanvasTool, resolveToolEditor } from "../agent/canvas_tools.js";
@@ -34,6 +35,7 @@ import { createUnmountGuard } from "./agent-panel/unmount_guard.js";
 import { restoreDraft } from "./agent-panel/draft_recovery.js";
 import { readComposerDraft, saveComposerDraft } from "./agent-panel/composer_draft.js";
 import { composerKeyAction } from "./agent-panel/composer_keyboard.js";
+import { isComposingEvent } from "../../shared/ime.js";
 import { findRetryTarget, historyBeforeRetry, promptEditState } from "../agent/retry_target.js";
 import { CLI_MODEL_GROUPS, getModelDisplayLabel, getModelDisplayParts } from "./agent-panel/model_catalog.js";
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
@@ -46,7 +48,7 @@ import {
   ONBOARDING_MODE_KEY,
   hasLightweightVooCloud,
 } from "./onboarding/onboarding_state.js";
-import { useSelectionContext } from "./agent-panel/use_selection_context.js";
+import { matchesSelectionEditor, useSelectionContext } from "./agent-panel/use_selection_context.js";
 import { contextLabel, promptWithSelection } from "./agent-panel/selection_context.js";
 import { getDiscoveredModels } from "./agent-panel/model_discovery.js";
 import { getCodexReasoningSettings, setStoredCodexReasoningEffort } from "../../shared/codex-reasoning.js";
@@ -435,8 +437,18 @@ export default function CanvasAgentPanel({ onClose }) {
       };
       if (!retry) setTranscript((prev) => [...prev, userItem]);
       try {
+        // Freeze the sending editor, page and selection before provider discovery
+        // yields. A discarded target payload must never become a free-form edit.
+        if (!generationIntent && !matchesSelectionEditor(targetContext, liveEditor)) {
+          throw new DOMException('Agent selection belongs to a replaced editor', 'AbortError');
+        }
+        const turnGuard = createTurnGuard(liveEditor, generationIntent ? null : targetContext);
+        turnGuard.assertCurrent();
         const referenceNote = referenceImageContext(images);
         let promptWithContext = generationIntent ? `${generationContextText(generationIntent)}\n${text}` : promptWithSelection(text, targetContext);
+        if (turnGuard.scoped && promptWithContext === promptWithSelection(text, { workArea: targetContext.workArea })) {
+          throw new DOMException('Agent target snapshot is unavailable', 'AbortError');
+        }
         if (referenceNote) promptWithContext += `\n${referenceNote}`;
         controller.signal.throwIfAborted();
         const provider = await abortable(() => resolveAgentProvider(model), controller.signal);
@@ -449,6 +461,7 @@ export default function CanvasAgentPanel({ onClose }) {
         const reply = await runAgentTurn({
           signal: controller.signal, ...provider,
           editor: liveEditor,
+          turnGuard,
           maxSteps: Number(getSetting(AGENT_SETTING.MAX_STEPS)) || AGENT_DEFAULTS.maxSteps,
           styleNote: getSetting(AGENT_SETTING.STYLE_NOTE) ?? AGENT_DEFAULTS.styleNote,
           personaPrompt: formatDesignBotPrompt(activeBot, locale, t),
@@ -763,7 +776,9 @@ export default function CanvasAgentPanel({ onClose }) {
       metaKey: event.metaKey,
       ctrlKey: event.ctrlKey,
       altKey: event.altKey,
-      isComposing: event.nativeEvent?.isComposing,
+      // The shared helper also honours the keyCode 229 that some Windows
+      // IMEs report instead of isComposing.
+      isComposing: isComposingEvent(event),
       busy,
     });
     if (action === "send") {

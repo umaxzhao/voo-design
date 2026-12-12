@@ -2,7 +2,7 @@ import PropTypes from "prop-types";
 
 const BADGE_VARIANTS = {
   default: "bg-white/[0.06] text-neutral-300",
-  success: "bg-emerald-500/10 text-emerald-400",
+  success: "bg-[#a7ffd4]/10 text-[#a7ffd4]",
   warning: "bg-amber-500/10 text-amber-400",
   error: "bg-rose-500/10 text-rose-400",
   mint: "bg-[#a7ffd4]/10 text-[#a7ffd4]",
@@ -37,9 +37,11 @@ Badge.propTypes = {
   testId: PropTypes.string,
 };
 
+// Status dots are exempt by design: the shape carries the state and the
+// caller supplies an ariaLabel where it matters.
 const DOT_STATUS_CLASSES = {
-  active: "bg-emerald-400",
-  success: "bg-emerald-400",
+  active: "bg-[#a7ffd4]",
+  success: "bg-[#a7ffd4]",
   warning: "bg-amber-400",
   idle: "bg-amber-400",
   error: "bg-rose-400",
@@ -60,7 +62,9 @@ export function StatusDot({
   const dotColor = DOT_STATUS_CLASSES[status] ?? DOT_STATUS_CLASSES.active;
   return (
     <span
-      role={ariaLabel ? "status" : undefined}
+      // A static indicator, not a live region: role=status would re-announce
+      // on every label change. The app's saved/unsaved dots use role=img too.
+      role={ariaLabel ? "img" : undefined}
       aria-label={ariaLabel}
       aria-hidden={!ariaLabel}
       className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor} ${className}`}

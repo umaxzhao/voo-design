@@ -1,5 +1,6 @@
 import PropTypes from "prop-types";
 import EditorTooltip from "../editor_tooltip.jsx";
+import { handleRadioGroupKeyDown } from "./radio_group.js";
 
 /**
  * Segmented control radio group.
@@ -19,6 +20,15 @@ export function SegmentedControl({
       role="radiogroup"
       data-testid={testId}
       aria-label={label}
+      onKeyDown={(event) => {
+        if (disabled) return;
+        handleRadioGroupKeyDown(
+          event,
+          options.map((option) => option.value),
+          value,
+          onChange,
+        );
+      }}
       className={`flex items-center gap-0.5 rounded-lg bg-neutral-950 p-0.5 select-none ${
         disabled ? "opacity-40 pointer-events-none" : ""
       } ${className}`}
@@ -32,6 +42,7 @@ export function SegmentedControl({
               type="button"
               role="radio"
               aria-checked={active}
+              tabIndex={active ? 0 : -1}
               title={title || (typeof optionLabel === "string" ? optionLabel : undefined)}
               disabled={disabled}
               onClick={() => onChange(optionValue)}

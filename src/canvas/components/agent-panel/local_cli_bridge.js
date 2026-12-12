@@ -54,7 +54,12 @@ export function getLocalCliBridge() {
  * mean and which links produce the middle one.
  */
 export function cliTransport() {
-  if (desktopBridge()) return CLI_TRANSPORT.RUNNABLE;
+  const desktop = desktopBridge();
+  if (desktop) {
+    if (window.__TAURI_INTERNALS__ && (desktop.canInvokeCli !== true ||
+        ![desktop.advance, desktop.cancel, desktop.onText].every(fn => typeof fn === 'function'))) return CLI_TRANSPORT.NONE;
+    return CLI_TRANSPORT.RUNNABLE;
+  }
   if (webBridge?.isOpen()) return CLI_TRANSPORT.RUNNABLE;
   if (desktopLinkBridge) {
     return desktopLinkBridge.canInvokeCli
@@ -186,6 +191,11 @@ export async function ensureLocalCliBridge({
     window.dispatchEvent?.(new Event(MCP_LINK_WANTED_EVENT));
   }
   const ready = getLocalCliBridge();
+  if (typeof window !== 'undefined' && window.__TAURI_INTERNALS__) {
+    const desktop = desktopBridge();
+    if (dial && !(await desktop?.openPipe?.())) throw new Error('cli.bridgeDisconnected');
+    return desktop;
+  }
   if (ready) return ready;
 
   if (typeof window !== "undefined" && !window.vooDesktop) {
