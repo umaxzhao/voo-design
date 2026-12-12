@@ -274,16 +274,19 @@ mod tests {
     #[test]
     fn shapes_a_repeated_run_once() {
         let measurer = TextMeasurer::new();
-        assert!(measurer.measure("Total 120", "Helvetica", 20.0, 400, false).unwrap() > 0.0);
+        // A generic family resolves to the same face for measure (SansSerif
+        // fallback) and outline (Serif fallback); a missing named family such
+        // as Helvetica does not, so it would shape twice on systems without it.
+        assert!(measurer.measure("Total 120", "sans-serif", 20.0, 400, false).unwrap() > 0.0);
         let after_first = measurer.shape_calls.get();
         assert_eq!(after_first, 1, "the first call shapes");
-        measurer.measure("Total 120", "Helvetica", 20.0, 400, false).unwrap();
-        measurer.measure("Total 120", "Helvetica", 40.0, 400, false).unwrap();
-        measurer.outline("Total 120", "Helvetica", 20.0, 400, false, 0.0, 10.0).unwrap();
+        measurer.measure("Total 120", "sans-serif", 20.0, 400, false).unwrap();
+        measurer.measure("Total 120", "sans-serif", 40.0, 400, false).unwrap();
+        measurer.outline("Total 120", "sans-serif", 20.0, 400, false, 0.0, 10.0).unwrap();
         assert_eq!(measurer.shape_calls.get(), after_first,
             "the same text and face is shaped once, whatever the size or caller");
         // A different string still shapes.
-        measurer.measure("Total 121", "Helvetica", 20.0, 400, false).unwrap();
+        measurer.measure("Total 121", "sans-serif", 20.0, 400, false).unwrap();
         assert_eq!(measurer.shape_calls.get(), after_first + 1);
     }
 
