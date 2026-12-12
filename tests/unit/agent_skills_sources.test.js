@@ -67,6 +67,7 @@ import {
   skillRowLabel,
   validateAgentSkills,
 } from "../../src/shared/agent_skills.js";
+import * as agentSkills from "../../src/shared/agent_skills.js";
 import en from "../../src/shared/i18n/design-systems-en.js";
 import zh from "../../src/shared/i18n/design-systems-zh.js";
 
@@ -1722,6 +1723,23 @@ describe("skills documentation", () => {
     for (const key of keys) {
       expect(en[key], key).toBeTruthy();
       expect(zh[key], key).toBeTruthy();
+    }
+  });
+
+  it("lists an open requirement as missing only when the module does not ship it", () => {
+    const doc = fs.readFileSync(new URL("../../docs/voo-design-skill-reference.md", import.meta.url), "utf8");
+    // Each open requirement pairs its title in the reference with the exports
+    // that implement it. A "(not implemented)" claim must agree with the code,
+    // so the doc cannot keep calling a shipped feature missing.
+    const requirements = [
+      ["Search history / recent searches", ["resolveSearchHistory", "pushSearchHistory", "MAX_SEARCH_HISTORY"]],
+      ["External pack update", ["setExternalSkillPackVersion", "packUpdateInfo", "packRefreshNotice"]],
+    ];
+    for (const [title, symbols] of requirements) {
+      const line = doc.split("\n").find((entry) => entry.includes(`**${title}**`));
+      expect(line, title).toBeTruthy();
+      if (!line.includes("(not implemented)")) continue;
+      expect(symbols.filter((symbol) => agentSkills[symbol] !== undefined), title).toEqual([]);
     }
   });
 
