@@ -39,8 +39,9 @@ export function createTurnGuard(editor, targetContext) {
     }
     attachmentScopes.set(targetContext, scope);
   }
+  const created = new Set();
   const inScope = id => {
-    if (!original.has(id)) return true; // new layers or unknown IDs handled by the tool
+    if (created.has(id)) return true;
     const visited = new Set();
     while (id && !visited.has(id)) {
       if (roots.has(id)) return true;
@@ -66,13 +67,36 @@ export function createTurnGuard(editor, targetContext) {
     if (!roots.size || name.startsWith('mcp__')) return;
     if (['set_constraints', 'boolean_combine'].includes(name) && args.layerIds == null) args.layerIds = [...roots];
     const ids = name === 'batch_mutate_layers' ? args.mutations?.map(m => m.layerId)
-      : [...(args.layerIds ?? []), args.layerId, args.nodeId, args.parentId];
-    if (ids?.some(id => id && !inScope(id))) throw new Error('outsideSelectedTargets');
+      : [...(args.layerIds ?? []), args.layerId, args.nodeId, args.parentId, args.frameId,
+        args.groupId, args.instanceId, args.replaceLayerId, args.targetNodeId];
+    for (const id of ids ?? []) {
+      if (!id || inScope(id)) continue;
+      if (!original.has(id) && !documentOf(editor)?.nodes?.some(node => node.id === id)) {
+        throw new Error('agentNodeNotFound');
+      }
+      throw new Error('outsideSelectedTargets');
+    }
+  }
+  // A document diff can include writes by another actor during an async
+  // tool. Only admit new, live IDs explicitly named by its success receipt.
+  function recordCreated(result, previousIds) {
+    const reported = new Set([
+      result?.layerId, result?.groupId, result?.newFrameId,
+      ...(Array.isArray(result?.layerIds) ? result.layerIds : []),
+      ...(Array.isArray(result?.nodeIds) ? result.nodeIds : []),
+      ...(Array.isArray(result?.created) ? result.created.map(n => n?.id) : []),
+    ]);
+    for (const node of documentOf(editor)?.nodes ?? []) {
+      if (node.id && reported.has(node.id) && !previousIds.has(node.id) && !original.has(node.id)) created.add(node.id);
+    }
+  }
+  function protectedIds() {
+    return new Set((documentOf(editor)?.nodes ?? []).map(node => node.id).filter(id => !created.has(id)));
   }
   return {
-    sameCanvas, assertCurrent, checkTargets, scoped: roots.size > 0,
+    sameCanvas, assertCurrent, checkTargets, recordCreated, protectedIds, scoped: roots.size > 0,
     singleTarget: roots.size === 1 ? roots.values().next().value : null,
-    validTarget: id => roots.size ? original.has(id) && inScope(id) : Boolean(editor?.getNode?.(id)),
+    validTarget: id => roots.size ? inScope(id) : Boolean(editor?.getNode?.(id)),
     // Creation and selection tools can legitimately select their own output.
     acceptSelection(name) {
       if (!patchTools.has(name) && !['batch_mutate_layers', 'set_constraints'].includes(name)) expected = selection();
@@ -180,6 +204,7 @@ export function writeKeys(name, args, guard, code) {
   return [key(name, args?.layerId)];
 }
 
-export function beforeCreation(editor, name) {
-  return creates.has(name) ? new Set(documentOf(editor)?.nodes?.map(n => n.id)) : null;
+export function beforeCreation(editor, name, createsContent) {
+  if (!createsContent && !['stream_layout', 'duplicate_layer', 'fork_frame', 'group_layers', 'boolean_combine'].includes(name)) return null;
+  return new Set(documentOf(editor)?.nodes?.map(n => n.id));
 }

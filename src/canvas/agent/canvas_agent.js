@@ -341,11 +341,6 @@ export async function runAgentTurn({
       ? `Created ${variants.length} variants side by side (frames ${framesText}). Compare them, keep the best one and delete the others.`
       : vMsg;
   }
-  const preExistingIds = new Set(
-    (Array.isArray(initialDoc?.nodes) ? initialDoc.nodes : [])
-      .map((node) => node?.id)
-      .filter(Boolean),
-  );
   const before = documentFingerprint(editor);
   const modelSupportsVision = supportsVision(config?.model);
   const isKnownTextOnlyModel = Boolean(config?.model) && !modelSupportsVision;
@@ -609,7 +604,7 @@ export async function runAgentTurn({
         }
         onToolEvent?.({ id: call.id, name: call.name, arguments: args, status: "in_progress" });
         const verifiesWrite = WRITE_RECEIPT_RE.test(call.name) || call.name === 'set_constraints';
-        const previousIds = beforeCreation(editor, call.name);
+        const previousIds = beforeCreation(editor, call.name, creationTools.has(call.name));
         const beforeDoc = verifiesWrite ? documentFingerprint(editor) : null;
         const toolStartedAt = Date.now();
         try {
@@ -636,6 +631,7 @@ export async function runAgentTurn({
             const doc = editor.getDocument?.() ?? editor.getDoc?.();
             if (doc && !getActiveDesignSystem(doc)) setActiveDesignSystem(editor, activeDesignSystem);
           }
+          if (previousIds) guard.recordCreated(result, previousIds);
           if (writing && writeErrors.size) {
             for (const key of writeKeys(call.name, args, guard)) writeErrors.delete(key);
           }
@@ -731,7 +727,7 @@ export async function runAgentTurn({
   } finally {
     if (mutated && editor && guard.sameCanvas()) {
       try {
-        normalizeAgentFrameNesting(editor, preExistingIds);
+        normalizeAgentFrameNesting(editor, guard.protectedIds());
       } catch {
         // never fail cleanup
       }

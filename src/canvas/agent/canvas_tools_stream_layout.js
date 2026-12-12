@@ -184,6 +184,7 @@ export function commitStreamedLayout(content, { editor, targetNodeId, store = us
   return {
     status: "committed",
     nodeCount,
+    layerIds: createdNodes.map(node => node.id),
     final: true,
   };
 }

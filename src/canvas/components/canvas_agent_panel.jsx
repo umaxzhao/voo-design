@@ -48,7 +48,7 @@ import {
   ONBOARDING_MODE_KEY,
   hasLightweightVooCloud,
 } from "./onboarding/onboarding_state.js";
-import { useSelectionContext } from "./agent-panel/use_selection_context.js";
+import { matchesSelectionEditor, useSelectionContext } from "./agent-panel/use_selection_context.js";
 import { contextLabel, promptWithSelection } from "./agent-panel/selection_context.js";
 import { getDiscoveredModels } from "./agent-panel/model_discovery.js";
 import { getCodexReasoningSettings, setStoredCodexReasoningEffort } from "../../shared/codex-reasoning.js";
@@ -439,6 +439,9 @@ export default function CanvasAgentPanel({ onClose }) {
       try {
         // Freeze the sending editor, page and selection before provider discovery
         // yields. A discarded target payload must never become a free-form edit.
+        if (!generationIntent && !matchesSelectionEditor(targetContext, liveEditor)) {
+          throw new DOMException('Agent selection belongs to a replaced editor', 'AbortError');
+        }
         const turnGuard = createTurnGuard(liveEditor, generationIntent ? null : targetContext);
         turnGuard.assertCurrent();
         const referenceNote = referenceImageContext(images);
