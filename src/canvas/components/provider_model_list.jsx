@@ -26,6 +26,7 @@ import {
   setSetting,
 } from "../../shared/settings.js";
 import { useI18n } from "../use_i18n.js";
+import { nextTabIndex } from "./tab_roving.js";
 import ImeInput from "./ime_input.jsx";
 import EditorTooltip from "./editor_tooltip.jsx";
 
@@ -36,6 +37,63 @@ const MEDIA_LABEL_KEY = {
 
 const inputClass =
   "h-8 w-full rounded-xl bg-neutral-800 px-2.5 text-[11px] text-neutral-100 outline-none transition-colors placeholder:text-neutral-400 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
+
+/** The media type an arrow/Home/End key selects, or null for any other key. */
+export function mediaTypeTabTarget(key, active, values) {
+  const index = values.indexOf(active);
+  const next = nextTabIndex(key, index < 0 ? 0 : index, values.length);
+  return next === null ? null : values[next];
+}
+
+/**
+ * Media-type tabs for the model list: APG tabs pattern with one roving tab
+ * stop, arrows selecting and focusing the neighbour, Home/End at the ends.
+ */
+export function ProviderMediaTabs({ values, active, onSelect, t }) {
+  const handleKeyDown = (event) => {
+    const target = mediaTypeTabTarget(event.key, active, values);
+    if (target === null) return;
+    event.preventDefault();
+    onSelect(target);
+    event.currentTarget.querySelectorAll('[role="tab"]')[values.indexOf(target)]?.focus();
+  };
+  return (
+    <div
+      role="tablist"
+      aria-label={t("settings.providers.availableModels")}
+      onKeyDown={handleKeyDown}
+      className="flex items-center gap-0.5 rounded-lg bg-white/[0.04] p-0.5"
+    >
+      {values.map((mt) => {
+        const selected = mt === active;
+        return (
+          <button
+            key={mt}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onSelect(mt)}
+            className={`rounded-md px-2 py-0.5 text-[10px] outline-none transition-colors ${
+              selected
+                ? "bg-white/[0.12] font-medium text-neutral-100"
+                : "text-neutral-400 hover:text-neutral-200"
+            }`}
+          >
+            {t(MEDIA_LABEL_KEY[mt] ?? "settings.models.text")}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+ProviderMediaTabs.propTypes = {
+  values: PropTypes.arrayOf(PropTypes.string).isRequired,
+  active: PropTypes.string.isRequired,
+  onSelect: PropTypes.func.isRequired,
+  t: PropTypes.func.isRequired,
+};
 
 export default function ProviderModelList({ providerId, configured = false }) {
   const { t } = useI18n();
@@ -199,35 +257,16 @@ export default function ProviderModelList({ providerId, configured = false }) {
         {expanded ? (
           <div className="flex items-center gap-1.5">
             {allowedMediaTypes.length > 1 ? (
-              <div
-                role="tablist"
-                aria-label={t("settings.providers.availableModels")}
-                className="flex items-center gap-0.5 rounded-lg bg-white/[0.04] p-0.5"
-              >
-                {allowedMediaTypes.map((mt) => {
-                  const selected = mt === activeMediaType;
-                  return (
-                    <button
-                      key={mt}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      onClick={() => {
-                        setActiveMediaType(mt);
-                        setNote(null);
-                        setEditingModelId(null);
-                      }}
-                      className={`rounded-md px-2 py-0.5 text-[10px] outline-none transition-colors ${
-                        selected
-                          ? "bg-white/[0.12] font-medium text-neutral-100"
-                          : "text-neutral-400 hover:text-neutral-200"
-                      }`}
-                    >
-                      {t(MEDIA_LABEL_KEY[mt] ?? "settings.models.text")}
-                    </button>
-                  );
-                })}
-              </div>
+              <ProviderMediaTabs
+                values={allowedMediaTypes}
+                active={activeMediaType}
+                onSelect={(mt) => {
+                  setActiveMediaType(mt);
+                  setNote(null);
+                  setEditingModelId(null);
+                }}
+                t={t}
+              />
             ) : null}
 
             <EditorTooltip title={configured ? t("settings.models.fetchAll") : t("platform.apiNotConfigured")} className="shrink-0">
