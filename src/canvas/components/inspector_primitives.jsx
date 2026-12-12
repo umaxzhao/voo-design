@@ -72,6 +72,7 @@ export function ColorRow({
   onChange,
   onCommit,
   unsetLabel = null,
+  compact = false,
 }) {
   const unset = Boolean(unsetLabel);
   const hex = /^#[0-9a-fA-F]{6}$/.test(value ?? "") ? value : "#ffffff";
@@ -92,7 +93,7 @@ export function ColorRow({
   };
   return (
     <div className="flex min-w-0 items-center justify-between gap-2">
-      <span className="shrink-0 text-[10px] text-neutral-400">{label}</span>
+      {!compact && <span className="shrink-0 text-[10px] text-neutral-400">{label}</span>}
       <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
         <label className="relative h-5 w-5 shrink-0 cursor-pointer overflow-hidden rounded-full">
           {unset ? (
@@ -153,4 +154,5 @@ ColorRow.propTypes = {
   onChange: PropTypes.func.isRequired,
   onCommit: PropTypes.func,
   unsetLabel: PropTypes.string,
+  compact: PropTypes.bool,
 };

@@ -20,6 +20,9 @@ import { absolutePathEndpoints, isEndpointEditable } from "./shape_geometry.js";
 import { HANDLE_SIZE, SELECTION_COLOR } from "./render_nodes.js";
 import { MIN_HANDLE_SPAN } from "./selection_handle_metrics.js";
 import { getBotSelectionAccent } from "./chrome-agent-feedback.js";
+import { isComponentObject } from "./component_identity.js";
+
+const COMPONENT_COLOR = "#E5B2FF";
 import { docToScreenPoint, docToScreenRect } from "./chrome_coords.js";
 import {
   drawDistortMeshChrome,
@@ -128,7 +131,7 @@ export function drawSelection(
   const botAccent = node?.id ? getBotSelectionAccent(node.id) : null;
   const strokeColor = isRegion
     ? node.color || REGION_COLOR
-    : botAccent?.color || SELECTION_COLOR;
+    : isComponentObject(node) ? COMPONENT_COLOR : botAccent?.color || SELECTION_COLOR;
   // A rotated or sheared node needs its true outline rather than the axis-
   // aligned box; the flag decides which path below draws.
   const rotated = Boolean(node && ((node.rotation ?? 0) || (node.shear ?? 0)));
@@ -380,16 +383,18 @@ export function drawSelectionSet(ctx, nodes, viewport) {
   if (boxed.length === 0) return;
 
   ctx.save();
-  ctx.strokeStyle = SELECTION_COLOR;
+  const combinedColor = boxed.every(isComponentObject) ? COMPONENT_COLOR : SELECTION_COLOR;
   ctx.lineWidth = FRAME_WIDTH;
 
   for (const node of boxed) {
+    ctx.strokeStyle = isComponentObject(node) ? COMPONENT_COLOR : SELECTION_COLOR;
     const box = docToScreenRect(nodeAABB(node), viewport);
     strokeCrispRect(ctx, box.x, box.y, box.width, box.height);
   }
 
   const combined = combinedBounds(boxed.map((node) => nodeAABB(node)));
   if (combined) {
+    ctx.strokeStyle = combinedColor;
     const box = docToScreenRect(combined, viewport);
     ctx.setLineDash([5, 4]);
     strokeCrispRect(ctx, box.x, box.y, box.width, box.height);
@@ -398,7 +403,7 @@ export function drawSelectionSet(ctx, nodes, viewport) {
     // and on the frame's centreline, same as the axis-aligned case.
     ctx.setLineDash([]);
     handlePoints(box).forEach((point) =>
-      paintHandle(ctx, frameCentre(point, box), SELECTION_COLOR),
+      paintHandle(ctx, frameCentre(point, box), combinedColor),
     );
   }
 

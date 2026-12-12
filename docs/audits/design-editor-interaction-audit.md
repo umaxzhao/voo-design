@@ -1,5 +1,9 @@
 # Design editor interaction audit
 
+### 2026-12-12 · Instance alignment, selection and inspector
+
+Windows Web on e8b101ff with instance content e79a0a7d, overrides 4f32f76f and selection 4f30299d. Before fixes, 3 alignment, 2 heading and 4 selection/override regressions failed. After fixes, 95 tests across 14 files passed, including mixed selections. In VYRA-Live, six label centers differed from their box centers by at most 0.003 CSS px horizontally. Navigation showed three 28px rows without overflow, five transparent headings, a purple selection and a successful edit/reset. Local evidence under Studio-Board in buttons-qa.log, voo-buttons.webm and purple-final.log. Not tested on desktop, with other browser engines or every locale.
+
 ### 2026-12-12 · Component labels and frame preview
 
 Windows Web, base 18ce7bad, tested blobs bda4b29c (runner), 9e6ea6e9 (frame labels), f4c104b8 (serialization). The isolated VYRA-Live single-page import resolved all 12 instances from 6 embedded masters. Checked the purple filled collection icon and the hollow instance markup. In preview, switched to Deep Current, scrolled to 1100 and exited with Escape. Evidence in local Studio-Board logs qa-live.log, qa-single.log and live-final.log (45 assertions by test case across 9 files). Regression inputs include a missing source page and a non-square GLB.

@@ -22,6 +22,7 @@ export default function VariantsSection({ engine, node = null, sourceDoc = null,
   const source = node ? host.components?.[node.sourceCanvasId] ?? sourceDoc : host;
   if (!source || (!node && !isMainComponent && !source.isComponent && !source.variantGroupId)) return null;
   const variants = componentVariants(host, source);
+  if (node && variants.length < 2) return null;
   const current = variants.find(doc => doc.canvasId === (node?.sourceCanvasId ?? host.canvasId)) ?? source;
   const properties = variantProperties(variants);
   // Variant edits happen on the master page's engine, while instances resolve

@@ -2,7 +2,36 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('../../src/canvas/editor/scene_renderer.js', () => ({draw: vi.fn(), resizeCanvas: vi.fn()}));
 import { draw } from '../../src/canvas/editor/scene_renderer.js';
 import { renderEngineStage } from '../../src/canvas/editor/editor_engine_render.js';
-import { drawSelection } from '../../src/canvas/editor/chrome_selection.js';
+import { drawSelection, drawSelectionSet } from '../../src/canvas/editor/chrome_selection.js';
+
+describe('component selection chrome', () => {
+ const viewport = { zoom: 1, panX: 0, panY: 0 };
+ const box = { x: 10, y: 10, width: 178, height: 53 };
+ const instance = { ...box, kind: 'canvasInstance' };
+ const sheet = { ...box, kind: 'group', isFrame: true, isComponentSet: true };
+ const ordinary = { ...box, kind: 'rect' };
+ function context() {
+  return { strokes: [], save() {}, restore() {}, setLineDash() {}, translate() {}, rotate() {},
+   strokeRect() { this.strokes.push(this.strokeStyle); }, fillText() {},
+   measureText: () => ({ width: 52 }), fillRect(x,y,w,h) { if(h === 18) this.chip = this.fillStyle; } };
+ }
+ it.each([instance, sheet, ordinary])('colors the $kind handles and dimensions together', node => {
+  const ctx = context();
+  drawSelection(ctx, box, viewport, true, node);
+  const color = node === ordinary ? '#a7ffd4' : '#E5B2FF';
+  expect(ctx.strokes.length).toBeGreaterThan(1);
+  expect([...new Set(ctx.strokes)]).toEqual([color]);
+  expect(ctx.chip).toBe(color);
+ });
+ it('keeps component outlines purple in mixed selections', () => {
+  const ctx = context();
+  drawSelectionSet(ctx, [instance, ordinary], viewport);
+  expect(ctx.strokes.slice(0,3)).toEqual(['#E5B2FF','#a7ffd4','#a7ffd4']);
+  const all = context();
+  drawSelectionSet(all, [instance, sheet], viewport);
+  expect([...new Set(all.strokes)]).toEqual(['#E5B2FF']);
+ });
+});
 
 function render(selectedContainer = null) {
   globalThis.window = { devicePixelRatio: 1 };

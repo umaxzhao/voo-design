@@ -3,6 +3,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import EditorPage from "../../src/canvas/components/editor_page.jsx";
+import CanvasInstanceContent from "../../src/canvas/components/editor_canvas_instance_content.jsx";
 import EditorPageFrameLabels from "../../src/canvas/components/editor_page_frame_labels.jsx";
 
 vi.mock("../../src/canvas/use_i18n.js", () => ({
@@ -17,6 +18,18 @@ function pageCallbacks() {
 }
 
 describe("EditorPage markup contracts", () => {
+  it.each(["center", "right", "left"])("preserves %s text alignment inside a scaled button instance", align => {
+    const sourceDoc = { width: 180, height: 60, nodes: [{
+      id: "label", kind: "text", text: "探索结构    ↓", align,
+      x: 0, y: 17, width: 180, height: 27, fontSize: 20, fontWeight: 600, letterSpacing: 1,
+    }] };
+    const html = renderToStaticMarkup(<CanvasInstanceContent sourceDoc={sourceDoc}
+      width={90} height={30} resolveCanvas={vi.fn()} visited={new Set()} depth={0} />);
+    expect(html).toContain(`text-align:${align}`);
+    expect(html).toContain("font-weight:600");
+    expect(html).toContain("letter-spacing:1px");
+  });
+
   it("shows one solid purple mark for a master, including legacy component sheets", () => {
     for (const props of [{ name: "◇  Components" }, { name: "Components", isComponentSet: true }]) {
       const html = renderToStaticMarkup(<EditorPageFrameLabels page={{

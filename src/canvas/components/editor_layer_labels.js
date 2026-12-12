@@ -1,8 +1,4 @@
-// Older component sheets stored the diamond in their title. Keep user names intact.
-export function isComponentSheet(node) {
-  return node.kind !== "canvasInstance" && (node.isComponentSet === true ||
-    ((node.isFrame || node.frame) && /^◇\s+Components$/i.test(node.name)));
-}
+export { isComponentSheet } from "../editor/component_identity.js";
 
 export function componentTitle(name) {
   return name?.replace(/^[◇◆]\s*/, "");

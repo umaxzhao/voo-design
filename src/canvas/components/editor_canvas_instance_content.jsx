@@ -128,6 +128,10 @@ function SceneLayers({
               color: node.fill || "#fff",
               fontFamily: node.fontFamily,
               fontSize: node.fontSize,
+              fontWeight: node.fontWeight ?? 400,
+              fontStyle: node.italic ? "italic" : "normal",
+              textAlign: node.align ?? "left",
+              letterSpacing: node.letterSpacing ?? 0,
               lineHeight: node.lineHeight,
               whiteSpace: "pre-wrap",
             }}

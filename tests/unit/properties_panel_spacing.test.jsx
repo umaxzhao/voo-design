@@ -1,4 +1,5 @@
 import React from "react";
+import EditorInstanceOverrides from "../../src/canvas/components/editor_instance_overrides.jsx";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import PropertiesExportAction from "../../src/canvas/components/editor_properties/properties_export_action.jsx";
@@ -11,6 +12,23 @@ import {
 import { PROPERTIES_PANEL_CONTENT_CLASS } from "../../src/canvas/components/editor_properties/index.jsx";
 
 describe("properties panel spacing and sections", () => {
+  it("keeps instance text, colour and visibility in one row without repeated status labels", () => {
+    const html = renderToStaticMarkup(<EditorInstanceOverrides t={key => key} instance={{}}
+      onPatch={() => {}} onPreview={() => {}} onCommit={() => {}}
+      sourceDoc={{ nodes: [{ id: "nav", kind: "text", name: "系列", text: "系列", fill: "#161614" }] }} />);
+    expect(html).toContain('value="系列"');
+    expect(html).toContain('type="color"');
+    expect(html).toContain("editor-instance-override-visible");
+    expect(html).not.toContain("editor.instance.fromMaster");
+    expect(html).not.toContain("editor-instance-override-status");
+  });
+  it.each([StaticSection, CollapsibleSection])("keeps section headings on the panel surface", Section => {
+    const html = renderToStaticMarkup(<Section title="Transform">Controls</Section>);
+    const header = html.match(/data-inspector-section[^>]*><div class="([^"]+)"/)?.[1];
+    expect(header).toBeDefined();
+    expect(header).not.toMatch(/bg-neutral-|backdrop-blur/);
+  });
+
   it("renders sections expanded by default with a keyboard-operable button", () => {
     const html = renderToStaticMarkup(
       <CollapsibleSection title="Fill">Fill controls</CollapsibleSection>,

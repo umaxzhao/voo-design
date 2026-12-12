@@ -1,5 +1,7 @@
 # 项目检查总进度
 
+2026-12-12 · 组件与选择局部复测。基于 e8b101ff，实例 e79a0a7d、覆盖 4f32f76f、选择 4f30299d。14 个文件 95 项测试通过，设计检查通过。Windows 网页版验证按钮居中、紧凑属性行、重置和紫色选框。桌面端与其他浏览器引擎未测。见 [交互审计](audits/design-editor-interaction-audit.md)。
+
 2026-12-12 · 文档与检查器部分验证。基于 18ce7bad，预览、标签、序列化文件分别为 bda4b29c、9e6ea6e9、f4c104b8。Windows 网页版 9 个文件 45 项测试通过，设计检查通过。单页打开 12 个实例均解析成功。未覆盖桌面端、其他浏览器引擎与无副本的旧文件。见 [交互审计](audits/design-editor-interaction-audit.md)。
 
 ## 2026-12-12 · Inspector / Platform 编辑器字体和单眼 Bot（局部验证）

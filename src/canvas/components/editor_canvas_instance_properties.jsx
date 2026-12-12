@@ -10,7 +10,7 @@ import {
   setInstanceView,
   VIEW_FIELDS,
 } from "../editor/instance-view.js";
-import { InspectorGroup, InspectorRow } from "./inspector_primitives.jsx";
+import { InspectorGroup } from "./inspector_primitives.jsx";
 import VectorRow from "./vector_row.jsx";
 import EditorInstanceOverrides from "./editor_instance_overrides.jsx";
 import CustomSelect from "./custom_select.jsx";
@@ -94,36 +94,21 @@ export default function EditorCanvasInstanceProperties({
         title={t("editor.instance.title")}
         testId="editor-instance-component-group"
       >
-        <InspectorRow label={t("editor.instance.type")}>
-          <span className="text-[11px] text-neutral-300">
-            {sourceType
-              ? t(
-                  `editor.canvasType.${sourceType === "3d" ? "threeD" : sourceType}`,
-                )
-              : ""}
-          </span>
-        </InspectorRow>
-        <InspectorRow label={t("editor.instance.scope")}>
-          <span
-            data-testid="editor-instance-scope"
-            className="text-[11px] text-neutral-200"
-          >
-            {t("editor.instance.thisInstance")}
-          </span>
-        </InspectorRow>
-        <button type="button" onClick={onOpenSource} className={BUTTON_CLASS}>
-          {t("editor.instance.editSharedMaster")}
-        </button>
-        {onDetach ? (
-          <button
-            type="button"
-            data-testid="editor-instance-detach"
-            onClick={onDetach}
-            className={BUTTON_CLASS}
-          >
-            {t("editor.component.detach")}
+        <div className="flex min-w-0 items-center gap-1.5">
+          <button type="button" onClick={onOpenSource} className={`${BUTTON_CLASS} flex-1 justify-center whitespace-nowrap`}>
+            {t("editor.instance.editSharedMaster")}
           </button>
-        ) : null}
+          {onDetach ? (
+            <button
+              type="button"
+              data-testid="editor-instance-detach"
+              onClick={onDetach}
+              className={`${BUTTON_CLASS} flex-1 justify-center whitespace-nowrap`}
+            >
+              {t("editor.component.detach")}
+            </button>
+          ) : null}
+        </div>
       </InspectorGroup>
       <VariantsSection engine={engine} node={node} sourceDoc={sourceDoc} />
       <InspectorGroup title={t("editor.three.transform")}>
@@ -234,7 +219,7 @@ export default function EditorCanvasInstanceProperties({
         onPatch={onPatch}
         t={t}
       />
-      <InspectorGroup title={t("editor.instance.layout")}>
+      <InspectorGroup title={t("editor.instance.layout")} defaultOpen={sourceType !== "design" || instance.layoutMode === "fill"}>
         <CustomSelect
           aria-label={t("editor.instance.layout")}
           value={instance.layoutMode ?? "fixed"}
@@ -248,7 +233,7 @@ export default function EditorCanvasInstanceProperties({
         </CustomSelect>
       </InspectorGroup>
       {EDITOR_BETA_ENABLED && supportsPlayback ? (
-        <InspectorGroup title={t("editor.instance.playback")}>
+        <InspectorGroup title={t("editor.instance.playback")} defaultOpen={sourceType !== "design" || Boolean(instance.videoSrc)}>
           <CustomSelect
             aria-label={t("editor.instance.playback")}
             value={instance.playbackMode ?? "live"}

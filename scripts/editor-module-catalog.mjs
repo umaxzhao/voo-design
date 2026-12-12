@@ -169,6 +169,7 @@ export const EDITOR_MODULES = [
     title: "Selection and transforms",
     paths: [
       "src/canvas/editor/doc_ops_selection.js", "tests/unit/spatial_index.test.js",
+      "src/canvas/editor/chrome_selection.js", "src/canvas/editor/component_identity.js", "tests/unit/container_selection_chrome.test.js",
       "tests/unit/legacy-tool-shortcuts.test.js", "tests/e2e/creation-session-fixture.mjs", "tests/unit/tool-mode-subscriptions.test.js",
       "tests/e2e/frame-cursor-checks.mjs", "tests/unit/editor_cursors.test.js", "tests/unit/interaction_ergonomics_parity.test.js",
       "src/canvas/editor/editor-cursors.js", "src/canvas/editor/cursor_assets.js", "src/canvas/editor/transform-cursor-hit.js",
@@ -193,6 +194,7 @@ export const EDITOR_MODULES = [
       "selection.hit-testing", "selection.ellipse-marquee", "selection.transforms", "selection.cancel", "selection.shortcuts", "selection.continuous-creation",
       "selection.frame-title-selection", "selection.toolbar-hover-menu", "selection.overlap-cycling", "selection.hover-outline",
       "selection.frame-chrome-first-press", "selection.cross-frame-first-click",
+      "selection.component-accent",
     ],
     suites: [
       "frame-child-pointer", "frame-label-selection", "frame-pen-first-press", "cross-frame-first-click", "canvas-double-click", "group-enter-edit", "gradient-handles", "text-box-geometry", "editor-shortcut-lifecycle", "hook-lifecycle",
@@ -404,6 +406,10 @@ export const EDITOR_MODULES = [
     title: "Inspector, menus and shared UI",
     paths: [
       "src/canvas/components/editor_canvas_instances.jsx", "src/canvas/components/editor_hooks/use_editor_component_context.js", "src/canvas/components/editor_layer_name.jsx",
+      "src/canvas/components/editor_canvas_instance_content.jsx",
+      "tests/unit/properties_panel_spacing.test.jsx",
+      "src/canvas/components/editor_instance_overrides.jsx", "src/canvas/components/editor_canvas_instance_properties.jsx",
+      "src/canvas/components/inspector_primitives.jsx", "src/canvas/components/editor_properties/variants_section.jsx",
       "src/canvas/components/editor_properties/prototype_runner.jsx", "src/canvas/components/editor_properties/prototype_section.jsx", "tests/unit/prototype_runner_preview.test.jsx",
       "tests/e2e/editor-layers-composition.e2e.mjs", "tests/unit/legacy-panel-effects.test.js",
       "src/canvas/components/panel_number_input.jsx", "src/canvas/components/use_scrub_drag.js", "tests/unit/scrub_opacity_bounds.test.js", "tests/unit/selection_mixed_values.test.js", "src/canvas/components/editor_properties/transform-field-patches.js", "tests/unit/transform_dimension_bounds.test.js", "tests/unit/layer_rename_ime.test.js", "src/canvas/components/vector_row.jsx", "src/canvas/components/scrub_field.jsx", "tests/e2e/inspector-control-cases.mjs", "tests/e2e/typography-inspector-cases.mjs", "tests/e2e/inspector-dropdown-surfaces.mjs",
@@ -442,6 +448,9 @@ export const EDITOR_MODULES = [
     ],
     features: [
       "inspector.frame-preview-source", "inspector.component-labels",
+      "inspector.instance-text-alignment",
+      "inspector.section-header-surface",
+      "inspector.compact-instance-properties",
       "inspector.frame-preview-components", "inspector.numeric-scrub", "inspector.parameter-sliders", "inspector.section-dividers", "inspector.control-hierarchy", "inspector.typography-clarity", "inspector.export-opt-in", "inspector.unified-fill",
       "inspector.impeccable-polish", "inspector.context-submenus", "inspector.field-commit", "inspector.menu-focus", "inspector.responsive",
       "inspector.locale-lifecycle", "inspector.mobile-targets", "inspector.comments-panel-slot", "inspector.global-overlay-stacking",
