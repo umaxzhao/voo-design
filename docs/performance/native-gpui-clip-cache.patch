@@ -1,0 +1,344 @@
+--- a/native/gpui-editor/src/view.rs
++++ b/native/gpui-editor/src/view.rs
+@@ -236,6 +236,14 @@
+     culled: usize,
+     dragging: bool,
+     revision: u64,
++    // Instrumentation only: per-frame ancestor clip cache work.
++    phase: String,
++    doc_nodes: usize,
++    clip_hits: usize,
++    clip_misses: usize,
++    clip_clears: usize,
++    clip_build_ns: u64,
++    clip_mismatches: usize,
+ }
+ 
+ struct WindowBench {
+@@ -260,6 +268,26 @@
+     ["settle", "pan", "zoom", "drag", "after"][(index * 5 / total.max(1)).min(4)]
+ }
+ 
++/// Instrumented replay phases for the ancestor clip comparison. One block is
++/// 100 frames: settle, move drag, undo/redo, Alt copy drag, undo/redo.
++fn clip_phase(index: usize, _total: usize) -> &'static str {
++    match index % 100 {
++        0..=9 => "settle",
++        10 => "press-move",
++        11..=49 => "drag-move",
++        50 => "release-move",
++        51 => "undo-move",
++        52 => "redo-move",
++        53 => "press-alt",
++        54..=92 => "drag-alt",
++        93 => "release-alt",
++        94 => "undo-alt",
++        95 => "redo-alt",
++        96 => "undo-alt2",
++        _ => "settle",
++    }
++}
++
+ /// Phase of one benchmark frame: settle, pan, zoom, then settle again.
+ fn bench_phase(index: usize, total: usize) -> &'static str {
+     match index * 4 / total.max(1) {
+@@ -1506,6 +1534,15 @@
+                     "hits": self.shape_cache.hits.get(),
+                     "misses": self.shape_cache.misses.get(),
+                 },
++                "clipCache": {
++                    "enabled": self.clip_cache.enabled,
++                    "check": self.clip_cache.check,
++                    "hits": self.clip_cache.hits.get(),
++                    "misses": self.clip_cache.misses.get(),
++                    "clears": self.clip_cache.clears.get(),
++                    "buildNs": self.clip_cache.build_ns.get(),
++                    "mismatches": self.clip_cache.mismatches.get(),
++                },
+                 "intervals": bench.intervals,
+             });
+             if let Ok(text) = serde_json::to_string_pretty(&report) {
+@@ -1522,7 +1559,10 @@
+             let dragging = self.drag.as_ref().is_some_and(|d| d.moved && matches!(d.mode, DragMode::Move { .. }));
+             self.window_bench.as_mut().unwrap().costs.push(FrameCosts {
+                 input_us: started.elapsed().as_micros(), dragging,
+-                revision: self.history.document().revision(), ..Default::default()
++                revision: self.history.document().revision(),
++                phase: clip_phase(index, total).to_owned(),
++                doc_nodes: self.history.document().nodes.len(),
++                ..Default::default()
+             });
+             window.request_animation_frame();
+             return;
+@@ -1543,6 +1583,10 @@
+ 
+     // Synthetic fixture only. The rectangle at column 13, row 5 exists at all three sizes.
+     fn replay_input(&mut self, index: usize, total: usize, window: &mut Window, cx: &mut Context<Self>) {
++        if std::env::var("VOO_BENCH_SCENARIO").is_ok() {
++            self.replay_clip(index, window, cx);
++            return;
++        }
+         let Some(stage) = self.stage_origin else { return };
+         let position = self.document_to_screen(536.0, 212.0, stage).origin;
+         let phase = input_phase(index, total);
+@@ -1573,7 +1617,53 @@
+             }
+             "after" if self.drag.is_some() => self.on_mouse_up(&gpui::MouseUpEvent {
+                 position, button: MouseButton::Left, click_count: 1, ..Default::default()
++            }, window, cx),
++            _ => {}
++        }
++    }
++
++    /// Drive the production drag, undo and redo handlers over a clipped
++    /// document so the ancestor clip cache sees the same revisions as the UI.
++    fn replay_clip(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
++        let Some(stage) = self.stage_origin else { return };
++        let local = index % 100;
++        let Some(root) = self.history.document().nodes.iter()
++            .find(|node| node.is_frame && node.parent_id.is_none())
++            .map(|node| (node.x, node.y, node.height)) else { return };
++        // Far enough from the frame edge to miss resize handles at fit zoom,
++        // and outside the nested content that starts 300 document pixels in.
++        let pick = self.document_to_screen(root.0 + 150.0, root.1 + root.2 / 2.0, stage).origin;
++        let direction = if local % 20 < 10 { 1.0 } else { -1.0 };
++        let alt = gpui::Modifiers { alt: true, ..Default::default() };
++        match local {
++            10 => self.on_mouse_down(&MouseDownEvent {
++                position: pick, button: MouseButton::Left, click_count: 1, ..Default::default()
++            }, window, cx),
++            11..=49 | 54..=92 => {
++                if let Some(drag) = &self.drag {
++                    self.on_mouse_move(&MouseMoveEvent {
++                        position: drag.last + point(px(12.0 * direction), px(8.0 * direction)),
++                        pressed_button: Some(MouseButton::Left),
++                        modifiers: if local >= 54 { alt } else { Default::default() },
++                        ..Default::default()
++                    }, window, cx);
++                }
++            }
++            50 | 93 => {
++                if let Some(drag) = &self.drag {
++                    self.on_mouse_up(&gpui::MouseUpEvent {
++                        position: drag.last, button: MouseButton::Left, click_count: 1,
++                        modifiers: if local == 93 { alt } else { Default::default() },
++                        ..Default::default()
++                    }, window, cx);
++                }
++            }
++            53 => self.on_mouse_down(&MouseDownEvent {
++                position: pick, button: MouseButton::Left, click_count: 1, modifiers: alt,
++                ..Default::default()
+             }, window, cx),
++            51 | 94 | 96 => self.undo(cx),
++            52 | 95 => self.redo(cx),
+             _ => {}
+         }
+     }
+@@ -3170,9 +3260,17 @@
+             bench.profile.paint_frames += 1;
+         }
+         let started = self.window_bench.as_ref().map(|_| std::time::Instant::now());
++        let clip_before = (self.clip_cache.hits.get(), self.clip_cache.misses.get(),
++            self.clip_cache.clears.get(), self.clip_cache.build_ns.get(),
++            self.clip_cache.mismatches.get());
+         self.paint_canvas(bounds, window, cx);
+         if let (Some(start), Some(cost)) = (started, self.window_bench.as_mut().and_then(|b| b.costs.last_mut())) {
+             cost.paint_us = start.elapsed().as_micros();
++            cost.clip_hits = self.clip_cache.hits.get() - clip_before.0;
++            cost.clip_misses = self.clip_cache.misses.get() - clip_before.1;
++            cost.clip_clears = self.clip_cache.clears.get() - clip_before.2;
++            cost.clip_build_ns = self.clip_cache.build_ns.get() - clip_before.3;
++            cost.clip_mismatches = self.clip_cache.mismatches.get() - clip_before.4;
+         }
+     }
+ 
+@@ -4483,20 +4581,7 @@
+                   zoom: f32, cache: &ClipCache, bounds_for: impl Fn(&Node) -> Bounds<Pixels>) -> Option<Bounds<Pixels>> {
+     // A root has no inherited clip. Siblings share the entire ancestor chain.
+     let parent_id = node.parent_id.as_deref()?;
+-    // The generation folds everything that moves the clip: content, viewport.
+-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+-    document.revision().hash(&mut hasher);
+-    f32::from(origin.origin.x).to_bits().hash(&mut hasher);
+-    f32::from(origin.origin.y).to_bits().hash(&mut hasher);
+-    f32::from(pan.x).to_bits().hash(&mut hasher);
+-    f32::from(pan.y).to_bits().hash(&mut hasher);
+-    zoom.to_bits().hash(&mut hasher);
+-    let generation = std::hash::Hasher::finish(&hasher);
+-    let mut key_hasher = std::collections::hash_map::DefaultHasher::new();
+-    parent_id.hash(&mut key_hasher);
+-    let key = std::hash::Hasher::finish(&key_hasher);
+-
+-    cache.get(key, generation, || {
++    let mut build = || {
+         let mut clip: Option<Bounds<Pixels>> = None;
+         let mut parent = node.parent_id.as_deref();
+         let mut visited = HashSet::new();
+@@ -4525,7 +4610,36 @@
+             parent = frame.parent_id.as_deref();
+         }
+         clip
+-    })
++    };
++    if !cache.enabled {
++        // Pre-#186 path: walk the chain for every node, no generation hashing.
++        cache.misses.set(cache.misses.get() + 1);
++        let started = std::time::Instant::now();
++        let clip = build();
++        cache.build_ns.set(cache.build_ns.get() + started.elapsed().as_nanos() as u64);
++        return clip;
++    }
++    // The generation folds everything that moves the clip: content, viewport.
++    let mut hasher = std::collections::hash_map::DefaultHasher::new();
++    document.revision().hash(&mut hasher);
++    f32::from(origin.origin.x).to_bits().hash(&mut hasher);
++    f32::from(origin.origin.y).to_bits().hash(&mut hasher);
++    f32::from(pan.x).to_bits().hash(&mut hasher);
++    f32::from(pan.y).to_bits().hash(&mut hasher);
++    zoom.to_bits().hash(&mut hasher);
++    let generation = std::hash::Hasher::finish(&hasher);
++    let mut key_hasher = std::collections::hash_map::DefaultHasher::new();
++    parent_id.hash(&mut key_hasher);
++    let key = std::hash::Hasher::finish(&key_hasher);
++
++    let clip = cache.get(key, generation, &mut build);
++    if cache.check {
++        let expected = build();
++        if expected != clip {
++            cache.mismatches.set(cache.mismatches.get() + 1);
++        }
++    }
++    clip
+ }
+ 
+ /// Decoded asset bitmaps keyed by asset id and content, shared process-wide
+@@ -6004,12 +6118,33 @@
+ 
+ /// Per-frame clip results keyed by node for one generation (content plus
+ /// viewport). A new generation drops everything, so stale clips never survive.
+-#[derive(Default)]
+ struct ClipCache {
+     entries: RefCell<HashMap<u64, Option<Bounds<Pixels>>>>,
+     generation: std::cell::Cell<u64>,
+     hits: std::cell::Cell<usize>,
+     misses: std::cell::Cell<usize>,
++    // Instrumentation only.
++    clears: std::cell::Cell<usize>,
++    build_ns: std::cell::Cell<u64>,
++    mismatches: std::cell::Cell<usize>,
++    enabled: bool,
++    check: bool,
++}
++
++impl Default for ClipCache {
++    fn default() -> Self {
++        Self {
++            entries: RefCell::new(HashMap::new()),
++            generation: std::cell::Cell::new(0),
++            hits: std::cell::Cell::new(0),
++            misses: std::cell::Cell::new(0),
++            clears: std::cell::Cell::new(0),
++            build_ns: std::cell::Cell::new(0),
++            mismatches: std::cell::Cell::new(0),
++            enabled: std::env::var("VOO_BENCH_CLIP_CACHE").map_or(true, |value| value != "off"),
++            check: std::env::var("VOO_BENCH_CLIP_CHECK").is_ok_and(|value| value == "1"),
++        }
++    }
+ }
+ 
+ impl ClipCache {
+@@ -6017,13 +6152,16 @@
+         if self.generation.get() != generation {
+             self.entries.borrow_mut().clear();
+             self.generation.set(generation);
++            self.clears.set(self.clears.get() + 1);
+         }
+         if let Some(cached) = self.entries.borrow().get(&key) {
+             self.hits.set(self.hits.get() + 1);
+             return *cached;
+         }
+         self.misses.set(self.misses.get() + 1);
++        let started = std::time::Instant::now();
+         let value = build();
++        self.build_ns.set(self.build_ns.get() + started.elapsed().as_nanos() as u64);
+         self.entries.borrow_mut().insert(key, value);
+         value
+     }
+--- a/native/gpui-editor/src/main.rs
++++ b/native/gpui-editor/src/main.rs
+@@ -351,6 +351,59 @@
+     document
+ }
+ 
++/// Instrumentation-only fixtures for the ancestor clip comparison. `count`
++/// counts painted content nodes. Every scenario has one root clipping frame
++/// with a 300px margin so the replay can press it without hitting handles or
++/// children.
++fn clip_bench_layout(kind: &str, count: usize) -> document::Document {
++    if kind == "unique-d1" {
++        // Every painted child has a unique parent frame and no frame shares a
++        // parent, so the cache can never reuse an ancestor chain.
++        let mut document = document::Document::new(3200.0, 3200.0);
++        let cols = (count as f32).sqrt().ceil() as usize;
++        for index in 0..count {
++            let x = 100.0 + (index % cols) as f32 * 24.0;
++            let y = 100.0 + (index / cols) as f32 * 24.0;
++            let frame = document.add(document::Node::frame(x, y, 20.0, 20.0));
++            let child = document::Node::rect(x + 4.0, y + 4.0, 8.0, 8.0);
++            document.add_to(child, &frame).unwrap();
++        }
++        return document;
++    }
++    let (parents, children, depth) = match kind {
++        "siblings-d1" => (1, count, 1),
++        "siblings-d5" => (1, count, 5),
++        "distinct-d1" => (count, 1, 1),
++        "distinct-d3" => (count, 1, 3),
++        "mixed-d3" => ((count / 50).max(1), 50, 3),
++        _ => (1, count, 1),
++    };
++    let mut document = document::Document::new(3200.0, 3200.0);
++    let root = document.add(document::Node::frame(100.0, 100.0, 3000.0, 3000.0));
++    let cell = if children > 1 { (children as f32).sqrt().ceil() * 8.0 + 24.0 } else { 24.0 };
++    let cols = if parents == 1 { 1 } else { (parents as f32).sqrt().ceil() as usize };
++    for parent_index in 0..parents {
++        let x = 400.0 + (parent_index % cols) as f32 * cell;
++        let y = 400.0 + (parent_index / cols) as f32 * cell;
++        let mut frame = document.add_to(document::Node::frame(x, y, cell - 4.0, cell - 4.0), &root).unwrap();
++        for level in 1..depth {
++            let inset = 3.0 * level as f32;
++            frame = document.add_to(document::Node::frame(
++                x + inset, y + inset, (cell - 4.0 - 2.0 * inset).max(4.0), (cell - 4.0 - 2.0 * inset).max(4.0)), &frame).unwrap();
++        }
++        for child in 0..children {
++            let column = child % 71;
++            let row = child / 71;
++            let node = document::Node::rect(
++                x + 4.0 + column as f32 * 8.0,
++                y + 4.0 + row as f32 * 8.0,
++                4.0, 4.0);
++            document.add_to(node, &frame).unwrap();
++        }
++    }
++    document
++}
++
+ fn median(mut values: Vec<f64>) -> f64 {
+     values.sort_by(f64::total_cmp);
+     if values.is_empty() { return 0.0; }
+@@ -1164,9 +1217,11 @@
+                     _ => { eprintln!("nodes count must be a positive number"); return ExitCode::FAILURE; }
+                 };
+                 let path = std::env::temp_dir().join(format!("voo-bench-window-{}.voo", std::process::id()));
+-                let project = voo::Project { path: path.clone(),
+-                    document: synthetic_layout(count, true, args.get(6).is_some_and(|arg| arg == "--unique")),
+-                    assets: Vec::new() };
++                let document = match std::env::var("VOO_BENCH_SCENARIO").ok().as_deref() {
++                    Some(kind) => clip_bench_layout(kind, count),
++                    None => synthetic_layout(count, true, args.get(6).is_some_and(|arg| arg == "--unique")),
++                };
++                let project = voo::Project { path: path.clone(), document, assets: Vec::new() };
+                 if let Err(error) = project.save() { eprintln!("{error}"); return ExitCode::FAILURE; }
+                 path
+             }
