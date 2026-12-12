@@ -2007,7 +2007,15 @@ impl EditorView {
             }
         }
         let (x, y) = self.screen_to_document(event.position, origin);
-        let hit = self.history.document().hit_test(x, y).map(|node| node.id.clone());
+        let deep_select = event.modifiers.platform || event.modifiers.control;
+        // Alt+Cmd/Ctrl cycles the stack of layers under the pointer instead of
+        // always taking the topmost one.
+        let hit = if deep_select && event.modifiers.alt {
+            let stack = self.history.document().hit_stack(x, y);
+            cycle_hit_stack(&stack, &self.selected)
+        } else {
+            self.history.document().hit_test(x, y).map(|node| node.id.clone())
+        };
         let additive = event.modifiers.shift;
         let empty_press = hit.is_none();
         if event.click_count == 2 {
@@ -2036,8 +2044,9 @@ impl EditorView {
         } else if additive || self.selected.is_empty() {
             None
         } else {
-            // Option-drag leaves the original in place and moves a copy.
-            if event.modifiers.alt {
+            // Option-drag leaves the original in place and moves a copy; with
+            // deep select Alt is cycling the hit stack instead.
+            if event.modifiers.alt && !deep_select {
                 self.duplicate_selected(cx);
             }
             Some(Drag {
@@ -6181,6 +6190,16 @@ fn marquee_bounds(start: Point<Pixels>, end: Point<Pixels>) -> Bounds<Pixels> {
     Bounds::new(point(px(x), px(y)), size(px(width), px(height)))
 }
 
+/// Next layer in an Alt+deep-click hit stack: the one below the current
+/// selection, wrapping to the top. With nothing selected (or a selection
+/// outside the stack) it starts at the topmost layer, as in the web editor.
+fn cycle_hit_stack(stack: &[String], selected: &[String]) -> Option<String> {
+    if stack.is_empty() { return None; }
+    let index = stack.iter().position(|id| selected.iter().any(|layer| layer == id));
+    let next = (index.map_or(0, |index| index + 1)) % stack.len();
+    Some(stack[next].clone())
+}
+
 /// New selection after a canvas click. A plain click on an already selected
 /// layer keeps the whole selection so the following drag moves it; Shift
 /// toggles one layer; an empty press clears unless it is additive.
@@ -9170,6 +9189,18 @@ mod tests {
         assert_eq!(selected, vec!["c".to_string()]);
         click_selection(&mut selected, None, false);
         assert!(selected.is_empty());
+    }
+
+    #[test]
+    fn alt_deep_click_cycles_through_the_hit_stack() {
+        let stack = vec!["top".to_string(), "middle".to_string(), "bottom".to_string()];
+        assert_eq!(cycle_hit_stack(&stack, &[]), Some("top".to_string()));
+        assert_eq!(cycle_hit_stack(&stack, &["top".to_string()]), Some("middle".to_string()));
+        assert_eq!(cycle_hit_stack(&stack, &["middle".to_string()]), Some("bottom".to_string()));
+        assert_eq!(cycle_hit_stack(&stack, &["bottom".to_string()]), Some("top".to_string()));
+        // A selection outside the stack starts at the top again.
+        assert_eq!(cycle_hit_stack(&stack, &["elsewhere".to_string()]), Some("top".to_string()));
+        assert_eq!(cycle_hit_stack(&[], &[]), None);
     }
 
     #[test]
