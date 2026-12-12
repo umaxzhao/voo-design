@@ -5,7 +5,10 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('../../../src/shared/settings.js', () => ({ getSetting: key => mocks.settings.get(key) }));
 vi.mock('../../../src/canvas/agent/image_generation.js', () => ({ runImageJob: (...args) => mocks.runImageJob(...args) }));
-vi.mock('../../../src/canvas/agent/canvas_tools.js', () => ({ AGENT_DEFAULTS: { maxSteps: 16 } }));
+vi.mock('../../../src/canvas/agent/canvas_tools.js', () => ({
+  AGENT_DEFAULTS: { maxSteps: 16 },
+  resolveToolEditor: () => globalThis.window?.__vooEditor ?? null,
+}));
 vi.mock('../../../src/canvas/agent/html_pipeline/render_html.js', () => ({
   HtmlRenderer: class { async render(html) { return html; } dispose() {} },
 }));

@@ -192,6 +192,6 @@ describe("compact rail layout (tablet band)", () => {
     expect(css).toContain('[data-testid="editor-layers-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within)');
     expect(css).toContain('[data-testid="editor-properties-panel"]:not([data-rail-static="true"]):is(:hover, :focus-within)');
     expect(css).toContain("width: 16rem");
-    expect(css).toContain("border-radius: 0.875rem");
+    expect(css).toContain("border-radius: 12px");
   });
 });
