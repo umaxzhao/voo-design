@@ -95,6 +95,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  line-height: 1;
   font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.025em;
@@ -106,6 +107,10 @@
   color: #ffffff;
   display: inline-block;
   flex: none;
+}
+.nav__logo span {
+  display: block;
+  line-height: 1;
 }
 .nav__bar {
   display: flex;
@@ -158,31 +163,35 @@
   outline: 2px solid rgba(255, 255, 255, 0.45);
   outline-offset: 4px;
 }
+.btn--editor:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.45);
+  outline-offset: 4px;
+}
 
 /* Primary & Secondary Pills (flat surface fills, no border strokes) */
-.btn--primary {
+.btn--editor {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: #ffffff;
-  color: #000000;
+  background: #171717;
+  color: #ffffff;
   border: 0;
   font-size: var(--text-body);
   font-weight: 500;
   transition: background-color 180ms var(--ease-out), transform 180ms var(--ease-out);
 }
-.btn--primary::after {
+.btn--editor::after {
   content: none !important;
   display: none !important;
 }
-.btn--primary svg {
+.btn--editor svg {
   width: 16px;
   height: 16px;
   flex: none;
   display: block;
 }
-.btn--primary:hover {
-  background: #e6e6e6;
+.btn--editor:hover {
+  background: #242424;
 }
 .desktop-link {
   display: inline-flex;
@@ -192,8 +201,8 @@
   padding: 0 20px;
   border-radius: 999px;
   border: 0;
-  background: #171717;
-  color: var(--p-ink);
+  background: #ffffff;
+  color: #000000;
   font-size: var(--text-body);
   font-weight: 400;
   text-decoration: none;
@@ -206,25 +215,47 @@
   display: block;
 }
 .desktop-link:hover {
-  background: #242424;
+  background: #e6e6e6;
 }
 
 /* Hero message and product gallery */
 .hero--architect {
   --h: 1;
   --hm: 1;
+  position: relative;
+  isolation: isolate;
   height: auto !important;
   min-height: 100svh;
   background-color: #000000;
+  background-image:
+    radial-gradient(ellipse 48% 44% at 18% 16%, rgba(49, 112, 77, 0.3), transparent 100%),
+    radial-gradient(ellipse 48% 44% at 82% 14%, rgba(101, 62, 137, 0.28), transparent 100%),
+    linear-gradient(180deg, #09090b 0%, #030304 58%, #000000 100%);
   overflow-x: clip;
-  padding-top: calc(var(--nav) + clamp(44px, 4vw, 64px));
-  padding-bottom: 84px;
+  padding-top: calc(var(--nav) + clamp(64px, 5vw, 88px));
+  padding-bottom: 100px;
+}
+.hero--architect::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0 0 8%;
+  pointer-events: none;
+  opacity: 0.22;
+  background-image: radial-gradient(circle, rgba(178, 255, 214, 0.65) 0.8px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.82) 42%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.82) 42%, transparent 100%);
+}
+.hero--architect > .wrap {
+  position: relative;
+  z-index: 1;
 }
 .hero--architect > .wrap > .hero-text {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 36px;
+  gap: 44px;
   height: auto;
 }
 .hero-masthead {
@@ -232,7 +263,7 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 18px;
+  gap: 22px;
   max-width: 1120px;
   flex: none;
 }
@@ -243,7 +274,11 @@
   letter-spacing: var(--display-tracking-xl);
   font-family: var(--font-display);
   font-weight: 700;
-  color: var(--p-ink);
+  color: #b2ffd6;
+  background-image: linear-gradient(108deg, #b2ffd6 8%, #d9fbe8 38%, #dfc4ff 72%, #b984ff 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
   text-wrap: balance;
 }
 .hero-masthead p {
@@ -260,12 +295,12 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  margin-top: 8px;
+  margin-top: 12px;
 }
 
 /* One-click CLI install command bar (flat surface, no border stroke) */
 .cli-wrap {
-  margin: 36px auto 0;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -564,11 +599,13 @@ footer.closing.architect-screen-2 > .wrap {
 .squad-note__head h3 {
   margin: 0;
 }
-.squad-note__icon {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  color: var(--voo-mint);
+.squad-note__art {
+  display: block;
+  width: 80px;
+  height: 60px;
+  margin: 0 0 14px;
+  overflow: visible;
+  color: #b2ffd6;
 }
 .squad-note p {
   margin: 0;
@@ -659,17 +696,17 @@ footer.closing.architect-screen-2 > .wrap {
   .hero--architect {
     height: auto !important;
     min-height: 0 !important;
-    padding-top: calc(var(--nav) + 40px);
-    padding-bottom: 48px;
+    padding-top: calc(var(--nav) + 48px);
+    padding-bottom: 56px;
   }
   .hero--architect > .wrap > .hero-text {
     height: auto;
-    gap: 28px;
+    gap: 32px;
   }
   .hero-masthead {
     align-items: center;
     text-align: center;
-    gap: 14px;
+    gap: 17px;
     width: 100%;
   }
   .hero-masthead h1 {
@@ -698,6 +735,16 @@ footer.closing.architect-screen-2 > .wrap {
     font-size: 14px;
     justify-content: center;
     white-space: nowrap;
+  }
+  .hero-actions .desktop-link {
+    gap: 6px;
+    padding-inline: 8px;
+    font-size: 11.5px;
+    letter-spacing: -0.02em;
+  }
+  .hero-actions .desktop-link svg {
+    width: 14px;
+    height: 14px;
   }
   .cli-wrap {
     margin-top: 12px;
@@ -818,6 +865,11 @@ footer.closing.architect-screen-2 > .wrap {
     background: #0e0e0e;
     text-align: left;
   }
+  .squad-note__art {
+    width: 76px;
+    height: 56px;
+    margin-bottom: 10px;
+  }
   .squad-note h3 {
     margin: 0 0 6px;
     font-size: 15px;
@@ -896,8 +948,19 @@ footer.closing.architect-screen-2 > .wrap {
           <h1 id="hero-h" data-i18n="heroTitle">AI-powered design. Ready to edit.</h1>
           <p data-i18n="heroLead">Describe an idea. VOO’s Design Bots turn it into an editable poster or interface on the canvas, so you can refine every layer.</p>
           <div class="hero-actions">
-            <a class="btn btn--primary" href="https://voo.run/editor/"><span data-i18n="ctaPrimary">Start designing</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
             <a class="desktop-link" data-download-cta href="/downloads/">Download the app</a>
+            <a class="btn btn--editor" href="https://voo.run/editor/"><span data-i18n="ctaPrimary">Start designing</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          </div>
+          <div class="cli-wrap">
+            <div class="cli-bar" role="group" aria-label="Install VOO from the command line" data-label-en="Install VOO from the command line" data-label-zh="通过命令行安装 VOO">
+              <span class="cli-bar__prompt" aria-hidden="true">$</span>
+              <code class="cli-bar__code" id="cli-cmd">npx -y voo-create install</code>
+              <button type="button" class="cli-bar__copy" id="cli-copy-btn" aria-label="Copy install command" data-label-en="Copy install command" data-label-zh="复制安装命令">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <span id="cli-copy-label">Copy</span>
+              </button>
+            </div>
+            <p class="cli-note" data-i18n="cliNote">Connect VOO to Claude Code, Codex or Antigravity to create designs in your AI workflow.</p>
           </div>
         </div>
 
@@ -931,37 +994,47 @@ footer.closing.architect-screen-2 > .wrap {
 
       <div class="squad-notes" id="capabilities">
         <div class="squad-note">
+          <svg class="squad-note__art" viewBox="0 0 96 72" fill="none" aria-hidden="true" focusable="false">
+            <rect x="7" y="8" width="62" height="48" rx="7" fill="#171717" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M15 18h46M15 24h26" stroke="#6d6d6d" stroke-width="2" stroke-linecap="round"/>
+            <rect x="17" y="31" width="39" height="17" rx="3" stroke="#80e8b3" stroke-width="1.5" stroke-dasharray="3 3"/>
+            <path d="m73 20 5 10 10 5-10 5-5 10-5-10-10-5 10-5 5-10Z" fill="#a855f7" stroke="#d9adff" stroke-width="1.5"/>
+            <circle cx="17" cy="31" r="2.5" fill="#b2ffd6"/><circle cx="56" cy="48" r="2.5" fill="#b2ffd6"/>
+          </svg>
           <div class="squad-note__head">
-            <svg class="squad-note__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path d="m8 16 8-8"/></svg>
             <h3 data-i18n="fact1Title">Guide AI edits, section by section</h3>
           </div>
           <p data-i18n="fact1Desc">Select a section and tell a Design Bot what to change. The rest of your design stays untouched.</p>
         </div>
         <div class="squad-note">
+          <svg class="squad-note__art" viewBox="0 0 96 72" fill="none" aria-hidden="true" focusable="false">
+            <rect x="23" y="8" width="50" height="56" rx="9" fill="#171717" stroke="currentColor" stroke-width="1.5"/>
+            <rect x="32" y="18" width="32" height="32" rx="6" fill="#242424" stroke="#80e8b3" stroke-width="1.5"/>
+            <path d="m48 24 3.5 8.5L60 36l-8.5 3.5L48 48l-3.5-8.5L36 36l8.5-3.5L48 24Z" fill="#b2ffd6"/>
+            <path d="M40 57h16" stroke="#7b7b7b" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="75" cy="17" r="7" fill="#a855f7"/><path d="M75 13v8m-4-4h8" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+            <path d="M15 22v28m-4-24 4-4 4 4m-8 20 4 4 4-4" stroke="#ff765e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
           <div class="squad-note__head">
-            <svg class="squad-note__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/><path d="M10 10h4v4h-4z"/></svg>
             <h3 data-i18n="fact2Title">Run AI on your device</h3>
           </div>
           <p data-i18n="fact2Desc">Generate images with Flux and remove backgrounds with RMBG on your device.</p>
         </div>
         <div class="squad-note">
+          <svg class="squad-note__art" viewBox="0 0 96 72" fill="none" aria-hidden="true" focusable="false">
+            <path d="M18 17a6 6 0 0 1 6-6h30l12 12v34a6 6 0 0 1-6 6H24a6 6 0 0 1-6-6V17Z" fill="#171717" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M54 11v12h12" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+            <rect x="28" y="31" width="27" height="5" rx="2.5" fill="#80e8b3"/>
+            <rect x="28" y="41" width="20" height="4" rx="2" fill="#686868"/><rect x="28" y="49" width="24" height="4" rx="2" fill="#686868"/>
+            <circle cx="72" cy="48" r="15" fill="#242424" stroke="#a855f7" stroke-width="1.5"/>
+            <path d="M67 47v-3a5 5 0 0 1 10 0v3m-11 0h12v9H66v-9Z" stroke="#b2ffd6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="72" cy="51" r="1.5" fill="#b2ffd6"/>
+          </svg>
           <div class="squad-note__head">
-            <svg class="squad-note__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v6h6M9 15l2 2 4-4"/></svg>
             <h3 data-i18n="fact3Title">Your designs stay yours</h3>
           </div>
           <p data-i18n="fact3Desc">Save locally as .voo and keep editing in the browser or desktop app on Mac, Windows or Linux.</p>
         </div>
-      </div>
-      <div class="cli-wrap">
-        <div class="cli-bar" role="group" aria-label="Connect AI design assistants" data-label-en="Connect AI design assistants" data-label-zh="连接 AI 设计助手">
-          <span class="cli-bar__prompt" aria-hidden="true">$</span>
-          <code class="cli-bar__code" id="cli-cmd">npx -y voo-create install</code>
-          <button type="button" class="cli-bar__copy" id="cli-copy-btn" aria-label="Copy install command" data-label-en="Copy install command" data-label-zh="复制安装命令">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-            <span id="cli-copy-label">Copy</span>
-          </button>
-        </div>
-        <p class="cli-note" data-i18n="cliNote">Connect VOO to Claude Code, Codex or Antigravity to create designs in your AI workflow.</p>
       </div>
     </div>
 
