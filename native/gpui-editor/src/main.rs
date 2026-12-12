@@ -1119,10 +1119,15 @@ fn main() -> ExitCode {
     }
     if args.get(1).map(String::as_str) == Some("--bench-window") {
         let (Some(input), Some(output)) = (args.get(2), args.get(3)) else {
-            eprintln!("usage: voo-gpui-editor --bench-window <input.voo|nodes:N> <output.json> [frames]");
+            eprintln!("usage: voo-gpui-editor --bench-window <input.voo|nodes:N> <output.json> [frames] [--input (nodes only)]");
             return ExitCode::FAILURE;
         };
         let frames = args.get(4).and_then(|value| value.parse::<usize>().ok()).unwrap_or(180);
+        let replay = args.get(5).is_some_and(|arg| arg == "--input");
+        if replay && (!input.starts_with("nodes:") || frames < 10) {
+            eprintln!("--input requires nodes:N and at least 10 frames");
+            return ExitCode::FAILURE;
+        }
         let path = match input.strip_prefix("nodes:") {
             Some(count) => {
                 let count: usize = match count.parse() {
@@ -1137,6 +1142,7 @@ fn main() -> ExitCode {
             }
             None => PathBuf::from(input),
         };
+        let temporary = input.starts_with("nodes:").then(|| path.clone());
         let output = PathBuf::from(output);
         let app_started = std::time::Instant::now();
         Application::new().run(move |cx: &mut App| {
@@ -1144,6 +1150,7 @@ fn main() -> ExitCode {
             cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    focus: !replay,
                     titlebar: Some(TitlebarOptions {
                         title: Some("VOO GPUI frame benchmark".into()),
                         ..Default::default()
@@ -1153,7 +1160,7 @@ fn main() -> ExitCode {
                 move |window, cx| {
                     let view = cx.new(|cx| {
                         let mut view = EditorView::new(cx, Some(path.clone()));
-                        view.start_window_bench(output.clone(), frames, app_started);
+                        view.start_window_bench(output.clone(), frames, app_started, replay);
                         view
                     });
                     window.focus(&view.read(cx).focus_handle());
@@ -1161,8 +1168,12 @@ fn main() -> ExitCode {
                 },
             )
             .expect("create native editor window");
-            cx.activate(true);
+            if !replay { cx.activate(true); }
         });
+        if let Some(path) = temporary {
+            voo::clear_draft(&path);
+            let _ = std::fs::remove_file(path);
+        }
         return ExitCode::SUCCESS;
     }
     let path = std::env::args_os().nth(1).map(PathBuf::from);

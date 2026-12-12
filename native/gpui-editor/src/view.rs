@@ -172,10 +172,11 @@ struct PaintProfile {
     frames: u64,
     text_ns: u64,
     path_ns: u64,
+    ellipse_ns: u64,
     shape_ns: u64,
     image_ns: u64,
     other_ns: u64,
-    /// Whole per-node iteration, including bounds and clip lookup.
+    /// Node paint including clip lookup.
     loop_ns: u64,
     /// Painted frames, for the per-frame averages.
     paint_frames: u64,
@@ -183,6 +184,7 @@ struct PaintProfile {
 
 impl PaintProfile {
     fn record(&mut self, kind: &str, nanos: u64) {
+        if kind == "ellipse" { self.ellipse_ns += nanos; }
         self.frames += 1;
         match kind {
             "text" => self.text_ns += nanos,
@@ -203,6 +205,7 @@ impl PaintProfile {
             "textMsPerFrame": ms(self.text_ns) / frames as f64,
             "pathMs": ms(self.path_ns),
             "pathMsPerFrame": ms(self.path_ns) / frames as f64,
+            "ellipseMsPerFrame": ms(self.ellipse_ns) / frames as f64,
             "shapeMs": ms(self.shape_ns),
             "shapeMsPerFrame": ms(self.shape_ns) / frames as f64,
             "imageMs": ms(self.image_ns),
@@ -215,9 +218,20 @@ impl PaintProfile {
     }
 }
 
-/// Real-window frame timing: the first third settles, then the camera pans
-/// and zooms. Intervals are draw-callback gaps, not presented GPU frames.
+/// Per-render work for the synthetic input replay. Paint includes culling.
+#[derive(Default, serde::Serialize)]
+struct FrameCosts {
+    input_us: u128,
+    paint_us: u128,
+    cull_us: u128,
+    culled: usize,
+    dragging: bool,
+    revision: u64,
+}
+
 struct WindowBench {
+    replay: bool,
+    costs: Vec<FrameCosts>,
     output: PathBuf,
     total: usize,
     last: std::time::Instant,
@@ -231,6 +245,10 @@ struct WindowBench {
     last_stretch: std::cell::Cell<f32>,
     /// Completed background raster redraws: (frame, scale, tiles, milliseconds).
     raster_renders: std::cell::RefCell<Vec<(usize, f32, usize, f64)>>,
+}
+
+fn input_phase(index: usize, total: usize) -> &'static str {
+    ["settle", "pan", "zoom", "drag", "after"][(index * 5 / total.max(1)).min(4)]
 }
 
 /// Phase of one benchmark frame: settle, pan, zoom, then settle again.
@@ -1427,9 +1445,10 @@ impl EditorView {
     /// Start the windowed frame benchmark; render() drives it and writes the
     /// JSON report to `output` when done. `started` is the app launch instant,
     /// so the first frame includes window creation.
-    pub fn start_window_bench(&mut self, output: PathBuf, frames: usize, started: std::time::Instant) {
+    pub fn start_window_bench(&mut self, output: PathBuf, frames: usize, started: std::time::Instant, replay: bool) {
         let now = std::time::Instant::now();
         self.window_bench = Some(WindowBench {
+            replay, costs: Vec::new(),
             output, total: frames.max(3), last: now, started,
             first_frame_ms: None, intervals: Vec::new(), profile: PaintProfile::default(),
             max_stretch: std::cell::Cell::new(1.0), last_stretch: std::cell::Cell::new(1.0),
@@ -1446,7 +1465,8 @@ impl EditorView {
             if bench.first_frame_ms.is_none() {
                 bench.first_frame_ms = Some(now.duration_since(bench.started).as_secs_f64() * 1000.0);
             }
-            let phase = bench_phase(bench.intervals.len(), bench.total);
+            let phase = if bench.replay { input_phase } else { bench_phase };
+            let phase = phase(bench.intervals.len(), bench.total);
             bench.intervals.push((phase.to_owned(), interval));
             bench.intervals.len() >= bench.total
         };
@@ -1460,6 +1480,10 @@ impl EditorView {
                 "settle": bench_summary(&bench.intervals, "settle"),
                 "pan": bench_summary(&bench.intervals, "pan"),
                 "zoom": bench_summary(&bench.intervals, "zoom"),
+                "drag": bench_summary(&bench.intervals, "drag"),
+                "costs": bench.costs,
+                "scale": window.scale_factor(),
+                "stage": self.stage_origin.map(|b| [f32::from(b.size.width), f32::from(b.size.height)]),
                 "after": bench_summary(&bench.intervals, "after"),
                 "rasterMaxStretch": bench.max_stretch.get(),
                 "rasterLastStretch": bench.last_stretch.get(),
@@ -1481,6 +1505,17 @@ impl EditorView {
         }
         let index = self.window_bench.as_ref().map(|bench| bench.intervals.len()).unwrap_or(0);
         let total = self.window_bench.as_ref().map(|bench| bench.total).unwrap_or(0);
+        if self.window_bench.as_ref().is_some_and(|b| b.replay) {
+            let started = std::time::Instant::now();
+            self.replay_input(index, total, window, cx);
+            let dragging = self.drag.as_ref().is_some_and(|d| matches!(d.mode, DragMode::Move));
+            self.window_bench.as_mut().unwrap().costs.push(FrameCosts {
+                input_us: started.elapsed().as_micros(), dragging,
+                revision: self.history.document().revision(), ..Default::default()
+            });
+            window.request_animation_frame();
+            return;
+        }
         match bench_phase(index, total) {
             "pan" => self.pan = point(self.pan.x + px(6.0), self.pan.y + px(2.0)),
             "zoom" => if let Some(origin) = self.stage_origin {
@@ -1493,6 +1528,43 @@ impl EditorView {
             _ => {}
         }
         window.request_animation_frame();
+    }
+
+    // Synthetic fixture only. The rectangle at column 13, row 5 exists at all three sizes.
+    fn replay_input(&mut self, index: usize, total: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(stage) = self.stage_origin else { return };
+        let position = self.document_to_screen(536.0, 212.0, stage).origin;
+        let phase = input_phase(index, total);
+        let direction = if index % 20 < 10 { 1.0 } else { -1.0 };
+        match phase {
+            "pan" | "zoom" => {
+                let zoom = phase == "zoom";
+                let delta = if zoom { point(px(0.0), px(3.0)) }
+                    else { point(px(6.0 * direction), px(2.0 * direction)) };
+                self.on_scroll_wheel(&ScrollWheelEvent {
+                    position, delta: gpui::ScrollDelta::Pixels(delta),
+                    modifiers: gpui::Modifiers { control: zoom, ..Default::default() },
+                    ..Default::default()
+                }, window, cx);
+            }
+            "drag" => {
+                if input_phase(index - 1, total) != phase {
+                    self.on_mouse_down(&MouseDownEvent {
+                        position, button: MouseButton::Left, click_count: 1, ..Default::default()
+                    }, window, cx);
+                }
+                if let Some(drag) = &self.drag {
+                    self.on_mouse_move(&MouseMoveEvent {
+                        position: drag.last + point(px(12.0 * direction), px(8.0 * direction)),
+                        pressed_button: Some(MouseButton::Left), ..Default::default()
+                    }, window, cx);
+                }
+            }
+            "after" if self.drag.is_some() => self.on_mouse_up(&gpui::MouseUpEvent {
+                position, button: MouseButton::Left, click_count: 1, ..Default::default()
+            }, window, cx),
+            _ => {}
+        }
     }
 
     fn run_menu_action(&mut self, action: MenuAction, cx: &mut Context<Self>) {
@@ -3089,6 +3161,14 @@ impl EditorView {
         if let Some(bench) = self.window_bench.as_mut() {
             bench.profile.paint_frames += 1;
         }
+        let started = self.window_bench.as_ref().map(|_| std::time::Instant::now());
+        self.paint_canvas(bounds, window, cx);
+        if let (Some(start), Some(cost)) = (started, self.window_bench.as_mut().and_then(|b| b.costs.last_mut())) {
+            cost.paint_us = start.elapsed().as_micros();
+        }
+    }
+
+    fn paint_canvas(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
         self.maybe_autosave();
         if self.needs_text_measure {
             self.measure_text_nodes(window);
@@ -3123,7 +3203,12 @@ impl EditorView {
             point(px(-f32::from(self.pan.x) / self.zoom), px(-f32::from(self.pan.y) / self.zoom)),
             size(px(f32::from(bounds.size.width) / self.zoom), px(f32::from(bounds.size.height) / self.zoom)),
         );
+        let cull_start = self.window_bench.as_ref().map(|_| std::time::Instant::now());
         let culled = culled_nodes(paint_document, viewport, node_paint_margin);
+        if let (Some(start), Some(cost)) = (cull_start, self.window_bench.as_mut().and_then(|b| b.costs.last_mut())) {
+            cost.cull_us = start.elapsed().as_micros();
+            cost.culled = culled.len();
+        }
         // Paint the page under the compositing overlay too: the Core Animation
         // tree commits on its own schedule, so a GPUI frame that arrives first
         // should show the page colour instead of a dark flash while zooming.
@@ -3200,9 +3285,9 @@ impl EditorView {
             if node.kind == "group" && !node.is_frame { continue; }
             let node_bounds = self.node_bounds(node, bounds);
             if node_bounds.size.width <= px(0.0) || node_bounds.size.height <= px(0.0) { continue; }
+            let loop_started = self.window_bench.is_some().then(std::time::Instant::now);
             let clip = clip_bounds(node, paint_document, bounds, self);
             let paint_started = self.window_bench.is_some().then(std::time::Instant::now);
-            let loop_started = paint_started;
             match node.kind.as_str() {
                 "text" => {
                     let paint = |window: &mut Window, cx: &mut App| self.paint_text(node, node_bounds, window, cx);
