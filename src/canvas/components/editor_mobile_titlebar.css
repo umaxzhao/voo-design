@@ -27,7 +27,7 @@
 
   .app-title-bar .app-title-brand-row > button > span {
     display: inline;
-    font-size: 0.7rem;
+    font-size: 11px;
     color: #000;
   }
 

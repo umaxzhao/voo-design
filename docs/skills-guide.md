@@ -14,7 +14,8 @@ dictionary, this page is the long form.
   immediately and survives a restart.
 - Custom rows also offer **Edit** (name, description, instructions) and **Remove**.
   Remove asks for a second click (`agent.mcp.remove`) and can be cancelled with
-  `Escape` or the cancel button.
+  `Escape` or the cancel button. After a removal the notice offers **Undo**
+  (`agent.skills.undoRemove`) for a few seconds; the row returns to its old position.
 - If a write fails (`agent.skills.storageFailed`) the row rolls back to its stored
   value and the error line offers **Retry** (`agent.skills.retry`).
 
@@ -56,7 +57,9 @@ dictionary, this page is the long form.
 - After a successful import the new row is scrolled into view and highlighted.
 - **Export .md** (`agent.skills.export`) writes the skill back as a SKILL.md with the
   current `version:`. File names are sanitised and disambiguated when two skills share
-  a name; the export is confirmed next to the buttons (`agent.skills.exported`).
+  a name, and a numbered name never shadows another skill's own file name (`Same`
+  next to `same-1` exports as `same-2.md`); the export is confirmed next to the
+  buttons (`agent.skills.exported`).
 - Older files are migrated on import. A file with an unreadable or newer version is
   still imported, with a notice (`agent.skills.versionUnknown` / `versionFuture`);
   a file that cannot be migrated is rejected (`agent.skills.migrateFailed`).
@@ -78,5 +81,5 @@ dictionary, this page is the long form.
 
 - No pinyin or fuzzy search, no drag-to-reorder or pinning.
 - Long lists render 100 rows per page with a **Show more** button.
-- The house skill context is 11,810 B, above the 9-10 KiB target; see
-  `voo-design-skill-reference.md` for the evidence.
+- The house skill context is 10,165 B, inside the 9-10 KiB target; see
+  `voo-design-skill-reference.md` for the budget and the trim evidence.
