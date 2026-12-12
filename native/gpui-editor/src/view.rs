@@ -1516,7 +1516,7 @@ impl EditorView {
         if self.window_bench.as_ref().is_some_and(|b| b.replay) {
             let started = std::time::Instant::now();
             self.replay_input(index, total, window, cx);
-            let dragging = self.drag.as_ref().is_some_and(|d| matches!(d.mode, DragMode::Move));
+            let dragging = self.drag.as_ref().is_some_and(|d| d.moved && matches!(d.mode, DragMode::Move { .. }));
             self.window_bench.as_mut().unwrap().costs.push(FrameCosts {
                 input_us: started.elapsed().as_micros(), dragging,
                 revision: self.history.document().revision(), ..Default::default()
