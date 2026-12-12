@@ -339,9 +339,14 @@ function scanCss(source, { generated = false } = {}) {
     const at = m.index + rawProp.length;
     const prelude = inConditionPrelude(css, m.index);
 
+    // A prelude declaration is a capability test, not an applied style: the
+    // `(font: 13px sans-serif)` of `@supports` asks whether the shorthand
+    // parses, it does not set a 13px font. Only the colour checks used to
+    // honour that, so the same condition was reported as a real declaration.
+
     // The generated Tailwind sheet ships Tailwind's own radius ladder, not
     // VOO's (its `rounded` is 0.25rem), so it is not judged here.
-    if (!generated && (prop === "border-radius" || prop.startsWith("border-") && prop.endsWith("-radius"))) {
+    if (!generated && !prelude && (prop === "border-radius" || prop.startsWith("border-") && prop.endsWith("-radius"))) {
       for (const token of value.split(/\s+/)) {
         const normalized = token.toLowerCase();
         if (CAPSULE.has(normalized)) continue;
@@ -358,7 +363,7 @@ function scanCss(source, { generated = false } = {}) {
 
     // The generated Tailwind sheet ships Tailwind's own type scale, not
     // VOO's (`text-sm` there is 0.875rem), so it is not judged here.
-    if (!generated && prop === "font-size") {
+    if (!generated && !prelude && prop === "font-size") {
       const size = fontSizeToken(value);
       if (size && !T.TYPE_SCALE.includes(size.px)) {
         const near = T.TYPE_SCALE.reduce((a, b) =>
@@ -369,7 +374,7 @@ function scanCss(source, { generated = false } = {}) {
     }
 
     // The shorthand sets the same property: judge the size it carries too.
-    if (!generated && prop === "font") {
+    if (!generated && !prelude && prop === "font") {
       const size = fontShorthandSize(value);
       if (size && !T.TYPE_SCALE.includes(size.px)) {
         const near = T.TYPE_SCALE.reduce((a, b) =>
@@ -379,12 +384,12 @@ function scanCss(source, { generated = false } = {}) {
       }
     }
 
-    if (prop === "box-shadow" && /\binset\b/.test(value)) {
+    if (!prelude && prop === "box-shadow" && /\binset\b/.test(value)) {
       push(at, "flat",
         "`box-shadow: … inset` is skeuomorphic — use a darker fill instead (Design.md §1).");
     }
 
-    if (prop === "accent-color") {
+    if (!prelude && prop === "accent-color") {
       push(at, "flat",
         "`accent-color` renders platform-specific skeuomorphic controls — use `.flat-range` / `.flat-check` (Design.md §5).");
     }
@@ -454,7 +459,7 @@ function scanCss(source, { generated = false } = {}) {
       }
     }
 
-    if (T.EMOJI.test(value) && prop === "content") {
+    if (!prelude && T.EMOJI.test(value) && prop === "content") {
       push(at, "emoji",
         "Emoji in CSS `content`. VOO uses no emoji as icons or decoration (Design.md §1).");
     }
