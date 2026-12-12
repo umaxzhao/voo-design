@@ -4,6 +4,7 @@ import { Check, Pin } from "lucide-react";
 import { getDesignBotRole, getDesignBots } from "../../../shared/agent_persona.js";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
 import { useDockDesignBots } from "./use_active_design_bot.js";
+import { closeMenuOnTab } from "../editor_menu_navigation.js";
 import EditorTooltip from "../editor_tooltip.jsx";
 
 /** Compact popover for switching the active Design Bot from the panel header. */
@@ -40,6 +41,7 @@ export default function DesignBotMenu({
   }, [triggerRef, onClose]);
 
   const onKeyDown = (event) => {
+    if (closeMenuOnTab(event, { onClose, returnFocusTo: triggerRef?.current })) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();

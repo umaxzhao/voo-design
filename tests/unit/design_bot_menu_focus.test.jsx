@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import DesignBotMenu from "../../src/canvas/components/agent-panel/design_bot_menu.jsx";
 
 const hooks = vi.hoisted(() => ({ effects: [] }));
@@ -10,6 +10,25 @@ vi.mock("react", async (original) => ({
 vi.mock("../../src/canvas/components/agent-panel/use_active_design_bot.js", () => ({
   useDockDesignBots: () => [[{ id: "general" }], vi.fn()],
 }));
+
+afterEach(() => {
+  hooks.effects.length = 0;
+});
+
+it.each([false, true])("closes the Bot menu and lets native Tab continue from the trigger (shiftKey=%s)", (shiftKey) => {
+  const onClose = vi.fn();
+  const focus = vi.fn();
+  const menu = DesignBotMenu({
+    activeBotId: "general", onSelect: vi.fn(), onClose,
+    triggerRef: { current: { focus } }, t: (key) => key,
+  });
+  const event = { key: "Tab", shiftKey, preventDefault: vi.fn() };
+  menu.props.onKeyDown(event);
+
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(focus).toHaveBeenCalledTimes(1);
+  expect(event.preventDefault).not.toHaveBeenCalled();
+});
 
 it.each([
   ["designer", "designer"],
