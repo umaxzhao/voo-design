@@ -1,5 +1,12 @@
 # 项目检查总进度
 
+## 2026-12-12 · 首页默认 GPT-6.3 Astra（部分验证）
+
+- 功能修复提交：`d2bffca2`。未设置/内置默认/旧版 Cloud 默认在 Welcome 首页使用 `codex:gpt-6.3-astra`；托管未登录访客仍使用 VOO Cloud 试用模型；保留明确选择的其他模型。Codex 模型菜单在实时模型发现之前也列出 Astra 6.3。
+- 验证：`welcome_default_model.test.js`、`agent_model_catalog.test.js`、`astra_model_defaults.test.js` 共 34/34 通过；`node scripts/editor-checks.mjs --check` 通过（13 模块、224 features、338 browser suites 已登记）。
+- 限制/失败：`welcome-model-menu.e2e.mjs` 未通过。Vite 依赖扫描遇到 `extension/canvas-panel.html` 与 `tmp/voo-head/website/assets/starter.html` 引用的缺失文件，随后等待测试触发器超时。重启后的浏览器首页显示「选择模型」，因为当前纯网页没有 CLI 本地服务，`useModelGroups` 会隐藏 Codex 组；未验证真实 Codex 请求或 Tauri 客户端。
+- 本地网页 Vite 已在 `http://127.0.0.1:5173/` 启动（HTTP 200，PID 12532）。验证范围为单测与目录登记；部署未执行。
+
 ## 2026-12-12 · 工作区全量同步（本地部分验证）
 
 - 基于 4802c970（较 origin/main 1a5b9c79 领先 13 个提交）把 Windows 工作区累积改动整理为一条同步提交：GPUI autosave、Astra 单稿路由、Storyboard 规划/画布联动/动画、视频生成守卫、工程自动保存与草稿重载、Workspace/Inspector 源文件与导出格式分离、design-bench 修订与视觉反馈证据、voo-create 0.2.3 包源码。
