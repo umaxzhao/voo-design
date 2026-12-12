@@ -23,26 +23,72 @@ pub(crate) fn exit_code(result: io::Result<ExitStatus>, report: impl FnOnce(&str
     }
 }
 
+#[cfg(target_os = "linux")]
+fn helper_status(
+    command: &mut Command,
+    limit: std::time::Duration,
+) -> io::Result<Option<ExitStatus>> {
+    use std::time::{Duration, Instant};
+    let mut child = command.stdin(std::process::Stdio::null()).spawn()?;
+    let deadline = Instant::now() + limit;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            child.kill()?;
+            child.wait()?;
+            return Ok(None);
+        }
+        std::thread::sleep(remaining.min(Duration::from_millis(50)));
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn zenity_failed(result: io::Result<Option<ExitStatus>>, has_display: bool) -> bool {
+    match result {
+        // A timed-out dialog may already have been seen. Don't notify twice.
+        Ok(None) => false,
+        Ok(Some(status)) => match status.code() {
+            Some(0 | 5) => false, // OK or Zenity timeout
+            // GTK also exits 1 when it cannot open a display. With a display
+            // configured, 1 could be a normal dismissal, so don't repeat it.
+            Some(1) => !has_display,
+            _ => true,
+        },
+        Err(_) => true,
+    }
+}
+
 pub(crate) fn report_failure(message: &str) {
     // Run synchronously on the waiter thread so the host exits after dismissal.
     // Keep a diagnostic for terminal launches even without desktop helpers.
     use std::io::Write;
     let _ = writeln!(io::stderr(), "{message}");
     #[cfg(target_os = "linux")]
-    if Command::new("zenity")
-        .args([
+    {
+        use std::time::Duration;
+        let has_display = ["DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET"]
+            .iter()
+            .any(|key| std::env::var_os(key).is_some_and(|v| !v.is_empty()));
+        let mut dialog = Command::new("zenity");
+        dialog.args([
             "--error",
             "--no-markup",
             "--title=VOO Create",
             "--text",
             message,
-        ])
-        .status()
-        .is_err()
-    {
-        let _ = Command::new("notify-send")
-            .args(["VOO Create", message])
-            .status();
+        ]);
+        if zenity_failed(
+            helper_status(&mut dialog, Duration::from_secs(30)),
+            has_display,
+        ) {
+            let _ = helper_status(
+                Command::new("notify-send").args(["VOO Create", message]),
+                Duration::from_secs(5),
+            );
+        }
     }
     #[cfg(target_os = "macos")]
     let _ = Command::new("/usr/bin/osascript")
@@ -125,6 +171,30 @@ mod tests {
             1
         );
         assert!(reported);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn zenity_failure_is_distinct_from_dismissal() {
+        use std::os::unix::process::ExitStatusExt;
+        for code in [0, 1, 5] {
+            assert!(!zenity_failed(Ok(Some(status(code))), true));
+        }
+        assert!(zenity_failed(Ok(Some(status(1))), false));
+        for code in [2, 255] {
+            assert!(zenity_failed(Ok(Some(status(code))), true));
+        }
+        assert!(zenity_failed(Ok(Some(ExitStatus::from_raw(15))), true));
+        assert!(zenity_failed(Err(io::ErrorKind::NotFound.into()), true));
+        assert!(!zenity_failed(Ok(None), true));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn notification_helper_wait_is_bounded() {
+        use std::time::Duration;
+        let result = helper_status(Command::new("/bin/sleep").arg("60"), Duration::ZERO);
+        assert!(result.unwrap().is_none());
     }
 
     #[cfg(windows)]
