@@ -344,7 +344,7 @@ function scanCss(source, { generated = false } = {}) {
     if (!generated && (prop === "border-radius" || prop.startsWith("border-") && prop.endsWith("-radius"))) {
       for (const token of value.split(/\s+/)) {
         if (CAPSULE.has(token)) continue;
-        const length = /^(\d+(?:\.\d+)?)(px|rem)$/.exec(token);
+        const length = /^((?:\d*\.)?\d+)(px|rem)$/.exec(token);
         if (!length) continue;
         const n = parseFloat(length[1]) * (length[2] === "rem" ? 16 : 1);
         if (isExempt(selectorAt(css, m.index), prop, token)) continue;

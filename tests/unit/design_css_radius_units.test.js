@@ -14,6 +14,12 @@ describe("the CSS gate measures the radius ladder in rem as well as px", () => {
   // 20px corner as `border-radius: 20px` — and 20px is off the 6/8/12/16/24
   // ladder. Only the px spelling was read, so the identical corner passed by
   // being written in rem.
+  it("checks fractional radii without a leading zero", () => {
+    const findings = radiusFindings(".a { border-radius: .5rem .625rem; }");
+    expect(findings).toHaveLength(1);
+    expect(findings[0].message).toContain(".625rem");
+  });
+
   it("reports an off-ladder radius written in rem", () => {
     const findings = radiusFindings(".a { border-radius: 1.25rem; }");
     expect(findings).toHaveLength(1);
