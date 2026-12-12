@@ -103,6 +103,15 @@ export async function runDesignSelfTest() {
         findings.some((f) => f.label === "type" && f.text.includes("13px")),
     },
     {
+      // The type scale is written in px, but 1rem is 16px on the default
+      // root: an off-scale size written in rem is the same size.
+      name: "Catches an off-scale size written in rem",
+      code: ".bad { font-size: 0.875rem; }",
+      css: true,
+      assert: (findings) =>
+        findings.some((f) => f.label === "type" && f.text.includes("0.875rem")),
+    },
+    {
       // The radius ladder is written in px, but 1rem is 16px on the default
       // root: an off-ladder corner written in rem is the same corner.
       name: "Catches an off-ladder radius written in rem",

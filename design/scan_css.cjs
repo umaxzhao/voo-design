@@ -26,8 +26,8 @@
  *    (`tailwind_lite.css`, passed as `generated`): it is produced from the
  *    installed Tailwind package so agent-authored documents can speak the
  *    standard palette, so hue/gray scales there are the product it ships,
- *    not VOO chrome. Its radius ladder is Tailwind's too, so the radius rule
- *    stands down there as well; its type/hex checks still run.
+ *    not VOO chrome. Its radius and type ladders are Tailwind's too, so those
+ *    rules stand down there as well; its hex checks still run.
  *
  * A rule that fires on legitimate code trains people to reach for a disable
  * comment, and then it stops working even where it is right. Narrow and
@@ -94,6 +94,19 @@ function inConditionPrelude(css, index) {
 }
 
 /**
+ * A font size written in px or rem, measured at the 16px root, or null when
+ * it is relative to something the scanner cannot know (`em`, `%`, a keyword).
+ * 1rem is 16px on the default root, exactly as a radius in rem is: judging
+ * only px let the same off-scale size pass by spelling it in rem.
+ */
+function fontSizeToken(token) {
+  const m = /^(\d+(?:\.\d+)?)(px|rem)$/i.exec(token);
+  if (!m) return null;
+  const unit = m[2].toLowerCase();
+  return { token, px: parseFloat(m[1]) * (unit === "rem" ? 16 : 1) };
+}
+
+/**
  * The size component of a `font` shorthand, or null when it carries none.
  *
  * `font: 13px/1.4 sans-serif` sets font-size exactly as `font-size: 13px`
@@ -108,8 +121,8 @@ function fontShorthandSize(value) {
   const [beforeSlash] = value.split("/");
   const tokens = beforeSlash.trim().split(/\s+/);
   for (let i = tokens.length - 1; i >= 0; i -= 1) {
-    const px = /^(\d+(?:\.\d+)?)px$/i.exec(tokens[i]);
-    if (px) return { token: tokens[i], px: parseFloat(px[1]) };
+    const size = fontSizeToken(tokens[i]);
+    if (size) return size;
   }
   return null;
 }
@@ -342,18 +355,20 @@ function scanCss(source, { generated = false } = {}) {
       }
     }
 
-    if (prop === "font-size") {
-      const px = /^(\d+(?:\.\d+)?)px$/.exec(value);
-      if (px && !T.TYPE_SCALE.includes(parseFloat(px[1]))) {
+    // The generated Tailwind sheet ships Tailwind's own type scale, not
+    // VOO's (`text-sm` there is 0.875rem), so it is not judged here.
+    if (!generated && prop === "font-size") {
+      const size = fontSizeToken(value);
+      if (size && !T.TYPE_SCALE.includes(size.px)) {
         const near = T.TYPE_SCALE.reduce((a, b) =>
-          Math.abs(b - parseFloat(px[1])) < Math.abs(a - parseFloat(px[1])) ? b : a);
+          Math.abs(b - size.px) < Math.abs(a - size.px) ? b : a);
         push(at, "type",
           `\`font-size: ${value}\` is off the type scale. Use ${near}px — the scale is ${T.TYPE_SCALE.join("/")}px (Design.md §3).`);
       }
     }
 
     // The shorthand sets the same property: judge the size it carries too.
-    if (prop === "font") {
+    if (!generated && prop === "font") {
       const size = fontShorthandSize(value);
       if (size && !T.TYPE_SCALE.includes(size.px)) {
         const near = T.TYPE_SCALE.reduce((a, b) =>
