@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
+import { VOO_DESIGN_SKILL_CONTENT } from "../../src/shared/voo_design_skill.js";
 
 it("--diff exits 1 and reports a check that started failing", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "skills-check-"));
@@ -37,4 +38,35 @@ it("--diff exits 1 and reports a check that started failing", () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+it("--context-size reports UTF-8 bytes, not UTF-16 code units", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "skills-size-"));
+  try {
+    const output = execFileSync(
+      process.execPath,
+      [path.resolve("scripts/check-skills-list.mjs"), "--context-size", "--json"],
+      { cwd: dir, encoding: "utf8" },
+    );
+    const { contextSize } = JSON.parse(output);
+    const bytes = Buffer.byteLength(VOO_DESIGN_SKILL_CONTENT, "utf8");
+
+    // The skill contains non-ASCII text, so its UTF-8 byte size is larger than
+    // its JavaScript string length; the 9-10 KiB target is defined in bytes.
+    expect(bytes).toBeGreaterThan(VOO_DESIGN_SKILL_CONTENT.length);
+    expect(contextSize.houseSkillBytes).toBe(bytes);
+    expect(contextSize.deltaToTarget).toBe(bytes - contextSize.targetMax);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("the skills guide quotes the house skill size in UTF-8 bytes", () => {
+  const guide = fs.readFileSync(path.resolve("docs/skills-guide.md"), "utf8");
+  const quoted = guide.match(/house skill context is ([\d,]+) B/);
+
+  // The guide is prose, so the number can drift; it must match the real size.
+  expect(quoted).not.toBeNull();
+  const bytes = Buffer.byteLength(VOO_DESIGN_SKILL_CONTENT, "utf8");
+  expect(Number(quoted[1].replaceAll(",", ""))).toBe(bytes);
 });

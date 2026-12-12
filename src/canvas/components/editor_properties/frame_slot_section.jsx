@@ -64,7 +64,7 @@ export default function FrameSlotSection({ object, editAndCommit }) {
                   type="button"
                   onClick={() => handleRemove(item)}
                   aria-label={t("editor.panel.removeSlot", { name: item })}
-                  className="text-neutral-400 hover:text-white transition-colors cursor-pointer"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
                 >
                   ✕
                 </button>

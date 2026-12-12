@@ -33,6 +33,22 @@ describe("parseSkillPreview", () => {
     ]);
   });
 
+  it("keeps nested balanced parentheses in a link destination", () => {
+    const [block] = parseSkillPreview("[Foo](https://example.com/Foo_(bar_(baz)))");
+    expect(block.segments).toEqual([
+      { type: "link", label: "Foo", href: "https://example.com/Foo_(bar_(baz))" },
+    ]);
+  });
+
+  it("ignores spaces around a link destination", () => {
+    const [block] = parseSkillPreview("See [docs]( https://example.com/a ) now");
+    expect(block.segments).toEqual([
+      { type: "text", text: "See " },
+      { type: "link", label: "docs", href: "https://example.com/a" },
+      { type: "text", text: " now" },
+    ]);
+  });
+
   it("links a destination that carries a title", () => {
     const [block] = parseSkillPreview('See [docs](https://example.com/a "Docs") now');
     expect(block.segments).toEqual([
@@ -448,6 +464,13 @@ describe("parseSkillPreview images", () => {
 
   it("keeps an image with an angle-bracket source literal", () => {
     const raw = "![diagram](<https://example.com/x.png>)";
+    const [block] = parseSkillPreview(raw);
+    expect(block.segments.every((segment) => segment.type === "text")).toBe(true);
+    expect(block.segments.map((segment) => segment.text).join("")).toBe(raw);
+  });
+
+  it("keeps an image literal when its alt text holds a link", () => {
+    const raw = "![a [b](https://example.com/b.png)](https://example.com/a.png)";
     const [block] = parseSkillPreview(raw);
     expect(block.segments.every((segment) => segment.type === "text")).toBe(true);
     expect(block.segments.map((segment) => segment.text).join("")).toBe(raw);

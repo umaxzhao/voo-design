@@ -16,22 +16,11 @@ export function isSafePreviewUrl(url) {
   }
 }
 
-// A destination may contain one balanced parenthesis pair (a Wikipedia URL
-// like .../Foo_(bar)), so stop at the closing paren only when it is unmatched.
-// A backslash-escaped parenthesis (\)) is a literal character, not a delimiter,
-// so it is consumed as one atom and unescaped before the URL is used.
-// A destination wrapped in angle brackets (<...>) is the CommonMark form that
-// may contain spaces; the brackets are delimiters, not part of the URL.
-// An optional title ("Docs", 'Docs' or (Docs)) may follow the destination, as
-// in CommonMark; it is display-only, so it is matched but not captured. A
-// backslash escapes the next character inside a title (\" in a "..." title),
-// so an escaped delimiter does not end it early. Only spaces and tabs are
-// allowed around it, so a link never spans two lines.
+// CommonMark title forms: "Docs", 'Docs' or (Docs). A backslash escapes the
+// next character inside a title (\" in a "..." title), so an escaped delimiter
+// does not end it early. Used by a link reference definition; the inline link
+// scanner reads its own title.
 const TITLE_PATTERN = String.raw`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\))`;
-const DEST_PATTERN = new RegExp(
-  String.raw`\((<[^<>\n]*>|(?:\\[()]|[^()\s]|\([^()\s]*\))+)(?:[ \t]+${TITLE_PATTERN})?[ \t]*\)`,
-  "y",
-);
 
 // <https://example.com> is a CommonMark autolink: the URL is both the label
 // and the destination. Only http(s) is matched, the only scheme the renderer
@@ -142,12 +131,108 @@ function inRanges(ranges, index) {
   return ranges.some(([start, end]) => index >= start && index < end);
 }
 
-/** The destination of an inline link that starts at `index` (a "("), or null. */
+/**
+ * The destination of an inline link that starts at `index` (a "("), or null.
+ *
+ * A scanner, not a pattern: CommonMark lets a bare destination nest balanced
+ * parentheses arbitrarily (foo(and(bar))), which a regular expression cannot
+ * count, and it allows spaces around the destination and title. The angle form
+ * (<...>) may contain spaces; a backslash escapes the next character in both.
+ */
 function readDestination(text, index) {
   if (text[index] !== "(") return null;
-  DEST_PATTERN.lastIndex = index;
-  const match = DEST_PATTERN.exec(text);
-  return match ? { length: match[0].length, href: unescapeDestination(match[1]) } : null;
+  let i = index + 1;
+  const skipSpaces = () => {
+    while (text[i] === " " || text[i] === "\t") i += 1;
+  };
+  skipSpaces();
+  let href;
+  if (text[i] === "<") {
+    const start = i;
+    i += 1;
+    while (i < text.length && text[i] !== ">") {
+      if (text[i] === "\n" || text[i] === "<") return null;
+      i += text[i] === "\\" ? 2 : 1;
+    }
+    if (text[i] !== ">") return null;
+    i += 1;
+    href = unescapeDestination(text.slice(start, i));
+  } else {
+    const start = i;
+    let depth = 0;
+    while (i < text.length) {
+      const char = text[i];
+      if (char === "\\") {
+        i += 2;
+        continue;
+      }
+      if (char === "(") {
+        depth += 1;
+        i += 1;
+        continue;
+      }
+      if (char === ")") {
+        if (depth === 0) break;
+        depth -= 1;
+        i += 1;
+        continue;
+      }
+      if (/\s/.test(char)) break;
+      i += 1;
+    }
+    if (depth !== 0) return null;
+    href = unescapeDestination(text.slice(start, i));
+  }
+  skipSpaces();
+  // An optional title follows the destination; it is display-only here.
+  if (text[i] === '"' || text[i] === "'" || text[i] === "(") {
+    const close = text[i] === "(" ? ")" : text[i];
+    i += 1;
+    while (i < text.length && text[i] !== close) i += text[i] === "\\" ? 2 : 1;
+    if (text[i] !== close) return null;
+    i += 1;
+    skipSpaces();
+  }
+  if (text[i] !== ")") return null;
+  return { length: i - index + 1, href };
+}
+
+/**
+ * Half-open ranges of inline images, which the preview keeps literal.
+ *
+ * ![alt](src) is an image, not a link, and the alt text may hold anything a
+ * link label can - including another link ([![a](b)](c)) - so the whole
+ * construct has to be read as one range, not by looking at the character
+ * before a single match. The alt is closed by its balanced bracket pair and
+ * the range ends after the destination, so a nested link is never rendered
+ * inside an image. An image inside a code span is sample text and is left to
+ * the code range.
+ */
+function imageRanges(text, codeRanges) {
+  const ranges = [];
+  for (let i = 0; i + 1 < text.length; i += 1) {
+    if (text[i] !== "!" || text[i + 1] !== "[" || isEscaped(text, i) || inRanges(codeRanges, i)) continue;
+    let depth = 0;
+    let close = -1;
+    for (let j = i + 1; j < text.length; j += 1) {
+      if (text[j] === "\\") {
+        j += 1;
+        continue;
+      }
+      if (text[j] === "[") depth += 1;
+      else if (text[j] === "]" && (depth -= 1) === 0) {
+        close = j;
+        break;
+      }
+    }
+    if (close < 0) continue;
+    const destination = readDestination(text, close + 1);
+    if (!destination) continue;
+    const end = close + 1 + destination.length;
+    ranges.push([i, end]);
+    i = end - 1;
+  }
+  return ranges;
 }
 
 /**
@@ -187,14 +272,14 @@ function readReference(text, index, definitions, linkText) {
  * link is made the earlier openers are dropped, because a link cannot contain
  * another link.
  */
-function linkMatches(text, codeRanges, definitions) {
+function linkMatches(text, literalRanges, definitions) {
   const matches = [];
   const openers = [];
   let rangeIndex = 0;
   for (let i = 0; i < text.length; ) {
-    while (rangeIndex < codeRanges.length && i >= codeRanges[rangeIndex][1]) rangeIndex += 1;
-    if (rangeIndex < codeRanges.length && i >= codeRanges[rangeIndex][0]) {
-      i = codeRanges[rangeIndex][1];
+    while (rangeIndex < literalRanges.length && i >= literalRanges[rangeIndex][1]) rangeIndex += 1;
+    if (rangeIndex < literalRanges.length && i >= literalRanges[rangeIndex][0]) {
+      i = literalRanges[rangeIndex][1];
       continue;
     }
     const char = text[i];
@@ -243,15 +328,18 @@ function withSegments(block, definitions) {
   if (block.type !== "text") return block;
   const segments = [];
   const codeRanges = inlineCodeRanges(block.text);
+  // Code spans and images are both literal text: markdown inside them is not
+  // read, so a nested link in an image alt stays part of the image.
+  const literalRanges = [...codeRanges, ...imageRanges(block.text, codeRanges)].sort((a, b) => a[0] - b[0]);
   let last = 0;
-  for (const link of linkMatches(block.text, codeRanges, definitions)) {
+  for (const link of linkMatches(block.text, literalRanges, definitions)) {
     // A match that starts before the previous one ended is inside it; an
     // autolink in an angle-bracket destination must not be read twice.
     if (link.index < last) continue;
     // \[ is a literal bracket, not the start of a link.
     if (isEscaped(block.text, link.index)) continue;
-    // A link inside an inline code span is sample text, not a link.
-    if (inRanges(codeRanges, link.index)) continue;
+    // A link inside an inline code span or an image is literal text.
+    if (inRanges(literalRanges, link.index)) continue;
     // ![alt](src) is an image, not a link. The preview does not render images,
     // so the whole construct stays literal text, and its source is not read as
     // an autolink; an escaped \! is a literal bang followed by a real link.

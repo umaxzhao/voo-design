@@ -106,6 +106,18 @@ impl Node {
         node
     }
 
+    /// Fully locked: the layer cannot be selected on the canvas or edited,
+    /// deleted or reordered. A folder's lock reaches every child.
+    pub fn locked(&self) -> bool {
+        self.extra.get("locked").and_then(Value::as_bool) == Some(true)
+    }
+
+    /// Position locked: geometry (position, size, rotation) is frozen, but the
+    /// layer still selects, deletes, duplicates and reorders like the web editor.
+    pub fn lock_position(&self) -> bool {
+        self.extra.get("lockPosition").and_then(Value::as_bool) == Some(true)
+    }
+
     /// Canvas blend mode, normalized to the JS editor's spelling. Unknown
     /// values degrade to the default rather than failing a paint.
     pub fn blend_mode(&self) -> &str {
@@ -1281,6 +1293,7 @@ impl Document {
     /// into it as children. Returns false when the target is already inside
     /// the moved set and errors when it would create a cycle.
     pub fn move_subtrees(&mut self, roots: &HashSet<String>, target: &str, position: DropPosition) -> Result<bool, String> {
+        self.refuse_locked(roots, false)?;
         let roots: HashSet<String> = roots.iter()
             .filter(|id| self.nodes.iter().any(|node| &node.id == *id))
             .cloned().collect();
@@ -1348,6 +1361,7 @@ impl Document {
         if roots.iter().any(|id| !ids.contains(id)) {
             return Err("cannot move a cyclic node".into());
         }
+        self.refuse_locked(&ids, true)?;
         for node in &mut self.nodes {
             if ids.contains(&node.id) {
                 node.x += dx;
@@ -1370,6 +1384,7 @@ impl Document {
         let scale_x = width / old_width;
         let scale_y = height / old_height;
         let ids = self.subtree_ids(&HashSet::from([root.to_owned()]));
+        self.refuse_locked(&ids, true)?;
         for node in &mut self.nodes {
             if !ids.contains(&node.id) { continue; }
             node.x = x + (node.x - old_x) * scale_x;
@@ -1434,6 +1449,7 @@ impl Document {
             return Err("cannot remove a missing node".into());
         }
         let ids = self.subtree_ids(roots);
+        self.refuse_locked(&ids, false)?;
         self.nodes.retain(|node| !ids.contains(&node.id));
         Ok(())
     }
@@ -1446,6 +1462,7 @@ impl Document {
         if roots.iter().any(|id| !self.nodes.iter().any(|node| &node.id == id)) {
             return Err("cannot duplicate a missing node".into());
         }
+        self.refuse_locked(roots, false)?;
         let ids = self.subtree_ids(roots);
         let mut mapping: HashMap<String, String> = HashMap::new();
         let mut clones = Vec::new();
@@ -1573,6 +1590,7 @@ impl Document {
 
     pub fn set_rotation(&mut self, id: &str, degrees: f32) -> Result<(), String> {
         if !degrees.is_finite() { return Err("rotation must be finite".into()); }
+        self.refuse_locked(&HashSet::from([id.to_owned()]), true)?;
         let node = self.nodes.iter_mut().find(|node| node.id == id)
             .ok_or_else(|| format!("missing node {id}"))?;
         node.extra.insert("rotation".into(), Value::from(((degrees % 360.0) + 360.0) % 360.0));
@@ -1600,6 +1618,23 @@ impl Document {
         let node = self.nodes.iter_mut().find(|node| node.id == id)
             .ok_or_else(|| format!("missing node {id}"))?;
         node.extra.insert("name".into(), Value::String(name.to_owned()));
+        Ok(())
+    }
+
+    /// Lock or unlock a layer. This setter bypasses the lock it writes, so a
+    /// locked layer can always be unlocked from the layer tree.
+    pub fn set_locked(&mut self, id: &str, locked: bool) -> Result<(), String> {
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        node.extra.insert("locked".into(), Value::Bool(locked));
+        Ok(())
+    }
+
+    /// Freeze only a layer's geometry, keeping it selectable and deletable.
+    pub fn set_lock_position(&mut self, id: &str, locked: bool) -> Result<(), String> {
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        node.extra.insert("lockPosition".into(), Value::Bool(locked));
         Ok(())
     }
 
@@ -1679,8 +1714,51 @@ impl Document {
         Ok(())
     }
 
+    /// Rotate every selected root by `degrees` about the selection centre.
+    ///
+    /// Mirrors the web editor's multi-rotate: each root's centre orbits the
+    /// shared centre and its own rotation gains the same delta. Descendants
+    /// keep their local geometry untouched — the root's own origin/rotation
+    /// carries them, exactly as a group frame does in the web model. A single
+    /// selection rotates in place, matching `rotate_node`.
+    #[allow(dead_code)] // exercised through the multi-select rotate drag
+    pub fn rotate_selection(&mut self, ids: &HashSet<String>, degrees: f32) -> Result<(), String> {
+        if !degrees.is_finite() { return Err("rotation must be finite".into()); }
+        let roots = self.selection_roots(ids);
+        if roots.is_empty() { return Err("nothing selected".into()); }
+        self.refuse_locked(&roots, true)?;
+        let bounds: Vec<(String, f32, f32, f32, f32)> = self.nodes.iter()
+            .filter(|node| roots.contains(&node.id))
+            .map(|node| (node.id.clone(), node.x, node.y, node.width, node.height))
+            .collect();
+        if bounds.is_empty() { return Err("nothing selected".into()); }
+        let left = bounds.iter().map(|node| node.1).fold(f32::INFINITY, f32::min);
+        let top = bounds.iter().map(|node| node.2).fold(f32::INFINITY, f32::min);
+        let right = bounds.iter().map(|node| node.1 + node.3).fold(f32::NEG_INFINITY, f32::max);
+        let bottom = bounds.iter().map(|node| node.2 + node.4).fold(f32::NEG_INFINITY, f32::max);
+        let center_x = (left + right) / 2.0;
+        let center_y = (top + bottom) / 2.0;
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        // Normalize the accumulated rotation into [0, 360) like set_rotation.
+        let wrap = |angle: f64| ((angle % 360.0) + 360.0) % 360.0;
+        for (id, x, y, width, height) in bounds {
+            let node = self.nodes.iter_mut().find(|node| node.id == id)
+                .ok_or_else(|| format!("missing node {id}"))?;
+            let dx = (x + width / 2.0) - center_x;
+            let dy = (y + height / 2.0) - center_y;
+            let new_cx = center_x + dx * cos - dy * sin;
+            let new_cy = center_y + dx * sin + dy * cos;
+            node.x = new_cx - width / 2.0;
+            node.y = new_cy - height / 2.0;
+            let current = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0);
+            node.extra.insert("rotation".into(), Value::from(wrap(current + f64::from(degrees))));
+        }
+        Ok(())
+    }
+
     pub fn align_nodes(&mut self, ids: &HashSet<String>, edge: &str) -> Result<(), String> {
         let roots = self.selection_roots(ids);
+        self.refuse_locked(&roots, true)?;
         let bounds: Vec<(String, f32, f32, f32, f32)> = self.nodes.iter()
             .filter(|node| roots.contains(&node.id))
             .map(|node| (node.id.clone(), node.x, node.y, node.width, node.height))
@@ -1728,6 +1806,7 @@ impl Document {
     pub fn reorder(&mut self, root: &str, forward: bool) -> Result<bool, String> {
         let index = self.nodes.iter().position(|node| node.id == root)
             .ok_or_else(|| format!("missing node {root}"))?;
+        self.refuse_locked(&HashSet::from([root.to_owned()]), false)?;
         let parent = self.nodes[index].parent_id.clone();
         let siblings: Vec<String> = self.nodes.iter()
             .filter(|node| node.parent_id == parent)
@@ -1773,7 +1852,7 @@ impl Document {
     /// Ids of visible nodes whose axis-aligned box intersects the given rect.
     pub fn nodes_in_rect(&self, x0: f32, y0: f32, x1: f32, y1: f32) -> Vec<String> {
         self.nodes.iter().filter(|node| {
-            node.visible && node.opacity > 0.0 &&
+            node.visible && node.opacity > 0.0 && !self.is_locked(node) &&
                 node.x <= x1 && node.x + node.width >= x0 &&
                 node.y <= y1 && node.y + node.height >= y0
         }).map(|node| node.id.clone()).collect()
@@ -1864,6 +1943,51 @@ impl Document {
             _ => {}
         }
         Snap { dx: snap_dx, dy: snap_dy, guides, spacings }
+    }
+
+    /// Like [`Document::snap_move`], but fills an axis that no edge or spacing
+    /// snap claimed with the page grid. Both box edges and the centre are
+    /// candidates (as in the web editor's rectangular grid snapping); the
+    /// nearest grid line within `threshold` wins. A non-positive or
+    /// non-finite `grid` disables the fallback.
+    pub fn snap_move_to_grid(&self, moving: &HashSet<String>, dx: f32, dy: f32, threshold: f32, grid: f32) -> Snap {
+        let mut snap = self.snap_move(moving, dx, dy, threshold);
+        if !(grid.is_finite() && grid > 0.0) { return snap; }
+        let roots: HashSet<String> = self.selection_roots(moving).into_iter()
+            .filter(|id| self.nodes.iter().any(|node| &node.id == id))
+            .collect();
+        if roots.is_empty() { return snap; }
+        let bounds: Vec<&Node> = self.nodes.iter().filter(|node| roots.contains(&node.id)).collect();
+        let left = bounds.iter().map(|node| node.x).fold(f32::INFINITY, f32::min);
+        let top = bounds.iter().map(|node| node.y).fold(f32::INFINITY, f32::min);
+        let right = bounds.iter().map(|node| node.x + node.width).fold(f32::NEG_INFINITY, f32::max);
+        let bottom = bounds.iter().map(|node| node.y + node.height).fold(f32::NEG_INFINITY, f32::max);
+        let grid_adjust = |edges: [f32; 3]| -> Option<f32> {
+            let mut best: Option<(f32, f32)> = None;
+            for edge in edges {
+                let near = (edge / grid).round() * grid;
+                let distance = (near - edge).abs();
+                if distance <= threshold && best.is_none_or(|(best_distance, _)| distance < best_distance) {
+                    best = Some((distance, near - edge));
+                }
+            }
+            best.map(|(_, adjust)| adjust)
+        };
+        let x_claimed = snap.guides.iter().any(|guide| guide.vertical)
+            || snap.spacings.iter().any(|spacing| spacing.horizontal);
+        if !x_claimed {
+            if let Some(adjust) = grid_adjust([left + dx, (left + right) / 2.0 + dx, right + dx]) {
+                snap.dx += adjust;
+            }
+        }
+        let y_claimed = snap.guides.iter().any(|guide| !guide.vertical)
+            || snap.spacings.iter().any(|spacing| !spacing.horizontal);
+        if !y_claimed {
+            if let Some(adjust) = grid_adjust([top + dy, (top + bottom) / 2.0 + dy, bottom + dy]) {
+                snap.dy += adjust;
+            }
+        }
+        snap
     }
 
     /// Equalize the gaps between selected roots along one axis. The first and
@@ -1969,10 +2093,59 @@ impl Document {
 
     pub fn hit_test(&self, x: f32, y: f32) -> Option<&Node> {
         self.nodes.iter().rev().find(|node| {
-            !self.is_mask_related(node) && node.kind != "group" && node.contains(x, y) && self.visible_at(node, x, y)
+            !self.is_mask_related(node) && !self.is_locked(node) && node.kind != "group"
+                && node.contains(x, y) && self.visible_at(node, x, y)
         }).or_else(|| self.nodes.iter().rev().find(|node| {
-            !self.is_mask_related(node) && node.is_frame && node.contains(x, y) && self.visible_at(node, x, y)
+            !self.is_mask_related(node) && !self.is_locked(node) && node.is_frame
+                && node.contains(x, y) && self.visible_at(node, x, y)
         }))
+    }
+
+    /// Every pickable layer under the point, topmost first. Leaves come before
+    /// frames, matching `hit_test`: a frame is the empty-space target, not a
+    /// sibling of its children. The first entry is always what `hit_test`
+    /// returns.
+    pub fn hit_stack(&self, x: f32, y: f32) -> Vec<String> {
+        let pickable = |node: &Node| {
+            !self.is_mask_related(node) && !self.is_locked(node)
+                && node.contains(x, y) && self.visible_at(node, x, y)
+        };
+        let mut stack: Vec<String> = self.nodes.iter().rev()
+            .filter(|node| node.kind != "group" && pickable(node))
+            .map(|node| node.id.clone())
+            .collect();
+        stack.extend(self.nodes.iter().rev()
+            .filter(|node| node.is_frame && pickable(node))
+            .map(|node| node.id.clone()));
+        stack
+    }
+
+    /// True when the node or any ancestor is locked: a folder's lock reaches
+    /// its children, exactly like the web editor's `isLockedByGroup`.
+    pub fn is_locked(&self, node: &Node) -> bool {
+        if node.locked() { return true; }
+        let mut parent = node.parent_id.as_deref();
+        let mut visited = HashSet::new();
+        while let Some(id) = parent {
+            if !visited.insert(id) { break; }
+            let Some(candidate) = self.nodes.iter().find(|candidate| candidate.id == id) else { break };
+            if candidate.locked() { return true; }
+            parent = candidate.parent_id.as_deref();
+        }
+        false
+    }
+
+    fn refuse_locked(&self, ids: &HashSet<String>, geometry: bool) -> Result<(), String> {
+        for node in &self.nodes {
+            if !ids.contains(&node.id) { continue; }
+            if self.is_locked(node) {
+                return Err(format!("{} is locked", node.id));
+            }
+            if geometry && node.lock_position() {
+                return Err(format!("{} is position locked", node.id));
+            }
+        }
+        Ok(())
     }
 
     fn visible_at(&self, node: &Node, x: f32, y: f32) -> bool {
@@ -2797,6 +2970,33 @@ mod tests {
     }
 
     #[test]
+    fn grid_snapping_fills_an_axis_that_no_edge_snap_claimed() {
+        let mut document = Document::new(800.0, 600.0);
+        document.add(Node::rect(100.0, 100.0, 50.0, 50.0));
+        let moving = document.add(Node::rect(300.0, 500.0, 20.0, 20.0));
+        let ids = HashSet::from([moving]);
+        let plain = document.snap_move(&ids, -197.0, 3.0, 6.0);
+        let grid = document.snap_move_to_grid(&ids, -197.0, 3.0, 6.0, 8.0);
+        // x is already claimed by the sibling's 125 edge; the grid must not override it.
+        assert!((grid.dx - plain.dx).abs() < 0.001);
+        assert!(grid.guides.iter().any(|guide| guide.vertical));
+        // y has no target nearby: 503/513/523 snap to the nearest grid lines, 504 winning.
+        assert_eq!(plain.dy, 3.0);
+        assert!((grid.dy - 4.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn grid_snapping_is_off_for_a_non_positive_step() {
+        let mut document = Document::new(800.0, 600.0);
+        let moving = document.add(Node::rect(103.0, 51.0, 20.0, 20.0));
+        let ids = HashSet::from([moving]);
+        let plain = document.snap_move(&ids, 4.0, 6.0, 6.0);
+        let grid = document.snap_move_to_grid(&ids, 4.0, 6.0, 6.0, 0.0);
+        assert_eq!(grid.dx, plain.dx);
+        assert_eq!(grid.dy, plain.dy);
+    }
+
+    #[test]
     fn ellipse_and_text_constructors_set_their_document_fields() {
         let mut document = Document::new(800.0, 600.0);
         let ellipse = document.add(Node::ellipse(10.0, 20.0, 30.0, 40.0));
@@ -2835,6 +3035,56 @@ mod tests {
         assert_eq!(node.extra["rotation"], 270.0);
         assert!(document.set_fill(&id, "  ").is_err());
         assert!(document.set_opacity(&id, f32::NAN).is_err());
+    }
+
+    #[test]
+    fn rotating_a_multi_selection_orbits_roots_about_the_selection_center() {
+        let mut document = Document::new(800.0, 600.0);
+        // Two 20x20 boxes whose union is (10,10,110,20): centre (65,20).
+        let left_id = document.add(Node::rect(10.0, 10.0, 20.0, 20.0));
+        let right_id = document.add(Node::rect(100.0, 10.0, 20.0, 20.0));
+        // Rotating +90 degrees about (65,20) moves the right box's centre
+        // (110,20) to (65,65), so its origin becomes (55,55) with a 90 degree
+        // rotation; the left box's centre (20,20) lands at (65,-25) -> (55,-35).
+        document.rotate_selection(&HashSet::from([left_id.clone(), right_id.clone()]), 90.0).unwrap();
+        let node = |id: &str| document.nodes.iter().find(|node| node.id == id).unwrap().clone();
+        let left = node(&left_id);
+        let right = node(&right_id);
+        let approx = |a: f32, b: f32| (a - b).abs() < 0.001;
+        assert!(approx(right.x, 55.0) && approx(right.y, 55.0), "right box at ({}, {})", right.x, right.y);
+        assert!(approx(left.x, 55.0) && approx(left.y, -35.0), "left box at ({}, {})", left.x, left.y);
+        assert_eq!(right.extra["rotation"], 90.0);
+        assert_eq!(left.extra["rotation"], 90.0);
+        // A rotation of 360 degrees is a no-op position-wise.
+        let mut fresh = Document::new(800.0, 600.0);
+        let a = fresh.add(Node::rect(10.0, 10.0, 20.0, 20.0));
+        let b = fresh.add(Node::rect(100.0, 10.0, 20.0, 20.0));
+        fresh.rotate_selection(&HashSet::from([a.clone(), b.clone()]), 360.0).unwrap();
+        let na = fresh.nodes.iter().find(|node| node.id == a).unwrap();
+        let nb = fresh.nodes.iter().find(|node| node.id == b).unwrap();
+        assert!(approx(na.x, 10.0) && approx(na.y, 10.0) && approx(nb.x, 100.0) && approx(nb.y, 10.0));
+        // Missing ids and non-finite angles are rejected without edits.
+        assert!(document.rotate_selection(&HashSet::from(["missing".to_string()]), 45.0).is_err());
+        assert!(document.rotate_selection(&HashSet::from([left_id]), f32::NAN).is_err());
+    }
+
+    #[test]
+    fn rotating_a_selection_keeps_nested_children_inside_their_root() {
+        let mut document = Document::new(800.0, 600.0);
+        let frame_id = document.add(Node::frame(0.0, 0.0, 110.0, 20.0));
+        let child_id = document.add_to(Node::rect(10.0, 10.0, 20.0, 20.0), &frame_id).unwrap();
+        let before = document.nodes.iter().find(|node| node.id == child_id).unwrap().clone();
+        document.rotate_selection(&HashSet::from([frame_id.clone()]), 90.0).unwrap();
+        let frame = document.nodes.iter().find(|node| node.id == frame_id).unwrap();
+        let child = document.nodes.iter().find(|node| node.id == child_id).unwrap();
+        // The frame root orbits its own centre (55,10) in place; its rotation
+        // is set, and the child keeps its local geometry: only the root
+        // origin/rotation change, descendants are carried by the root.
+        let approx = |a: f32, b: f32| (a - b).abs() < 0.001;
+        assert!(approx(frame.x, 0.0) && approx(frame.y, 0.0));
+        assert_eq!(frame.extra["rotation"], 90.0);
+        assert!(approx(child.x, before.x) && approx(child.y, before.y));
+        assert!(child.extra.get("rotation").is_none());
     }
 
     #[test]
@@ -3881,6 +4131,71 @@ mod tests {
         // Nothing to remove: no change reported.
         assert!(!document.clear_instance_layer_override(&instance, &a).unwrap());
         assert!(document.clear_instance_layer_override("missing", &a).is_err());
+    }
+
+    #[test]
+    fn hit_testing_skips_locked_layers_and_locked_groups() {
+        let mut document = Document::new(200.0, 200.0);
+        let below = document.add(Node::rect(0.0, 0.0, 50.0, 50.0));
+        let above = document.add(Node::rect(0.0, 0.0, 50.0, 50.0));
+        assert_eq!(document.hit_test(10.0, 10.0).map(|node| node.id.clone()), Some(above.clone()));
+        document.set_locked(&above, true).unwrap();
+        assert_eq!(document.hit_test(10.0, 10.0).map(|node| node.id.clone()), Some(below));
+
+        // A lock on a group reaches every child inside it.
+        let frame = document.add(Node::frame(100.0, 100.0, 80.0, 80.0));
+        let child = document.add_to(Node::rect(110.0, 110.0, 20.0, 20.0), &frame).unwrap();
+        assert_eq!(document.hit_test(115.0, 115.0).map(|node| node.id.clone()), Some(child));
+        document.set_locked(&frame, true).unwrap();
+        assert!(document.hit_test(115.0, 115.0).is_none());
+    }
+
+    #[test]
+    fn hit_stack_lists_every_overlapping_layer_topmost_first() {
+        let mut document = Document::new(200.0, 200.0);
+        let bottom = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        let middle = document.add(Node::rect(10.0, 10.0, 100.0, 100.0));
+        let top = document.add(Node::rect(20.0, 20.0, 100.0, 100.0));
+        assert_eq!(document.hit_stack(30.0, 30.0), vec![top.clone(), middle.clone(), bottom.clone()]);
+        assert_eq!(document.hit_test(30.0, 30.0).map(|node| node.id.clone()), Some(top.clone()));
+        // Locked layers are skipped, exactly like hit_test.
+        document.set_locked(&top, true).unwrap();
+        assert_eq!(document.hit_stack(30.0, 30.0), vec![middle, bottom]);
+    }
+
+    #[test]
+    fn a_locked_layer_refuses_edits_until_unlocked() {
+        let mut document = Document::new(200.0, 200.0);
+        let id = document.add(Node::rect(10.0, 10.0, 40.0, 40.0));
+        document.set_locked(&id, true).unwrap();
+        let roots = HashSet::from([id.clone()]);
+        assert!(document.move_nodes(&roots, 5.0, 0.0).is_err());
+        assert!(document.resize_subtree(&id, 10.0, 10.0, 50.0, 40.0).is_err());
+        assert!(document.rotate_selection(&roots, 15.0).is_err());
+        assert!(document.set_rotation(&id, 15.0).is_err());
+        assert!(document.remove_subtrees(&roots).is_err());
+        assert!(document.duplicate_subtrees(&roots).is_err());
+        assert!(document.reorder(&id, true).is_err());
+        assert!(document.nodes_in_rect(0.0, 0.0, 100.0, 100.0).is_empty());
+
+        document.set_locked(&id, false).unwrap();
+        assert!(document.move_nodes(&roots, 5.0, 0.0).is_ok());
+    }
+
+    #[test]
+    fn a_position_lock_freezes_geometry_but_allows_structure_edits() {
+        let mut document = Document::new(200.0, 200.0);
+        let id = document.add(Node::rect(10.0, 10.0, 40.0, 40.0));
+        document.set_lock_position(&id, true).unwrap();
+        let roots = HashSet::from([id.clone()]);
+        assert!(document.move_nodes(&roots, 5.0, 0.0).is_err());
+        assert!(document.resize_subtree(&id, 10.0, 10.0, 50.0, 40.0).is_err());
+        assert!(document.rotate_selection(&roots, 15.0).is_err());
+        assert!(document.set_rotation(&id, 15.0).is_err());
+        // Stacking and structure are not geometry: the web editor still
+        // duplicates or deletes a position-locked layer.
+        assert!(document.duplicate_subtrees(&roots).is_ok());
+        assert!(document.remove_subtrees(&roots).is_ok());
     }
 
     #[test]

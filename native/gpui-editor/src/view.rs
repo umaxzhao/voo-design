@@ -280,6 +280,11 @@ struct RotateState {
     center_y: f32,
     start_angle: f32,
     start_rotation: f32,
+    /// True when the drag rotates a multi-selection about its shared box
+    /// centre; `start_rotation` is then 0 and the drag applies deltas.
+    multi: bool,
+    /// Delta already applied by this drag (multi mode only).
+    applied: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -585,8 +590,9 @@ impl EditorView {
         if self.selected.is_empty() { return; }
         let roots = self.history.document()
             .selection_roots(&self.selected.iter().cloned().collect());
-        let _ = self.history.commit(|document| document.remove_subtrees(&roots));
-        self.selected.clear();
+        if self.history.commit(|document| document.remove_subtrees(&roots)).is_ok() {
+            self.selected.clear();
+        }
         cx.notify();
     }
 
@@ -843,9 +849,9 @@ impl EditorView {
     }
 
     fn rotate_selected(&mut self, degrees: f32, cx: &mut Context<Self>) {
-        if self.selected.len() != 1 { return; }
-        let id = self.selected[0].clone();
-        if self.history.commit(move |document| document.rotate_node(&id, degrees)).is_ok() { cx.notify(); }
+        if self.selected.is_empty() { return; }
+        let ids: HashSet<String> = self.selected.iter().cloned().collect();
+        if self.history.commit(move |document| document.rotate_selection(&ids, degrees)).is_ok() { cx.notify(); }
     }
 
     fn copy_selected(&mut self, cut: bool, cx: &mut Context<Self>) {
@@ -1845,9 +1851,15 @@ impl EditorView {
     }
 
     fn rotation_handle_at(&self, position: Point<Pixels>, origin: Bounds<Pixels>) -> Option<RotateState> {
-        let [selected] = self.selected.as_slice() else { return None };
-        let node = self.history.document().nodes.iter().find(|node| &node.id == selected)?;
-        let bounds = self.node_bounds(node, origin);
+        if self.selected.is_empty() { return None; }
+        let (x, y, width, height) = self.selection_bounds()?;
+        let bounds = Bounds::new(
+            point(
+                origin.origin.x + self.pan.x + px(x * self.zoom),
+                origin.origin.y + self.pan.y + px(y * self.zoom),
+            ),
+            size(px(width * self.zoom), px(height * self.zoom)),
+        );
         let (center_x, center_y) = rotation_zone(
             f32::from(position.x - bounds.origin.x),
             f32::from(position.y - bounds.origin.y),
@@ -1856,11 +1868,24 @@ impl EditorView {
         )?;
         let center_x = f32::from(bounds.origin.x) + center_x;
         let center_y = f32::from(bounds.origin.y) + center_y;
+        let multi = self.selected.len() > 1;
+        // A single node rotates about itself to an absolute angle; a
+        // multi-selection rotates about the shared box centre by a delta.
+        let start_rotation = if multi {
+            0.0
+        } else {
+            let selected = &self.selected[0];
+            self.history.document().nodes.iter().find(|node| &node.id == selected)
+                .map(|node| node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32)
+                .unwrap_or(0.0)
+        };
         Some(RotateState {
             center_x,
             center_y,
             start_angle: (f32::from(position.y) - center_y).atan2(f32::from(position.x) - center_x).to_degrees(),
-            start_rotation: node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32,
+            start_rotation,
+            multi,
+            applied: 0.0,
         })
     }
 
@@ -1982,7 +2007,15 @@ impl EditorView {
             }
         }
         let (x, y) = self.screen_to_document(event.position, origin);
-        let hit = self.history.document().hit_test(x, y).map(|node| node.id.clone());
+        let deep_select = event.modifiers.platform || event.modifiers.control;
+        // Alt+Cmd/Ctrl cycles the stack of layers under the pointer instead of
+        // always taking the topmost one.
+        let hit = if deep_select && event.modifiers.alt {
+            let stack = self.history.document().hit_stack(x, y);
+            cycle_hit_stack(&stack, &self.selected)
+        } else {
+            self.history.document().hit_test(x, y).map(|node| node.id.clone())
+        };
         let additive = event.modifiers.shift;
         let empty_press = hit.is_none();
         if event.click_count == 2 {
@@ -2011,8 +2044,9 @@ impl EditorView {
         } else if additive || self.selected.is_empty() {
             None
         } else {
-            // Option-drag leaves the original in place and moves a copy.
-            if event.modifiers.alt {
+            // Option-drag leaves the original in place and moves a copy; with
+            // deep select Alt is cycling the hit stack instead.
+            if event.modifiers.alt && !deep_select {
                 self.duplicate_selected(cx);
             }
             Some(Drag {
@@ -2030,6 +2064,24 @@ impl EditorView {
     }
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.drag.is_none() {
+            // Hovering with Alt held measures the selection against the layer
+            // under the pointer, as in the web editor.
+            let hovered = if event.modifiers.alt {
+                self.stage_origin.and_then(|origin| {
+                    let (x, y) = self.screen_to_document(event.position, origin);
+                    self.history.document().hit_test(x, y).map(|node| node.id.clone())
+                })
+            } else {
+                None
+            };
+            let measures = hover_measure(self.history.document(), &self.selected, hovered.as_deref());
+            if measures != self.alt_measures {
+                self.alt_measures = measures;
+                cx.notify();
+            }
+            return;
+        }
         if !event.dragging() { return; }
         if matches!(self.drag.as_ref().map(|drag| drag.mode), Some(DragMode::TextSelect)) {
             let Some(origin) = self.stage_origin else { return };
@@ -2070,7 +2122,9 @@ impl EditorView {
                 let (snap, roots) = {
                     let document = self.history.document();
                     let roots = document.selection_roots(&ids);
-                    (document.snap_move(&ids, dx, dy, 6.0 / self.zoom), roots)
+                    // Cmd/Ctrl temporarily disables snapping, as in the web editor.
+                    let grid = if event.modifiers.control || event.modifiers.platform { 0.0 } else { 8.0 };
+                    (document.snap_move_to_grid(&ids, dx, dy, 6.0 / self.zoom, grid), roots)
                 };
                 if self.history.document_mut().move_nodes(&roots, snap.dx, snap.dy).is_ok() {
                     drag.guides = snap.guides;
@@ -2170,15 +2224,28 @@ impl EditorView {
                 drag.moved = true;
                 cx.notify();
             }
-            DragMode::Rotate(state) => {
-                let Some(selected) = self.selected.first().cloned() else { return };
+            DragMode::Rotate(mut state) => {
                 let angle = (f32::from(event.position.y) - state.center_y)
                     .atan2(f32::from(event.position.x) - state.center_x).to_degrees();
                 let mut rotation = state.start_rotation + angle - state.start_angle;
                 if event.modifiers.shift { rotation = (rotation / 15.0).round() * 15.0; }
-                if self.history.document_mut().set_rotation(&selected, rotation).is_ok() {
-                    drag.moved = true;
-                    cx.notify();
+                if state.multi {
+                    // Apply only the delta since the last move event; the
+                    // selection centre is invariant under rotation about it.
+                    let delta = rotation - state.applied;
+                    let ids: HashSet<String> = self.selected.iter().cloned().collect();
+                    if self.history.document_mut().rotate_selection(&ids, delta).is_ok() {
+                        state.applied = rotation;
+                        drag.mode = DragMode::Rotate(state);
+                        drag.moved = true;
+                        cx.notify();
+                    }
+                } else {
+                    let Some(selected) = self.selected.first().cloned() else { return };
+                    if self.history.document_mut().set_rotation(&selected, rotation).is_ok() {
+                        drag.moved = true;
+                        cx.notify();
+                    }
                 }
             }
         }
@@ -3713,7 +3780,9 @@ impl Render for EditorView {
             };
             let up_id = id.clone();
             let down_id = id.clone();
+            let lock_id = id.clone();
             let visible = node.visible;
+            let locked = node.locked();
             let active = selected.contains(&id);
             let row_state = row_state(
                 active,
@@ -3908,6 +3977,18 @@ impl Render for EditorView {
                             cx.notify();
                         }))
                         .child(if visible { "●" } else { "○" }),
+                )
+                .child(
+                    div()
+                        .px(px(4.0))
+                        .cursor_pointer()
+                        .text_color(rgb(if locked { MINT } else { 0x555555 }))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                            let id = lock_id.clone();
+                            let _ = view.history.commit(|document| document.set_locked(&id, !locked));
+                            cx.notify();
+                        }))
+                        .child(if locked { "\u{1f512}" } else { "\u{1f513}" }),
                 )
             );
 
@@ -6109,6 +6190,16 @@ fn marquee_bounds(start: Point<Pixels>, end: Point<Pixels>) -> Bounds<Pixels> {
     Bounds::new(point(px(x), px(y)), size(px(width), px(height)))
 }
 
+/// Next layer in an Alt+deep-click hit stack: the one below the current
+/// selection, wrapping to the top. With nothing selected (or a selection
+/// outside the stack) it starts at the topmost layer, as in the web editor.
+fn cycle_hit_stack(stack: &[String], selected: &[String]) -> Option<String> {
+    if stack.is_empty() { return None; }
+    let index = stack.iter().position(|id| selected.iter().any(|layer| layer == id));
+    let next = (index.map_or(0, |index| index + 1)) % stack.len();
+    Some(stack[next].clone())
+}
+
 /// New selection after a canvas click. A plain click on an already selected
 /// layer keeps the whole selection so the following drag moves it; Shift
 /// toggles one layer; an empty press clears unless it is additive.
@@ -6224,6 +6315,18 @@ fn box_gap(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> f32 {
 
 fn node_box(node: &Node) -> (f32, f32, f32, f32) {
     (node.x, node.y, node.width, node.height)
+}
+
+/// Alt-hover measurement: the selection box against the layer under the
+/// pointer, matching the web editor's `computeAltDistanceGuides`. Nothing is
+/// measured when the pointer is over the selection itself or empty space.
+fn hover_measure(document: &Document, selected: &[String], hovered: Option<&str>) -> Vec<MeasureGuide> {
+    let Some(hovered) = hovered else { return Vec::new() };
+    if selected.iter().any(|id| id == hovered) { return Vec::new(); }
+    let Some(node) = document.nodes.iter().find(|node| node.id == hovered) else { return Vec::new() };
+    let ids: HashSet<String> = selected.iter().cloned().collect();
+    let Some(selection) = roots_box(document, &document.selection_roots(&ids)) else { return Vec::new() };
+    crate::document::measure_gaps(selection, node_box(node))
 }
 
 /// Union box of the selected roots.
@@ -9086,6 +9189,36 @@ mod tests {
         assert_eq!(selected, vec!["c".to_string()]);
         click_selection(&mut selected, None, false);
         assert!(selected.is_empty());
+    }
+
+    #[test]
+    fn alt_deep_click_cycles_through_the_hit_stack() {
+        let stack = vec!["top".to_string(), "middle".to_string(), "bottom".to_string()];
+        assert_eq!(cycle_hit_stack(&stack, &[]), Some("top".to_string()));
+        assert_eq!(cycle_hit_stack(&stack, &["top".to_string()]), Some("middle".to_string()));
+        assert_eq!(cycle_hit_stack(&stack, &["middle".to_string()]), Some("bottom".to_string()));
+        assert_eq!(cycle_hit_stack(&stack, &["bottom".to_string()]), Some("top".to_string()));
+        // A selection outside the stack starts at the top again.
+        assert_eq!(cycle_hit_stack(&stack, &["elsewhere".to_string()]), Some("top".to_string()));
+        assert_eq!(cycle_hit_stack(&[], &[]), None);
+    }
+
+    #[test]
+    fn alt_hover_measures_the_selection_against_the_hovered_layer() {
+        let mut document = Document::new(400.0, 300.0);
+        let selected = document.add(Node::rect(10.0, 10.0, 100.0, 100.0));
+        let hovered = document.add(Node::rect(140.0, 10.0, 50.0, 100.0));
+        let selection = vec![selected.clone()];
+
+        let measures = hover_measure(&document, &selection, Some(&hovered));
+        assert_eq!(measures.len(), 1, "{measures:?}");
+        let gap = measures[0];
+        assert!(gap.horizontal);
+        assert_eq!((gap.from, gap.to, gap.gap), (110.0, 140.0, 30.0));
+
+        // Hovering the selection itself measures nothing, and so does empty space.
+        assert!(hover_measure(&document, &selection, Some(&selected)).is_empty());
+        assert!(hover_measure(&document, &selection, None).is_empty());
     }
 
     #[test]

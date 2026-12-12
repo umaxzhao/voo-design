@@ -123,7 +123,7 @@ export default function MaterialGraphEditor({ graph, onChange }) {
               ))}
             </>
           ) : null}
-          <button type="button" onClick={() => removeNode(node.id)} aria-label={`${t("editor.materialGraph.remove")} ${node.id}`} className="ml-auto h-6 w-5 shrink-0 rounded-md text-neutral-500 hover:bg-white/10 hover:text-rose-300">×</button>
+          <button type="button" onClick={() => removeNode(node.id)} aria-label={`${t("editor.materialGraph.remove")} ${node.id}`} className="ml-auto h-6 w-6 shrink-0 rounded-md text-neutral-500 hover:bg-white/10 hover:text-rose-300">×</button>
         </div>
       ))}
     </div>
