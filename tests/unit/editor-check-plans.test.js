@@ -29,6 +29,16 @@ describe("module ownership and conservative check planning", () => {
     expect(release).toContain('"scripts/editor-checks.mjs", "--check"');
     expect(release).toContain("summarizeModuleEvidence");
   });
+  it("classifies every shipped skills browser suite", () => {
+    const shipped = ["skills-legacy-format", "skills-pack-refresh", "skills-panel-narrow"];
+    const owners = Object.fromEntries(shipped.map(suite =>
+      [suite, EDITOR_MODULES.filter(module => module.suites.includes(suite)).map(module => module.id)]));
+    expect(owners).toEqual({
+      "skills-legacy-format": ["platform"],
+      "skills-pack-refresh": ["platform"],
+      "skills-panel-narrow": ["platform"],
+    });
+  });
   it("keeps every browser suite owned by exactly one module", () => {
     const owners = new Map();
     for (const module of EDITOR_MODULES) for (const suite of module.suites) {

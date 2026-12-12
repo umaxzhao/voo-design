@@ -1,7 +1,7 @@
 import { abortable } from "./abortable.js";
 import { preflightChatRequest, reasoningEffortForTools } from "./agent_request_preflight.js";
 import { supportsVision } from "../../shared/providers.js";
-import { creditsBalanceFromPayload, creditsBalanceFromResponse } from "../../shared/providers/provider_credentials.js";
+import { creditsBalanceFromPayload, creditsBalanceFromResponse, providerErrorCode } from "../../shared/providers/provider_credentials.js";
 import {
   classifyLlmTurn,
   isLoopbackBaseUrl,
@@ -309,11 +309,30 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
       Number.isFinite(retrySeconds) && retrySeconds > 0
         ? retrySeconds * 1000
         : undefined;
+    // 402 is "no credits left", 403 is "this model has no price": both mean
+    // the account or trial cannot pay for this request, and both answer with
+    // `{ balance, required }`. The provider layer already maps them that way
+    // (provider_credentials.providerErrorCode), and the hint table and error
+    // copy treat modelNotPriced as a credits failure too; only this stream
+    // recognised 402, so an unpriced model read as a generic HTTP error with
+    // no next step and the balance was never cached.
+    const creditsCode = providerErrorCode(parsedError, response.status, true);
     if (
       response.status === 402 ||
+      response.status === 403 ||
       parsedError?.error === "insufficientCredits" ||
-      parsedError?.code === "insufficientCredits"
+      parsedError?.code === "insufficientCredits" ||
+      parsedError?.error === "modelNotPriced" ||
+      parsedError?.code === "modelNotPriced"
     ) {
+      // Keep the server's own answer when it names one of the two credits
+      // codes; anything else on this status falls back to the status meaning.
+      const code =
+        creditsCode === "modelNotPriced" || creditsCode === "insufficientCredits"
+          ? creditsCode
+          : response.status === 403
+            ? "modelNotPriced"
+            : "insufficientCredits";
       // The body's balance is as authoritative as the header: without it the
       // balance line keeps claiming credits remain after the server said none
       // do. The header, when present, has already been reported above.
@@ -327,8 +346,8 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
           new CustomEvent("voo-credits-balance", { detail: { balance: bodyBalance } }),
         );
       }
-      throw Object.assign(new Error("insufficientCredits"), {
-        code: "insufficientCredits",
+      throw Object.assign(new Error(code), {
+        code,
         status: response.status,
         balance: Number.isFinite(Number(parsedError?.balance))
           ? Number(parsedError.balance)

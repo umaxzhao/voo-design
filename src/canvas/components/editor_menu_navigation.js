@@ -25,3 +25,17 @@ export function closeMenuOnEscape(event, { onClose, returnFocusTo } = {}) {
   returnFocusTo?.focus?.({ preventScroll: true });
   return true;
 }
+
+/**
+ * Tab closes a menu and hands focus back to the control that opened it, so
+ * the browser's own Tab move continues from the invoker (FlatSelect's
+ * pattern) instead of walking through the menu items and leaving the menu
+ * open behind the user's focus. Unlike Escape the key is not prevented:
+ * the move is the point.
+ */
+export function closeMenuOnTab(event, { onClose, returnFocusTo } = {}) {
+  if (event?.key !== "Tab") return false;
+  onClose?.();
+  returnFocusTo?.focus?.({ preventScroll: true });
+  return true;
+}

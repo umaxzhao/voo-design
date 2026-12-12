@@ -4,6 +4,7 @@ import { getStoredCustomProviders, isValidCustomBaseUrl } from "../../../shared/
 import { IconCheck, IconRefresh } from "../../icons.jsx";
 import { getProviderErrorMessage } from "../provider_status_helpers.js";
 import { fetchCustomProviderModels } from "./custom_provider_setup.js";
+import { handleRadioGroupKeyDown } from "../ui/radio_group.js";
 
 const FOCUS_CLASS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40";
 const INPUT_CLASS = `w-full rounded-xl bg-[#191919] px-3 py-2.5 text-xs text-neutral-200 outline-none transition-colors placeholder:text-neutral-400 hover:bg-[#1d1d1d] ${FOCUS_CLASS}`;
@@ -11,8 +12,12 @@ const LABEL_CLASS = "text-[10px] uppercase tracking-wide text-neutral-500";
 
 /** Radio list of every model a custom provider offers; picking one makes it the Agent default. */
 function ModelList({ t, groups, selectedModel, onSelectModel }) {
+  const modelIds = groups.flatMap((group) => group.models.map((model) => model.id));
+  // With no selected model in the list, the first radio is the Tab stop.
+  const hasSelected = modelIds.includes(selectedModel);
   return (
     <div role="radiogroup" aria-label={t("firstRun.custom.models")} data-testid="first-run-custom-models"
+      onKeyDown={(event) => handleRadioGroupKeyDown(event, modelIds, selectedModel, onSelectModel)}
       className="ui-scroll flex max-h-44 flex-col gap-2 overflow-y-auto">
       {groups.filter((group) => group.models.length > 0).map((group) => (
         <div key={group.cliId} className="flex flex-col gap-1">
@@ -21,6 +26,7 @@ function ModelList({ t, groups, selectedModel, onSelectModel }) {
             const checked = selectedModel === model.id;
             return (
               <button key={model.id} type="button" role="radio" aria-checked={checked}
+                tabIndex={checked || (!hasSelected && model.id === modelIds[0]) ? 0 : -1}
                 data-testid="first-run-custom-model" onClick={() => onSelectModel(model.id)}
                 className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs text-neutral-100 transition-colors ${FOCUS_CLASS} ${checked ? "bg-white/[0.1]" : "bg-white/[0.04] hover:bg-white/[0.07]"}`}>
                 <span className="min-w-0 break-words">{model.label}</span>
