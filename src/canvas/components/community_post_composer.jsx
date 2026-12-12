@@ -7,8 +7,9 @@ import {
   DISCUSSION_CATEGORIES,
   createUserCommunityPost,
 } from "./community_posts.js";
+import { nextTabIndex } from "./tab_roving.js";
 
-const KIND_TABS = [
+export const KIND_TABS = [
   { id: COMMUNITY_POST_KIND.DESIGN, labelKey: "welcome.community.postKindDesign", Icon: Layers },
   { id: COMMUNITY_POST_KIND.SKILL, labelKey: "welcome.community.postKindSkill", Icon: Sparkle },
   { id: COMMUNITY_POST_KIND.PROMPT, labelKey: "welcome.community.postKindPrompt", Icon: Type },
@@ -16,6 +17,24 @@ const KIND_TABS = [
 ];
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+
+/** Roving index for the post-kind tablist; an unknown kind starts from the first tab. */
+export function communityKindTabIndex(kind, key) {
+  const index = KIND_TABS.findIndex((tab) => tab.id === kind);
+  const target = nextTabIndex(key, Math.max(index, 0), KIND_TABS.length);
+  return target === null ? null : KIND_TABS[target].id;
+}
+
+/** Arrow keys, Home and End move the kind selection and its focus; true when handled. */
+export function handleCommunityKindKeyDown(event, kind, onSelect) {
+  const targetId = communityKindTabIndex(kind, event.key);
+  if (targetId === null) return false;
+  event.preventDefault();
+  onSelect(targetId);
+  const targetIndex = KIND_TABS.findIndex((tab) => tab.id === targetId);
+  event.currentTarget.querySelectorAll('[role="tab"]')[targetIndex]?.focus();
+  return true;
+}
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -157,7 +176,16 @@ export default function CommunityPostComposer({ initialKind = COMMUNITY_POST_KIN
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
         {/* 4 post kinds: Design / Skill / Prompt / Discussion */}
-        <div className="grid grid-cols-4 gap-1 rounded-xl bg-white/[0.04] p-1" role="tablist">
+        <div
+          className="grid grid-cols-4 gap-1 rounded-xl bg-white/[0.04] p-1"
+          role="tablist"
+          onKeyDown={(event) =>
+            handleCommunityKindKeyDown(event, kind, (id) => {
+              setKind(id);
+              setError("");
+            })
+          }
+        >
           {KIND_TABS.map(({ id, labelKey, Icon }) => {
             const active = kind === id;
             return (
@@ -166,6 +194,7 @@ export default function CommunityPostComposer({ initialKind = COMMUNITY_POST_KIN
                 type="button"
                 role="tab"
                 aria-selected={active}
+                tabIndex={active ? 0 : -1}
                 data-testid={`community-composer-kind-${id}`}
                 onClick={() => {
                   setKind(id);
