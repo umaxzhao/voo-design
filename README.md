@@ -46,6 +46,60 @@ npx -y voo-create install
 
 Desktop releases cover macOS (Intel & Apple Silicon), Windows x64, and Linux x64. Beta2 macOS packages (macOS 12+) are Developer ID signed and notarized on both architectures; Windows packages remain unsigned. See the [release notes](https://github.com/umaxzhao/voo-design/releases) for checksums and details.
 
+## SubQ Savant in VOO Create
+
+VOO Create's design agent can inspect the canvas and make editable changes through its canvas tools. The **Test Model** option uses the public model ID `voo-trial`. The [trial proxy](scripts/opencode-trial-server.mjs) routes those requests to SubQ Savant 1.4 through OpenCode and adapts the format of canvas tool results for Savant.
+
+- [Try the design agent in the live editor](https://voo.run/editor/). Open the Agent panel, select **Test Model**, and ask it to create or revise a design.
+- In a separate long-context demo, the same trial endpoint processed a synthetic design archive in one request. It recovered three Checkout requirements placed at the start, middle, and end and turned them into a canvas change plan. The verified run used 56,624 input tokens and returned all three rules. This demo checks planning through the API. The live editor is where you can try editable canvas changes.
+
+<details>
+<summary>Reproduce the long-context demo</summary>
+
+```python
+import json
+import random
+from urllib.request import Request, urlopen
+
+randomizer = random.Random(42)
+rules = {
+    0: "For Checkout, set the primary button label to Review order.",
+    1200: "For Checkout, use #B2FFD6 for the focus ring.",
+    2399: "For Checkout, set the mobile card padding to 24 px.",
+}
+archive = []
+for index in range(2400):
+    reference = randomizer.randrange(100000, 999999)
+    screen = randomizer.choice(["Gallery", "Profile", "Library", "Calendar", "Search"])
+    spacing = randomizer.randrange(4, 64)
+    item = (
+        f"Archive item {index}: canvas mockup {reference} for {screen}, "
+        f"spacing {spacing} px. External archive only."
+    )
+    archive.append(rules.get(index, item))
+
+prompt = (
+    "Below is a synthetic design archive. Find the three Checkout rules, "
+    "then give a concise canvas change plan.\n\n" + "\n".join(archive)
+)
+request = Request(
+    "https://voo.run/v1/ai/opencode/chat/completions",
+    data=json.dumps({
+        "model": "voo-trial",
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": 1500,
+    }).encode(),
+    headers={"Content-Type": "application/json", "Authorization": "Bearer voo-trial"},
+)
+with urlopen(request, timeout=45) as response:
+    result = json.load(response)
+
+print("Input tokens:", result["usage"]["prompt_tokens"])
+print(result["choices"][0]["message"]["content"])
+```
+
+</details>
+
 ## Made with VOO
 
 Interfaces, posters and brand graphics. [Download the editable source files](docs/examples/README.md).
