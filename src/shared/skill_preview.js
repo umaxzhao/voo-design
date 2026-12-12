@@ -207,8 +207,12 @@ function readDestination(text, index) {
  * the range ends after the destination, so a nested link is never rendered
  * inside an image. An image inside a code span is sample text and is left to
  * the code range.
+ *
+ * An image can also be a reference (![alt][ref], ![alt][] or ![alt] with a
+ * definition), so the reference part is read the same way a link's is; the
+ * alt text is the label in the collapsed and shortcut forms.
  */
-function imageRanges(text, codeRanges) {
+function imageRanges(text, codeRanges, definitions) {
   const ranges = [];
   for (let i = 0; i + 1 < text.length; i += 1) {
     if (text[i] !== "!" || text[i + 1] !== "[" || isEscaped(text, i) || inRanges(codeRanges, i)) continue;
@@ -226,7 +230,9 @@ function imageRanges(text, codeRanges) {
       }
     }
     if (close < 0) continue;
-    const destination = readDestination(text, close + 1);
+    const alt = text.slice(i + 2, close);
+    const destination =
+      readDestination(text, close + 1) ?? readReference(text, close + 1, definitions, alt);
     if (!destination) continue;
     const end = close + 1 + destination.length;
     ranges.push([i, end]);
@@ -330,7 +336,9 @@ function withSegments(block, definitions) {
   const codeRanges = inlineCodeRanges(block.text);
   // Code spans and images are both literal text: markdown inside them is not
   // read, so a nested link in an image alt stays part of the image.
-  const literalRanges = [...codeRanges, ...imageRanges(block.text, codeRanges)].sort((a, b) => a[0] - b[0]);
+  const literalRanges = [...codeRanges, ...imageRanges(block.text, codeRanges, definitions)].sort(
+    (a, b) => a[0] - b[0],
+  );
   let last = 0;
   for (const link of linkMatches(block.text, literalRanges, definitions)) {
     // A match that starts before the previous one ended is inside it; an
