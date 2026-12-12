@@ -30,27 +30,55 @@ export function createEditorDraftSaver({
 }) {
   const saved = new Map();
   const savedSources = new Map();
+  // Signatures are expensive (a full page serialisation), so keep the last one
+  // per page and reuse it while the document and regions are unchanged.
+  const reads = new Map();
   let timer = null;
   let pending = null;
   let disposed = false;
+
+  function regionsKey(regions) {
+    return regions.length ? JSON.stringify(regions) : "";
+  }
 
   function readPage(page) {
     const engine = page.engine;
     if (engine) {
       if (!engine.isDirty() && !saved.has(page.nodeId)) return null;
-      return {
-        nodeId: page.nodeId,
-        editorDoc: engine.serialise(),
-        regions: engine.getRegions?.() ?? [],
-      };
+    } else if (!page.snapshot?.dirty && !saved.has(page.nodeId)) {
+      return null;
     }
-    return page.snapshot?.dirty || saved.has(page.nodeId)
-      ? {
-          nodeId: page.nodeId,
-          editorDoc: page.snapshot.doc,
-          regions: page.snapshot.regions ?? [],
-        }
-      : null;
+    const doc = engine?.getDocument?.() ?? page.snapshot?.doc;
+    // Without a document reference there is no safe cache key: the engine may
+    // expose a new document through serialise() alone.
+    const cacheable = doc !== undefined;
+    const cached = cacheable ? reads.get(page.nodeId) : null;
+    let regions = null;
+    if (cached && cached.doc === doc) {
+      regions = engine
+        ? engine.getRegions?.() ?? []
+        : page.snapshot.regions ?? [];
+      if (cached.regions === regionsKey(regions)) {
+        return { entry: cached.entry, signature: cached.signature };
+      }
+    }
+    const entry = {
+      nodeId: page.nodeId,
+      editorDoc: engine ? engine.serialise() : page.snapshot.doc,
+      regions:
+        regions ??
+        (engine ? engine.getRegions?.() ?? [] : page.snapshot.regions ?? []),
+    };
+    const signature = JSON.stringify(entry);
+    if (cacheable) {
+      reads.set(page.nodeId, {
+        doc,
+        regions: regionsKey(entry.regions),
+        entry,
+        signature,
+      });
+    }
+    return { entry, signature };
   }
 
   async function save() {
@@ -60,9 +88,9 @@ export function createEditorDraftSaver({
     const sources = new Map();
     for (const page of getPages()) {
       if (page.engine) await flushEditorPendingWrites(page.engine);
-      const entry = readPage(page);
-      if (!entry) continue;
-      const signature = JSON.stringify(entry);
+      const read = readPage(page);
+      if (!read) continue;
+      const { entry, signature } = read;
       sources.set(
         page.nodeId,
         page.engine?.getDocument?.() ?? page.snapshot?.doc,
@@ -97,8 +125,8 @@ export function createEditorDraftSaver({
 
   function hasChangedDocument() {
     return getPages().some((page) => {
-      const entry = readPage(page);
-      return entry && saved.get(page.nodeId) !== JSON.stringify(entry);
+      const read = readPage(page);
+      return read && saved.get(page.nodeId) !== read.signature;
     });
   }
 
@@ -153,8 +181,8 @@ export function createEditorDraftSaver({
           page.engine?.getSelectionTransform?.()
         )
           return true;
-        const entry = readPage(page);
-        return entry && saved.get(page.nodeId) !== JSON.stringify(entry);
+        const read = readPage(page);
+        return read && saved.get(page.nodeId) !== read.signature;
       });
     },
     dispose() {
