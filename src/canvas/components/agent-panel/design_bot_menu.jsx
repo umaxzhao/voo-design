@@ -51,6 +51,7 @@ export default function DesignBotMenu({
     }
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
+    event.stopPropagation();
     const options = [
       ...(menuRef.current?.querySelectorAll(
         '[role="menuitemradio"], [role="menuitemcheckbox"]',

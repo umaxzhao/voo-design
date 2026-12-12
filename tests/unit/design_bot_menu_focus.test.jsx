@@ -15,6 +15,27 @@ afterEach(() => {
   hooks.effects.length = 0;
 });
 
+it.each([
+  ["ArrowDown", 2], ["ArrowUp", 0], ["Home", 0], ["End", 3],
+])("keeps %s inside the Bot menu while moving focus from a pin", (key, next) => {
+  const menu = DesignBotMenu({
+    activeBotId: "general", onSelect: vi.fn(), onClose: vi.fn(), t: (key) => key,
+  });
+  const buttons = Array.from({ length: 4 }, () => ({ focus: vi.fn() }));
+  menu.ref.current = { querySelectorAll: () => buttons };
+  vi.stubGlobal("document", { activeElement: buttons[1] });
+  try {
+    const event = { key, target: buttons[1], preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    menu.props.onKeyDown(event);
+
+    expect(buttons[next].focus).toHaveBeenCalledTimes(1);
+    expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    expect(event.stopPropagation).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("names each pin control after the Bot it toggles", () => {
   const menu = DesignBotMenu({
     activeBotId: "general", onSelect: vi.fn(), onClose: vi.fn(), t: (key) => key,
