@@ -4,15 +4,20 @@
  * draft that was in the composer before the first Up.
  */
 
-/** Which recall (if any) an arrow key should trigger, or null. */
+/**
+ * Which recall (if any) an arrow key should trigger, or null. A composing IME
+ * uses the arrows to pick a candidate, so recall stands down until the text is
+ * committed (the composer forwards isComposingEvent).
+ */
 export function promptRecallAction({
   key,
   selectionStart = 0,
   selectionEnd = 0,
   valueLength = 0,
   menuOpen = false,
+  isComposing = false,
 } = {}) {
-  if (menuOpen) return null;
+  if (menuOpen || isComposing) return null;
   if (key === "ArrowUp" && selectionStart === 0 && selectionEnd === 0) return "older";
   if (key === "ArrowDown" && selectionStart === valueLength && selectionEnd === valueLength) return "newer";
   return null;

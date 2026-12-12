@@ -34,6 +34,7 @@ import { createUnmountGuard } from "./agent-panel/unmount_guard.js";
 import { restoreDraft } from "./agent-panel/draft_recovery.js";
 import { readComposerDraft, saveComposerDraft } from "./agent-panel/composer_draft.js";
 import { composerKeyAction } from "./agent-panel/composer_keyboard.js";
+import { isComposingEvent } from "../../shared/ime.js";
 import { findRetryTarget, historyBeforeRetry, promptEditState } from "../agent/retry_target.js";
 import { CLI_MODEL_GROUPS, getModelDisplayLabel, getModelDisplayParts } from "./agent-panel/model_catalog.js";
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
@@ -763,7 +764,9 @@ export default function CanvasAgentPanel({ onClose }) {
       metaKey: event.metaKey,
       ctrlKey: event.ctrlKey,
       altKey: event.altKey,
-      isComposing: event.nativeEvent?.isComposing,
+      // The shared helper also honours the keyCode 229 that some Windows
+      // IMEs report instead of isComposing.
+      isComposing: isComposingEvent(event),
       busy,
     });
     if (action === "send") {

@@ -107,23 +107,24 @@ Variants:
   field, a drag handle and a keyboard alternative; it is a product decision, recorded
   here rather than built.
 - **Recently used** (not implemented): there is no usage timestamp on stored skills.
-- **Search history / recent searches** (not implemented): the query is component state only;
-  keeping a recent-search list needs a persisted key and a UI to pick from it.
-- **Search shortcut** (not implemented): nothing in the codebase handles Cmd/Ctrl+F. The field
-  is reachable with Tab and Escape clears it (the panel stays open). A panel-scoped shortcut
-  would have to stop the browser/global find and focus the search input.
+- **Search history / recent searches** (implemented): a settled search that matched is
+  stored in `agent.skillSearchHistory` (five at most, folded by the same word identity the
+  filter uses) and shown under the empty field as Recent searches, with Clear history. The
+  query itself stays component state; the list is what persists.
+- **Search shortcut** (implemented): while the panel is open, Cmd/Ctrl+F stops the
+  browser/global find, focuses the search field and selects its text; it yields while an IME
+  is composing. The field is also reachable with Tab, and Escape clears it (the panel stays
+  open).
 - **Undo after removal** (not implemented): removing a skill is immediate and only announced;
   an undo would need to keep the removed entry and its external pack state for a few seconds
   and offer an Undo action in the notice.
 - **Custom group order** (implemented): the order is stored in `agent.skillGroupOrder` and
   changed with the up/down buttons on each group header. Dragging the headers is an optional
   alternative only; the buttons already work from the keyboard.
-- **External pack update** (not implemented): the catalog has no version and nothing checks the
-  remote. Minimal design: add `version` to each pack, store the installed version next to the
-  pack state, compare it on open, show "update available" in the pack row and a manual
-  "Refresh" button that asks the user to re-run the official command; report the outcome as
-  a notice (updated / still pending / failed). The SKILL.md `version:` field is the file
-  format version, not the pack version, so it cannot be reused for this.
+- **External pack update** (implemented): each catalog pack has a `version`, the version the
+  user last confirmed is stored beside the pack state, and the row compares them and offers a
+  manual **Refresh** that records the installed version and reports the outcome (current /
+  updated / failed). It never installs anything; the official command stays manual.
 
 ## Skill error codes
 
