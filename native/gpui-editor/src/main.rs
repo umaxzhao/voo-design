@@ -1124,6 +1124,28 @@ fn main() -> ExitCode {
             Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
         };
     }
+    // Generate once for both packaged hosts. Refuse existing directories so
+    // neither the original documents nor subsequent edits can be overwritten.
+    if args.get(1).map(String::as_str) == Some("--bench-fixtures") {
+        let Some(dir) = args.get(2).map(PathBuf::from) else {
+            eprintln!("usage: voo-gpui-editor --bench-fixtures <new-directory>");
+            return ExitCode::FAILURE;
+        };
+        if let Err(error) = std::fs::create_dir(&dir) {
+            eprintln!("{}: {error}", dir.display());
+            return ExitCode::FAILURE;
+        }
+        for (count, unique) in [(400, false), (1000, false), (5000, false), (5000, true)] {
+            let layout = if unique { "unique" } else { "wrapped" };
+            let project = voo::Project {
+                path: dir.join(format!("{layout}-{count}.voo")),
+                document: synthetic_layout(count, true, unique),
+                assets: Vec::new(),
+            };
+            if let Err(error) = project.save() { eprintln!("{error}"); return ExitCode::FAILURE; }
+        }
+        return ExitCode::SUCCESS;
+    }
     if args.get(1).map(String::as_str) == Some("--bench-window") {
         let (Some(input), Some(output)) = (args.get(2), args.get(3)) else {
             eprintln!("usage: voo-gpui-editor --bench-window <input.voo|nodes:N> <output.json> [frames] [--input (nodes only)] [--unique]");
@@ -1236,6 +1258,18 @@ mod tests {
         assert_eq!(history_count("undo:3", "undo").unwrap(), 3);
         assert!(history_count("undo:0", "undo").is_err());
         assert!(history_count("undo:many", "undo").is_err());
+    }
+
+    #[test]
+    fn nonwrapping_window_grid_has_distinct_positions() {
+        let doc = synthetic_layout(5000, true, true);
+        let positions: std::collections::HashSet<_> = doc.nodes.iter()
+            .map(|node| (node.x.to_bits(), node.y.to_bits())).collect();
+        assert_eq!(positions.len(), 5000);
+        assert_eq!(doc.height, 5000.0);
+        assert_eq!(doc.nodes.iter().filter(|node| node.kind == "text").count(), 1000);
+        assert_eq!(doc.nodes[213].kind, "rect");
+        assert_eq!((doc.nodes[213].x, doc.nodes[213].y), (520.0, 200.0));
     }
 
     #[test]
