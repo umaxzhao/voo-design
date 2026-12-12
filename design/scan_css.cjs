@@ -14,6 +14,19 @@
  *    fake lighting on a surface, which none of these do.
  *  - box-shadow is checked only for `inset`. The rest are overlay shadows and
  *    accent glows, both sanctioned.
+ *  - Colours are read in every spelling the gate can map: hex, `rgb()` /
+ *    `rgba()` and `hsl()` / `hsla()`. Scanning hex alone let the same colour
+ *    pass or fail by notation — `rgb(178 255 214)` is the retired #b2ffd6 mint
+ *    that tokens.cjs collapsed into #a7ffd4, and it survived in stylesheets
+ *    for exactly that reason; `hsl(218 11% 65%)` was the same tinted gray as
+ *    #9ca3af and was equally invisible. A notation the gate cannot map
+ *    (`oklch()`, `lab()`, `color-mix()`, …) is REPORTED rather than skipped:
+ *    an unjudged colour that passes silently is the hole this rule exists to
+ *    close. The one exception is the generated offline Tailwind sheet
+ *    (`tailwind_lite.css`, passed as `generated`): it is produced from the
+ *    installed Tailwind package so agent-authored documents can speak the
+ *    standard palette, so hue/gray scales there are the product it ships,
+ *    not VOO chrome. Its radius/type/hex checks still run.
  *
  * A rule that fires on legitimate code trains people to reach for a disable
  * comment, and then it stops working even where it is right. Narrow and
@@ -61,9 +74,140 @@ function isExempt(selector, prop, value) {
   return false;
 }
 
+/**
+ * True when `index` sits inside a parenthesised at-rule prelude, e.g. the
+ * `(color: oklch(…))` of an `@supports` feature query or a `@media` condition.
+ * Those are capability tests, not declarations: reporting them would be the
+ * gate firing on legitimate code, which trains people to disable it.
+ */
+function inConditionPrelude(css, index) {
+  const start = Math.max(
+    css.lastIndexOf("{", index),
+    css.lastIndexOf("}", index),
+    css.lastIndexOf(";", index),
+  );
+  const segment = css.slice(start + 1, index);
+  const open = (segment.match(/\(/g) || []).length;
+  const close = (segment.match(/\)/g) || []).length;
+  return open > close;
+}
+
 function nearestRadius(px) {
   const steps = Object.keys(RADIUS_PX).map(Number);
   return RADIUS_PX[steps.reduce((a, b) => (Math.abs(b - px) < Math.abs(a - px) ? b : a))];
+}
+
+/**
+ * The literal channels of an `rgb()` / `rgba()` body, or null when there is
+ * nothing literal to judge: the relative-colour syntax (`rgb(from var(--x)
+ * r g b / …)`) derives its channels from a variable that is declared — and
+ * checked — where it is set, and a `var()` channel has no fixed colour.
+ * Alpha is dropped, exactly as the 8-digit hex path compares on the RGB half.
+ */
+function rgbChannels(body) {
+  const text = body.trim();
+  if (/^from\b/.test(text)) return null;
+  const [main] = text.split("/");
+  const parts = main.includes(",")
+    ? main.split(",").slice(0, 3)
+    : main.trim().split(/\s+/);
+  if (parts.length !== 3) return null;
+  const channels = parts.map((part) => {
+    const token = part.trim();
+    if (token.includes("var(")) return null;
+    const value = token.endsWith("%")
+      ? (parseFloat(token) / 100) * 255
+      : parseFloat(token);
+    return Number.isFinite(value)
+      ? Math.min(255, Math.max(0, Math.round(value)))
+      : null;
+  });
+  return channels.every((channel) => channel !== null) ? channels : null;
+}
+
+/** A hue token in degrees: `150`, `150deg`, `0.5turn`, `2.6rad`, `166grad`. */
+function hueDegrees(token) {
+  const m = /^(-?\d+(?:\.\d+)?)(deg|grad|rad|turn)?$/.exec(token);
+  if (!m) return null;
+  const n = parseFloat(m[1]);
+  switch (m[2]) {
+    case "turn":
+      return n * 360;
+    case "rad":
+      return (n * 180) / Math.PI;
+    case "grad":
+      return n * 0.9;
+    default:
+      return n;
+  }
+}
+
+/**
+ * The literal channels of an `hsl()` / `hsla()` body, or null when there is
+ * nothing literal to judge. Both syntaxes are accepted: the legacy comma form
+ * `hsl(330, 80%, 60%, 0.4)` and the modern `hsl(330 80% 60% / 0.4)`. Alpha is
+ * dropped, exactly as the rgb() and 8-digit hex paths compare on RGB only.
+ * `none` is the CSS null-hue keyword and means zero.
+ */
+function hslChannels(body) {
+  const text = body.trim();
+  if (/^from\b/.test(text)) return null;
+  const [main] = text.split("/");
+  const parts = main.includes(",")
+    ? main.split(",").map((part) => part.trim()).slice(0, 3)
+    : main.trim().split(/\s+/);
+  if (parts.length !== 3) return null;
+  if (parts.some((part) => part.includes("var("))) return null;
+
+  const [rawH, rawS, rawL] = parts.map((part) => (part === "none" ? "0" : part));
+  const h = hueDegrees(rawH);
+  const s = parseFloat(rawS);
+  const l = parseFloat(rawL);
+  if (h === null || !Number.isFinite(s) || !Number.isFinite(l)) return null;
+
+  const hue = (((h % 360) + 360) % 360) / 60;
+  const sat = Math.min(1, Math.max(0, s / 100));
+  const light = Math.min(1, Math.max(0, l / 100));
+  const c = (1 - Math.abs(2 * light - 1)) * sat;
+  const x = c * (1 - Math.abs((hue % 2) - 1));
+  const m = light - c / 2;
+  const rgb =
+    hue < 1 ? [c, x, 0] :
+    hue < 2 ? [x, c, 0] :
+    hue < 3 ? [0, c, x] :
+    hue < 4 ? [0, x, c] :
+    hue < 5 ? [x, 0, c] :
+    [c, 0, x];
+  return rgb.map((channel) => Math.round((channel + m) * 255));
+}
+
+/** `#rrggbb` for three 0-255 channels. */
+function channelsToHex(channels) {
+  return "#" + channels.map((c) => c.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Colour functions the gate cannot map to an sRGB hex, and therefore cannot
+ * compare against the palette. `hwb()` is technically convertible too, but it
+ * is not a notation this codebase writes: the gate supports exactly the
+ * spellings it must judge, and reports the rest instead of guessing.
+ */
+const UNJUDGEABLE_COLOR =
+  /(?<![\w-])(oklch|oklab|lab|lch|hwb|color-mix|color|device-cmyk)\(/g;
+
+/**
+ * Why a colour is off-palette (`"tinted"` / `"hue"`), or null when it may be
+ * used: the neutral ramp, a registered accent, an agent identity dot, or a
+ * brand mark's own colour.
+ */
+function paletteStatus(hexColor) {
+  if (T.isNeutralHex(hexColor)) return null;
+  const norm = hexColor.toLowerCase();
+  if (Object.keys(T.ACCENTS).some((a) => a.toLowerCase() === norm)) return null;
+  if (Object.keys(T.AGENT_IDENTITY_COLORS || {}).some((a) => a.toLowerCase() === norm))
+    return null;
+  if ([...T.BRAND_COLORS].some((b) => b.toLowerCase() === norm)) return null;
+  return T.isTintedHex(hexColor) ? "tinted" : "hue";
 }
 
 /**
@@ -73,7 +217,7 @@ function nearestRadius(px) {
  * scanning raw text keeps ID selectors (`#root`, `#fade`) from being read as
  * colours.
  */
-function scanCss(source) {
+function scanCss(source, { generated = false } = {}) {
   const css = stripComments(source);
   const out = [];
   const push = (index, label, message) =>
@@ -84,6 +228,7 @@ function scanCss(source) {
     const prop = rawProp.toLowerCase();
     const value = rawValue.trim();
     const at = m.index + rawProp.length;
+    const prelude = inConditionPrelude(css, m.index);
 
     if (prop === "border-radius" || prop.startsWith("border-") && prop.endsWith("-radius")) {
       for (const token of value.split(/\s+/)) {
@@ -120,20 +265,52 @@ function scanCss(source) {
     }
 
     // Colours. 8-digit hex carries alpha; compare on the RGB half.
-    for (const hex of value.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) {
+    for (const hex of prelude ? [] : value.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) {
       const raw = hex[0];
       const rgbOnly = raw.length > 7 ? raw.slice(0, 7) : raw;
-      if (T.isNeutralHex(rgbOnly)) continue;
-      const norm = rgbOnly.toLowerCase();
-      if (Object.keys(T.ACCENTS).some((a) => a.toLowerCase() === norm)) continue;
-      if (Object.keys(T.AGENT_IDENTITY_COLORS || {}).some((a) => a.toLowerCase() === norm)) continue;
-      if ([...T.BRAND_COLORS].some((b) => b.toLowerCase() === norm)) continue;
-      if (T.isTintedHex(rgbOnly)) {
+      const status = paletteStatus(rgbOnly);
+      if (!status) continue;
+      if (status === "tinted") {
         push(at, "palette",
           `\`${raw}\` is a tinted hex gray. UI structure must use Tailwind's neutral scale (e.g. bg-neutral-900, text-neutral-400) or alpha washes (Design.md §2).`);
       } else {
         push(at, "palette",
           `\`${raw}\` is a non-neutral colour outside the palette. Accents are ${Object.keys(T.ACCENTS).slice(0, 2).join(" / ")}; everything else is the neutral ramp. Register a new one in design/tokens.cjs with its role (Design.md §2).`);
+      }
+    }
+
+    // The same colours in functional notation. `rgb(178 255 214)` is the
+    // retired #b2ffd6 mint: judging only hex let it (and every tinted gray
+    // spelled with rgb()) sail through a gate that rejects its hex twin.
+    if (!generated && !prelude) {
+      const functional = [
+        { name: "rgb()", re: /\brgba?\(([^)]*)\)/g, read: rgbChannels },
+        { name: "hsl()", re: /\bhsla?\(([^)]*)\)/g, read: hslChannels },
+      ];
+      for (const { name, re, read } of functional) {
+        for (const fn of value.matchAll(re)) {
+          const channels = read(fn[1]);
+          if (!channels) continue;
+          const status = paletteStatus(channelsToHex(channels));
+          if (!status) continue;
+          if (status === "tinted") {
+            push(at, "palette",
+              `\`${fn[0]}\` writes a tinted gray outside the neutral ramp — functional ${name} is the same colour as its hex. UI structure must use Tailwind's neutral scale (e.g. bg-neutral-900, text-neutral-400) or alpha washes (Design.md §2).`);
+          } else {
+            push(at, "palette",
+              `\`${fn[0]}\` writes a non-neutral colour outside the palette — functional ${name} is the same colour as its hex. Accents are ${Object.keys(T.ACCENTS).slice(0, 2).join(" / ")}; everything else is the neutral ramp. Register a new one in design/tokens.cjs with its role (Design.md §2).`);
+          }
+        }
+      }
+
+      // Unknown is failure. A colour function with no sRGB hex equivalent the
+      // gate can compute is not silently allowed: it is reported, because an
+      // unjudged value is exactly how an off-palette colour survives a gate.
+      for (const fn of value.matchAll(UNJUDGEABLE_COLOR)) {
+        const end = value.indexOf(")", fn.index);
+        const written = end === -1 ? fn[0] : value.slice(fn.index, end + 1);
+        push(at, "palette",
+          `\`${written}\` cannot be judged: the palette check reads hex, rgb() and hsl(). Write the colour as a registered token from design/tokens.cjs, or its rgb()/hsl() equivalent (Design.md §2).`);
       }
     }
 

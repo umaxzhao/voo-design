@@ -143,17 +143,35 @@ const LAYERS_TREE_ACTION_KEYS = new Set([
  * colour, ⌘Enter ends a canvas edit), matching the tree's own modifier split.
  */
 function layersTreeOwnsKey(event, engine) {
-  if (!event.target?.closest?.("[data-layers-list]")) return false;
+  const list = event.target?.closest?.("[data-layers-list]");
+  if (!list) return false;
   if (LAYERS_TREE_NAV_KEYS.has(event.key)) {
     return !event.metaKey && !event.ctrlKey;
   }
   if (event.metaKey || event.ctrlKey || event.altKey) return false;
   if (LAYERS_TREE_ACTION_KEYS.has(event.key)) return true;
   if (event.key === "Escape") {
+    // The tree collapses a multi-selection onto a layer row only. When the
+    // active row is a canvas parent or the background row there is no layer
+    // to collapse onto, so Escape stays with the editor unwind instead of
+    // being swallowed by a handler that then selects an undefined id. When
+    // the list does not say which row is active, keep the old claim.
+    const descendant = list.getAttribute?.("aria-activedescendant");
+    if (
+      descendant === "layer-row-canvas-background" ||
+      descendant?.startsWith("canvas-row-")
+    ) {
+      return false;
+    }
     return (engine?.getSelectedIds?.()?.length ?? 0) > 1;
   }
   return false;
 }
+
+/** Navigation keys an ARIA tablist consumes while a tab has focus. */
+const TABLIST_NAV_KEYS = new Set([
+  "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End",
+]);
 
 /** Resolve keyboard ownership before running gesture or canvas commands. */
 export function shortcutTargetContext(event, context) {
@@ -182,6 +200,17 @@ export function shortcutTargetContext(event, context) {
   // Escape with a multi-selection) run in the tree only; the canvas stages
   // would otherwise act on the same keydown first.
   if (layersTreeOwnsKey(event, engine)) return null;
+  // A focused ARIA tab owns its plain navigation keys (arrows wrap, Home/End
+  // jump); without this the drawing stage nudged the artwork for the same
+  // keydown and one press both switched the tab and moved the selection.
+  // Modified chords keep their editor meaning, matching the tree split.
+  if (
+    TABLIST_NAV_KEYS.has(event.key) &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    event.target?.closest?.('[role="tablist"]')
+  )
+    return null;
 
   const is3DTarget = Boolean(
     event.target.closest?.(
@@ -225,6 +254,21 @@ export function shortcutTargetContext(event, context) {
       "s",
       "S",
     ].includes(event.key)
+  )
+    return null;
+
+  // Tablists own their plain navigation keys (APG tabs pattern): without
+  // this, ArrowRight on the focused Design tab nudged the selected artwork
+  // instead of reaching Prototype, because this capture handler runs before
+  // the strip's own keydown. Modified combos (undo over the inspector)
+  // still pass, matching the timeline rule above.
+  const isTablistTarget = Boolean(event.target.closest?.('[role="tablist"]'));
+  if (
+    isTablistTarget &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)
   )
     return null;
   const activeTool = engine?.getTool?.() ?? toolRef.current;
