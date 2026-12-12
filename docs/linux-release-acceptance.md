@@ -441,3 +441,472 @@ Built and tested at `4d37f49f1580b6620625b97cedd84cd0756d5f7c` (2026-12-11
 | Previously named 11 failures | **2 still fail, 9 gone or fixed** | twice each: `adversarial_isolation_electron_safety` still fails but only because `VOO_LEAK_CHECK_PATH` is unset (test-harness precondition, not code); `bidi_visual_qa` still fails (vertical CJK diffRatio 0.046 > 0.02). The other 9 (concurrent editing x6, kill-during-save, draft recovery, IME regression file) now pass |
 
 No product code changed for this retest.
+
+## Acceptance V - code-level only (2026-12-12, no WSL)
+
+This round ran on the owner's macOS arm64 host (Darwin 25.5.0). **WSL was not
+reachable**: there is no `wsl.exe`, no `/mnt`, and no Linux GUI toolchain
+(Xvfb, GTK/WebKit, xdotool, ImageMagick). No Linux AppImage/deb was built, no
+Linux window was captured and no Linux GUI step is claimed as passed here.
+The last real-WSL records above still stand at their recorded revisions.
+
+What was verified locally instead:
+
+| Check | Result | Command |
+| --- | --- | --- |
+| Full unit suite | PASS, 1003 files / 7823 tests | `VOO_LEAK_CHECK_PATH=/Users/umax npx vitest run` |
+| Full unit suite without the leak-check path | 1 failure: `adversarial_isolation_electron_safety` throws because `VOO_LEAK_CHECK_PATH` is unset. This is a harness precondition, not a product failure; with the variable set the file passes 8/8 | `npx vitest run` |
+| Linux-related unit files (menu accelerators, AppImage patch/compression, Tauri file IO, window chrome, release status) | PASS, 109 tests | see the file list in the run log |
+| Bidi/complex-script visual parity (`bidi_visual_qa`) | PASS, 11/11, including vertical CJK short/long columns | `npx vitest run tests/unit/bidi_visual_qa.test.js` |
+| IME regression browser cases | PASS, 6/6 | `npx vitest run tests/unit/ime_regression_e2e.test.js` |
+| IME composition e2e (`text-ime-composition.e2e.mjs`) | PASS on macOS headless Chromium. This does not re-test Linux; the earlier Linux record at `4d37f49f1` failed with the textarea never becoming visible | `node tests/e2e/text-ime-composition.e2e.mjs` |
+
+Fixes in this round (branch `work/linux-v-0205`):
+
+- `d6febdbc9 fix(i18n)`: the SVG import warning notice used four keys that were
+  missing from both dictionaries (`editor.importWarning`,
+  `editor.importWarningMore`, and the `use-external-href` /
+  `use-missing-target` reasons). The coverage test now enumerates the reason
+  family, so a new reason cannot ship untranslated.
+- `8785d281f test(ime)`: the parameterised browser IME cases inherited the 5 s
+  default timeout and timed out under the full suite's parallel load even
+  though they pass alone. They now have a 30 s timeout; the eight-file heavy
+  group passed twice in a row.
+
+Still not verified this round: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host.
+
+## Acceptance VI - code-level only (2026-12-12, no WSL, branch `work/linux-vi-0207`)
+
+Same environment limit as acceptance V: macOS arm64 (Darwin 25.5.0), no
+`wsl.exe`, no `/mnt`, no Linux GUI toolchain and no Linux container/VM runtime.
+**No Linux build, window, dialog, IME or GPU step was run or is claimed as
+passed here.** The real-WSL records above still stand at their revisions.
+
+Code-level checks on this branch:
+
+| Check | Result | Command |
+| --- | --- | --- |
+| Full unit suite, twice in a row after the fixes | PASS, 1003 files / 7823 tests each run | `npx vitest run --reporter=dot` (dist built once by `scripts/ensure-dist.mjs`) |
+| Full unit suite before the fixes | 1 failure and 1 unhandled error across runs: `adversarial_isolation_electron_safety` (leak-check precondition, missing `isVisible` on the window mock) and `node_at_point_spatial` (131 ms > 100 ms wall-clock cap under parallel load) | same command |
+| Bidi/complex-script visual parity | PASS 11/11 on macOS. Vertical CJK diffRatio: long paragraph 0.0190, mixed orientation 0.0090, short column 0.0024 (`bidi_visual_qa`) | `npx vitest run tests/unit/bidi_visual_qa.test.js` |
+
+Fixes in this round (each committed after its failing run):
+
+- `dd181a8fe test(isolation)`: the leak check threw when
+  `VOO_LEAK_CHECK_PATH` was unset, so a plain `vitest run` always failed. It now
+  defaults to the checkout root (the path this check exists to keep out of the
+  bundle); an explicit variable still wins.
+- `83c40166b test(electron)`: `main.cjs` schedules a `show()` fallback 1.2 s
+  after ready. The test finished first and the timer then threw
+  `mainWindow.isVisible is not a function` as an unhandled error. The
+  `BrowserWindow` mock now implements `isVisible()`.
+- `217d1d072 test(spatial)`: the 200-query spatial hit test asserted an
+  absolute 100 ms budget. It measured 131 ms when the suite ran in parallel even
+  though the indexed path is ~1 ms versus ~100 ms for the linear scan. The test
+  now compares the median indexed time against the median linear time (at least
+  4x faster) and keeps the exact-result assertion.
+
+Vertical CJK rendering difference (not fixed this round): the SVG exporter
+keeps `writing-mode="vertical-rl"` while the canvas paints each glyph itself.
+Measured in Chromium, the SVG glyph start positions agree with the canvas
+em-box (0.5 px on both axes), so the residual pixel difference is glyph
+rasterization, not layout. It is covered by the documented font-metrics
+boundary in [cross-platform-known-boundaries.md](cross-platform-known-boundaries.md).
+The earlier WSL run at `4d37f49f1` measured 0.046 against the 0.02 tolerance;
+this round could not re-run that check on Linux and makes no claim that the
+Linux gate is green.
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host.
+
+## Acceptance VII - code-level only (2026-12-12, no WSL, branch `work/linux-vii-0235`)
+
+Same environment limit as V and VI: macOS arm64 (Darwin 25.5.0) with no
+`wsl.exe`, no `/mnt`, no Linux GUI toolchain and no Linux container or VM
+runtime (no docker, podman, colima or lima). **No Linux build, window, dialog,
+IME or GPU step was run or is claimed as passed here.** The real-WSL records
+above still stand at their revisions.
+
+Branch state: `origin/release/consolidate-3` merged in (already up to date,
+no conflicts), then seven stability fixes on top.
+
+Code-level checks on this branch:
+
+| Check | Result | Command |
+| --- | --- | --- |
+| Full unit suite, twice in a row after the fixes | PASS, 1003 files / 7823 tests each run | `npx vitest run --reporter=dot` (dist built once by `scripts/ensure-dist.mjs`) |
+| Full unit suite before the fixes (five runs) | one failure in four of five runs, always a different load-sensitive file | same command |
+
+The failures reproduced under load, each passing in isolation:
+
+| File | Symptom | Cause |
+| --- | --- | --- |
+| `html_pipeline/conversion` | 5 s timeout | Dynamic imports pull in `render_text_node.js`, ~1.2 s cold |
+| `concurrent_editing_qa` | 5 s timeout | Several app instances plus real file writes, ~1 s alone |
+| `draft_format_recovery_qa` | 5 s timeout | Real draft files, ~1.6 s alone |
+| `kill_during_save_qa` | 5 s timeout | A killed writer process, ~1.2 s alone |
+| `agent_skills_sources` | `72.5 < 50` assertion | One wall-clock burst sample; warm cost is 4-10 ms |
+
+Fixes in this round (each committed after its failing run):
+
+- `4c375a709 test(unit)`: the four suites above now use the repo's existing
+  per-suite `{ timeout: 30_000 }` convention (as in `ime_regression_e2e` and
+  `image_trace`) instead of the 5 s default.
+- `c196cd99d test(skills)`: the performance cases take the minimum of seven
+  rounds instead of one sample. Contention only adds time, so the minimum is
+  the closest estimate of the real cost while a regression still fails every
+  round. Budgets are unchanged. Measured calibration ratios were rejected: a
+  tight numeric loop barely slows under load while the allocation-heavy filter
+  slows ~10x, so a ratio could not tell a slow machine from a regression.
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host.
+
+## Acceptance VIII - code-level only (2026-12-12, no WSL, branch `work/linux-viii-1907`)
+
+Same environment limit as V, VI and VII: macOS arm64 (Darwin 25.5.0), no
+`wsl.exe`, no `/mnt`, no Linux GUI toolchain and no Linux container/VM
+runtime. **No Linux build, window, dialog, IME or GPU step was run or is
+claimed as passed here.** The real-WSL records above still stand at their
+revisions.
+
+Branch state: `origin/release/consolidate-3` merged in twice (the second time
+for the Playwright CI install and the canvas-perf harness); the merges were
+textually clean but produced one semantic conflict, below.
+
+Gap found: `src/canvas/components/editor_contextual_ai_input.jsx` declared
+`isComposingEvent` twice. `73c039c20` added the import for the key handler and
+`9e0ae9aee` (on the release branch) added the same import again after the
+i18n import; git merged both lines. The module therefore failed to transform,
+which took down `contextual_island`, the three taskbar suites, and
+`ime_inputs_composition` (its Vite harness page returns 500 and every case
+times out at 30 s). Root cause of it not being caught: the design gate
+(`npm run lint:design`) is the only lint over this tree, and it filtered
+ESLint messages by `ruleId === RULE_ID`. A parse error has no `ruleId`, so the
+gate printed `design: clean` on a file that cannot compile.
+
+Fixes in this round:
+
+- `design/lint.cjs` + `scripts/check-design.mjs`: fatal (parse) messages are
+  reported as a `syntax` finding instead of being dropped, through one shared
+  `toFinding` mapping used by both the path and the tree code paths.
+- The duplicated import in `editor_contextual_ai_input.jsx` was removed (the
+  single import at line 6 stays).
+- `tests/unit/design_gate_syntax_errors.test.js` pins both paths with a
+  duplicated-import snippet; it failed before the change (`expected [] to have
+  a length of 1`) and passes after.
+
+| Check | Result | Command |
+| --- | --- | --- |
+| Design gate on the whole tree, before | PASS (wrong): `design: clean - 1720 file(s)` with an uncompilable file | `node scripts/check-design.mjs` |
+| Design gate with the duplicate re-inserted, after | FAIL: `8:10 syntax Parsing error: Identifier 'isComposingEvent' has already been declared`, exit 1 | same |
+| Design gate on the whole tree, after | PASS: `design: clean - 1720 file(s)` | same |
+| Design gate self-test | PASS, 4/4 fault injections | `node scripts/check-design.mjs --self-test` |
+| Affected unit files, twice in a row | PASS, 6 files / 39 tests each run | `npx vitest run tests/unit/design_gate_syntax_errors.test.js tests/unit/contextual_island.test.jsx tests/unit/editor_taskbar_web_ai.test.jsx tests/unit/editor_taskbar_selection_context.test.jsx tests/unit/editor_contextual_taskbar_repaint.test.jsx tests/unit/ime_inputs_composition.test.js` |
+| `ime_composition_overlay`, `design_indexes_check` | PASS, 2 files / 3 tests | `npx vitest run tests/unit/ime_composition_overlay.test.js tests/unit/design_indexes_check.test.js` |
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host.
+
+## Acceptance IX - code-level only (2026-12-12, no WSL, branch `work/linux-ix-0343`)
+
+Same environment limit as V-VIII: macOS arm64 (Darwin 25.5.0), no `wsl.exe`,
+no `/mnt`, no Linux GUI toolchain and no Linux container/VM runtime. **No Linux
+build, window, dialog, IME or GPU step was run or is claimed as passed here.**
+The real-WSL records above still stand at their revisions.
+
+Branch state: `origin/release/consolidate-3` merged in (already fetched first;
+the merge was textually clean, no conflicts), then one fix on top.
+
+Gap found: in the Tauri shell (the Linux desktop build) the title bar
+maximize/restore button never changed its icon or label. `useWindowControls`
+only accepts the state from a `{ maximized }` result
+(`typeof result?.maximized === "boolean"`), but the bridge's `toggleMaximize`
+returned the raw `plugin:window|toggle_maximize` result, which is `null`. The
+Electron path (`electron/window-chrome.cjs`) does return `{ maximized }`, so
+this was Tauri/Linux only. No test pinned the Tauri window-control contract;
+`tests/e2e/desktop-window-controls.e2e.mjs` stubs a bridge that already returns
+`{ maximized }`, so it could not catch it.
+
+Fix in this round:
+
+- `src/shared/tauri_desktop_bridge.js`: `toggleMaximize` awaits the toggle and
+  returns `{ maximized: Boolean(await plugin:window|is_maximized) }`, matching
+  the Electron contract.
+- `tests/unit/tauri_window_controls.test.js` pins it: it failed before the
+  change (`expected null to deeply equal { maximized: true }` and the same for
+  `false`) and passes after.
+
+| Check | Result | Command |
+| --- | --- | --- |
+| New contract test, before the fix | FAIL, 2/2 (`expected null to deeply equal { maximized: ... }`) | `npx vitest run tests/unit/tauri_window_controls.test.js` |
+| New contract test, after | PASS, 2/2 | same |
+| Related Linux/Tauri/window title bar suites, twice in a row | PASS, 13 files / 96 tests each run | `npx vitest run tests/unit/tauri_window_controls.test.js tests/unit/tauri_desktop_file_io.test.js tests/unit/window_chrome.test.js tests/unit/window-chrome.test.js tests/unit/linux_menu_accelerators.test.js tests/unit/platform_router.test.js tests/unit/workspace_platform_badge.test.js tests/unit/titlebar_actions.test.jsx tests/unit/titlebar_hit_targets.test.jsx tests/unit/desktop-release.test.js tests/unit/appimage_compression.test.js tests/unit/patch_appimage_desktop.test.js tests/unit/gpu_memory.test.js` |
+| Design gate on the whole tree | PASS: `design: clean - 1720 file(s)` | `node scripts/check-design.mjs` |
+| Design indexes | PASS: stringers 301/301, getdesign 26/26, 0 problems | `npm run check:indexes` |
+
+Not measured here: the same icon behavior in a real Linux window manager (the
+`plugin:window|is_maximized` round trip is only asserted against a mocked
+invoke), and Tauri's resize event, which the bridge does not subscribe to
+(`onMaximizedChange` is a no-op), so a maximize done by the window manager or a
+title bar double-click is still only reflected by the Electron path. Both need
+a WSL/Linux host.
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host.
+
+## Acceptance X - code-level only (2026-12-12, no WSL, branch `work/linux-x-0359`)
+
+Same environment limit as V-IX: macOS arm64 (Darwin 25.5.0), no `wsl.exe`,
+no `/mnt`, no Linux GUI toolchain and no Linux container/VM runtime. **No Linux
+build, window, dialog, IME or GPU step was run or is claimed as passed here.**
+The real-WSL records above still stand at their revisions.
+
+Branch state: `origin/release/consolidate-3` (`d4f53adc6`) merged in; one
+content conflict in `scripts/editor-module-catalog.mjs` (both sides appended
+feature names to the same line). Resolved as the union: `camera-lod-settle`
+from the release branch plus `editor-grid-panels`, keeping the branch's
+`resume-export` and `canvas-handle-boundary`. `node scripts/editor-module-catalog.mjs --check`
+is silent and the design gate is clean afterwards.
+
+Gap found (the one Acceptance IX left open): the Tauri shell never pushed the
+maximize state. `onMaximizedChange` in `src/shared/tauri_desktop_bridge.js` was
+`() => () => {}`, while `useWindowControls` subscribes to it to keep the title
+bar icon honest. So a maximize done without the buttons - a title bar
+double-click on the drag region, a keyboard shortcut, or a tiling compositor -
+left the Linux title bar showing "Maximize" on a maximized window (and the
+reverse after a restore) until the window was toggled again. Electron is not
+affected: `electron/window-chrome.cjs` forwards the native `maximize` /
+`unmaximize` events as `window:maximized`.
+
+Fix in this round:
+
+- `src/shared/tauri_desktop_bridge.js`: `onMaximizedChange(handler)` subscribes
+  to the WebView `resize` event and re-reads `plugin:window|is_maximized`,
+  calling `handler(Boolean(value))`; it returns a function that removes the
+  listener. The state is re-read rather than inferred from the window size, and
+  a failed invoke is swallowed like the other optional bridge calls. This needs
+  no new Rust code or capability (`core:window:allow-is-maximized` is already
+  granted in `src-tauri/capabilities/default.json`).
+- `tests/unit/tauri_window_controls.test.js`: a third case pins the push and its
+  unsubscribe. It failed before the change (`expected 'undefined' to be
+  'function'`) and passes after.
+
+| Check | Result | Command |
+| --- | --- | --- |
+| New push test, before the fix | FAIL, 1/3 (`expected 'undefined' to be 'function'`) | `npx vitest run tests/unit/tauri_window_controls.test.js` |
+| New push test, after | PASS, 3/3 | same |
+| Related Linux/Tauri/window title bar suites, twice in a row | PASS, 13 files / 97 tests each run | `npx vitest run tests/unit/tauri_window_controls.test.js tests/unit/tauri_desktop_file_io.test.js tests/unit/window_chrome.test.js tests/unit/window-chrome.test.js tests/unit/linux_menu_accelerators.test.js tests/unit/platform_router.test.js tests/unit/workspace_platform_badge.test.js tests/unit/titlebar_actions.test.jsx tests/unit/titlebar_hit_targets.test.jsx tests/unit/desktop-release.test.js tests/unit/appimage_compression.test.js tests/unit/patch_appimage_desktop.test.js tests/unit/gpu_memory.test.js` |
+| Design gate on the whole tree | PASS: `design: clean - 1721 file(s)` | `node scripts/check-design.mjs` |
+| Design indexes | PASS: stringers 301/301, getdesign 26/26, 0 problems | `npm run check:indexes` |
+
+Not measured here: whether the WebKitGTK `resize` event actually fires for a
+window-manager maximize on a real Linux desktop (it is the standard signal for
+a geometry change, but only a mocked listener is exercised here), the latency
+between the compositor change and the icon update, and the real window manager
+behavior itself. They need a WSL/Linux host.
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host.
+
+## Acceptance XI - code-level only (2026-12-12, no WSL, branch `work/linux-xi-0408`)
+
+Same environment limit as V-X: macOS arm64 (Darwin 25.5.0), no `wsl.exe`,
+no `/mnt`, no Linux GUI toolchain and no Linux container/VM runtime. **No Linux
+build, window, dialog, IME or GPU step was run or is claimed as passed here.**
+The real-WSL records above still stand at their revisions.
+
+Branch state: `origin/release/consolidate-3` (`d4f53adc6`) is already an
+ancestor of HEAD, so nothing was merged this round.
+
+Gap found (the race Acceptance X left open behind its resize push): the resize
+read could land out of order. A resize drag emits many `resize` events and
+every read is an async IPC round trip to `plugin:window|is_maximized`, with no
+ordering between the replies. An older read resolving after a newer one (for
+example the read from before a restore resolving after the read from after it)
+pushed the stale state back onto the handler, so the Linux title bar icon could
+flip to the state before the compositor change. The handler also called
+`tauriInvoke` directly, so a synchronous invoke failure escaped the resize
+listener instead of being swallowed like the other optional bridge calls.
+
+Fix in this round:
+
+- `src/shared/tauri_desktop_bridge.js`: `onMaximizedChange` numbers each read
+  and only delivers the newest one (`read === latestRead`); the invoke runs in a
+  deferred chain, so a synchronous failure becomes a rejection and is caught.
+- `tests/unit/tauri_window_controls.test.js`: a fourth case, two resizes with
+  deferred replies, the newer resolving first and the older last. It failed
+  before the change (`expected [ false, true ] to deeply equal [ false ]`) and
+  passes after.
+
+| Check | Result | Command |
+| --- | --- | --- |
+| New ordering test, before the fix | FAIL, 1/4 (`expected [ false, true ] to deeply equal [ false ]`) | `npx vitest run tests/unit/tauri_window_controls.test.js` |
+| New ordering test, after | PASS, 4/4 | same |
+| Related Linux/Tauri/window title bar suites, twice in a row | PASS, 13 files / 98 tests each run | `npx vitest run tests/unit/tauri_window_controls.test.js tests/unit/tauri_desktop_file_io.test.js tests/unit/window_chrome.test.js tests/unit/window-chrome.test.js tests/unit/linux_menu_accelerators.test.js tests/unit/platform_router.test.js tests/unit/workspace_platform_badge.test.js tests/unit/titlebar_actions.test.jsx tests/unit/titlebar_hit_targets.test.jsx tests/unit/desktop-release.test.js tests/unit/appimage_compression.test.js tests/unit/patch_appimage_desktop.test.js tests/unit/gpu_memory.test.js` |
+| Design gate on the whole tree | PASS: `design: clean - 1721 file(s)` | `node scripts/check-design.mjs` |
+| Design indexes | PASS: stringers 301/301, getdesign 26/26, 0 problems | `npm run check:indexes` |
+
+Not measured here: the reply ordering of the real WebKitGTK IPC channel and
+whether a window-manager maximize emits `resize` at all; both are only
+exercised against a mocked invoke. They need a WSL/Linux host.
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host.
+
+## Acceptance XII - real Linux host, code-level unit run (2026-12-12, branch `work/linux-xii-0412`)
+
+Unlike V-XI this round had a real Linux host: a remote Ubuntu x86_64 machine
+(`pt`, ext4, Node 20.20.2) reached over SSH. The checkout was synced there
+(`rsync`, no `.git`), `npm ci` installed the Linux dependencies, and the unit
+suite ran on Linux itself. No Linux packaging, GUI window, native dialog, IME
+or GPU step was run: the host is headless with no AppImage build and no GPU, so
+those stay unverified as before.
+
+Branch state: `origin/release/consolidate-3` merged in (two commits, textually
+clean), then one fix on top.
+
+Baseline on Linux before the fix: `npm test` = 10 failed files / 21 failed
+tests of 7835 (996 passed files). Most are environment limits, not product
+defects: no Playwright Chromium (the three IME files), no ffprobe on macOS (the
+Windows verifier's fixtures rely on a structural-only fallback that only
+engages when ffprobe is *absent*; on Linux ffprobe 4.4 is installed and
+correctly rejects a synthetic MP4 with no real moov atom), no `.git` in the
+synced tree (`module-import-integrity`), and a couple of config-catalog
+failures (`editor-check-plans`, `integration-conflict-regressions`) that also
+implicate the module catalog's duplicate `editor-grid-panels` entry.
+
+Gap found and fixed: `scanLlmModelDir` cached a directory listing keyed only on
+the directory's `mtimeMs`. On the Linux host a new file in a directory did not
+change the directory mtime within one tick (coarse timestamp granularity), so a
+newly downloaded GGUF shard was invisible until something else touched the
+directory. The stale scan then also mis-decided the planned model
+(`local_engine_model_choice` two failures, reproducible in isolation on Linux,
+not on macOS).
+
+Fix in this round:
+
+- `electron/local_engine_server.js`: a cache hit now also re-checks that the
+  directory still lists exactly the cached GGUF names (`cachedListingIsCurrent`),
+  so a same-tick change is rescanned instead of served from the cache.
+- `tests/unit/local_engine_model_choice.test.js`: a case pins it by pinning the
+  directory mtime to the cached one while a file appears. It failed before the
+  fix (`expected [ 'a.gguf' ] to deeply equal [ 'a.gguf', 'b.gguf' ]`) and
+  passes after. The two existing cases also failed on Linux before the fix.
+
+| Check | Result | Command (on `pt`) |
+| --- | --- | --- |
+| New coarse-timestamp test, before the fix | FAIL, 1/3 (`expected [ 'a.gguf' ] to deeply equal [ 'a.gguf', 'b.gguf' ]`) | `npx vitest run tests/unit/local_engine_model_choice.test.js` |
+| New coarse-timestamp test, after | PASS, 16/16 | same |
+| Local-engine related suites, twice in a row | PASS, 7 files / 68 tests each run | `npx vitest run tests/unit/local_engine_model_choice.test.js tests/unit/local_engine_server.test.js tests/unit/local_engine_client_and_ui.test.jsx tests/unit/local_engine_video_backend.test.js tests/unit/local_engine_unlimited_svg.test.js tests/unit/local_models_audit.test.js tests/unit/unified_voo_storage.test.js` |
+| Design gate on the whole tree | PASS: `design: clean - 1721 file(s)` | `node scripts/check-design.mjs` |
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host with a display and a built app.
+
+## Acceptance XIV - real Linux host, full unit suite (2026-12-12, branch `work/linux-xiv-0445`)
+
+This round ran the whole unit suite on the same remote Ubuntu x86_64 host
+(`pt`, Node 20.20.2, ffprobe 4.4.2). The checkout was synced over SSH without
+`.git`, `node_modules` was reused from the previous round, and no Linux
+packaging, GUI window, native dialog, IME or GPU step was run (the host is
+headless), so those stay unverified as before.
+
+Branch state: `origin/release/consolidate-3` (`1a95bdf74`) is already an
+ancestor of HEAD, so nothing was merged this round.
+
+Baseline on Linux: `npm test` = 7 failed files / 16 failed tests of 7837 (999
+passed files). Most are environment limits, not product defects: no
+Playwright Chromium (`bidi_visual_qa`, the three IME files), no `.git` in the
+synced tree (`module-import-integrity`), a 5s timeout under load
+(`figma-export-roundtrip`), and a Node-version race in
+`local_upscale_cancel_timeout` (the cancellation poll runs before the mocked
+`shouldStop` flips; reproducible in isolation, not in this round's scope).
+
+Gap found and fixed: `tests/unit/windows_acceptance_verifier.test.js` was
+host-dependent. Its MP4 fixture was a 240-byte hand-built header blob that only
+satisfies the verifier's structural checks. `verify-acceptance-report.mjs`
+probes the MP4 whenever `ffprobe` exists, so the same tests passed on macOS
+(no `ffprobe` on `PATH`, structural-only fallback) and failed on Linux with
+`ffprobe failed: ... moov atom not found`. That is the intended behaviour of
+the verifier, so the fixture was wrong, not the product.
+
+Fix in this round:
+
+- `tests/unit/windows_acceptance_verifier.test.js`: the fixture (and the
+  package-check case) now use the tracked, decodable
+  `tests/fixtures/media/multi-audio.mp4` (video + two audio tracks), and a new
+  case asserts that the fixture MP4 is decodable by `ffprobe` on hosts that
+  have it. The new case failed before the change
+  (`AssertionError: ... moov atom not found`) and passes after; the three
+  previously failing cases pass too.
+
+| Check | Result | Command (on `pt`) |
+| --- | --- | --- |
+| New decodable-fixture test, before the fix | FAIL, 1/6 (`AssertionError: [mov,mp4,...] moov atom not found`) | `npx vitest run tests/unit/windows_acceptance_verifier.test.js` |
+| Verifier suite, after the fix, twice in a row | PASS, 6/6 each run | same |
+| Related media/acceptance suites, twice in a row | PASS, 4 files / 13 tests each run | `npx vitest run tests/unit/mp4_audio_decode.test.js tests/unit/mp4_audio_tracks.test.js tests/unit/windows_acceptance_verifier.test.js tests/unit/check_acceptance_state.test.js` |
+| Design gate on the whole tree | PASS: `design: clean - 1721 file(s)` | `node scripts/check-design.mjs` |
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host with a display and a built app.
+
+## Acceptance XVI - real Linux host, full unit suite (2026-12-12, branch `work/linux-xvi-0621`)
+
+Ran on the same remote Ubuntu x86_64 host (`pt`, Node 20.20.2, ffprobe 4.4.2,
+headless, no GPU). The checkout was synced over SSH without `.git`, and no
+Linux packaging, GUI window, native dialog, IME or GPU step was run, so those
+stay unverified as before.
+
+Branch state: `origin/release/consolidate-3` (`1a95bdf74`) is already an
+ancestor of HEAD, so nothing was merged this round.
+
+Full suite on Linux (`npx vitest run`): 5 failed files / 12 failed tests of
+7839 (1001 passed files). The remaining failures are environment limits, not
+product defects: no Playwright Chromium (`bidi_visual_qa`, the three IME
+files) and no `.git` in the synced tree (`module-import-integrity` shells out
+to `git ls-files`).
+
+Gap found and fixed: `figma-export-roundtrip` "reads a large document back
+whole" builds and re-reads a 20,002-layer document (10 frames x 2000 rects).
+In isolation the case takes ~2.2s (`toVooFileStreaming` for 20k nodes is
+~1.2s of scene mapping, and a CPU profile shows ~32% GC plus ~22% in the
+per-node rect builder), but under the full suite's parallel load it measured
+7087ms and hit the 5s default timeout. That is the suite's own heavy-test
+category, not a product regression, so it gets the repo's existing 30s
+convention (as in `ime_regression_e2e`, `image_trace`, `concurrent_editing_qa`)
+rather than a raised default for every file.
+
+Fix in this round:
+
+- `tests/unit/figma/figma-export-roundtrip.test.js`: the case uses
+  `{ timeout: 30_000 }`. Assertions are unchanged; before the change it failed
+  on Linux with `Test timed out in 5000ms` (7087ms) in the full run.
+
+| Check | Result | Command (on `pt`) |
+| --- | --- | --- |
+| Full suite before the fix | 7 failed files / 14 failed tests of 7839, incl. `figma-export-roundtrip` (7087ms, 5s timeout) | `npx vitest run` |
+| The large-document case alone, before | PASS, ~2.2s each of 5 runs (only the parallel load pushes it over 5s) | `npx vitest run tests/unit/figma/figma-export-roundtrip.test.js -t "reads a large document back whole"` |
+| Figma roundtrip suite, after, twice in a row | PASS, 73/73 each run (`reads a large document back whole` 2348ms / 2163ms) | `npx vitest run tests/unit/figma/figma-export-roundtrip.test.js` |
+| Full suite after | 5 failed files / 12 failed tests of 7839; `figma-export-roundtrip` no longer fails | `npx vitest run` |
+| Design gate on the whole tree | PASS: `design: clean - 1721 file(s)` | `node scripts/check-design.mjs` |
+
+Environment notes for a repeat run: the synced tree needs
+`vendor/voo-canvas-core/dist` (it is not covered by the rsync exclude list but
+was missing on the first sync, which makes `npm run pretest` fail in
+`ensure-dist` with `Failed to resolve entry for package "@voo/canvas-core"`),
+and `npm run pretest` builds `dist/` once before the suite.
+
+Still not verified: Linux packaging, native dialogs, Linux GUI
+rendering/HiDPI, real IME on Linux, hardware GPU FPS. They need a WSL/Linux
+host with a display and a built app.

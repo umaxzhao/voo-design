@@ -103,6 +103,7 @@ export default function InstanceSection({ object, engine }) {
                     <span className="text-[10px] font-mono text-neutral-300">{key}</span>
                     <input
                       type="checkbox"
+                      aria-label={key}
                       checked={Boolean(prop.value)}
                       onChange={(e) => handleSetProp(key, e.target.checked)}
                       className="size-3.5 rounded-md bg-neutral-800 accent-[#a7ffd4] cursor-pointer"
@@ -130,6 +131,7 @@ export default function InstanceSection({ object, engine }) {
                   <span className="shrink-0 text-[10px] font-mono text-neutral-400">{key}</span>
                   <input
                     type="text"
+                    aria-label={key}
                     value={String(prop.value ?? "")}
                     onChange={(e) => handleSetProp(key, e.target.value)}
                     className="h-6 min-w-0 flex-1 rounded-lg bg-[#222222] px-2 text-[10px] font-mono text-neutral-200 outline-none"

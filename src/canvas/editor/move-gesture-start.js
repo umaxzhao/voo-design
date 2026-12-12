@@ -51,6 +51,7 @@ export function startNodeMoveGesture({ api, event, point, setGesture }) {
     const target = canvasClickTarget(doc, actualHit, {
       selectedIds: api.getSelectedIds?.() ?? [],
       selectedGroupId: api.getSelectedGroup?.()?.id ?? api.getSelectedGroupId?.() ?? null,
+      isolationGroupId: api.getIsolationGroupId?.() ?? null,
     });
     if (target) actualHit = target;
   }
@@ -58,13 +59,10 @@ export function startNodeMoveGesture({ api, event, point, setGesture }) {
       actualHit.locked || actualHit.lockPosition || isLockedByGroup(doc, actualHit))) return true;
   if (forcedId && !api.isSelected(actualHit.id)) api.selectExactly([actualHit.id]);
   const hit = actualHit;
-  const altTargetLocked =
-    event.altKey &&
-    api.getDocument().nodes.find((node) => node.id === hit.id)
-      ?.lockPosition === true;
+  const canDuplicate = !deepSelect && !hit.locked && !hit.lockPosition;
   const target = hit;
   let duplicateOnMove = false;
-  if (event.altKey && !deepSelect && !altTargetLocked) {
+  if (event.altKey && canDuplicate) {
     const currentSelected = api.getSelectedNodes?.() ?? [];
     const isHitInMultiSelection =
       currentSelected.length > 1 &&
@@ -86,7 +84,7 @@ export function startNodeMoveGesture({ api, event, point, setGesture }) {
       api.toggleSelected(target.id);
     }
     if (!api.isSelected(target.id)) return true;
-  } else if (!api.isSelected(target.id)) {
+  } else if (!api.isSelected(target.id) || (canDeepSelect && api.getSelectedGroup?.())) {
     if (canDeepSelect && typeof api.selectExactly === "function") {
       api.selectExactly([target.id]);
     } else {
@@ -105,7 +103,11 @@ export function startNodeMoveGesture({ api, event, point, setGesture }) {
   const frame = captureMoveGestureFrame(docNow, setIds);
 
   if (frame.origins.length > 0) {
-    const directTarget = frameSelectionUnit(docNow, directHit);
+    // Inside an isolated group the direct target is the child, not the group
+    // the pointer happened to land in.
+    const directTarget = canvasClickTarget(docNow, directHit, {
+      isolationGroupId: api.getIsolationGroupId?.() ?? null,
+    });
     setGesture({
       kind: "move",
       clickTargetId: directTarget && directTarget.id !== target.id ? directTarget.id : null,
@@ -117,7 +119,10 @@ export function startNodeMoveGesture({ api, event, point, setGesture }) {
       lastY: point.y,
       moved: false,
       duplicated: false,
-      beginDuplicate: duplicateOnMove ? gesture => beginAltDuplicate(api, gesture) : null,
+      duplicateOnly: duplicateOnMove && !moveGestureIds(api, docNow, base).length,
+      deepSelect: canDeepSelect,
+      toggled: event.shiftKey && !duplicateOnMove,
+      beginDuplicate: canDuplicate ? gesture => beginAltDuplicate(api, gesture) : null,
     });
   }
   return true;

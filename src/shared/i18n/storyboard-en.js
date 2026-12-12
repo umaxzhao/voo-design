@@ -41,6 +41,8 @@ export default {
   "storyboard.rippleDelete": "Ripple delete shot",
   "storyboard.videoReady": "Clip",
   "storyboard.error.missingVideo": "Every shot needs a generated video clip before assembling. Thumbnails are previews only.",
+  "storyboard.error.unsupportedVideo": "This video codec cannot render pixels here. Convert it to H.264 or VP9 first.",
+  "storyboard.error.noVisual": "This Storyboard has no video shots to render.",
   "storyboard.error.render": "The MP4 assembly failed. Completed shots are kept; retry the failed shot.",
   "storyboard.error.generate": "The shot video did not arrive. Retry generation or attach a clip.",
   "storyboard.approveHint": "Generate and approve every shot first",

@@ -2,9 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { openAgentModelSettings } from "./model-settings.js";
 import PropTypes from "prop-types";
 import { Check } from "lucide-react";
+import { closeMenuOnEscape, closeMenuOnTab, moveEditorMenuFocus } from "../editor_menu_navigation.js";
 import { ProviderLogo } from "../provider_icons.jsx";
 import { useI18n } from "../../use_i18n.js";
 import { getModelDisplayParts } from "./model_catalog.js";
+import { localModelFitText } from "./local_model_fit.js";
+import { openSignIn } from "./sign_in.js";
 
 const useMenuMeasureEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -16,6 +19,7 @@ export default function AgentModelMenu({
   onClose,
   triggerRef,
   composerRef,
+  signedIn = true,
 }) {
   const { t } = useI18n();
   const menuRef = useRef(null);
@@ -62,27 +66,9 @@ export default function AgentModelMenu({
   }, [composerRef, triggerRef, onClose]);
 
   const onKeyDown = (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-      triggerRef.current?.focus();
-      return;
-    }
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    event.preventDefault();
-    const options = [
-      ...menuRef.current.querySelectorAll('[role="menuitemradio"], [role="menuitem"]'),
-    ];
-    const index = options.indexOf(document.activeElement);
-    const next =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? options.length - 1
-          : (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) %
-            options.length;
-    options[next]?.focus();
+    if (closeMenuOnTab(event, { onClose, returnFocusTo: triggerRef.current })) return;
+    if (closeMenuOnEscape(event, { onClose, returnFocusTo: triggerRef.current })) return;
+    moveEditorMenuFocus(event, menuRef.current);
   };
 
   return (
@@ -125,6 +111,15 @@ export default function AgentModelMenu({
           {group.models.map((model) => {
             const selected = currentModel === model.id;
             const parts = getModelDisplayParts(model.id, groups);
+            const fitText = model.localFit
+              ? localModelFitText(model.localFit, {
+                  modelId: String(model.id).replace(/^local::/, ""),
+                  plannedModelId: model.localPlannedModelId,
+                  plannedModelLabel: model.localPlannedModelId
+                    ? getModelDisplayParts(`local::${model.localPlannedModelId}`, groups).modelName
+                    : "",
+                })
+              : "";
             return (
               <button
                 key={model.id}
@@ -138,9 +133,18 @@ export default function AgentModelMenu({
                 }}
                 className={`flex items-center justify-between rounded-xl pl-6 pr-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#E5B2FF] ${selected ? "bg-[#E5B2FF]/15 font-medium text-[#eed0ff]" : "text-neutral-300"}`}
               >
-                <span className="truncate">
-                  {parts.modelName}
-                  {parts.tier}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">
+                    {parts.modelName}
+                    {parts.tier}
+                  </span>
+                  {fitText ? (
+                    <span
+                      className={`block truncate text-[10px] ${model.localFit.fits ? "text-neutral-500" : "text-amber-400/80"}`}
+                    >
+                      {fitText}
+                    </span>
+                  ) : null}
                 </span>
                 {selected && (
                   <Check
@@ -154,6 +158,25 @@ export default function AgentModelMenu({
           })}
         </div>
       ))}
+      {!signedIn && (
+        <div className="flex flex-col gap-1.5 px-2 pb-1 pt-2">
+          <p className="text-[11px] leading-snug text-neutral-400">
+            {t("agent.guestHint.signIn")}
+          </p>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="agent-model-menu-signin"
+            onClick={() => {
+              onClose();
+              openSignIn();
+            }}
+            className="min-h-9 rounded-xl bg-white px-3 text-left text-[12px] font-medium text-black transition-opacity hover:opacity-90"
+          >
+            {t("credits.signInToContinue")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -173,4 +196,5 @@ AgentModelMenu.propTypes = {
   onClose: PropTypes.func.isRequired,
   triggerRef: PropTypes.shape({ current: PropTypes.object }).isRequired,
   composerRef: PropTypes.shape({ current: PropTypes.object }).isRequired,
+  signedIn: PropTypes.bool,
 };

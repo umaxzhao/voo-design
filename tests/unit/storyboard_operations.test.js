@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyStoryboardOperation, validateStoryboardOperation } from "../../src/canvas/storyboard/storyboard_operations.js";
+import { applyStoryboardOperation, canRunStoryboardOperation, validateStoryboardOperation } from "../../src/canvas/storyboard/storyboard_operations.js";
 import { createShot } from "../../src/canvas/storyboard/storyboard_model.js";
 
 const shots = () => [

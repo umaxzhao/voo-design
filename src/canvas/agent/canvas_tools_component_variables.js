@@ -30,8 +30,8 @@ function requireVariableCollection(model, collectionId) {
   return collection;
 }
 
-export function createVariableCollection(args = {}) {
-  const editor = requireEditor();
+export function createVariableCollection(args = {}, context = {}) {
+  const editor = requireEditor(context);
   if (typeof args.name !== "string" || args.name.trim() === "") invalidArgs(`Invalid argument "name": expected a non-empty string, got ${JSON.stringify(args.name)}`);
   const modeSpecs = normalizeModeSpecs(args.modes);
 
@@ -60,8 +60,8 @@ export function createVariableCollection(args = {}) {
   };
 }
 
-export function addVariableMode(args = {}) {
-  const editor = requireEditor();
+export function addVariableMode(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const collectionId = requireId(args.collectionId, "collectionId");
   const name = args.name;
   if (name !== undefined && typeof name !== "string") {
@@ -84,8 +84,8 @@ export function addVariableMode(args = {}) {
   return { ok: true, collectionId, modeId: mode.id, modeName: mode.name };
 }
 
-export function createVariable(args = {}) {
-  const editor = requireEditor();
+export function createVariable(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const collectionId = requireId(args.collectionId, "collectionId");
   if (!VARIABLE_TYPES.includes(args.type)) {
     invalidArgs(`Invalid argument "type": expected one of ${VARIABLE_TYPES.join(", ")}, got ${JSON.stringify(args.type)}`);
@@ -130,8 +130,8 @@ export function createVariable(args = {}) {
   };
 }
 
-export function setVariableValueTool(args = {}) {
-  const editor = requireEditor();
+export function setVariableValueTool(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const variableId = requireId(args.variableId, "variableId");
   if (args.modeId !== undefined && typeof args.modeId !== "string") invalidArgs(`Invalid argument "modeId": expected a string, got ${JSON.stringify(args.modeId)}`);
   if (args.value === undefined || args.value === null) invalidArgs(`Invalid argument "value": expected a non-null value`);
@@ -147,8 +147,8 @@ export function setVariableValueTool(args = {}) {
   return { ok: true, variableId, modeId: args.modeId ?? null, value: args.value };
 }
 
-export function setActiveMode(args = {}) {
-  const editor = requireEditor();
+export function setActiveMode(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const modeId = requireId(args.modeId, "modeId");
   const doc = variableDoc(editor);
   let collectionId = null;

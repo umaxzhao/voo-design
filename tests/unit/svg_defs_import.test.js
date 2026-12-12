@@ -9,6 +9,15 @@ describe("SVG import with defs, gradients, clipPath, mask and text", () => {
   const graphic1Path = path.resolve(__dirname, "../fixtures/roundtrip/graphic-1.svg");
   const graphic1Svg = fs.readFileSync(graphic1Path, "utf8");
 
+  it("retains dragged line endpoints after editable SVG export and import", () => {
+    const line = "/* voo-gradient-line: -10% 20% 110% 80% */";
+    const fill = `linear-gradient(104deg, #000000 0%, #ffffff 100%) ${line}`;
+    const svg = documentToSvg({ width: 200, height: 100, nodes: [
+      { id: "r", kind: "rect", x: 0, y: 0, width: 200, height: 100, fill },
+    ] });
+    expect(parseSvgStringToNodes(svg).nodes[0].fill).toContain(line);
+  });
+
   it("imports graphic-1.svg without falling back to solid black blocks", () => {
     const { nodes } = parseSvgStringToNodes(graphic1Svg);
     expect(nodes.length).toBeGreaterThanOrEqual(4);
@@ -163,10 +172,10 @@ describe("SVG import with defs, gradients, clipPath, mask and text", () => {
     expect(nodes).toHaveLength(2);
     expect(nodes[0].text).toBe("First");
     expect(nodes[0].x).toBe(10);
-    expect(nodes[0].y).toBe(10); // 30 - 20
+    expect(nodes[0].y).toBe(11.5); // 30 - baseline(20)
     expect(nodes[1].text).toBe("Second");
     expect(nodes[1].x).toBe(10);
-    expect(nodes[1].y).toBe(40); // 60 - 20
+    expect(nodes[1].y).toBe(41.5); // 60 - baseline(20)
   });
 
   it("imports a rotated rect as a rotated rect, keeping its corner radius", () => {

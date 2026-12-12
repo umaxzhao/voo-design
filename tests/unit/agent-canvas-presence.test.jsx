@@ -188,6 +188,20 @@ describe("Agent in-canvas presence & bot avatar cursor", () => {
     expect(getAgentGeneratingFrame({ canvasId: "c4" })).toBeNull();
   });
 
+  it("explains a failed tool call to a signed-out visitor", async () => {
+    const { useUserStore } = await import("../../src/canvas/store/user_store.js");
+    useUserStore.setState({ user: { isLoggedIn: false } });
+    const signedOut = renderToStaticMarkup(
+      <ToolCallCard call={{ name: "generate_image", status: "failed", error: "networkInterrupted" }} />,
+    );
+    useUserStore.setState({ user: { isLoggedIn: true } });
+    const signedIn = renderToStaticMarkup(
+      <ToolCallCard call={{ name: "generate_image", status: "failed", error: "networkInterrupted" }} />,
+    );
+    expect(signedOut).toContain("agent.guestHint.network");
+    expect(signedIn).not.toContain("agent.guestHint.network");
+  });
+
   it("renders an animated gradient border on in-progress ToolCallCard only", () => {
     const runningHtml = renderToStaticMarkup(
       <ToolCallCard call={{ name: "generate_image", status: "in_progress" }} />,

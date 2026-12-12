@@ -3,7 +3,9 @@
  * wrapped or typed line so the export breaks lines where the canvas does.
  */
 import { textLines } from "./scene_model.js";
-import { layoutTextLines, textLineHeight } from "./text_metrics.js";
+import { getTextLayout, layoutTextLines, textLineHeight } from "./text_metrics.js";
+import { VERTICAL_TEXT_RASTER_OFFSET, estimatedBaselineOffset } from "./text_baseline.js";
+import { textDirectionOf } from "./text_fidelity.js";
 import { escapeXml, number, svgNodeTransform } from "./editor_svg_xml.js";
 import { textOnPathToSvg } from "./text_on_path.js";
 import { estimateTextSize } from "./text_fidelity.js";
@@ -98,10 +100,25 @@ export function calculateSvgTextAnchorOffset(textAnchor, textWidth) {
 import { activePsdTextCoverage, psdTextCoverageBounds, psdTextCoverageCanvas } from "./psd-text-coverage.js";
 import { importedTextCache } from "./imported-text-cache.js";
 
-/** The lines a text node exports: wrap when a metric source is available. */
+/**
+ * A minimal measurement context backed by the same heuristic the canvas uses
+ * when Canvas2D metrics are unavailable.
+ */
+function estimateMeasureContext(node) {
+  return {
+    font: "",
+    save() {},
+    restore() {},
+    measureText: (text) => ({
+      width: estimateTextSize(text, node.fontSize, 0).width,
+    }),
+  };
+}
+
+/** The lines a text node exports: always wrap a fixed box, like the canvas. */
 function svgTextLines(node, measureCtx) {
-  if (node.boxWidth > 0 && measureCtx) return layoutTextLines(measureCtx, node);
-  return textLines(node);
+  if (!(node.boxWidth > 0)) return textLines(node);
+  return layoutTextLines(measureCtx ?? estimateMeasureContext(node), node);
 }
 
 function textTransformAttr(node) {
@@ -126,7 +143,7 @@ export function textElement(node, measureCtx, idOf = () => null) {
   const cache = importedTextCache(node);
   const paintBox = cache ? { ...node, x: 0, y: 0, width: cache.width, height: cache.height } : node;
   const fill = idOf(node.fill, paintBox) ?? node.fill ?? "#000000";
-  const stroke = idOf(node.stroke) ?? node.stroke;
+  const stroke = idOf(node.stroke, node) ?? node.stroke;
   if (node.textPath && !cache) {
     const svg = textOnPathToSvg({ ...node, fill, stroke }, measureCtx);
     if (svg) {
@@ -134,12 +151,26 @@ export function textElement(node, measureCtx, idOf = () => null) {
       return transform ? `<g${transform}>${svg}</g>` : svg;
     }
   }
-  const anchor =
-    { left: "start", center: "middle", right: "end" }[node.align] ?? "start";
-  const x =
-    anchor === "middle"
+  const physicalAlign = node.align === "center" ? "center" : node.align === "right" ? "right" : "left";
+  const vertical = node.direction === "vertical";
+  const bidiDirection = vertical ? "ltr" : textDirectionOf(node.text);
+  // In RTL, SVG's start/end flip; choose the logical anchor that keeps the
+  // same physical edge as the canvas textAlign value.
+  const anchor = vertical
+    ? (physicalAlign === "center" ? "middle" : physicalAlign === "right" ? "end" : "start")
+    : physicalAlign === "center"
+      ? "middle"
+      : (physicalAlign === "right") === (bidiDirection === "rtl")
+        ? "start"
+        : "end";
+  const lines = svgTextLines(node, measureCtx);
+  // 直排 columns advance leftwards: the first line is the rightmost column,
+  // exactly like the canvas painter's colX calculation.
+  const x = vertical
+    ? node.x + Math.max(0, lines.length - 1) * textLineHeight(node) - VERTICAL_TEXT_RASTER_OFFSET
+    : physicalAlign === "center"
       ? node.x + node.width / 2
-      : anchor === "end"
+      : physicalAlign === "right"
         ? node.x + node.width
         : node.x;
   const spacing = node.letterSpacing ?? 0;
@@ -162,9 +193,10 @@ export function textElement(node, measureCtx, idOf = () => null) {
     spacing ? ` letter-spacing="${number(spacing)}"` : "",
     node.italic ? ' font-style="italic"' : "",
     node.underline ? ' text-decoration="underline"' : "",
-    // SVG 1.1's writing-mode shorthand; "tb" stacks the glyphs top to bottom
-    // like the canvas painter's 直排 columns.
-    node.direction === "vertical" ? ' writing-mode="tb"' : "",
+    // 直排: columns right-to-left, every glyph upright like the canvas painter.
+    node.direction === "vertical" ? ' writing-mode="vertical-rl"' : "",
+    bidiDirection === "rtl" ? ' direction="rtl"' : "",
+    node.direction === "vertical" ? ` text-orientation="${node.textOrientation === "mixed" ? "mixed" : "upright"}"` : "",
     node.fillOpacity != null && node.fillOpacity < 1 ? ` fill-opacity="${number(node.fillOpacity)}"` : "",
     node.strokeOpacity != null && node.strokeOpacity < 1 ? ` stroke-opacity="${number(node.strokeOpacity)}"` : "",
     strokeParts,
@@ -173,18 +205,29 @@ export function textElement(node, measureCtx, idOf = () => null) {
 
   const transformAttr = textTransformAttr(node);
   const textTransform = node.highlight ? "" : transformAttr;
+  // Same baseline as the canvas painter: real metrics when a context is
+  // available, the shared 0.8em/0.2em estimate otherwise.
+  const layout = measureCtx ? getTextLayout(measureCtx, node) : null;
+  const baseline = layout?.baseline ?? estimatedBaselineOffset(node.fontSize, textLineHeight(node) / node.fontSize);
+  // Horizontal SVG y is a baseline. In vertical writing it is the inline
+  // start (top of the em box), so use the line-box top instead.
+  const metrics = measureCtx?.measureText?.("M");
+  const ascent = metrics?.fontBoundingBoxAscent ?? node.fontSize * 0.8;
+  const descent = metrics?.fontBoundingBoxDescent ?? node.fontSize * 0.2;
+  const textY = vertical
+    ? node.y + (textLineHeight(node) - ascent - descent) / 2 - VERTICAL_TEXT_RASTER_OFFSET
+    : node.y + baseline;
 
   const head =
-    `<text x="${number(x)}" y="${number(node.y + node.fontSize)}" font-family="${escapeXml(
+    `<text x="${number(x)}" y="${number(textY)}" font-family="${escapeXml(
       node.fontFamily ?? "sans-serif",
     )}" font-size="${number(node.fontSize)}" font-weight="${node.fontWeight ?? "normal"}" fill="${escapeXml(
       fill,
     )}"${node.opacity != null && node.opacity < 1 ? ` opacity="${number(node.opacity)}"` : ""} text-anchor="${anchor}"${styleParts}${textTransform}>`;
-  const lines = svgTextLines(node, measureCtx);
   const textBody =
     lines.length === 1
       ? `${head}${escapeXml(lines[0])}</text>`
-      : `${head}${escapeXml(lines[0])}${wrappedTail(node, lines, x, node.y + node.fontSize)}</text>`;
+      : `${head}${escapeXml(lines[0])}${wrappedTail(node, lines, x, textY)}</text>`;
 
   if (node.highlight) {
     const highlightRect = `<rect x="${number(node.x)}" y="${number(node.y)}" width="${number(node.width)}" height="${number(node.height)}" fill="${escapeXml(node.highlight)}"/>`;

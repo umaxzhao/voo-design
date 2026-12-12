@@ -16,7 +16,8 @@ await withEditorBrowser(async ({ page }) => {
   });
   const inspector = page.getByTestId("editor-properties-panel");
   await inspector.getByRole("button", { name: "Export rectangle", exact: true }).waitFor({ timeout: 6000 });
-  const format = inspector.getByRole("button", { name: "Format", exact: true });
+  const format = inspector.getByRole("button", { name: /^Format: (PNG|SVG)$/ });
+  assert.equal(await format.getAttribute("aria-label"), "Format: PNG");
   const rasterReady = page.waitForEvent("download", { timeout: 10000 });
   await inspector.getByRole("button", { name: "Export", exact: true }).click();
   const raster = await rasterReady;
@@ -30,8 +31,9 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(await options.getByRole("option", { name: "SVG", exact: true }).count(), 1,
     "The inspector format list must include SVG");
   await options.getByRole("option", { name: "SVG", exact: true }).click();
-  await inspector.getByRole("button", { name: "Export scale", exact: true }).waitFor({ state: "hidden", timeout: 5000 });
-  assert.equal(await inspector.getByRole("button", { name: "Quality", exact: true }).count(), 0);
+  await inspector.getByRole("button", { name: "Format: SVG", exact: true }).waitFor();
+  await inspector.getByRole("button", { name: /^Export scale\b/ }).waitFor({ state: "hidden", timeout: 5000 });
+  assert.equal(await inspector.getByRole("button", { name: /^Quality\b/ }).count(), 0);
   await inspector.getByRole("textbox", { name: "Suffix", exact: true }).fill("vector");
   await page.waitForFunction((id) => window.__vooEditor.getNode(id).exportPresets[0].suffix === "vector", selection);
   const vectorReady = page.waitForEvent("download", { timeout: 10000 });

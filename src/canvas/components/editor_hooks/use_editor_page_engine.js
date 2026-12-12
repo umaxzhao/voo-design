@@ -46,6 +46,9 @@ export function useEditorPageEngine({ props, refs, free, t }) {
     getSource: () => buildEditorSource(nodeId, snapshot),
     active,
     onChange,
+    // A committed canvas edit is unsaved host work even before the frame
+    // notification runs; the tab close guard reads this flag synchronously.
+    onDirty: () => useDesignStore.getState().setIsDirty(true),
     onBeforeDispose: beforeDispose,
     onGeneratedOutput,
     sourceWorkflowNodeId: nodeId,

@@ -43,7 +43,7 @@ export function PickerOpacityField({ value, onChange, onCommit = undefined }) {
         }}
         className="w-full min-w-0 bg-transparent text-right text-white outline-none"
       />
-      <span className="text-neutral-500">%</span>
+      <span className="text-neutral-400">%</span>
     </div>
   );
 }

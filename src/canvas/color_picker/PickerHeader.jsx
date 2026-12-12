@@ -23,6 +23,19 @@ export const PRIMARY_FILL_TYPES = [{
 }];
 
 /** One type switcher for the paint editor, with roving keyboard focus. */
+/**
+ * The next paint-type tab index for a key, or null when the key does not
+ * navigate. Wraps at both ends; Home/End jump to the edges.
+ */
+export function nextPaintTypeIndex(key, index, count) {
+  if (count <= 0) return null;
+  const delta = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[key];
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  if (delta === undefined) return null;
+  return (index + delta + count) % count;
+}
+
 export function PickerHeader({
   showTypeTabs,
   activeType,
@@ -36,13 +49,7 @@ export function PickerHeader({
   } = useI18n();
   const types = PRIMARY_FILL_TYPES.filter(type => !type.media || allowMedia);
   const navigate = (event, index) => {
-    const offsets = {
-      ArrowLeft: -1,
-      ArrowRight: 1,
-      ArrowUp: -1,
-      ArrowDown: 1
-    };
-    const next = event.key === "Home" ? 0 : event.key === "End" ? types.length - 1 : event.key in offsets ? (index + offsets[event.key] + types.length) % types.length : null;
+    const next = nextPaintTypeIndex(event.key, index, types.length);
     if (next === null) return;
     event.preventDefault();
     event.stopPropagation();
@@ -55,7 +62,7 @@ export function PickerHeader({
         id,
         labelKey,
         Icon
-      }, index) => <button key={id} type="button" role="tab" id={panelId ? `${panelId}-${id}` : undefined} aria-controls={panelId} aria-selected={activeType === id} tabIndex={activeType === id ? 0 : -1} onClick={() => onSelectType(id)} onKeyDown={event => navigate(event, index)} aria-label={t(labelKey)} title={t(labelKey)} className={`flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-mint/40 [@media(pointer:coarse)]:size-12 ${activeType === id ? "bg-white/15 text-white" : "text-neutral-300 hover:bg-white/10 hover:text-white"}`}>
+      }, index) => <button key={id} type="button" role="tab" data-testid={`picker-paint-type-${id}`} id={panelId ? `${panelId}-${id}` : undefined} aria-controls={panelId} aria-selected={activeType === id} tabIndex={activeType === id ? 0 : -1} onClick={() => onSelectType(id)} onKeyDown={event => navigate(event, index)} aria-label={t(labelKey)} title={t(labelKey)} className={`flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-mint/40 [@media(pointer:coarse)]:size-12 ${activeType === id ? "bg-white/15 text-white" : "text-neutral-300 hover:bg-white/10 hover:text-white"}`}>
         <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
       </button>)}
     </div> : <span className="text-[12px] font-medium">{t("editor.colorPicker.title")}</span>}

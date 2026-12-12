@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { ChevronDown } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { designSystemName } from "../editor/design_system_registry.js";
 import SettingsTabStrip from "./settings_tab_strip.jsx";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /** Cards visible before "Show more": two full rows at lg (5 columns). */
 export const COLLAPSED_COUNT = 10;
@@ -13,7 +14,7 @@ const MAX_COVER_COLORS = 6;
 const CARD_LAYOUT = "flex flex-col gap-1.5 px-2.5 py-2";
 const CARD_COLUMNS = "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5";
 export const DESIGN_SYSTEM_TAB_PREFIX = "design-system";
-const BADGE_CLASS = "shrink-0 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-neutral-400";
+const BADGE_CLASS = "shrink-0 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-neutral-300";
 const EXPAND_BTN_CLASS =
   "flex size-6 shrink-0 items-center justify-center rounded-md bg-white/[0.06] text-neutral-300 outline-none transition-colors hover:bg-white/[0.12] hover:text-neutral-100 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
 
@@ -33,22 +34,24 @@ export function DesignSystemExpandButton({ expanded, hiddenCount, onToggle }) {
     ? t("designSystems.showLess")
     : t("designSystems.showMore", { count: hiddenCount });
   return (
-    <button
-      type="button"
-      data-testid="design-system-more"
-      aria-expanded={expanded}
-      aria-label={label}
-      title={label}
-      onClick={onToggle}
-      className={EXPAND_BTN_CLASS}
-    >
-      <ChevronDown
-        size={14}
-        strokeWidth={1.6}
-        aria-hidden="true"
-        className={`transition-transform ${expanded ? "rotate-180" : ""}`}
-      />
-    </button>
+    <EditorTooltip title={label}>
+      <button
+        type="button"
+        data-testid="design-system-more"
+        aria-expanded={expanded}
+        aria-label={label}
+        title={label}
+        onClick={onToggle}
+        className={EXPAND_BTN_CLASS}
+      >
+        <ChevronDown
+          size={14}
+          strokeWidth={1.6}
+          aria-hidden="true"
+          className={`transition-transform ${expanded ? "rotate-180" : ""}`}
+        />
+      </button>
+    </EditorTooltip>
   );
 }
 

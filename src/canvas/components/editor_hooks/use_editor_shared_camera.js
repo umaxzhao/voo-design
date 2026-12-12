@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useDesignStore } from "../../../store/design_store.js";
 import { ZOOM_STEP, wheelPanDelta, wheelZoomFactor } from "../../editor/editor_constants.js";
+import { artboardContentBounds } from "../../editor/content-bounds.js";
 import { zoomCameraAt } from "../image_editor_helpers.js";
 import { editorPanelLayout, fitEditorPageCamera, shouldReserveBothPanelInsets } from "../editor_panel_layout.js";
 import { cameraFitDecision } from "./editor_camera_restore.js";
@@ -20,7 +21,7 @@ export function resolveDotGridStep(zoom) {
 export function useEditorSharedCamera({
   multi, visible, freeStageRef, artboardLayerRef, freeGridRef,
   freeLayouts, layoutById, nodeIds, focusedId, presentationId, swapPanels,
-  layersPanelShown, propertiesOpen, historyOpen, enginesRef, readySignature,
+  layersPanelShown, propertiesOpen, historyOpen, compactRail, commentsOpen, enginesRef, readySignature,
   editorRememberCamera, editingGroupId, getGroupCamera, saveGroupCamera,
   pendingArtboardFitId, pendingNavigationRef, setEditorCamera,
 }) {
@@ -44,20 +45,18 @@ export function useEditorSharedCamera({
     const fittingLayouts = presentationId
       ? [layoutById.get(focusedId) ?? freeLayouts[0]]
       : freeLayouts;
-    const box = fittingLayouts.reduce(
-      (acc, layout) => ({
-        x: Math.min(acc.x, layout.x),
-        y: Math.min(acc.y, layout.y),
-        right: Math.max(acc.right, layout.x + layout.width),
-        bottom: Math.max(acc.bottom, layout.y + layout.height),
-      }),
-      { x: Infinity, y: Infinity, right: -Infinity, bottom: -Infinity },
-    );
-    const width = box.right - box.x;
-    const height = box.bottom - box.y;
+    // Measure what each artboard shows, not its page envelope: an imported
+    // canvas can be much larger than the artwork on it.
+    const box = artboardContentBounds(fittingLayouts, (nodeId) => {
+      const state = enginesRef.current.get(nodeId);
+      return state?.ready ? state.engine?.getDocument?.() : null;
+    });
+    if (!box) return;
     const panel = editorPanelLayout({
       stageWidth: stage.clientWidth,
       swapped: swapPanels,
+      compactRail,
+      commentsOpen,
       // Multi-page actions must remain clear when Properties opens after the
       // first Fit. Reserve its band so selection never moves the camera.
       reserveBothPanels:
@@ -72,7 +71,7 @@ export function useEditorSharedCamera({
     const camera = fitEditorPageCamera({
       stageWidth: stage.clientWidth,
       stageHeight: stage.clientHeight,
-      layout: { x: box.x, y: box.y, width, height },
+      layout: box,
       insets,
     });
     if (!camera) return;
@@ -80,6 +79,7 @@ export function useEditorSharedCamera({
   }, [
     freeLayouts,
     freeStageRef,
+    enginesRef,
     multi,
     setEditorCamera,
     presentationId,
@@ -89,6 +89,8 @@ export function useEditorSharedCamera({
     layersPanelShown,
     propertiesOpen,
     historyOpen,
+    compactRail,
+    commentsOpen,
   ]);
 
   const zoomSharedStep = useCallback(
@@ -265,13 +267,13 @@ export function useEditorSharedCamera({
         stageWidth: stage.clientWidth,
         stageHeight: stage.clientHeight,
         layout,
-        insets: editorPanelLayout({ stageWidth: stage.clientWidth, swapped: swapPanels, reserveBothPanels: true }).insets,
+        insets: editorPanelLayout({ stageWidth: stage.clientWidth, swapped: swapPanels, compactRail, commentsOpen, reserveBothPanels: true }).insets,
       });
       if (!camera) return;
       setEditorCamera(camera);
     }
     useDesignStore.setState({ pendingArtboardFitId: null });
-  }, [pendingArtboardFitId, focusedId, multi, nodeIds, presentationId, layoutById, readySignature, swapPanels, setEditorCamera, enginesRef, freeStageRef]);
+  }, [pendingArtboardFitId, focusedId, multi, nodeIds, presentationId, layoutById, readySignature, swapPanels, compactRail, commentsOpen, setEditorCamera, enginesRef, freeStageRef]);
 
   // A component jump is complete when its live page and visible stage are
   // ready. The normal multi-page fit runs first; this then focuses the target.
@@ -289,6 +291,8 @@ export function useEditorSharedCamera({
         const panel = editorPanelLayout({
           stageWidth: stage.clientWidth,
           swapped: swapPanels,
+          compactRail,
+          commentsOpen,
         });
         const insets = panel.insets;
         const camera = fitEditorPageCamera({
@@ -338,6 +342,8 @@ export function useEditorSharedCamera({
     readySignature,
     layoutById,
     swapPanels,
+    compactRail,
+    commentsOpen,
     setEditorCamera,
   ]);
 

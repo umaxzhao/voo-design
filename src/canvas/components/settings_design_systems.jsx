@@ -24,7 +24,7 @@ import DesignSystemCards, {
   DESIGN_SYSTEM_TAB_PREFIX,
   DesignSystemExpandButton,
 } from "./design_system_cards.jsx";
-import { SettingsTabPanel } from "./settings_tab_strip.jsx";
+import { SettingsTabPanel, tabDomId } from "./settings_tab_strip.jsx";
 import DesignTokenFields from "./design_token_fields.jsx";
 import { editorReducer, initialEditorState } from "./design_system_editor_state.js";
 import { useCustomDesignSystems } from "./use_custom_design_systems.js";
@@ -69,9 +69,7 @@ export function filterDesignSystems(systems, { category = "all", mode = "all", q
     } else if (category !== "all") {
       if (!system.appTypes?.includes(category)) return false;
     }
-    if (mode !== "all" && system.builtIn) {
-      if (system.mode !== mode) return false;
-    }
+    if (mode !== "all" && system.mode && system.mode !== mode) return false;
     if (!needle) return true;
     const haystack = [
       system.id,
@@ -208,12 +206,26 @@ export default function SettingsDesignSystems() {
     await commit(list);
     dispatch({ type: "rename", value: false });
     setStatus(t("designSystems.renamed"));
+    focusRename();
   });
+
+  // The rename row replaces the actions row (a different element tree), so the
+  // Rename trigger remounts: hand focus back to it once React committed.
+  const focusRename = () => {
+    requestAnimationFrame(() => document.querySelector('[data-testid="design-system-rename"]')?.focus());
+  };
+  const toggleRename = (value) => {
+    dispatch({ type: "rename", value });
+    if (!value) focusRename();
+  };
 
   const remove = () => run(async () => {
     await commit(deleteDesignSystem(custom, selected.id));
     dispatch({ type: "select", system: systems[0] });
     setStatus(t("designSystems.deleted"));
+    // The confirm row unmounts with the deleted system: keep focus in the panel
+    // on the tab of the system that is now selected.
+    document.getElementById(tabDomId(DESIGN_SYSTEM_TAB_PREFIX, systems[0].id))?.focus();
   });
 
   const use = () => run(async () => {
@@ -356,7 +368,7 @@ export default function SettingsDesignSystems() {
                 confirmingDelete={state.confirmingDelete}
                 onUse={use}
                 onDuplicate={duplicate}
-                onRenameToggle={(value) => dispatch({ type: "rename", value })}
+                onRenameToggle={toggleRename}
                 onRename={rename}
                 onDeleteToggle={(value) => dispatch({ type: "confirmDelete", value })}
                 onDelete={remove}
@@ -376,7 +388,7 @@ export default function SettingsDesignSystems() {
                   confirmingDelete={state.confirmingDelete}
                   onUse={use}
                   onDuplicate={duplicate}
-                  onRenameToggle={(value) => dispatch({ type: "rename", value })}
+                  onRenameToggle={toggleRename}
                   onRename={rename}
                   onDeleteToggle={(value) => dispatch({ type: "confirmDelete", value })}
                   onDelete={remove}

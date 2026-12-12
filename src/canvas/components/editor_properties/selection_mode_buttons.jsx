@@ -139,11 +139,32 @@ export default function SelectionModeButtons({
     },
   ];
 
+  // APG radio pattern: the arrows move selection and focus, wrapping at the
+  // ends, and only the selected radio is a Tab stop.
+  const handleKeyDown = (event) => {
+    const step =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? 1
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+          ? -1
+          : 0;
+    if (!step) return;
+    event.preventDefault();
+    const current = Math.max(
+      0,
+      modes.findIndex(({ mode }) => mode === selectionMode),
+    );
+    const next = (current + step + modes.length) % modes.length;
+    onSelectionMode?.(modes[next].mode);
+    event.currentTarget.querySelectorAll('[role="radio"]')[next]?.focus();
+  };
+
   return (
     <div
       className="grid grid-cols-4 gap-1.5 p-1 rounded-xl bg-[#181818]"
       role="radiogroup"
       aria-label={t("editor.selection.mode")}
+      onKeyDown={handleKeyDown}
     >
       {modes.map(({ mode, title, icon }) => {
         const active = selectionMode === mode;
@@ -155,6 +176,7 @@ export default function SelectionModeButtons({
             aria-checked={active}
             title={title}
             aria-label={title}
+            tabIndex={active ? 0 : -1}
             onClick={() => onSelectionMode?.(mode)}
             className={`flex h-7 items-center justify-center rounded-lg transition-all ${
               active

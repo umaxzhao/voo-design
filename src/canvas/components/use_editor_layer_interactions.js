@@ -1,5 +1,6 @@
-import { resolveCurrentTreeKey, computeActiveDescendantId, getTreeSelectionSignature, handleTreeNavigationKeyDown } from "./editor_canvas_tree_nav.js";
-import { useEffect } from "react";
+import { BACKGROUND_TREE_KEY } from "./editor_canvas_tree_items.js";
+import { resolveCurrentTreeKey, computeActiveDescendantId, getTreeSelectionSignature, handleTreeNavigationKeyDown, controlOwnsListKey, revealSelectionInTree } from "./editor_canvas_tree_nav.js";
+import { useEffect, useRef } from "react";
 import { usePropertyCommit } from "./editor_properties/use_property_commit.js";
 import {
   collectLayerRowNodeIds,
@@ -10,6 +11,33 @@ import {
 import useLayerDrag from "./use_layer_drag.js";
 import { restoreLayerListFocus } from "./editor_layer_focus.js";
 import { isContainerNode, isGroupNode, isBooleanNode } from "../editor/scene_model.js";
+import { isComposingEvent } from "../../shared/ime.js";
+
+/** Context-menu size the floating menu is clamped to (see editor_layer_context_menu). */
+const LAYER_MENU_WIDTH = 176;
+const LAYER_MENU_HEIGHT = 132;
+
+/**
+ * The layer-row context menu state for a keyboard menu key, or null.
+ * Shift+F10 is the Windows/Linux menu key; ContextMenu is the dedicated key.
+ */
+export function layerContextMenuForKey(
+  event,
+  { index, object, rect, viewportWidth, viewportHeight } = {},
+) {
+  const isMenuKey =
+    event?.key === "ContextMenu" || (event?.key === "F10" && event?.shiftKey);
+  if (!isMenuKey || !object || index < 0) return null;
+  const width = viewportWidth ?? (typeof window === "undefined" ? 1440 : window.innerWidth);
+  const height = viewportHeight ?? (typeof window === "undefined" ? 900 : window.innerHeight);
+  return {
+    x: Math.min(rect?.left ?? 8, width - LAYER_MENU_WIDTH),
+    y: Math.min(rect?.bottom ?? 8, height - LAYER_MENU_HEIGHT),
+    index,
+    object,
+  };
+}
+
 export default function useEditorLayerInteractions(model) {
   const {
     activeCanvasId,
@@ -35,6 +63,7 @@ export default function useEditorLayerInteractions(model) {
     docIndexOf,
     onReorderGroup,
     setRenamingId,
+    setContextMenu,
     cancelRenameRef,
     onRename,
     effectiveActiveCanvasId,
@@ -57,7 +86,7 @@ export default function useEditorLayerInteractions(model) {
   } = model;
   const effectiveCanvasId = activeCanvasId || "default";
   const currentSelectionKey = getSelectionKey(effectiveCanvasId);
-  const fallbackTreeKey = selectedIds.length === 1 ? `layer-${effectiveCanvasId}-${selectedIds[0]}` : isBackgroundSelected ? "canvas-background" : activeIndex >= 0 ? `layer-${effectiveCanvasId}-${objects[activeIndex]?.id}` : activeCanvasId ? `canvas-${activeCanvasId}` : null;
+  const fallbackTreeKey = selectedIds.length === 1 ? `layer-${effectiveCanvasId}-${selectedIds[0]}` : isBackgroundSelected ? BACKGROUND_TREE_KEY : activeIndex >= 0 ? `layer-${effectiveCanvasId}-${objects[activeIndex]?.id}` : activeCanvasId ? `canvas-${activeCanvasId}` : null;
   const currentTreeKey = resolveCurrentTreeKey({
     focusedTreeKey,
     focusedSelectionKey,
@@ -65,6 +94,23 @@ export default function useEditorLayerInteractions(model) {
     fallbackTreeKey
   });
   const listActiveDescendantDomId = computeActiveDescendantId(visibleTreeItems, currentTreeKey);
+  // A canvas selection can land inside a collapsed group. Reveal it once per
+  // selection change; collapsing a group afterwards must stay collapsed.
+  const revealedSelectionRef = useRef("");
+  useEffect(() => {
+    const signature = `${effectiveCanvasId}:${selectedGroupId || ""}:${selectedIds.join(",")}`;
+    if (signature === revealedSelectionRef.current) return;
+    revealedSelectionRef.current = signature;
+    if (selectedIds.length === 0) return;
+    setCollapsedGroupIdsByCanvas?.(current =>
+      revealSelectionInTree(current, {
+        objects,
+        canvasId: effectiveCanvasId,
+        selectedIds,
+        selectedGroupId,
+      }),
+    );
+  }, [effectiveCanvasId, objects, selectedGroupId, selectedIds, setCollapsedGroupIdsByCanvas]);
   useEffect(() => {
     if (!listActiveDescendantDomId || typeof document === "undefined") return;
     const row = document.getElementById(listActiveDescendantDomId);
@@ -233,9 +279,39 @@ export default function useEditorLayerInteractions(model) {
     }
   };
   const handleListKeyDown = event => {
-    // Row controls own Enter/Space; otherwise the listbox consumes the key
-    // and a keyboard user cannot hide or lock a layer.
-    if (event.target.closest?.("button, input, textarea, select, [contenteditable]")) {
+    // Keyboard menu key: the row itself may hold focus (its name button), so
+    // this runs before the "row controls own the key" guard below.
+    const menuKey =
+      event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
+    if (
+      menuKey &&
+      !event.target.closest?.("input, textarea, select, [contenteditable]") &&
+      (event.target === listRef.current || listRef.current?.contains(event.target))
+    ) {
+      const rowEl = event.target.closest?.("[data-layer-row-id]");
+      const activeDescendant = listRef.current?.getAttribute("aria-activedescendant") ?? "";
+      const layerId =
+        rowEl?.dataset.layerRowId ??
+        (activeDescendant.startsWith("layer-row-")
+          ? activeDescendant.slice("layer-row-".length)
+          : null);
+      const menuObject = layerId
+        ? objects.find(node => node.id === layerId)
+        : activeObject;
+      const menu = layerContextMenuForKey(event, {
+        index: menuObject ? objects.indexOf(menuObject) : -1,
+        object: menuObject,
+        rect: (rowEl ?? (layerId ? document.getElementById(`layer-row-${layerId}`) : null))?.getBoundingClientRect(),
+      });
+      if (menu) {
+        event.preventDefault();
+        setContextMenu(menu);
+        return;
+      }
+    }
+    // Row controls own Enter/Space and text entry owns every key; navigation
+    // keys fall through so the tree keeps moving after a row click.
+    if (controlOwnsListKey(event.target, event.key)) {
       return;
     }
     if (event.target !== listRef.current && !listRef.current?.contains(event.target)) {
@@ -245,10 +321,16 @@ export default function useEditorLayerInteractions(model) {
     const res = handleTreeNavigationKeyDown({
       key: event.key,
       shiftKey: event.shiftKey,
+      metaKey: event.metaKey,
+      ctrlKey: event.ctrlKey,
+      altKey: event.altKey,
+      isComposing: isComposingEvent(event),
       items: visibleTreeItems,
       currentFocusedKey: currentTreeKey,
       anchorLayerId: anchorIdRef.current || (selectedIds.length > 0 ? selectedIds[0] : null) || (activeIndex >= 0 ? objects[activeIndex]?.id : null),
       activeCanvasId,
+      selectionCount: selectedIds.length,
+      selectedLayerIds: selectedIds,
       callbacks: {
         onSelectCanvas: canvasId => {
           focusTreeItem(`canvas-${canvasId}`, `${canvasId}:background`);
@@ -279,11 +361,15 @@ export default function useEditorLayerInteractions(model) {
           onSelectCanvasLayer?.(canvasId, layerId);
         },
         onSelectBackground: () => {
-          focusTreeItem(`background-${effectiveCanvasId}`, `${effectiveCanvasId}:background`);
+          focusTreeItem(BACKGROUND_TREE_KEY, `${effectiveCanvasId}:background`);
           onSelectBackground?.();
         },
         onSelectRange: (anchorId, targetId) => {
           selectRangeBetween(anchorId, targetId);
+        },
+        onSelectExactly: ids => {
+          onSelectExactly?.(ids);
+          anchorIdRef.current = ids[0] ?? null;
         },
         onToggleSelect: index => {
           onToggleSelect?.(index);
@@ -305,6 +391,9 @@ export default function useEditorLayerInteractions(model) {
     });
     if (res.handled) {
       event.preventDefault();
+      // The key may have started on a row control; hand focus back to the
+      // listbox so aria-activedescendant keeps tracking the moved row.
+      if (event.target !== listRef.current) listRef.current?.focus?.({ preventScroll: true });
       if (res.nextFocusedKey) {
         setFocusedTreeKey(res.nextFocusedKey);
       }

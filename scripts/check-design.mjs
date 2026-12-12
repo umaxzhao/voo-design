@@ -25,7 +25,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
-const { createLinter, lintCode, LABEL, RULE_ID } = require("../design/lint.cjs");
+const { createLinter, lintCode, toFinding } = require("../design/lint.cjs");
 const { scanCss } = require("../design/scan_css.cjs");
 
 // `fileURLToPath`, not `new URL(...).pathname`: on Windows the latter keeps a
@@ -33,6 +33,12 @@ const { scanCss } = require("../design/scan_css.cjs");
 // could not find a single file to judge.
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DOC = "Design.md";
+
+// Generated from the installed Tailwind package for agent-authored documents:
+// the full standard palette is the product there, so the functional-colour
+// palette check (which would reject every gray/blue scale it ships) stands
+// down for it.
+const GENERATED_CSS = /(^|\/)tailwind_lite\.css$/;
 
 const eslint = createLinter(ROOT);
 
@@ -55,6 +61,79 @@ export async function runDesignSelfTest() {
       code: ".bad { box-shadow: inset 0 2px 4px black; }",
       css: true,
       assert: (findings) => findings.length > 0 && findings.some((f) => f.label === "flat"),
+    },
+    {
+      name: "Catches an off-palette colour written as rgb()",
+      code: ".bad { border-color: rgb(59 130 246); }",
+      css: true,
+      assert: (findings) => findings.some((f) => f.label === "palette"),
+    },
+    {
+      name: "Catches an off-palette colour written as hsl()",
+      code: ".bad { color: hsl(218 11% 65%); }",
+      css: true,
+      assert: (findings) =>
+        findings.some((f) => f.label === "palette" && f.text.includes("hsl(218 11% 65%)")),
+    },
+    {
+      name: "Catches a colour notation it cannot map instead of passing it",
+      code: ".bad { color: oklch(0.7 0.2 150); }",
+      css: true,
+      assert: (findings) =>
+        findings.some((f) => f.label === "palette" && f.text.includes("cannot be judged")),
+    },
+    {
+      // CSS function names are case-insensitive, so a capitalised spelling is
+      // the same colour and must not slip past a case-sensitive match.
+      name: "Catches a colour function written in capitals",
+      code: ".bad { color: RGB(255 0 0); background: Oklch(0.7 0.2 150); }",
+      css: true,
+      assert: (findings) =>
+        findings.filter((f) => f.label === "palette").length === 2 &&
+        findings.some((f) => f.text.includes("RGB(255 0 0)")) &&
+        findings.some((f) => f.text.includes("cannot be judged")),
+    },
+    {
+      // The shorthand sets the same property as the longhand, so an
+      // off-scale size must not pass by being written shorter.
+      name: "Catches an off-scale size in the font shorthand",
+      code: ".bad { font: 13px/1.4 sans-serif; }",
+      css: true,
+      assert: (findings) =>
+        findings.some((f) => f.label === "type" && f.text.includes("13px")),
+    },
+    {
+      // The type scale is written in px, but 1rem is 16px on the default
+      // root: an off-scale size written in rem is the same size.
+      name: "Catches an off-scale size written in rem",
+      code: ".bad { font-size: 0.875rem; }",
+      css: true,
+      assert: (findings) =>
+        findings.some((f) => f.label === "type" && f.text.includes("0.875rem")),
+    },
+    {
+      // Same notation hole in the class rule: `text-[0.875rem]` is the same
+      // 14px size as `text-[14px]`, and only the px spelling was parsed.
+      name: "Catches an off-scale text size written in rem",
+      code: 'export function Bad() { return <div className="text-[0.875rem]" />; }',
+      css: false,
+      assert: (findings) =>
+        findings.some((f) => f.label === "type" && f.text.includes("0.875rem")),
+    },
+    {
+      // The radius ladder is written in px, but 1rem is 16px on the default
+      // root: an off-ladder corner written in rem is the same corner.
+      name: "Catches an off-ladder radius written in rem",
+      code: ".bad { border-radius: 1.25rem; }",
+      css: true,
+      assert: (findings) =>
+        findings.some((f) => f.label === "radius" && f.text.includes("1.25rem")),
+    },
+    {
+      name: "Permits a neutral colour written as hsl()",
+      code: ".good { color: hsl(0 0% 9%); }",
+      css: true,
+      assert: (findings) => findings.length === 0,
     },
     {
       name: "Permits compliant design token usage",
@@ -163,20 +242,13 @@ async function main() {
 
   for (const f of files) {
     if (f.css) {
-      for (const m of scanCss(f.code)) {
+      for (const m of scanCss(f.code, { generated: GENERATED_CSS.test(f.path) })) {
         findings.push({ file: f.path, line: m.line, col: 1, label: m.label, text: m.message });
       }
       continue;
     }
     const msgs = f.result
-      ? f.result.messages
-          .filter((m) => m.ruleId === RULE_ID)
-          .map((m) => ({
-            line: m.line,
-            column: m.column,
-            label: LABEL[m.messageId] || "design",
-            message: m.message,
-          }))
+      ? f.result.messages.map(toFinding).filter(Boolean)
       : await lintCode(eslint, f.code, f.path);
     for (const m of msgs) {
       findings.push({ file: f.path, line: m.line, col: m.column, label: m.label, text: m.message });

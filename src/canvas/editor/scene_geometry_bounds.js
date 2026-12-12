@@ -24,13 +24,84 @@ export function rectsIntersect(a, b) {
 }
 
 /**
+ * How far a node's visible strokes paint beyond its stored box.
+ *
+ * A centred stroke hangs half its width outside the geometry, an outside
+ * stroke the full width, and an inside stroke nothing. Path nodes are the
+ * exception: their stored box was already padded by half the brush width when
+ * they were built (see `pathBounds`), so only an outside stroke can grow it.
+ * Additional stroke paints each decide for themselves; the widest wins.
+ */
+export function nodeStrokeOutset(node) {
+  if (!node) return 0;
+  const paints = [];
+  const primaryWidth = Math.max(0, Number(node.strokeWidth) || 0);
+  if (
+    primaryWidth > 0 &&
+    node.strokeHidden !== true &&
+    node.stroke &&
+    node.stroke !== "none" &&
+    node.stroke !== "transparent"
+  ) {
+    paints.push({ width: primaryWidth, align: node.strokeAlign });
+  }
+  for (const stroke of Array.isArray(node.strokes) ? node.strokes : []) {
+    if (!stroke || stroke.visible === false) continue;
+    const width = Math.max(0, Number(stroke.strokeWidth) || 0);
+    if (
+      width <= 0 ||
+      !stroke.stroke ||
+      stroke.stroke === "none" ||
+      stroke.stroke === "transparent"
+    ) {
+      continue;
+    }
+    paints.push({ width, align: stroke.strokeAlign ?? node.strokeAlign });
+  }
+  // Closed basic shapes default to an inside stroke; everything else centres.
+  const defaultAlign =
+    node.kind === "rect" || node.kind === "ellipse" || node.kind === "boolean"
+      ? "inside"
+      : "center";
+  const boxHasHalfStroke = node.kind === "path" || node.kind === "pen";
+  let outset = 0;
+  for (const { width, align } of paints) {
+    const effective =
+      align === "inside" || align === "outside" || align === "center"
+        ? align
+        : defaultAlign;
+    const half = width / 2;
+    if (effective === "inside") continue;
+    if (effective === "outside") {
+      outset = Math.max(outset, boxHasHalfStroke ? half : width);
+    } else {
+      outset = Math.max(outset, boxHasHalfStroke ? 0 : half);
+    }
+  }
+  return outset;
+}
+
+/**
  * The axis-aligned bounding box of the (possibly rotated) node.
  *
  * Snapping and cropping reason about this box rather than the stored rect:
  * it is what actually covers the page. Without a transform it is exactly the
- * stored rect, so rect-in/rect-out consumers keep their old numbers.
+ * stored rect, so rect-in/rect-out consumers keep their old numbers. Visible
+ * strokes are part of what the node covers, so their overhang is included.
  */
 export function nodeAABB(node) {
+  const box = geometryAABB(node);
+  const outset = nodeStrokeOutset(node);
+  if (!outset) return box;
+  return {
+    x: box.x - outset,
+    y: box.y - outset,
+    width: box.width + outset * 2,
+    height: box.height + outset * 2,
+  };
+}
+
+function geometryAABB(node) {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;

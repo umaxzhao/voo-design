@@ -2,10 +2,10 @@ import React from "react";
 import PropTypes from "prop-types";
 import EditorCanvasPresets from "./editor_canvas_presets.jsx";
 import EditorPageTitle, { FRAME_TITLE_HIT_AREA } from "./editor_page_title.jsx";
-import EditorContextualTaskBarSlot from "./editor_contextual_taskbar_slot.jsx";
 import { EDITOR_PAGE_HEADER_INSET, EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { IconAdd, IconFrame } from "../icons.jsx";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /** Shared-camera artboard DOM; artwork remains owned by the workspace renderer. */
 export default function EditorFreePage({ page }) {
@@ -18,7 +18,7 @@ export default function EditorFreePage({ page }) {
     pageTitleActions, titlePanHandlers, startRename, t,
     iconTone, renaming, setRenaming, title,
     onRenamePage, componentUses, ready, engine,
-    contextualTaskBarProps, onAddCanvas, isLast,
+    onAddCanvas, isLast,
     sharedTool, tool,
   } = page;
   // Page chrome follows the one toolbar tool, even before this page's own
@@ -70,7 +70,7 @@ export default function EditorFreePage({ page }) {
                     ? ""
                     : "ring-1 ring-white/10"
                   : focused
-                    ? "ring-1 ring-[#b2ffd6]/60"
+                    ? "ring-1 ring-[#a7ffd4]/60"
                     : "ring-1 ring-white/10"
           }`}
           style={{
@@ -165,31 +165,22 @@ export default function EditorFreePage({ page }) {
             <EditorCanvasPresets engine={engine} doc={doc} />
           </div>
         ) : null}
-        {doc?.isCanvasRoot ? (
-          <EditorContextualTaskBarSlot {...contextualTaskBarProps} focused={focused} floating />
-        ) : (
-          <div
-            data-testid="editor-page-toolbar"
-            className="absolute left-1/2 z-40 flex -translate-x-1/2 items-center gap-1"
-            style={{ top: "calc(100% + 8px)" }}
-          >
-            <EditorContextualTaskBarSlot {...contextualTaskBarProps} focused={focused} />
-          </div>
-        )}
         {/* Add Canvas Button in Free Mode - only on the right of the last canvas */}
         {onAddCanvas && isLast && !doc?.isCanvasRoot ? (
-          <button
-            type="button"
-            data-testid="editor-add-canvas-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAddCanvas(nodeId);
-            }}
-            title={t("editor.addCanvas")}
-            className="group/add-canvas absolute -right-12 top-1/2 z-40 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-[#2a2a2a]/80 text-white/80 backdrop-blur-md transition-colors hover:bg-white hover:text-black"
-          >
-            <IconAdd size={18} />
-          </button>
+          <EditorTooltip title={t("editor.addCanvas")}>
+            <button
+              type="button"
+              data-testid="editor-add-canvas-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAddCanvas(nodeId);
+              }}
+              title={t("editor.addCanvas")}
+              className="group/add-canvas absolute -right-12 top-1/2 z-40 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-[#2a2a2a]/80 text-white/80 backdrop-blur-md transition-colors hover:bg-white hover:text-black"
+            >
+              <IconAdd size={18} />
+            </button>
+          </EditorTooltip>
         ) : null}
       </div>
     );}

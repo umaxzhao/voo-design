@@ -93,6 +93,11 @@ export async function restoreFsaFile(driver, name) {
   const trash = await driver._getTrashDir(false);
   if (!trash) return { ok: false, error: "Trash folder not found" };
   const source = await trash.getFileHandle(name);
+  // Never replace a file recreated at the original name; keep the trash copy.
+  const existing = await optionalFsaEntry(() =>
+    driver.dirHandle.getFileHandle(name),
+  );
+  if (existing) return { ok: false, error: "already_exists" };
   const bytes = await (await source.getFile()).arrayBuffer();
   const target = await driver.dirHandle.getFileHandle(name, { create: true });
   await writeFsaHandle(target, bytes);

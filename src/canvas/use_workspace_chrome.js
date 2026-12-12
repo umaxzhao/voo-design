@@ -3,6 +3,14 @@ import { useDesignStore } from "../store/design_store.js";
 
 /** Keep one transparent chrome surface in sync with engine and camera frames. */
 export function attachWorkspaceChrome({ canvas, stage, engine, getLayout, store }) {
+  // Reading clientWidth/clientHeight forces layout, and the stage can still be
+  // tall for a large layer list. Measure only when the stage resizes.
+  let stageWidth = stage.clientWidth;
+  let stageHeight = stage.clientHeight;
+  const measure = () => {
+    stageWidth = stage.clientWidth;
+    stageHeight = stage.clientHeight;
+  };
   const paint = () => {
     const { panX = 0, panY = 0, zoom = 1 } = store.getState().editorCamera ?? {};
     const layout = getLayout();
@@ -12,7 +20,7 @@ export function attachWorkspaceChrome({ canvas, stage, engine, getLayout, store 
       zoom,
       panX: panX + (layout?.x ?? 0) * zoom,
       panY: panY + (layout?.y ?? 0) * zoom,
-    }, stage.clientWidth, stage.clientHeight);
+    }, stageWidth, stageHeight);
 
     // The focused artboard outline belongs to the same camera frame as the
     // artwork. Draw it on the chrome canvas instead of a DOM ring so zooming
@@ -21,7 +29,7 @@ export function attachWorkspaceChrome({ canvas, stage, engine, getLayout, store 
     if (!engine.getDocument?.()?.isCanvasRoot && layout?.width > 0 && layout?.height > 0) {
       const ctx = canvas.getContext("2d");
       if (ctx) {
-        const dpr = stage.clientWidth ? canvas.width / stage.clientWidth : 1;
+        const dpr = stageWidth ? canvas.width / stageWidth : 1;
         const x = panX + layout.x * zoom;
         const y = panY + layout.y * zoom;
         const w = layout.width * zoom;
@@ -31,7 +39,7 @@ export function attachWorkspaceChrome({ canvas, stage, engine, getLayout, store 
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.globalCompositeOperation = "source-over";
         ctx.globalAlpha = 0.6;
-        ctx.strokeStyle = "#b2ffd6";
+        ctx.strokeStyle = "#a7ffd4";
         ctx.lineWidth = 1;
         ctx.beginPath();
         if (typeof ctx.roundRect === "function") {
@@ -48,7 +56,10 @@ export function attachWorkspaceChrome({ canvas, stage, engine, getLayout, store 
   const unsubscribeCamera = store.subscribe((state, previous) => {
     if (state.editorCamera !== previous.editorCamera) paint();
   });
-  const observer = new ResizeObserver(paint);
+  const observer = new ResizeObserver(() => {
+    measure();
+    paint();
+  });
   observer.observe(stage);
   window.addEventListener("resize", paint);
   paint();

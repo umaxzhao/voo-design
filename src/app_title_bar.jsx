@@ -163,11 +163,12 @@ export default function AppTitleBar() {
             </span>
           </button>
 
-          {
+          {/* Project tabs are an editor affordance; the welcome screen owns its own navigation. */}
+          {!welcomeOpen && (
             <div className="app-title-tabs flex min-w-0 flex-1 items-center pl-0.5">
               <CanvasTabBar />
             </div>
-          }
+          )}
         </div>
 
         <div
@@ -207,12 +208,12 @@ export default function AppTitleBar() {
             onClick={handleNewOrExport}
             title={
               welcomeOpen
-                ? t("welcome.header.new")
+                ? t("welcome.actions.newFile")
                 : t("editor.export")
             }
             aria-label={
               welcomeOpen
-                ? t("welcome.header.new")
+                ? t("welcome.actions.newFile")
                 : t("editor.export")
             }
           >
@@ -230,7 +231,7 @@ export default function AppTitleBar() {
             onClick={() => setBrowserDrawerOpen(!browserDrawerOpen)}
             className={`app-title-desktop-action flex size-7 cursor-pointer items-center justify-center rounded-lg transition-colors ${
               browserDrawerOpen
-                ? "bg-[#b2ffd6] text-black"
+                ? "bg-[#a7ffd4] text-black"
                 : "text-white/60 hover:bg-white/10 hover:text-white"
             }`}
             style={{ WebkitAppRegion: "no-drag" }}
@@ -336,10 +337,12 @@ export default function AppTitleBar() {
 
       {/* Settings Modal Drawer */}
       <LazyModule
-        load={loadSettingsDrawer}
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        initialTab={settingsTab}
+        loader={loadSettingsDrawer}
+        componentProps={{
+          open: settingsOpen,
+          onClose: () => setSettingsOpen(false),
+          initialTab: settingsTab,
+        }}
       />
     </>
   );

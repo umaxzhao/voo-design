@@ -43,6 +43,21 @@ describe("storyboard assembly", () => {
     ]);
   });
 
+  it("keeps the total equal to the sum of shots when there is no transition", () => {
+    const shots = [{ id: "a", duration: 1 }, { id: "b", duration: 2 }];
+    const plan = planStoryboardSegments(shots, 10);
+    expect(plan.totalFrames).toBe(30);
+    expect(plan.totalDuration).toBe(3);
+    const audio = storyboardAudioTimeline(plan.segments, plan.shots, 10);
+    expect(Math.max(...audio.map((entry) => entry.start + entry.duration))).toBe(3);
+  });
+
+  it("rejects a board with no visual shots", async () => {
+    await expect(
+      assembleStoryboardMp4({ shots: [{ id: "audio", duration: 1 }], width: 320, height: 180, drawFrame: () => {} }),
+    ).rejects.toMatchObject({ code: "STORYBOARD_NO_VISUAL" });
+  });
+
   it("rejects an empty board before touching the renderer", async () => {    await expect(
       assembleStoryboardMp4({ shots: [], width: 320, height: 180, drawFrame: () => {} }),
     ).rejects.toMatchObject({ code: "STORYBOARD_EMPTY" });

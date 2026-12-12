@@ -1,3 +1,4 @@
+import { MOBILE_LAYOUT_QUERY } from "../../shared/viewport_breakpoints.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import PropTypes from "prop-types";
@@ -27,7 +28,7 @@ export default function EditorCanvasPresets({
   const popoverRef = useRef(null);
   const isMobile =
     typeof window !== "undefined" &&
-    window.matchMedia("(max-width: 640px) and (hover: none) and (pointer: coarse)").matches;
+    window.matchMedia(`${MOBILE_LAYOUT_QUERY} and (hover: none) and (pointer: coarse)`).matches;
 
   const handleScaleModeChange = (mode) => {
     setScaleMode(mode);
@@ -202,7 +203,7 @@ export default function EditorCanvasPresets({
                     {labelOf(item)} · {item.w}×{item.h}
                   </span>
                   {active ? (
-                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#b2ffd6]" />
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#a7ffd4]" />
                   ) : null}
                 </button>
               );

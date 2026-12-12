@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Brush,
   Circle,
@@ -25,6 +25,8 @@ import { TOOL } from "../editor/editor_constants.js";
 import ScrubField from "./scrub_field.jsx";
 import { useDialogA11y } from "./editor_hooks/use_dialog_a11y.js";
 import { useI18n } from "../use_i18n.js";
+import { useDesignStore } from "../../store/design_store.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 const MOBILE_TOOLS = [
   { id: TOOL.SELECT, labelKey: "editor.tool.select", icon: MousePointer2 },
@@ -41,13 +43,19 @@ const MOBILE_TOOLS = [
   { id: TOOL.DROPPER, labelKey: "editor.tool.dropper", icon: Pipette },
 ];
 
+// The layers list can hold thousands of rows; window it like the desktop
+// layers tree. Rows are a fixed h-11 (44px) with a 2px gap, so offsets are exact.
+const LAYER_ROW_STRIDE = 46;
+const LAYER_WINDOW_THRESHOLD = 40;
+const LAYER_OVERSCAN = 8;
+
 const QUICK_SWATCHES = [
   "#FFFFFF",
   "#D4D4D4",
   "#525252",
   "#171717",
   "#000000",
-  "#B2FFD6",
+  "#A7FFD4",
   "#E5B2FF",
   "#FFE066",
   "#60A5FA",
@@ -100,9 +108,13 @@ export default function MobileEditSheet({ onClose = null }) {
   const { t } = useI18n();
   const [snap, setSnap] = useState(readEditorSnapshot);
   const sheetRef = useRef(null);
+  const setMobileToolsOpen = useDesignStore((state) => state.setMobileToolsOpen);
   useDialogA11y({
     dialogRef: sheetRef,
-    onClose,
+    onClose: () => {
+      setMobileToolsOpen(false);
+      onClose?.();
+    },
     returnFocusSelector: '[data-testid="mobile-tools-toggle"]',
   });
 
@@ -130,6 +142,46 @@ export default function MobileEditSheet({ onClose = null }) {
   };
 
   const displayLayers = buildDisplayLayers(nodes);
+  const layersScrollRef = useRef(null);
+  const [layerWindow, setLayerWindow] = useState({ top: 0, height: 0 });
+  useLayoutEffect(() => {
+    const list = layersScrollRef.current;
+    if (!list) return undefined;
+    let frame = null;
+    const update = () => {
+      frame = null;
+      setLayerWindow((previous) => {
+        const next = { top: list.scrollTop, height: list.clientHeight };
+        return previous.top === next.top && previous.height === next.height
+          ? previous
+          : next;
+      });
+    };
+    const schedule = () => {
+      if (frame === null) frame = requestAnimationFrame(update);
+    };
+    const observer = new ResizeObserver(schedule);
+    observer.observe(list);
+    list.addEventListener("scroll", schedule, { passive: true });
+    update();
+    return () => {
+      observer.disconnect();
+      list.removeEventListener("scroll", schedule);
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+  }, []);
+  const windowing = displayLayers.length > LAYER_WINDOW_THRESHOLD;
+  const windowStart = windowing
+    ? Math.max(0, Math.floor(layerWindow.top / LAYER_ROW_STRIDE) - LAYER_OVERSCAN)
+    : 0;
+  const windowEnd = windowing
+    ? Math.min(
+        displayLayers.length,
+        windowStart +
+          Math.ceil((layerWindow.height || LAYER_ROW_STRIDE * 6) / LAYER_ROW_STRIDE) +
+          LAYER_OVERSCAN * 2,
+      )
+    : displayLayers.length;
 
   return (
     <section
@@ -142,7 +194,7 @@ export default function MobileEditSheet({ onClose = null }) {
       className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl bg-neutral-900 text-neutral-200 outline-none"
     >
       {/* Top single-row icon-only scrollable toolbar + pinned Undo/Redo */}
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-white/[0.06] px-2">
+      <div className="flex h-12 shrink-0 items-center gap-1 border-b border-white/[0.06] px-2">
         <div
           role="toolbar"
           aria-label={t("mobile.edit.tabTools")}
@@ -164,37 +216,41 @@ export default function MobileEditSheet({ onClose = null }) {
                   editor?.setTool?.(item.id);
                   setSnap(readEditorSnapshot());
                 }}
-                className={`flex size-8 shrink-0 items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                className={`flex size-11 shrink-0 items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
                   active
-                    ? "bg-white/[0.14] text-[#b2ffd6]"
+                    ? "bg-white/[0.14] text-[#a7ffd4]"
                     : "text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-100"
                 }`}
               >
-                <Icon size={15} strokeWidth={1.5} aria-hidden="true" />
+                <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
               </button>
             );
           })}
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5 border-l border-white/[0.06] pl-1">
+          <EditorTooltip title={t("editor.undo")} className="shrink-0">
           <button
             type="button"
             aria-label={t("editor.undo")}
             title={t("editor.undo")}
             onClick={() => void editor?.undo?.()}
-            className="flex size-8 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
+            className="flex size-11 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
           >
-            <Undo2 size={14} strokeWidth={1.5} />
+            <Undo2 size={18} strokeWidth={1.5} />
           </button>
+          </EditorTooltip>
+          <EditorTooltip title={t("editor.redo")} className="shrink-0">
           <button
             type="button"
             aria-label={t("editor.redo")}
             title={t("editor.redo")}
             onClick={() => void editor?.redo?.()}
-            className="flex size-8 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
+            className="flex size-11 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
           >
-            <Redo2 size={14} strokeWidth={1.5} />
+            <Redo2 size={18} strokeWidth={1.5} />
           </button>
+          </EditorTooltip>
         </div>
       </div>
 
@@ -203,67 +259,74 @@ export default function MobileEditSheet({ onClose = null }) {
         {/* Left column: Layers */}
         <div
           data-testid="mobile-edit-layers"
-          className="col-span-5 flex min-h-0 flex-col border-r border-white/[0.06]"
+          className="col-span-6 flex min-h-0 flex-col border-r border-white/[0.06]"
         >
-          <div className="flex h-7 shrink-0 items-center justify-between px-2.5">
+          <div className="flex h-11 shrink-0 items-center justify-between px-2.5">
             <span className="text-[10px] font-medium text-neutral-400">
               {t("mobile.edit.tabLayers")}
             </span>
             {selectedNode ? (
               <div className="flex items-center gap-0.5">
+                <EditorTooltip title={t("editor.duplicate")} className="shrink-0">
                 <button
                   type="button"
                   aria-label={t("editor.duplicate")}
                   title={t("editor.duplicate")}
                   onClick={() => editor?.duplicateSelected?.()}
-                  className="flex size-5 items-center justify-center rounded-md text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-100"
+                  className="flex size-11 items-center justify-center rounded-md text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-100"
                 >
                   <Copy size={11} strokeWidth={1.5} />
                 </button>
+                </EditorTooltip>
+                <EditorTooltip title={t("editor.delete")} className="shrink-0">
                 <button
                   type="button"
                   aria-label={t("editor.delete")}
                   title={t("editor.delete")}
                   onClick={() => editor?.deleteSelected?.()}
-                  className="flex size-5 items-center justify-center rounded-md text-neutral-400 hover:bg-rose-500/15 hover:text-rose-400"
+                  className="flex size-11 items-center justify-center rounded-md text-neutral-400 hover:bg-rose-500/15 hover:text-rose-400"
                 >
                   <Trash2 size={11} strokeWidth={1.5} />
                 </button>
+                </EditorTooltip>
               </div>
             ) : null}
           </div>
 
-          <div className="ui-scroll min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+          <div ref={layersScrollRef} className="ui-scroll min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
             {displayLayers.length === 0 ? (
               <div className="flex h-full min-h-16 items-center justify-center px-2 text-center text-[10px] text-neutral-400">
                 {t("mobile.edit.noLayers")}
               </div>
             ) : (
               <div className="flex flex-col gap-0.5">
-                {displayLayers.map(({ node, depth }) => {
+                {windowing && windowStart > 0 ? (
+                  <div
+                    aria-hidden="true"
+                    style={{ height: windowStart * LAYER_ROW_STRIDE - 2 }}
+                  />
+                ) : null}
+                {displayLayers.slice(windowStart, windowEnd).map(({ node, depth }) => {
                   const selected = selectedIds.includes(node.id);
                   return (
                     <div
                       key={node.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => editor?.select?.(node.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          editor?.select?.(node.id);
-                        }
-                      }}
                       style={{ paddingLeft: 8 + Math.min(depth, 3) * 10 }}
-                      className={`flex h-7 items-center gap-1 rounded-lg pr-1 text-[11px] transition-colors ${
+                      className={`flex h-11 items-center gap-1 rounded-lg pr-1 text-[11px] transition-colors ${
                         selected
                           ? "bg-neutral-800 text-neutral-100"
                           : "text-neutral-300 hover:bg-white/[0.05]"
                       }`}
                     >
-                      <span className="min-w-0 flex-1 truncate">
+                      <button
+                        type="button"
+                        data-testid="mobile-layer-select"
+                        data-layer-id={node.id}
+                        onClick={() => editor?.select?.(node.id)}
+                        className="h-full min-w-0 flex-1 truncate text-left outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                      >
                         {node.name || node.kind}
-                      </span>
+                      </button>
                       <button
                         type="button"
                         aria-label={t(
@@ -277,16 +340,16 @@ export default function MobileEditSheet({ onClose = null }) {
                             visible: node.visible === false,
                           });
                         }}
-                        className={`flex size-5 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:text-neutral-100 ${
+                        className={`flex size-11 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:text-neutral-100 ${
                           selected || node.visible === false
                             ? "opacity-100"
                             : "opacity-0"
                         }`}
                       >
                         {node.visible === false ? (
-                          <EyeOff size={11} />
+                          <EyeOff size={16} />
                         ) : (
-                          <Eye size={11} />
+                          <Eye size={16} />
                         )}
                       </button>
                       <button
@@ -298,7 +361,7 @@ export default function MobileEditSheet({ onClose = null }) {
                           e.stopPropagation();
                           editor?.toggleLockNode?.(node.id);
                         }}
-                        className={`flex size-5 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:text-neutral-100 ${
+                        className={`flex size-11 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:text-neutral-100 ${
                           selected || node.locked ? "opacity-100" : "opacity-0"
                         }`}
                       >
@@ -311,6 +374,12 @@ export default function MobileEditSheet({ onClose = null }) {
                     </div>
                   );
                 })}
+                {windowing && windowEnd < displayLayers.length ? (
+                  <div
+                    aria-hidden="true"
+                    style={{ height: (displayLayers.length - windowEnd) * LAYER_ROW_STRIDE - 2 }}
+                  />
+                ) : null}
               </div>
             )}
           </div>
@@ -319,14 +388,14 @@ export default function MobileEditSheet({ onClose = null }) {
         {/* Right column: Properties */}
         <div
           data-testid="mobile-edit-properties"
-          className="col-span-7 flex min-h-0 flex-col"
+          className="col-span-6 flex min-h-0 flex-col"
         >
-          <div className="flex h-7 shrink-0 items-center justify-between px-2.5">
-            <span className="text-[10px] font-medium text-neutral-400">
+          <div className="flex h-11 shrink-0 items-center justify-between gap-2 px-2.5">
+            <span className="shrink-0 text-[10px] font-medium text-neutral-400">
               {t("mobile.edit.tabProps")}
             </span>
             {selectedNode ? (
-              <span className="max-w-[120px] truncate text-[10px] text-neutral-400">
+              <span className="min-w-0 max-w-[120px] truncate text-[10px] text-neutral-400">
                 {selectedNode.name || selectedNode.kind}
               </span>
             ) : null}

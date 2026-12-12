@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, MousePointer2 } from "lucide-react";
 import PropTypes from "prop-types";
 import { EditorField } from "../editor_controls.jsx";
 import { useI18n } from "../../use_i18n.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 const PAGE_COLORS_DEFAULT_LIMIT = 21; // 3 rows × 7 swatches per row
 
@@ -62,35 +63,37 @@ export default function BackgroundSection({
             {BG_SWATCHES.map((swatch) => {
               const transparent = swatch === "transparent";
               return (
-                <button
-                  key={swatch}
-                  type="button"
-                  onClick={() => onSetBackgroundColor?.(swatch)}
-                  aria-label={
-                    transparent ? t("editor.layer.transparent") : swatch
-                  }
-                  aria-pressed={currentBg === swatch}
-                  title={transparent ? t("editor.layer.transparent") : swatch}
-                  className={`h-5 w-5 shrink-0 rounded-full transition-transform ${
-                    currentBg === swatch
-                      ? "scale-110"
-                      : "hover:scale-105"
-                  }`}
-                  style={{
-                    backgroundColor: transparent ? "transparent" : swatch,
-                    backgroundImage: transparent ? CHECKER_IMAGE : undefined,
-                    backgroundSize: transparent ? "8px 8px" : undefined,
-                    backgroundPosition: transparent
-                      ? "0 0, 0 4px, 4px -4px, -4px 0px"
-                      : undefined,
-                  }}
-                />
+                <EditorTooltip title={transparent ? t("editor.layer.transparent") : swatch} className="shrink-0" key={swatch}>
+                  <button
+                    key={swatch}
+                    type="button"
+                    onClick={() => onSetBackgroundColor?.(swatch)}
+                    aria-label={
+                      transparent ? t("editor.layer.transparent") : swatch
+                    }
+                    aria-pressed={currentBg === swatch}
+                    title={transparent ? t("editor.layer.transparent") : swatch}
+                    className={`h-5 w-5 shrink-0 rounded-full transition-transform ${
+                      currentBg === swatch
+                        ? "scale-110"
+                        : "hover:scale-105"
+                    }`}
+                    style={{
+                      backgroundColor: transparent ? "transparent" : swatch,
+                      backgroundImage: transparent ? CHECKER_IMAGE : undefined,
+                      backgroundSize: transparent ? "8px 8px" : undefined,
+                      backgroundPosition: transparent
+                        ? "0 0, 0 4px, 4px -4px, -4px 0px"
+                        : undefined,
+                    }}
+                  />
+                </EditorTooltip>
               );
             })}
           </div>
           <div className="mt-1 flex items-center gap-2">
             <span
-              className="relative size-5 shrink-0 overflow-hidden rounded-full"
+              className="relative size-5 shrink-0 overflow-hidden rounded-full focus-within:ring-2 focus-within:ring-[#a7ffd4] focus-within:ring-offset-2 focus-within:ring-offset-neutral-900"
               style={{
                 backgroundColor: currentBg,
                 backgroundImage:
@@ -129,26 +132,28 @@ export default function BackgroundSection({
             }}
           >
             {visiblePageColours.map((entry) => (
-              <button
-                key={entry.colour}
-                type="button"
-                aria-label={`${colourLabel(entry)} ×${new Set(entry.nodes).size}`}
-                title={`${colourLabel(entry)} ×${new Set(entry.nodes).size}`}
-                aria-expanded={expandedEntry?.colour === entry.colour}
-                aria-controls={
-                  expandedEntry?.colour === entry.colour ? detailsId : undefined
-                }
-                onClick={() =>
-                  setExpandedColour((current) =>
-                    current === entry.colour ? null : entry.colour,
-                  )
-                }
-                className="size-5 shrink-0 rounded-full transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a7ffd4] [@media(pointer:coarse)]:size-12"
-                style={{
-                  background: entry.colour,
-                  backgroundSize: "100% 100%",
-                }}
-              />
+              <EditorTooltip title={`${colourLabel(entry)} ×${new Set(entry.nodes).size}`} className="shrink-0" key={entry.colour}>
+                <button
+                  key={entry.colour}
+                  type="button"
+                  aria-label={`${colourLabel(entry)} ×${new Set(entry.nodes).size}`}
+                  title={`${colourLabel(entry)} ×${new Set(entry.nodes).size}`}
+                  aria-expanded={expandedEntry?.colour === entry.colour}
+                  aria-controls={
+                    expandedEntry?.colour === entry.colour ? detailsId : undefined
+                  }
+                  onClick={() =>
+                    setExpandedColour((current) =>
+                      current === entry.colour ? null : entry.colour,
+                    )
+                  }
+                  className="size-5 shrink-0 rounded-full transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a7ffd4] [@media(pointer:coarse)]:size-12"
+                  style={{
+                    background: entry.colour,
+                    backgroundSize: "100% 100%",
+                  }}
+                />
+              </EditorTooltip>
             ))}
           </div>
           {hasMorePageColours ? (

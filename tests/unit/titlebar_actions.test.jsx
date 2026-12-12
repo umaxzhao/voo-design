@@ -40,7 +40,7 @@ describe("title bar actions", () => {
     try {
       const actions = buttons(AppTitleBar());
       expect(actions.find(button => button.props.title === "titlebar.openTitle").props.disabled).toBe(!ready);
-      expect(Boolean(actions.find(button => button.props.title === "welcome.header.new").props.disabled)).toBe(false);
+      expect(Boolean(actions.find(button => button.props.title === "welcome.actions.newFile").props.disabled)).toBe(false);
       state.welcomeOpen = false;
       const editing = buttons(AppTitleBar());
       expect(editing.find(button => button.props.title === "titlebar.openTitle").props.disabled).toBe(false);
@@ -51,7 +51,7 @@ describe("title bar actions", () => {
     }
   });
   it.each([
-    [true, 3, ["titlebar.openTitle", "welcome.header.new", "titlebar.browser"], ["voo:welcome-menu-action", "voo:welcome-new"]],
+    [true, 3, ["titlebar.openTitle", "welcome.actions.newFile", "titlebar.browser"], ["voo:welcome-menu-action", "voo:welcome-new"]],
     [false, 4, ["titlebar.openTitle", "editor.export", "titlebar.browser", "titlebar.prefsTitle"], ["voo:file-open", "voo:editor-export"]],
   ])("places welcome settings in the bottom-left and keeps editor settings on the right (welcome=%s)", (welcomeOpen, count, titles, events) => {
     state.welcomeOpen = welcomeOpen;
@@ -75,6 +75,10 @@ describe("title bar actions", () => {
       expect(actions.slice(0, 2).map(visibleText)).toEqual([
         "titlebar.open", welcomeOpen ? "welcome.header.new" : "editor.export",
       ]);
+      // The New action keeps its visible "New" label but is named "New File" for
+      // assistive tech, so e2e locators by role name must use that accessible name.
+      expect(actions[0].props["aria-label"]).toBe("titlebar.openTitle");
+      expect(actions[1].props["aria-label"]).toBe(welcomeOpen ? "welcome.actions.newFile" : "editor.export");
       actions[0].props.onClick();
       if (welcomeOpen) expect(dispatchEvent.mock.calls[0][0].detail).toEqual({ action: "open-file" });
       actions[1].props.onClick();

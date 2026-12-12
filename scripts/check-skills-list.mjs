@@ -78,7 +78,10 @@ const reportDiff = (prev, next, checks) => {
 };
 
 const contextReport = () => {
-  const bytes = VOO_DESIGN_SKILL_CONTENT.length;
+  // The 9-10 KiB target is in bytes; a JavaScript string length counts UTF-16
+  // code units, which undercounts every non-ASCII character (the skill has CJK
+  // punctuation, arrows and dashes).
+  const bytes = new TextEncoder().encode(VOO_DESIGN_SKILL_CONTENT).length;
   const targetMin = 9 * 1024;
   const targetMax = 10 * 1024;
   const assembled = formatEnabledSkillsPrompt(resolveAgentSkills(undefined), {
@@ -106,14 +109,14 @@ if (args.has("--context-size")) {
   } else {
     const gap =
       report.deltaToTarget > 0
-        ? `+${report.deltaToTarget} over`
+        ? `+${report.deltaToTarget} over the upper bound`
         : report.deltaToTarget < 0
-          ? `${report.deltaToTarget} under`
-          : "0 in";
+          ? `${-report.deltaToTarget} under the lower bound`
+          : "0, inside the target";
     console.log("context-size");
     console.log(`  house skill: ${report.houseSkillBytes} bytes (${report.houseSkillLines} lines)`);
     console.log(`  target: ${report.targetMin}-${report.targetMax} bytes (9-10 KiB)`);
-    console.log(`  gap to target: ${gap} the upper bound`);
+    console.log(`  gap to target: ${gap}`);
     console.log(`  assembled context (sample query): ${report.assembledChars} chars`);
     console.log("  note: content is kept as-is; see docs/voo-design-skill-reference.md");
   }
@@ -159,6 +162,11 @@ check(
 
 // 2) Context size
 const context = contextReport();
+check(
+  "house skill is within the 9-10 KiB target",
+  context.deltaToTarget === 0,
+  `${context.houseSkillBytes} bytes`,
+);
 check("context stays under 16 KB", context.assembledChars < 16000, `${context.assembledChars} chars`);
 check(
   "universal skill is always in context",
@@ -230,7 +238,9 @@ if (asJson) {
 } else {
   for (const entry of checks) console.log(`${entry.ok ? "ok  " : "FAIL"}  ${entry.name}${entry.detail ? `: ${entry.detail}` : ""}`);
   console.log(
-    `info  house skill: ${context.houseSkillBytes} bytes; assembled context: ${context.assembledChars} chars (9-10KB target not met, see docs/voo-design-skill-reference.md)`,
+    `info  house skill: ${context.houseSkillBytes} bytes; assembled context: ${context.assembledChars} chars${
+      context.deltaToTarget === 0 ? " (within the 9-10KB target)" : " (9-10KB target not met, see docs/voo-design-skill-reference.md)"
+    }`,
   );
   console.log(`\n${failures.length ? `${failures.length} check(s) failed` : "all checks passed"}`);
 }

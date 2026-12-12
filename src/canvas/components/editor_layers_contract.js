@@ -32,6 +32,8 @@ export const editorLayersPropTypes = {
   onSelectBackground: PropTypes.func,
   /** A group row's pick: selects the folder's whole contents. */
   onSelectGroup: PropTypes.func,
+  /** A container row's double-click: drills into the group in isolation. */
+  onEnterGroup: PropTypes.func,
   onToggle: PropTypes.func.isRequired,
   onToggleLock: PropTypes.func,
   onToggleLockTransparency: PropTypes.func,

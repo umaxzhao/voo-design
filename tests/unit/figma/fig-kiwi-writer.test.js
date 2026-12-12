@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFigContainer } from "../../../src/canvas/figma/fig-kiwi.js";
+import { decodeMessage, parseFigContainer } from "../../../src/canvas/figma/fig-kiwi.js";
 import { encodeBinarySchema, encodeKiwiMessage, serializeFigContainer, } from "../../../src/canvas/figma/fig-kiwi-writer.js";
 const schema = {
     definitions: [
@@ -59,6 +59,17 @@ describe("fig kiwi writer", () => {
         expect(parsed.version).toBe(101);
         expect(parsed.schema).toEqual(schema);
         expect(parsed.message).toEqual(message);
+    });
+    it("grows its buffer for a payload larger than the initial one", () => {
+        const name = "x".repeat(5000);
+        const data = new Uint8Array(5000).map((_, index) => index % 251);
+        const big = { nodeChanges: [{ guid: { sessionID: 1, localID: 2 }, type: "FRAME", name, data }] };
+        const parsed = decodeMessage(schema, "Message", encodeKiwiMessage(schema, "Message", big));
+        expect(parsed).toEqual(big);
+    });
+    it("writes non-ASCII strings as UTF-8", () => {
+        const unicode = { nodeChanges: [{ guid: { sessionID: 0, localID: 1 }, type: "FRAME", name: "标题 🙂 é" }] };
+        expect(decodeMessage(schema, "Message", encodeKiwiMessage(schema, "Message", unicode))).toEqual(unicode);
     });
     it("fails fast when a required struct field is missing", () => {
         expect(() => encodeKiwiMessage(schema, "Message", {

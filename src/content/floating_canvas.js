@@ -74,7 +74,7 @@ function attachStyles(shadow) {
       box-sizing: border-box;
       width: var(--panel-width);
       height: calc(100% - 2 * var(--panel-inset));
-      border: 2px solid #b2ffd6;
+      border: 2px solid #a7ffd4;
       border-right: 0;
       border-radius: 16px 0 0 16px;
       background: #171717;
@@ -106,7 +106,7 @@ function attachStyles(shadow) {
     @keyframes launcher-palette {
       0% { background-color: #b3ccff; }
       8.333%, 33.333% { background-color: #e5b2ff; }
-      41.666%, 66.666% { background-color: #b2ffd6; }
+      41.666%, 66.666% { background-color: #a7ffd4; }
       75%, 100% { background-color: #b3ccff; }
     }
     @media (prefers-reduced-motion: reduce) {

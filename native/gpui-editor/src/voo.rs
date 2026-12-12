@@ -397,20 +397,19 @@ mod tests {
         project.save().unwrap();
         let original = fs::read(&path).unwrap();
 
-        // A read-only directory stops the temporary file from being created.
-        let mut permissions = fs::metadata(&directory).unwrap().permissions();
-        permissions.set_readonly(true);
-        fs::set_permissions(&directory, permissions).unwrap();
+        // A directory at the temporary path stops the temporary file from
+        // being created on every platform (a read-only directory is ignored
+        // on Windows).
+        let blocker = directory.join("doc.voo.tmp");
+        fs::create_dir(&blocker).unwrap();
         let mut failing = Project::open(&path).unwrap();
         failing.document.nodes.clear();
         let result = failing.save();
-        let mut permissions = fs::metadata(&directory).unwrap().permissions();
-        permissions.set_readonly(false);
-        fs::set_permissions(&directory, permissions).unwrap();
+        fs::remove_dir(&blocker).unwrap();
 
         assert!(result.is_err());
         assert_eq!(fs::read(&path).unwrap(), original, "the document must be intact");
-        assert!(!directory.join("doc.voo.tmp").exists(), "no temporary file is left");
+        assert!(!blocker.exists(), "no temporary file is left");
         let _ = fs::remove_dir_all(&directory);
     }
 

@@ -207,3 +207,34 @@ describe("single filter surface", () => {
     expect(Math.abs(fullMean - halfMean)).toBeLessThan(20);
   });
 });
+
+describe("effect stack row actions", () => {
+  it("gives the visibility toggle the same 24px target as remove", () => {
+    const html = renderEffects({
+      id: "img-1",
+      kind: "image",
+      x: 0,
+      y: 0,
+      width: 320,
+      height: 240,
+      effects: {
+        shadow: { enabled: true },
+      },
+    });
+    const buttonTag = (label) => {
+      const match = html.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`));
+      expect(match, label).toBeTruthy();
+      return match[0];
+    };
+    const classes = (tag) => (tag.match(/class="([^"]*)"/)?.[1] || "").split(/\s+/);
+    // WCAG 2.5.8: a 12px icon needs a 24px box, not 4px of padding (20px).
+    const eye = classes(buttonTag("editor.hide"));
+    expect(eye).toContain("h-6");
+    expect(eye).toContain("w-6");
+    // Keyboard users need the same visible focus ring as the adjacent remove action.
+    expect(eye).toContain("focus-visible:ring-1");
+    const minus = classes(buttonTag("editor.props.removeEffect"));
+    expect(minus).toContain("h-6");
+    expect(minus).toContain("w-6");
+  });
+});

@@ -11,6 +11,7 @@ import { useDesignStore } from "../../../store/design_store.js";
 import { buildVooFile, exportSnapshotPackage, saveVooProject, openVooProject } from "../../store/project_io.js";
 import { classifySaveError, saveRecovery } from "../../store/save_error.js";
 import { useEditorExport } from "./use_editor_export.js";
+import { t } from "../../../shared/i18n.js";
 export { assertExportableDocument } from "./export_editor_image.js";
 import { isQuotaError } from "../../../shared/persistence_contract.js";
 import { flushEditorPendingWrites } from "./editor-autosave.js";
@@ -394,6 +395,8 @@ export function useEditorApply({
     resolveCanvas,
     onExportWarnings,
     setExportProgress,
+    // The status toast appends "Saved" unless the notice starts with a check.
+    onExported: () => setSavedNotice(`✓ ${t("editor.exportedFile", { name: pageTitle() })}`),
   });
 
   /**
@@ -425,12 +428,6 @@ export function useEditorApply({
     const onTriggerOpen = (e) => void openVooDocument(e?.detail?.file);
     const onTriggerNew = () => newVooDocument();
     const onTriggerHistory = () => setHistoryOpen((open) => !open);
-    const onTriggerExport = (event) => {
-      const format = event?.detail?.format;
-      if (event?.detail?.range === "selection") setExportRange?.(selectedIds.length ? "selection" : "frame");
-      if (typeof format === "string" && format) setExportFormat?.(format);
-      setExportOpen(true);
-    };
     const onTriggerSnapshot = () => {
       void exportSnapshotPackage({
         store: useDesignStore.getState(),
@@ -446,7 +443,6 @@ export function useEditorApply({
     window.addEventListener("voo:file-new", onTriggerNew);
     window.addEventListener("voo:editor-apply", onTriggerApply);
     window.addEventListener("voo:editor-toggle-history", onTriggerHistory);
-    window.addEventListener("voo:editor-export", onTriggerExport);
     window.addEventListener("voo:file-export-snapshot", onTriggerSnapshot);
     window.addEventListener("voo:editor-close", onTriggerClose);
     window.addEventListener("voo:editor-save-voo", onTriggerSaveVoo);
@@ -477,7 +473,6 @@ export function useEditorApply({
       window.removeEventListener("voo:file-new", onTriggerNew);
       window.removeEventListener("voo:editor-apply", onTriggerApply);
       window.removeEventListener("voo:editor-toggle-history", onTriggerHistory);
-      window.removeEventListener("voo:editor-export", onTriggerExport);
       window.removeEventListener("voo:file-export-snapshot", onTriggerSnapshot);
       window.removeEventListener("voo:editor-close", onTriggerClose);
       window.removeEventListener("voo:editor-save-voo", onTriggerSaveVoo);
@@ -501,6 +496,19 @@ export function useEditorApply({
     maskBusy,
     streamingPreview,
   ]);
+
+  // Stable export subscription: independent of the churning bridge effect,
+  // whose cleanup could remove the only listener right when Export was clicked.
+  useEffect(() => {
+    const onTriggerExport = (event) => {
+      const format = event?.detail?.format;
+      if (event?.detail?.range === "selection") setExportRange?.(selectedIds.length ? "selection" : "frame");
+      if (typeof format === "string" && format) setExportFormat?.(format);
+      setExportOpen(true);
+    };
+    window.addEventListener("voo:editor-export", onTriggerExport);
+    return () => window.removeEventListener("voo:editor-export", onTriggerExport);
+  }, [setExportOpen, setExportFormat, setExportRange, selectedIds.length]);
 
   return {
     apply: () => saveVooDocument({ saveAs: false }),

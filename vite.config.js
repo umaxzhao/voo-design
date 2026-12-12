@@ -4,9 +4,10 @@ import react from "@vitejs/plugin-react";
 import { resolve } from "node:path";
 import { clientModelAssetsPlugin } from "./scripts/client-model-assets.mjs";
 import { editorPublicAssetsPlugin } from "./scripts/editor-public-assets.mjs";
+import { isOfflineShellEnabled, offlineShellPlugin } from "./scripts/offline-shell.mjs";
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), clientModelAssetsPlugin(), editorPublicAssetsPlugin(), ...(process.env.ANALYZE === "1" ? [visualizer({ filename: "analysis/bundle.html", gzipSize: true, brotliSize: true, open: false })] : [])],
+  plugins: [react(), clientModelAssetsPlugin(), editorPublicAssetsPlugin(), ...(isOfflineShellEnabled() ? [offlineShellPlugin()] : []), ...(process.env.ANALYZE === "1" ? [visualizer({ filename: "analysis/bundle.html", gzipSize: true, brotliSize: true, open: false })] : [])],
   base: "./",
   resolve: {
     // ONNX loads the single public/ort copy through env.wasm.wasmPaths.

@@ -38,7 +38,7 @@ describe("title bar hit targets", () => {
   });
 
   it("makes the tab label button fill the full tab height", () => {
-    const tag = openingTag(renderToStaticMarkup(<CanvasTabBar />), 'role="tab"');
+    const tag = openingTag(renderToStaticMarkup(<CanvasTabBar />), 'aria-pressed');
     expect(tag).toContain("h-full");
   });
 
@@ -79,6 +79,20 @@ describe("title bar hit targets", () => {
       expect(html.indexOf("collab.share")).toBeLessThan(html.indexOf("titlebar.openTitle"));
     },
   );
+
+  it("hides the project/file tab strip on the welcome screen", () => {
+    state.welcomeOpen = true;
+    vi.stubGlobal("window", {});
+    let html;
+    try {
+      html = renderToStaticMarkup(<AppTitleBar />);
+    } finally {
+      state.welcomeOpen = false;
+      vi.unstubAllGlobals();
+    }
+    expect(html).not.toContain("mobile-project-switcher");
+    expect(html).not.toContain("canvas-tab-bar-desktop");
+  });
 
   it("names the unsaved indicator only on dirty tabs when auto-save is disabled", async () => {
     const { setSetting } = await import("../../src/shared/settings.js");

@@ -8,7 +8,7 @@ await withEditorBrowser(async ({ page, errors }) => {
   const editor = page.getByTestId("design-editor");
   const brand = page
     .getByTestId("editor-top-bar")
-    .getByRole("button", { name: "VOO Design", exact: true });
+    .getByRole("button", { name: "VOO Create", exact: true });
   await page.evaluate(() => window.__vooEditor.setTool("text"));
   const before = await page.evaluate(() =>
     JSON.stringify(window.__vooEditor.getDocument()),
@@ -115,12 +115,22 @@ await withEditorBrowser(async ({ page, errors }) => {
   assert.equal(
     await sidebar.isVisible(),
     false,
-    "Narrow mouse navigation uses the existing compact menu",
+    "Narrow mouse navigation starts collapsed",
   );
   await page.locator(".welcome-prompt-root").waitFor({ state: "visible" });
-  await page.getByTestId("mobile-project-switcher").click();
-  await page.getByRole("menuitem", { name: /Search files/i }).click();
-  await page.locator(".welcome-mobile-search").waitFor({ state: "visible" });
+  await page.getByTestId("welcome-sidebar-toggle").click();
+  assert.equal(
+    await sidebar.isVisible(),
+    true,
+    "Narrow mouse navigation opens the single drawer",
+  );
+  const drawerSearch = page.locator("[data-search-field]");
+  await drawerSearch.waitFor({ state: "visible" });
+  await drawerSearch.fill("project");
+  assert.equal(await drawerSearch.inputValue(), "project");
+  await drawerSearch.fill("");
+  await page.keyboard.press("Escape");
+  assert.equal(await sidebar.isVisible(), false, "Escape closes the drawer");
   await page.screenshot({ path: "/tmp/voo-impeccable-fixed-welcome.png" });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("button", { name: /Shortcuts.*Guide/i }).click();

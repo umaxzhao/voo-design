@@ -2,6 +2,7 @@ import PropTypes from "prop-types";
 import { Copy, Minus, Square, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import styles from "./desktop-window-controls.module.css";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 /** The native desktop window owns these commands; browsers reserve no space. */
 export default function DesktopWindowControls({ controls }) {
@@ -16,15 +17,17 @@ export default function DesktopWindowControls({ controls }) {
       aria-label={t("windowControls.label")}
       data-testid="desktop-window-controls"
     >
-      <button
-        type="button"
-        className={styles.button}
-        onClick={controls.minimize}
-        title={t("windowControls.minimize")}
-        aria-label={t("windowControls.minimize")}
-      >
-        <Minus size={14} strokeWidth={1.5} aria-hidden="true" />
-      </button>
+      <EditorTooltip title={t("windowControls.minimize")}>
+        <button
+          type="button"
+          className={styles.button}
+          onClick={controls.minimize}
+          title={t("windowControls.minimize")}
+          aria-label={t("windowControls.minimize")}
+        >
+          <Minus size={14} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+      </EditorTooltip>
       <button
         type="button"
         className={styles.button}
@@ -35,15 +38,17 @@ export default function DesktopWindowControls({ controls }) {
       >
         <MaximizeIcon size={13} strokeWidth={1.5} aria-hidden="true" />
       </button>
-      <button
-        type="button"
-        className={styles.button}
-        onClick={controls.close}
-        title={t("windowControls.close")}
-        aria-label={t("windowControls.close")}
-      >
-        <X size={15} strokeWidth={1.5} aria-hidden="true" />
-      </button>
+      <EditorTooltip title={t("windowControls.close")}>
+        <button
+          type="button"
+          className={styles.button}
+          onClick={controls.close}
+          title={t("windowControls.close")}
+          aria-label={t("windowControls.close")}
+        >
+          <X size={15} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+      </EditorTooltip>
     </div>
   );
 }

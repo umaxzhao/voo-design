@@ -4,6 +4,7 @@ import PropTypes from "prop-types";
 import { TOOL } from "../../editor/editor_constants.js";
 import { useI18n } from "../../use_i18n.js";
 import { IconSparkle } from "../../icons.jsx";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 export default function SelectionLassoWorkflow({
   tool,
@@ -26,17 +27,19 @@ export default function SelectionLassoWorkflow({
       {isLassoActive && (
         <div className="space-y-1.5 pt-1">
           {onLassoCutout && (
-            <button
-              type="button"
-              data-testid="lasso-cutout"
-              disabled={lassoBusy || !localMattingSupported}
-              onClick={() => onLassoCutout()}
-              title={t("editor.lasso.cutoutHint")}
-              className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-[#E5B2FF] py-2 text-[11px] font-mono text-black hover:bg-[#eed0ff] transition-all font-medium disabled:opacity-50"
-            >
-              <IconSparkle size={13} className="text-black shrink-0" />
-              <span>{t("editor.lasso.cutout")}</span>
-            </button>
+            <EditorTooltip title={t("editor.lasso.cutoutHint")} className="w-full">
+              <button
+                type="button"
+                data-testid="lasso-cutout"
+                disabled={lassoBusy || !localMattingSupported}
+                onClick={() => onLassoCutout()}
+                title={t("editor.lasso.cutoutHint")}
+                className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-[#E5B2FF] py-2 text-[11px] font-mono text-black hover:bg-[#eed0ff] transition-all font-medium disabled:opacity-50"
+              >
+                <IconSparkle size={13} className="text-black shrink-0" />
+                <span>{t("editor.lasso.cutout")}</span>
+              </button>
+            </EditorTooltip>
           )}
           <div className="grid grid-cols-2 gap-1.5">
             {onLassoEraseInside && (

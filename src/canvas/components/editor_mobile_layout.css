@@ -10,7 +10,7 @@
   display: none;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) { /* keep in sync with MOBILE_LAYOUT_MAX_WIDTH */
   /* Keep top bar outside the mint frame (matching desktop); mint frame fills edge-to-edge below top bar. */
   body:has(.app-root-frame:not([data-embed="true"])) {
     background: #000;
@@ -33,12 +33,12 @@
   .app-root-frame:not([data-embed="true"])::before {
     content: "";
     position: absolute;
-    top: calc(42px + env(safe-area-inset-top, 0px));
+    top: calc(48px + env(safe-area-inset-top, 0px));
     left: env(safe-area-inset-left, 0px);
     z-index: 0;
     width: 22px;
     height: 22px;
-    background: #b2ffd6;
+    background: #a7ffd4;
     pointer-events: none;
   }
 
@@ -48,8 +48,8 @@
     border-radius: 0;
     background: linear-gradient(
       90deg,
-      #b2ffd6 0%,
-      #b2ffd6 28%,
+      #a7ffd4 0%,
+      #a7ffd4 28%,
       #000 66%
     ) !important;
   }
@@ -59,7 +59,7 @@
     z-index: 1;
     margin: 0;
     overflow: hidden;
-    border: 2px solid #b2ffd6;
+    border: 2px solid #a7ffd4;
     border-radius: 16px;
     background: #000 !important;
   }
@@ -143,7 +143,8 @@
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     [data-testid="mobile-bot-perch"] {
     position: absolute;
-    top: -36px;
+    /* The anchor is at the canvas edge above the 18px split handle. */
+    top: -18px;
     left: 14px;
     z-index: 70;
     display: flex;
@@ -190,7 +191,7 @@
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     > aside
     > section
-    ul {
+    ul:not([data-testid="agent-session-history"]) {
     flex-direction: row;
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -201,7 +202,7 @@
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     > aside
     > section
-    ul
+    ul:not([data-testid="agent-session-history"])
     > li {
     flex-shrink: 0;
   }
@@ -209,14 +210,16 @@
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     > aside
     > section
-    ul
+    ul:not([data-testid="agent-session-history"])
     button {
     width: auto;
     padding: 6px 10px;
     font-size: 11px;
   }
 
-  /* Keep desktop floating overlays off the mobile canvas in both Bot mode and native Mobile Edit Sheet mode. */
+  /* Keep desktop floating overlays off the mobile canvas in Bot mode, except
+     the selection taskbar: it stays docked above the split so one toolbar (not
+     a second AI button in the sheet) keeps every selection action reachable. */
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     [data-testid="editor-toolbar"],
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
@@ -227,8 +230,6 @@
     [data-testid="editor-properties-panel"],
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     [data-testid="editor-history-panel"],
-  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
-    [data-testid="editor-contextual-taskbar"],
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     [data-testid="page-switcher"],
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
@@ -248,6 +249,16 @@
   [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
     [data-testid="page-switcher"] {
     display: none !important;
+  }
+
+  /* A drawer the user expanded is visible even while a mobile split hides the
+     floating overlays: data-mobile-*-expanded="true" must never coexist with
+     display:none. One drawer at a time; the compact layout hides the other. */
+  [data-testid="design-editor"].editor-narrow[data-mobile-layers-expanded="true"]
+    [data-testid="editor-layers-panel"],
+  [data-testid="design-editor"].editor-narrow[data-mobile-properties-expanded="true"]
+    [data-testid="editor-properties-panel"] {
+    display: flex !important;
   }
 
   .app-title-mobile-more > div[role="menu"] > button {
@@ -409,7 +420,7 @@
 
   [data-testid="editor-more-menu"] button[role="menuitem"] {
     min-height: 2.75rem;
-    font-size: 0.8125rem;
+    font-size: 12px;
   }
 }
 
@@ -425,7 +436,7 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) { /* keep in sync with MOBILE_LAYOUT_MAX_WIDTH */
   [data-testid="design-editor"].editor-narrow[data-properties-open="true"]
     [data-testid="editor-layers-panel"],
   [data-testid="design-editor"].editor-narrow[data-properties-open="true"]

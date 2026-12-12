@@ -42,6 +42,7 @@ export default {
   "settings.shortcuts.toggleSnapping": "Toggle Snapping",
   "settings.remoteServer.subtitle": "Run VOO on another machine, access it via browser, or pair to run all models there",
   "settings.remoteServer.thisComputer": "This computer",
+  "settings.remoteServer.accessMode": "Remote access mode",
   "settings.remoteServer.notShared": "Not shared",
   "settings.remoteServer.shared": "Shared",
   "settings.remoteServer.share": "Share",

@@ -204,6 +204,31 @@ describe("Frame tool creation and Hand tool pan", () => {
       expect(freeStageRef.current.style.cursor).toBe("grabbing");
     });
 
+    it("pans when the Hand tool was just armed and the React tool prop is still stale", () => {
+      const panGestureRef = { current: null };
+      const freeStageRef = mockFreeStage();
+      const engine = createMockEngine();
+      engine.setTool(TOOL.HAND);
+
+      // The toolbar/store already switched to Hand, but this render still holds
+      // the previous tool prop. The gesture must follow the live engine tool.
+      const gestures = useEditorCanvasGestures({
+        multi: true, visible: true, freeStageRef, spaceRef: { current: false },
+        panGestureRef, enginesRef: { current: new Map([["page-1", { engine, ready: true }]]) },
+        layoutById: new Map(), cameraZoom: 1, tool: TOOL.SELECT, focusedId: "page-1",
+        focusEditorPage: vi.fn(), handleFocusCanvas: vi.fn(),
+        setCanvasBackgroundSelected: vi.fn(), nodeIds: ["page-1"],
+      });
+
+      gestures.onFreePointerDown({
+        button: 0, clientX: 100, clientY: 100, pointerId: 1,
+        target: { closest: () => null }, preventDefault: vi.fn(), stopPropagation: vi.fn(),
+      });
+
+      expect(panGestureRef.current?.panTrigger).toBe(true);
+      expect(freeStageRef.current.style.cursor).toBe("grabbing");
+    });
+
     it("TOOL.FRAME initiates drawing and does not pan camera on empty canvas", () => {
       const panGestureRef = { current: null };
       const freeStageRef = mockFreeStage();

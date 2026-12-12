@@ -109,7 +109,10 @@ it('applies background-clip text gradients without emitting a covering rectangle
   expect(htmlToNodes(doc)).toEqual([expect.objectContaining({ type: 'text', fill: 'linear-gradient(#ffffffff, #ffffff80)' })]);
 });
 
-it('preserves fractional content width and removes multiline leading before the first baseline', async () => {
+// The dynamic imports below pull in render_text_node.js, which costs over a
+// second to transform on a cold worker. Under the full suite's parallel load
+// that exceeds the 5 s default even though the test body runs in milliseconds.
+it('preserves fractional content width and removes multiline leading before the first baseline', { timeout: 30_000 }, async () => {
   const { layoutTextLines, measureText } = await import('../../../src/canvas/editor/text_metrics.js');
   const { paintTextBody } = await import('../../../src/canvas/editor/render_text_node.js');
   const { doc } = fixture({

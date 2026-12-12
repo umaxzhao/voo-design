@@ -1,3 +1,4 @@
+import { CN_STYLES } from "./cn_styles_index.js";
 import { createSignatureDesignSystems } from "./design-system-signatures.js";
 import { createDiscoverDesignSystems } from "./design_systems_discover.js";
 import { GETDESIGN_MD_SYSTEMS } from "./getdesign_md_index.js";
@@ -43,6 +44,7 @@ function defineSystem(
     descriptionKey,
     keywords,
     coverImage: options.coverImage ?? null,
+    ...(options.cardPreview ? { cardPreview: options.cardPreview } : {}),
     ...(Array.isArray(options.previews)
       ? { previews: Object.freeze(options.previews.map((shot) => Object.freeze({ ...shot }))) }
       : {}),
@@ -98,7 +100,31 @@ const DEFAULT_TYPE = Object.freeze({
   mobile: { display: 36, title: 28, body: 16, caption: 14 },
 });
 
-function buildCatalogDesignSystems(styles, defaultSourceName) {
+/** The spec's radius and type scale win over the shared defaults when present. */
+function specRadius(style) {
+  if (!style.radius) return undefined;
+  const out = { ...RADIUS };
+  if (Number.isFinite(style.radius.card)) out.card = style.radius.card;
+  if (Number.isFinite(style.radius.chip)) out.pill = style.radius.chip;
+  if (Number.isFinite(style.radius.button)) out.control = style.radius.button;
+  if (Number.isFinite(style.radius.panel)) out.panel = style.radius.panel;
+  return Object.freeze(out);
+}
+
+function specType(style) {
+  const scale = style.typeScale;
+  if (!scale) return DEFAULT_TYPE;
+  const apply = (base) => ({
+    ...base,
+    ...(Number.isFinite(scale.hero) ? { display: scale.hero } : {}),
+    ...(Number.isFinite(scale.title) ? { title: scale.title } : {}),
+    ...(Number.isFinite(scale.body) ? { body: scale.body } : {}),
+    ...(Number.isFinite(scale.caption) ? { caption: scale.caption } : {}),
+  });
+  return Object.freeze({ desktop: apply(DEFAULT_TYPE.desktop), mobile: apply(DEFAULT_TYPE.mobile) });
+}
+
+export function buildCatalogDesignSystems(styles, defaultSourceName) {
   return Object.fromEntries(
     styles.map((style) => [
       style.id,
@@ -108,7 +134,7 @@ function buildCatalogDesignSystems(styles, defaultSourceName) {
         null,
         style.colors,
         { heading: style.font || "Inter", body: style.font || "Inter" },
-        DEFAULT_TYPE,
+        specType(style),
         [style.id, style.name, ...(style.nameZh ? [style.nameZh] : []), ...(style.appTypes ?? [])],
         {
           name: style.name,
@@ -118,7 +144,9 @@ function buildCatalogDesignSystems(styles, defaultSourceName) {
           fits: style.fits,
           mode: style.mode,
           appTypes: style.appTypes,
+          ...(specRadius(style) ? { radius: specRadius(style) } : {}),
           coverImage: style.coverImage,
+          ...(style.cardPreview ? { cardPreview: style.cardPreview } : {}),
           ...(Array.isArray(style.previews) ? { previews: style.previews } : {}),
           cardUrl: style.cardUrl,
           designMdUrl: style.designMdUrl ?? style.cardUrl ?? null,
@@ -149,12 +177,32 @@ export const GETDESIGN_MD_DESIGN_SYSTEMS = Object.freeze(
 /** Attach the generated cover/preview set to a brand catalog entry. */
 function brandWithReferences(style) {
   const extra = BRAND_REFERENCE_SETS[style.slug];
-  return extra ? { ...style, coverImage: extra.coverImage, previews: extra.previews } : style;
+  return extra ? { ...style, coverImage: extra.coverImage, cardPreview: extra.cardPreview, previews: extra.previews } : style;
 }
 
 export const STRINGERS_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(STRINGERS_STYLES, "Stringers"));
 export const STRINGERS_BRAND_DESIGN_SYSTEMS = Object.freeze(
   buildCatalogDesignSystems(STRINGERS_BRANDS.map(brandWithReferences), "Stringers"),
+);
+
+/** A cn-* style carries its own reference set: mobile, web, and the thumbnail cover. */
+function cnWithReferences(style) {
+  const mobile = `community/brand-references/${style.slug}-cn-mobile.avif`;
+  const web = `community/brand-references/${style.slug}-cn-web.avif`;
+  const thumb = `community/brand-references/thumbs/${style.slug}.png`;
+  return {
+    ...style,
+    coverImage: thumb,
+    previews: [
+      { label: "Mobile", src: mobile },
+      { label: "Web", src: web },
+    ],
+  };
+}
+
+/** Original VOO styles for Chinese products (cn-* DESIGN.md + GPT Image references). */
+export const CN_DESIGN_SYSTEMS = Object.freeze(
+  buildCatalogDesignSystems(CN_STYLES.map(cnWithReferences), "VOO"),
 );
 export const SCREENBENCH_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(SCREENBENCH_STYLES, "ScreenBench"));
 export const CATALOG_DESIGN_SYSTEMS = Object.freeze({
@@ -162,6 +210,7 @@ export const CATALOG_DESIGN_SYSTEMS = Object.freeze({
   ...STRINGERS_BRAND_DESIGN_SYSTEMS,
   ...SCREENBENCH_DESIGN_SYSTEMS,
   ...STRINGERS_BRAND_DESIGN_SYSTEMS,
+  ...CN_DESIGN_SYSTEMS,
 });
 
 export const DESIGN_SYSTEMS = Object.freeze({

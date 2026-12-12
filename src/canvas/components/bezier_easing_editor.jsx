@@ -43,6 +43,18 @@ export function parseEasing(value) {
     : NAMED_POINTS.linear;
 }
 
+/** One keyboard step for a handle coordinate: arrows move 0.01, Shift 0.1. */
+export function bezierKeyboardStep(key, { shiftKey = false } = {}) {
+  const step = shiftKey ? 0.1 : 0.01;
+  switch (key) {
+    case "ArrowLeft": return [-step, 0];
+    case "ArrowRight": return [step, 0];
+    case "ArrowUp": return [0, step];
+    case "ArrowDown": return [0, -step];
+    default: return null;
+  }
+}
+
 export function formatBezier(points) {
   return `cubic-bezier(${clampBezier(points).map(round).join(", ")})`;
 }
@@ -89,6 +101,16 @@ export default function BezierEasingEditor({ value, onChange, className = "" }) 
     next[dragRef.current * 2 + 1] = y;
     update(next, false);
   };
+  const onHandleKeyDown = (event, index) => {
+    const delta = bezierKeyboardStep(event.key, { shiftKey: event.shiftKey });
+    if (!delta) return;
+    event.preventDefault();
+    const next = [...pointsRef.current];
+    next[index * 2] += delta[0];
+    next[index * 2 + 1] += delta[1];
+    update(next, true);
+  };
+
   const end = () => {
     if (dragRef.current === null) return;
     dragRef.current = null;
@@ -129,7 +151,7 @@ export default function BezierEasingEditor({ value, onChange, className = "" }) 
           ))}
           <line x1={origin.x} y1={origin.y} x2={start.x} y2={start.y} stroke="#737373" strokeWidth="1" />
           <line x1={target.x} y1={target.y} x2={finish.x} y2={finish.y} stroke="#737373" strokeWidth="1" />
-          <path d={curve} fill="none" stroke="#b2ffd6" strokeWidth="2" />
+          <path d={curve} fill="none" stroke="#a7ffd4" strokeWidth="2" />
           <circle cx={origin.x} cy={origin.y} r="2.5" fill="#a3a3a3" />
           <circle cx={target.x} cy={target.y} r="2.5" fill="#a3a3a3" />
           {[{ point: start, index: 0 }, { point: finish, index: 1 }].map(({ point, index }) => (
@@ -139,9 +161,13 @@ export default function BezierEasingEditor({ value, onChange, className = "" }) 
               cx={point.x}
               cy={point.y}
               r="5"
-              fill="#b2ffd6"
-              className="cursor-grab"
+              fill="#a7ffd4"
+              className="cursor-grab outline-none focus-visible:stroke-white"
+              tabIndex={0}
+              role="slider"
+              aria-label={t(index === 0 ? "editor.motion.easing.x1" : "editor.motion.easing.x2")}
               onPointerDown={(event) => drag(event, index)}
+              onKeyDown={(event) => onHandleKeyDown(event, index)}
             />
           ))}
         </svg>
@@ -161,7 +187,7 @@ export default function BezierEasingEditor({ value, onChange, className = "" }) 
                   next[index] = event.currentTarget.valueAsNumber;
                   if (Number.isFinite(next[index])) update(next, true);
                 }}
-                className="h-6 w-full min-w-0 rounded-md bg-neutral-900 px-1 font-mono text-[10px] text-neutral-100 outline-none focus:ring-1 focus:ring-[#b2ffd6]/60"
+                className="h-6 w-full min-w-0 rounded-md bg-neutral-900 px-1 font-mono text-[10px] text-neutral-100 outline-none focus:ring-1 focus:ring-[#a7ffd4]/60"
               />
             </label>
           ))}

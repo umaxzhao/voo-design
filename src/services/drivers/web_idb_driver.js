@@ -562,6 +562,10 @@ export class WebIdbWorkspaceDriver {
     if (!db) {
       const rec = this.memTrash.get(id);
       if (!rec) return { ok: false, error: "File not found in trash" };
+      // Never replace a file recreated at the original name.
+      if (this.memFiles.has(id)) {
+        return { ok: false, error: "A file with this name already exists" };
+      }
       this.memTrash.delete(id);
       this.memFiles.set(id, { ...rec, trashed: false, trashedAt: null, updatedAt: Date.now() });
       this._emitChange("change", id);
@@ -577,13 +581,23 @@ export class WebIdbWorkspaceDriver {
       req.onsuccess = () => {
         const rec = req.result;
         if (!rec) return resolve({ ok: false, error: "File not found in trash" });
-        tStore.delete(id);
-        fStore.put({ ...rec, trashed: false, trashedAt: null, updatedAt: Date.now() });
-        tx.oncomplete = () => {
-          this._emitChange("change", id);
-          resolve({ ok: true });
+        // Never replace a file recreated at the original name.
+        const existing = fStore.get(id);
+        existing.onsuccess = () => {
+          if (existing.result) {
+            resolve({ ok: false, error: "A file with this name already exists" });
+            return;
+          }
+          tStore.delete(id);
+          fStore.put({ ...rec, trashed: false, trashedAt: null, updatedAt: Date.now() });
+          tx.oncomplete = () => {
+            this._emitChange("change", id);
+            resolve({ ok: true });
+          };
+          tx.onerror = () => resolve({ ok: false, error: tx.error?.message });
         };
-        tx.onerror = () => resolve({ ok: false, error: tx.error?.message });
+        existing.onerror = () =>
+          resolve({ ok: false, error: existing.error?.message });
       };
       req.onerror = () => resolve({ ok: false, error: req.error?.message });
     });

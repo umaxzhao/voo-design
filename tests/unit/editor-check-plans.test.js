@@ -29,6 +29,38 @@ describe("module ownership and conservative check planning", () => {
     expect(release).toContain('"scripts/editor-checks.mjs", "--check"');
     expect(release).toContain("summarizeModuleEvidence");
   });
+  it("classifies every shipped skills browser suite", () => {
+    const shipped = ["skills-legacy-format", "skills-pack-refresh", "skills-panel-narrow"];
+    const owners = Object.fromEntries(shipped.map(suite =>
+      [suite, EDITOR_MODULES.filter(module => module.suites.includes(suite)).map(module => module.id)]));
+    expect(owners).toEqual({
+      "skills-legacy-format": ["platform"],
+      "skills-pack-refresh": ["platform"],
+      "skills-panel-narrow": ["platform"],
+    });
+  });
+  it("gives every skills browser suite on disk exactly one owner", () => {
+    const shipped = readdirSync("tests/e2e").filter(path => /^skills-.*\.e2e\.mjs$/.test(path)).map(path => path.slice(0, -8));
+    expect(shipped.length).toBeGreaterThan(0);
+    const unowned = shipped.filter(suite => EDITOR_MODULES.filter(module => module.suites.includes(suite)).length !== 1);
+    expect(unowned).toEqual([]);
+  });
+  it("lists every browser suite at most once per module", () => {
+    const duplicates = EDITOR_MODULES.flatMap(module => {
+      const counts = new Map();
+      for (const suite of module.suites) counts.set(suite, (counts.get(suite) ?? 0) + 1);
+      return [...counts].filter(([, count]) => count > 1).map(([suite, count]) => `${module.id}:${suite} x${count}`);
+    });
+    expect(duplicates).toEqual([]);
+  });
+  it("keeps every browser suite owned by exactly one module", () => {
+    const owners = new Map();
+    for (const module of EDITOR_MODULES) for (const suite of module.suites) {
+      owners.set(suite, [...(owners.get(suite) ?? []), module.id]);
+    }
+    expect([...owners].filter(([, ids]) => ids.length > 1)).toEqual([]);
+    expect(owners.get("editor-grid-panels")).toEqual(["canvas"]);
+  });
   it("rejects missing files, duplicate owners and broken related-module references", () => {
     expect(() => validateModuleCatalog(catalog, () => false)).toThrow("Missing registered");
     expect(() => validateModuleCatalog([catalog[0], module("masks", ["nested-placement"])] )).toThrow("duplicate suite");

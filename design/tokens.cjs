@@ -32,6 +32,17 @@ const SURFACE = {
 };
 
 /**
+ * The sanctioned hairlines (Design.md §4), named `border-line` /
+ * `border-line-strong` in Tailwind. Registered here because they are part of
+ * the visual scale: the gate reads this file, not the Tailwind theme, so a
+ * value living only in tailwind.config.js is invisible to it.
+ */
+const LINE = {
+  default: "rgba(255, 255, 255, 0.06)",
+  strong: "rgba(255, 255, 255, 0.14)",
+};
+
+/**
  * Overlay shadows — three steps, one per "how far off the canvas is this".
  *
  * Depth in this UI is otherwise expressed as lightness (Design.md §0.1);
@@ -104,10 +115,9 @@ const ALLOWED_HUES = new Set([
  * Design.md and made one up, three times over. A scale with a hole in it does
  * not get respected, it gets patched locally.
  *
- * Known duplication, deliberately left legal for now: #b2ffd6 (the node port
- * colour, from tailwind.config.js) is visually indistinguishable from #a7ffd4.
- * Collapsing them is a separate cleanup — it touches ~50 call sites — and
- * until then both are real, so both are registered.
+ * The node-port mint and the system mint were once two values (#a7ffd4 and
+ * #b2ffd6) that no eye could tell apart; they have been collapsed into the
+ * single mint below, so the port colour and the system colour are one.
  */
 const ACCENTS = {
   "#a7ffd4":
@@ -117,10 +127,15 @@ const ACCENTS = {
   "#E5B2FF":
     "purple — AI & editor (AI actions, masks, layer highlight, generation)",
   "#eed0ff": "purple, text variant — for text sitting on a purple wash",
-  "#b2ffd6":
-    "node port: image (tailwind.config.js port.image) — see note above",
+
   "#b2ccff": "node port: text (tailwind.config.js port.text)",
   "#ffe066": "yellow — library & assets highlight",
+  "#fb7185": "error text (rose-400) — semantic --voo-error",
+  "#fcd34d": "warning text (amber-300) — semantic --voo-warning",
+  "#be123c":
+    "error text, light theme (rose-700) — semantic --voo-error on light surfaces (>= 4.5:1)",
+  "#92400e":
+    "warning text, light theme (amber-800) — semantic --voo-warning on light surfaces (>= 4.5:1)",
 };
 
 /**
@@ -207,8 +222,16 @@ const ARBITRARY_RADIUS =
 const NAMED_RADIUS =
   /\brounded(?:-(?:t|b|l|r|tl|tr|bl|br|s|e|ss|se|es|ee))?(?:-([a-z0-9]+))?\b(?!-\[)/g;
 
-/** Arbitrary font sizes, e.g. text-[13px]. */
-const ARBITRARY_TYPE = /\btext-\[(\d+(?:\.\d+)?)px\]/g;
+/**
+ * Arbitrary font sizes, e.g. text-[13px] or text-[0.8125rem].
+ *
+ * 1rem is 16px on the default root, so a size written in rem is a size like
+ * any other: judging only the px spelling let the same off-scale size pass by
+ * being written `text-[0.875rem]` instead of `text-[14px]`. `em` is not read,
+ * because it is relative to the parent and the gate cannot know the parent.
+ * The unit is captured so the message can quote the token as written.
+ */
+const ARBITRARY_TYPE = /\btext-\[((?:\d*\.)?\d+)([pP][xX]|[rR][eE][mM])\]/g;
 
 /** Named font sizes, e.g. text-sm. */
 const NAMED_TYPE = /\btext-(xs|sm|base|lg|xl|[2-9]xl)\b/g;
@@ -324,6 +347,7 @@ module.exports = {
   NODE_CARD,
   shadowStepFor,
   SHADOW,
+  LINE,
   CONTROL_EXEMPT,
   SURFACE,
   STATUS_DOT,

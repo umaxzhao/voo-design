@@ -59,7 +59,10 @@ export default function EditorWindowedLayerRows({
       dispatch({
         type: "viewport",
         top: Math.max(0, list.getBoundingClientRect().top - root.current.getBoundingClientRect().top),
-        height: list.clientHeight
+        // A large document can make the surrounding column taller than the
+        // window; rows below the window are never visible, so do not mount
+        // them just because the list reports the stretched height.
+        height: Math.min(list.clientHeight, window.innerHeight || list.clientHeight)
       });
     };
     const schedule = () => {
@@ -122,7 +125,10 @@ export default function EditorWindowedLayerRows({
       dispatch({
         type: "viewport",
         top: Math.max(0, list.getBoundingClientRect().top - root.current.getBoundingClientRect().top),
-        height: list.clientHeight
+        // A large document can make the surrounding column taller than the
+        // window; rows below the window are never visible, so do not mount
+        // them just because the list reports the stretched height.
+        height: Math.min(list.clientHeight, window.innerHeight || list.clientHeight)
       });
     }
   }, [enabled, focusedIndex, model.listActiveDescendantDomId, model.listRef, offsets]);

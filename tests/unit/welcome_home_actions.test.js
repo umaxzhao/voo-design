@@ -51,11 +51,11 @@ describe("welcome home actions", () => {
   it("validates the provider, creates the design, then hands one generation intent to the panel", () => {
     const source = readWelcomeDashboard();
     const handler = source.slice(source.indexOf("const handlePromptSubmit"), source.indexOf("return { handlePromptSubmit }"));
-    expect(handler).toContain("buildGenerationIntent({");
+    expect(handler).toContain("composerGenerationIntent({");
     expect(handler).toContain("await resolveAgentProvider(intent.modelId)");
     expect(handler.indexOf("await resolveAgentProvider")).toBeLessThan(handler.indexOf("store.newVooProject"));
     expect(handler.indexOf("store.newVooProject")).toBeLessThan(handler.indexOf("store.setPendingGeneration(intent)"));
-    expect(handler).toContain("await handleCreateNew");
+    expect(handler).not.toContain("handleCreateNew(");
     expect(handler).not.toContain("dispatchToAgent(");
     expect(handler).not.toContain("setTimeout");
   });
@@ -93,12 +93,56 @@ describe("welcome home actions", () => {
 
     await handlePromptSubmit({ preventDefault: vi.fn() });
 
-    expect(setConfigNotice).toHaveBeenCalledWith("welcome.prompt.configNeeded");
+    expect(setConfigNotice).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "welcome.prompt.configNeeded" }),
+    );
     expect(openAgentSettings).toHaveBeenCalled();
     expect(store.newVooProject).not.toHaveBeenCalled();
     expect(store.setPendingGeneration).not.toHaveBeenCalled();
     expect(handleCreateNew).not.toHaveBeenCalled();
     useDesignStore.getState = prevGetState;
+  }, 15000);
+
+  it("routes a guest whose model needs an account to sign-in, not provider settings", async () => {
+    // A paid VOO Cloud model stays selected after signing out. Submitting it
+    // fails with notSignedIn, and the notice used to carry one action, the
+    // Providers tab, which has no sign-in: the guest was sent to a dead end.
+    const setConfigNotice = vi.fn();
+    const openAgentSettings = vi.fn();
+    const openSignIn = vi.fn();
+
+    const { handlePromptSubmit } = useWelcomePromptSubmit({
+      promptText: "Draw a poster",
+      setPromptText: vi.fn(),
+      activePill: "poster",
+      attachments: [],
+      references: { isReading: false, clearAttachments: vi.fn() },
+      submitting: false,
+      setSubmitting: vi.fn(),
+      setConfigNotice,
+      styleId: "auto",
+      designSystemId: "auto",
+      modelId: "credits::gpt-6-luna",
+      size: { width: 1080, height: 1350 },
+      candidates: 1,
+      locale: "en",
+      t: (k) => k,
+      openAgentSettings,
+      openSignIn,
+      handleCreateNew: vi.fn(),
+    });
+
+    await handlePromptSubmit({ preventDefault: vi.fn() });
+
+    expect(openSignIn).toHaveBeenCalled();
+    expect(openAgentSettings).not.toHaveBeenCalled();
+    const notice = setConfigNotice.mock.calls.at(-1)[0];
+    expect(notice).toMatchObject({
+      text: "agent.guestHint.signIn",
+      labelKey: "user.signIn",
+    });
+    // The notice's own action must be the one it names, not a fixed tab.
+    expect(notice.onOpen).toBe(openSignIn);
   }, 15000);
 
   it("creates project in memory and dispatches single generation intent on valid submit", async () => {

@@ -1,8 +1,9 @@
 import GlobalOverlayPortal from "./global_overlay_portal.jsx";
 import PropTypes from "prop-types";
-import { memo, useEffect } from "react";
+import { memo, useRef } from "react";
 import { IconClose } from "../icons.jsx";
 import { useI18n } from "../use_i18n.js";
+import { useModalFocus } from "./use_modal_focus.js";
 
 /**
  * One keyboard-shortcut reference modal for both the Design/Image editor and
@@ -31,23 +32,14 @@ function ShortcutReferenceModal({
   panelClassName = "relative z-10 w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-3xl bg-[#181818] p-6 shadow-panel font-mono text-neutral-200",
 }) {
   const { t } = useI18n();
-
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [isOpen, onClose]);
+  const dialogRef = useRef(null);
+  useModalFocus({ open: isOpen, dialogRef, onClose });
 
   if (!isOpen) return null;
 
   const surface = (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={t(titleKey)}

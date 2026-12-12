@@ -11,7 +11,7 @@
  * the engine and deliberately never serialised.
  */
 
-import { DOC_VERSION, NODE_KIND, DEFAULT_BLEND_MODE, newId, createDefaultAdjustments, getBaseDefaults, createDocument, createImageNode } from "./scene_doc_factory.js";
+import { DOC_VERSION, NODE_KIND, DEFAULT_BLEND_MODE, newId, createDefaultAdjustments, getBaseDefaults, createDocument, createImageNode, NEUTRAL_ADJUSTMENTS } from "./scene_doc_factory.js";
 import { createDefaultValueMatcher } from "./default-value-matcher.js";
 
 export { DOC_VERSION, NODE_KIND, DEFAULT_BLEND_MODE, newId, createDefaultAdjustments, getBaseDefaults, createDocument, createImageNode };
@@ -284,7 +284,11 @@ export function hasBlendModes(doc) {
 // mutated, so sharing one read-only baseline is safe. The `createDefaultAdjustments`
 // factory above still returns a FRESH object each call for any caller that stores
 // or mutates it.
-export const DEFAULT_ADJUSTMENTS = createDefaultAdjustments();
+//
+// It is the same deeply frozen record FIG imports share across neutral layers,
+// so `isDefaultAdjustments` recognises those layers by identity instead of
+// walking 45 keys on every autosave serialization.
+export const DEFAULT_ADJUSTMENTS = NEUTRAL_ADJUSTMENTS;
 const matchesDefaultAdjustments = createDefaultValueMatcher(DEFAULT_ADJUSTMENTS);
 
 /**

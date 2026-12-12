@@ -2,6 +2,10 @@ import { useState } from "react";
 import PropTypes from "prop-types";
 import { Ban, Check, ChevronDown, ChevronRight, Circle, LoaderCircle, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
+import { useUserStore } from "../store/user_store.js";
+import { guestHintKey, guestHintNeedsAccount, guestHintNeedsModelSettings } from "./agent-panel/guest_hints.js";
+import { openSignIn } from "./agent-panel/sign_in.js";
+import { openAgentModelSettings } from "./agent-panel/model-settings.js";
 
 const STATUS_ICON = {
   in_progress: LoaderCircle,
@@ -46,6 +50,7 @@ function errorText(t, error) {
 /** One tool call from the assistant: name, status, and expandable arguments and result. */
 export default function ToolCallCard({ call }) {
   const { t } = useI18n();
+  const signedIn = useUserStore((state) => Boolean(state.user?.isLoggedIn));
   const [expanded, setExpanded] = useState(false);
   const failed = call.status === "failed";
   const running = call.status === "in_progress";
@@ -71,7 +76,7 @@ export default function ToolCallCard({ call }) {
         className="flex w-full items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5B2FF]/50"
       >
         <span className={`flex size-4 shrink-0 items-center justify-center ${STATUS_CLASS[call.status] ?? "text-neutral-500"}`} aria-hidden="true">
-          <StatusIcon size={13} className={call.status === "in_progress" ? "animate-spin" : undefined} />
+          <StatusIcon size={13} aria-hidden="true" className={call.status === "in_progress" ? "animate-spin" : undefined} />
         </span>
         <span className="flex-1 truncate">{call.name}</span>
         {expanded ? <ChevronDown size={13} className="shrink-0 text-neutral-500" aria-hidden="true" /> : <ChevronRight size={13} className="shrink-0 text-neutral-500" aria-hidden="true" />}
@@ -79,6 +84,34 @@ export default function ToolCallCard({ call }) {
       {call.statusLine && (
         <p className="mt-1 pl-5 text-[11px] text-neutral-400">{call.statusLine}</p>
       )}
+      {/* The next step stays visible while the card is collapsed. */}
+      {!signedIn && call.error && guestHintKey(call.error) ? (
+        <div className="mt-1 flex flex-wrap items-center gap-2 pl-5">
+          <p data-testid="tool-call-guest-hint" className="min-w-0 text-[11px] text-amber-300/80">
+            {t(guestHintKey(call.error))}
+          </p>
+          {guestHintNeedsAccount(call.error) ? (
+            <button
+              type="button"
+              data-testid="tool-call-signin-btn"
+              onClick={() => openSignIn()}
+              className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
+            >
+              {t("credits.signInToContinue")}
+            </button>
+          ) : null}
+          {guestHintNeedsModelSettings(call.error) ? (
+            <button
+              type="button"
+              data-testid="tool-call-model-settings-btn"
+              onClick={() => openAgentModelSettings()}
+              className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] text-neutral-200 transition-colors hover:bg-white/20"
+            >
+              {t("settings.title")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {expanded && (
         <div className="mt-2 flex flex-col gap-2">
           <Section label={t("agent.system.arguments")} value={call.arguments} />

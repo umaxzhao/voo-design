@@ -49,7 +49,7 @@ export function createEngineGroups({
     });
     if (frame) {
       // Fit transformed geometry and preserve visible overflow such as shadows.
-      Object.assign(folder, combinedBounds(units.map(node => nodeAABB(node))), {
+      Object.assign(folder, {
         isFrame: true, frame: true, containerType: "frame",
         fill: "transparent", strokeWidth: 0, strokeHidden: true, clipContent: false,
       });

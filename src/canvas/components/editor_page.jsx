@@ -103,7 +103,7 @@ export default function EditorPage({
     onFinishAdjustView, onCancelAdjustView, onCanvasTypeChanged, streamingLayout, generating, getFitInsets,
   };
   const state = useEditorPageEngine({ props, refs, free, t });
-  const { engine, selected, selectedIds, tool, doc } = state;
+  const { engine, selected } = state;
   // The layer being outpainted, while its grow-frame gesture is active.
   const [renaming, setRenaming] = useState(false);
   // Double-clicking the header renames the frame, except on its own controls.
@@ -147,34 +147,6 @@ export default function EditorPage({
     streamingContent: streamingLayout ? <StreamingLayoutPreview
       previewHtml={streamingLayout.html} width={streamingLayout.width}
       height={streamingLayout.height} t={t} /> : null,
-    contextualTaskBarProps: {
-      engine,
-      selectedIds,
-      tool,
-      selected,
-      doc,
-      onRepaintNode,
-      onRepaintSelection,
-      repaintBusy,
-      onOutpaintSubmit,
-      onAutoMask,
-      autoMaskBusy,
-      onAddAdjustmentLayer,
-      onApplyPreset,
-      getBitmap,
-      onUpscale,
-      upscaleBusy,
-      onAutoEnhance,
-      onPortraitRetouch,
-      portraitRetouchBusy,
-      onSplitLayers,
-      splitLayersBusy,
-      onVectorize,
-      vectorizeBusy,
-      onImageTo3d,
-      onImageTo3dSettings,
-      imageTo3dBusy,
-    },
   };
   return free ? <EditorFreePage page={content} /> : <EditorFullPage page={content} />;
 }

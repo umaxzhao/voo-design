@@ -20,10 +20,19 @@ export function isImagePaint(style) {
   );
 }
 
-/** Assigns a stable gradient or pattern id per unique fill string. */
+// A dragged line is expressed in box percentages, but Canvas projects the
+// colour ramp in pixels. Cancel SVG's non-uniform bounding-box scaling so
+// diagonal ramps retain their direction on wide and tall objects.
+function gradientAspect(node) {
+  const ratio = node?.width / node?.height;
+  return Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+}
+
+/** Assigns a stable gradient or pattern id per paint and relevant geometry. */
 export function gradientDefs(nodes, { bitmapOf = null, bitmapSizeOf = null } = {}) {
   const defs = [];
   const ids = new Map();
+  const lines = new Map();
   const textures = new Map();
   nodes.forEach((node) => {
     // Image paints in a fills stack become one pattern per bitmap.
@@ -48,11 +57,10 @@ export function gradientDefs(nodes, { bitmapOf = null, bitmapSizeOf = null } = {
       );
     }
     if (typeof node.fill !== "string") return;
-    const textureKey = texturePaintKey(node.fill, node);
-    const textureId = `texture${textures.size}`;
-    const texturePattern = svgTexturePattern(node, textureId);
+    const texturePattern = svgTexturePattern(node, `texture${textures.size}`);
     if (texturePattern) {
-      if (!textures.has(textureKey)) { textures.set(textureKey, textureId); defs.push(texturePattern); }
+      const textureKey = texturePaintKey(node.fill, node);
+      if (!textures.has(textureKey)) { textures.set(textureKey, `texture${textures.size}`); defs.push(texturePattern); }
       return;
     }
     if (isMeshGradient(node.fill) && !ids.has(node.fill)) {
@@ -61,11 +69,14 @@ export function gradientDefs(nodes, { bitmapOf = null, bitmapSizeOf = null } = {
       const source = node.fill.trim().match(/^url\(["']?(.*?)["']?\)$/i)?.[1];
       defs.push(`<pattern id="${id}" width="1" height="1" patternUnits="objectBoundingBox" patternContentUnits="objectBoundingBox">` +
         `<image href="${escapeXml(source)}" width="1" height="1" preserveAspectRatio="none"/></pattern>`);
-    } else if (isCssGradient(node.fill) && !ids.has(node.fill)) {
-      const id = `g${ids.size}`;
-      ids.set(node.fill, id);
+    } else if (isCssGradient(node.fill) && (!ids.has(node.fill) || lines.has(node.fill))) {
       const parsed = parseGradient(node.fill);
       if (!parsed?.stops) return;
+      const line = parsed.type === "linear" && parsed.geometry?.startX != null;
+      const aspect = gradientAspect(node);
+      if (line && lines.get(node.fill)?.has(aspect)) return;
+      const id = `g${defs.length}`;
+      if (!ids.has(node.fill)) ids.set(node.fill, id);
       const stops = parsed.stops
         .map(
           (stop) =>
@@ -76,7 +87,14 @@ export function gradientDefs(nodes, { bitmapOf = null, bitmapSizeOf = null } = {
             }/>`,
         )
         .join("\n");
-      if (parsed.type === "radial") {
+      if (line) {
+        if (!lines.has(node.fill)) lines.set(node.fill, new Map());
+        lines.get(node.fill).set(aspect, id);
+        const { startX, startY, endX, endY } = parsed.geometry;
+        defs.push(
+          `<linearGradient id="${id}" x1="${startX / 100 * aspect}" y1="${startY / 100}" x2="${endX / 100 * aspect}" y2="${endY / 100}" gradientTransform="scale(${1 / aspect} 1)">\n${stops}\n  </linearGradient>`,
+        );
+      } else if (parsed.type === "radial") {
         // The editor stores ellipse diameters as percentages of the node bounds.
         // Transform a unit circle to preserve both edited radii and the centre.
         const geometry = parsed.geometry ?? {};
@@ -128,7 +146,16 @@ export function gradientDefs(nodes, { bitmapOf = null, bitmapSizeOf = null } = {
   });
   return {
     defs,
-    idOf: (fill, node) => textures.has(texturePaintKey(fill, node)) ? `url(#${textures.get(texturePaintKey(fill, node))})` : ids.has(fill) ? `url(#${ids.get(fill)})` : null,
+    idOf: (fill, node) => {
+      // Texture fills are rare; skip the key serialisation when none exist.
+      if (textures.size) {
+        const textureKey = texturePaintKey(fill, node);
+        if (textures.has(textureKey)) return `url(#${textures.get(textureKey)})`;
+      }
+      const lineId = lines.get(fill)?.get(gradientAspect(node));
+      if (lineId) return `url(#${lineId})`;
+      return ids.has(fill) ? `url(#${ids.get(fill)})` : null;
+    },
   };
 }
 
@@ -143,7 +170,7 @@ export function shapeAttributes(node, idOf) {
   }
   if (node.strokeHidden !== true && node.strokeWidth > 0 && node.stroke && node.stroke !== "transparent") {
     parts.push(
-      `stroke="${idOf(node.stroke) ?? escapeXml(node.stroke)}" stroke-width="${number(node.strokeWidth)}"`,
+      `stroke="${idOf(node.stroke, node) ?? escapeXml(node.stroke)}" stroke-width="${number(node.strokeWidth)}"`,
     );
     const style = normalizeStrokeProps(node);
     const join =
@@ -250,7 +277,7 @@ export function ribbonPathData(ribbon) {
 
 /** Attributes for a filled ribbon polygon. */
 export function ribbonAttributes(node, idOf = () => null) {
-  const parts = [`fill="${idOf(node.stroke) ?? escapeXml(node.stroke)}"`];
+  const parts = [`fill="${idOf(node.stroke, node) ?? escapeXml(node.stroke)}"`];
   if (node.strokeOpacity != null && node.strokeOpacity < 1)
     parts.push(`fill-opacity="${number(node.strokeOpacity)}"`);
   if (node.opacity != null && node.opacity < 1)
@@ -281,7 +308,7 @@ export function arrowheadSvgElements(node, idOf = () => null) {
     const back = at(tipIndex + step);
     const angle = Math.atan2(tip.y - back.y, tip.x - back.x);
     const geometry = arrowheadGeometry(tip, angle, size, node.arrowCap);
-    const strokeColor = idOf(node.stroke) ?? escapeXml(node.stroke || "#000000");
+    const strokeColor = idOf(node.stroke, node) ?? escapeXml(node.stroke || "#000000");
     const opacity = (node.opacity ?? 1) * (node.strokeOpacity ?? 1);
     const alpha = opacity < 1 ? ` opacity="${number(opacity)}"` : "";
     const strokeW = number(node.strokeWidth || 1);

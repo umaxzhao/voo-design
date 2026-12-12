@@ -18,6 +18,7 @@ import { documentsToScene } from "./skia_scene_adapter.js";
 import { visibleWorldRect } from "./viewport_culling.js";
 import { WORKSPACE_BACKGROUND } from "./render_canvas_base.js";
 import { createSkiaRectPreview } from "./skia-rect-preview.js";
+import { boundedCanvasSize, viewportSize } from "./canvas_backing_store.js";
 
 /** How long a frame waits on pictures before painting without them. */
 const RESOURCE_TIMEOUT_MS = 3000;
@@ -107,15 +108,23 @@ export async function createSkiaHost(canvas) {
      */
     resize(width, height, devicePixelRatio) {
       const dpr = devicePixelRatio || 1;
-      const pw = Math.max(1, Math.round(width * dpr));
-      const ph = Math.max(1, Math.round(height * dpr));
-      // CSS size must always track the stage, even when the backing store is
+      // Cover the visible viewport, not the content-driven stage height, and
+      // hard-cap the backing store (see canvas_backing_store.js).
+      const viewport = viewportSize();
+      const size = boundedCanvasSize(
+        Math.min(Number(width) || 1, viewport.width),
+        Math.min(Number(height) || 1, viewport.height),
+        dpr,
+      );
+      const pw = size.width;
+      const ph = size.height;
+      // CSS size must always track the surface, even when the backing store is
       // unchanged (see syncCanvasCssSize).
-      syncCanvasCssSize(canvas, width, height);
+      syncCanvasCssSize(canvas, size.cssWidth, size.cssHeight);
       if (pw === lastPixelWidth && ph === lastPixelHeight) return;
       lastPixelWidth = pw;
       lastPixelHeight = ph;
-      instance.resize(width, height, dpr);
+      instance.resize(size.cssWidth, size.cssHeight, dpr);
     },
 
     /**
@@ -136,6 +145,7 @@ export async function createSkiaHost(canvas) {
       hiddenNodeId = null,
       transparencyGrid = false,
       pointerPos = null,
+      cameraMoving = false,
     }) {
       const panX = viewport?.panX ?? viewport?.x ?? 0;
       const panY = viewport?.panY ?? viewport?.y ?? 0;
@@ -184,8 +194,18 @@ export async function createSkiaHost(canvas) {
           spatialIndex: nativeIndex,
           visibleRect,
           hiddenNodeId,
+          // Sub-pixel layers are dropped only while the camera moves; the
+          // settle repaint (camera_motion.js) draws the exact scene again.
+          cameraMoving,
+          zoom,
         }),
       };
+      // Test hook (?voo-test=1): the element count of the frame just built,
+      // so a browser test can prove the moving frame was reduced and the
+      // settled repaint restored the exact scene.
+      if (typeof window !== "undefined" && window.location?.search?.includes("voo-test=1")) {
+        window.__vooTestSkiaFrame = { elements: snapshot.elements.length, cameraMoving };
+      }
       const resourcesChanged = !lastScene || lastScene.revision !== revision ||
         lastScene.docs.length !== docs.length ||
         docs.some((doc, index) => doc !== lastScene.docs[index]);

@@ -34,6 +34,29 @@ export function isZipBytes(bytes) {
   );
 }
 
+/**
+ * True when a zip is a PowerPoint package. PPTX is a zip too, so Open would
+ * otherwise unwrap it as a snapshot and report a misleading "invalid package".
+ */
+export function isPptxPackage(bytes) {
+  if (!isZipBytes(bytes) || bytes.length < 22) return false;
+  const buffer = bytes.buffer.slice(
+    bytes.byteOffset,
+    bytes.byteOffset + bytes.byteLength,
+  );
+  let files;
+  try {
+    files = UZIP.parse(buffer);
+  } catch {
+    return false;
+  }
+  const names = Object.keys(files ?? {});
+  return (
+    names.includes("ppt/presentation.xml") ||
+    names.some((entry) => /^ppt\/slides\/slide\d+\.xml$/.test(entry))
+  );
+}
+
 /** Data URL → bytes (only what the preview needs; other values are ignored). */
 export function dataUrlBytes(dataUrl) {
   const match = /^data:[^;]+;base64,(.+)$/i.exec(String(dataUrl ?? ""));

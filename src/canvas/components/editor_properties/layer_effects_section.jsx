@@ -25,6 +25,7 @@ import {
   createLiveFilterEntry,
   normalizeLiveFilterStack,
 } from "../../editor/live_filter_stack.js";
+import EditorTooltip from "../editor_tooltip.jsx";
 
 /** One uniform row for every adjustment, effect, blur, or noise entry. */
 function EffectStackRow({
@@ -71,28 +72,32 @@ function EffectStackRow({
         className="flex shrink-0 items-center gap-1"
         onClick={(e) => e.stopPropagation()}
       >
-        <button
-          type="button"
-          onClick={onToggle}
-          title={t(enabled ? "editor.hide" : "editor.show")}
-          aria-label={t(enabled ? "editor.hide" : "editor.show")}
-          className="p-1 text-neutral-400 transition-colors hover:text-white"
-        >
-          {enabled ? (
-            <IconEye size={12} />
-          ) : (
-            <IconEyeOff size={12} className="text-neutral-500" />
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={onRemove}
-          title={removeLabel}
-          aria-label={removeLabel}
-          className={sectionActionClass}
-        >
-          <IconMinus size={12} />
-        </button>
+        <EditorTooltip title={t(enabled ? "editor.hide" : "editor.show")}>
+          <button
+            type="button"
+            onClick={onToggle}
+            title={t(enabled ? "editor.hide" : "editor.show")}
+            aria-label={t(enabled ? "editor.hide" : "editor.show")}
+            className={sectionActionClass}
+          >
+            {enabled ? (
+              <IconEye size={12} />
+            ) : (
+              <IconEyeOff size={12} className="text-neutral-400" />
+            )}
+          </button>
+        </EditorTooltip>
+        <EditorTooltip title={removeLabel}>
+          <button
+            type="button"
+            onClick={onRemove}
+            title={removeLabel}
+            aria-label={removeLabel}
+            className={sectionActionClass}
+          >
+            <IconMinus size={12} />
+          </button>
+        </EditorTooltip>
       </div>
     </div>
   );

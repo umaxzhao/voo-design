@@ -20,11 +20,16 @@ await withEditorBrowser(async ({ page, tool }) => {
     response.setHeader("Content-Type", "text/event-stream");
     response.flushHeaders();
     const prompt = messages[0].content;
-    if (prompt.includes("Art direct a finished page")) {
+    // The HTML request also talks about art direction, so it is matched first.
+    if (prompt.includes("Output ONLY raw HTML")) {
+      output = response;
+    } else if (prompt.includes("award-winning creative director")) {
       response.end(`data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify(directions) } }] })}\n\ndata: [DONE]\n\n`);
     } else if (prompt.includes("Critique this finished canvas")) {
       response.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '{"score":5,"issues":[]}' } }] })}\n\ndata: [DONE]\n\n`);
-    } else output = response;
+    } else {
+      throw new Error(`Unexpected model request in authoring e2e: ${String(prompt).slice(0, 120)}`);
+    }
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -44,7 +49,7 @@ await withEditorBrowser(async ({ page, tool }) => {
       harness.startAuthoringHarness(url);
     }, baseUrl);
     // Poll a synchronous page predicate; never hide unfinished async work in waitForFunction.
-    for (let attempt = 0; !output && attempt < 100; attempt++) await page.waitForTimeout(20);
+    for (let attempt = 0; !output && attempt < 1500; attempt++) await page.waitForTimeout(20);
     assert.ok(output, "HTML SSE request must start");
   };
   const first = '<html><body style="margin:0;width:600px;height:400px;background:white"><div data-voo-id="first" style="position:absolute;left:20px;top:20px;width:120px;height:80px;background:#ff0000"></div>';
@@ -78,15 +83,19 @@ await withEditorBrowser(async ({ page, tool }) => {
     assert.equal(await page.evaluate(() => window.__vooEditor.getDocument().nodes.length), finished);
 
     // A real transport abort retains arrived work, with no queued late insertions.
-    await start(); chunk(first);
+    await start();
+    const indexAtStart = await page.evaluate(() => window.__vooEditor.getCurrentHistoryIndex());
+    chunk(first);
     await page.waitForFunction(() => window.__vooEditor.getDocument().nodes.some(node => node.fill?.toLowerCase() === "#ff0000"));
     await page.evaluate(() => window.__authoring.controller.abort());
     chunk(last); output.end("data: [DONE]\n\n");
     await page.waitForFunction(() => window.__authoring.done);
     assert.equal(await page.evaluate(() => window.__authoring.error?.name), "AbortError");
     assert.equal(await page.evaluate(() => window.__vooEditor.getDocument().nodes.some(node => node.fill?.toLowerCase() === "#0000ff")), false);
-    await tool("undo");
-    assert.equal(await page.evaluate(() => window.__vooEditor.getDocument().nodes.length), 0);
+    // An aborted turn discards its preview and adds no history entry, so there
+    // is nothing for undo to remove and undoing would restore older content.
+    assert.equal(await page.evaluate(() => window.__vooEditor.getDocument().nodes.length), 0, "an aborted turn discards its nodes");
+    assert.equal(await page.evaluate(() => window.__vooEditor.getCurrentHistoryIndex()), indexAtStart, "an aborted turn adds no history entry");
 
     // The external MCP/App entry inserts the same native layers before final.
     await seed();

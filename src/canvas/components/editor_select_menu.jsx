@@ -102,7 +102,7 @@ export default function EditorSelectMenu({ tool, onTool, imageEditing = false, c
             : IconCursor;
 
   const selectLabel = t("editor.tool.select");
-  const menuLabel = t("editor.toolOptions");
+  const menuLabel = `${t("editor.toolOptions")} · ${selectLabel}`;
   const touchTarget = useTouchToolTarget();
 
   const openMenu = () => {
@@ -255,7 +255,7 @@ export default function EditorSelectMenu({ tool, onTool, imageEditing = false, c
         ref={chevronRef}
         type="button"
         data-testid="editor-select-menu-trigger"
-        className="editor-toolbar-menu-trigger absolute -bottom-1 left-1/2 z-10 flex h-3 w-3 -translate-x-1/2 items-center justify-center rounded-full text-white/30 transition-colors hover:text-white/75 focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
+        className="editor-toolbar-menu-trigger absolute -bottom-2.5 left-1/2 z-10 flex h-6 w-6 -translate-x-1/2 items-center justify-center rounded-full text-white/40 transition-colors hover:text-white/75 focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
         aria-label={menuLabel}
         aria-haspopup="menu"
         aria-expanded={open}

@@ -1,0 +1,15 @@
+# 1080x1350 nodes=14
+[group] 晨间咖啡海报 1080×1350 (0,0 1080x1350) #F5F1E8
+  [text] 品牌标识 VOO COFFEE (64,88 952x25) 'VOO COFFEE' 20px Intel One Mono #8A7F70
+  [text] 主标题 晨间咖啡 (64,168 952x132) '晨间咖啡' 120px Source Han Sans CN #2A211A
+  [text] 副标题 (64,348 952x35) '手冲 · 浅烘 · 每日新鲜' 28px Source Han Sans CN #8A7F70
+  [ellipse] 插画衬底圆盘 (270,480 540x540) #ECE4D3
+  [path] 信息分隔细线 (508,1112 64x1e-06) none
+  [text] 营业时间 (64,1152 952x35) '营业时间 08:00–18:00' 28px Source Han Sans CN #2A211A
+  [text] 门店地址 (64,1206 952x30) '上海市静安区愚园路 88 号' 24px Source Han Sans CN #8A7F70
+  [path] 插画 · 玻璃分享壶 (0,0 220x190) #FBF8F1
+  [path] 插画 · 壶中咖啡 (6,110 208x74) #8A5A3B
+  [path] 插画 · 滤杯锥体 (0,0 220x90) #C0714F
+  [rect] 插画 · 滤杯杯沿 (414,636 252x18) #F5F1E8
+  [path] 插画 · 蒸汽左 (7.11325,0 5.7735x50) transparent
+  [path] 插画 · 蒸汽右 (7.11325,0 5.7735x64) transparent

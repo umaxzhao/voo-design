@@ -4,6 +4,7 @@ import { label, authorName, formatWhen, CommentAvatar, PostButton, focusCommentT
 import { commentViewModelType } from "./comment_view_types.js";
 import CommentBotMentionBar from "./comment_bot_mention_bar.jsx";
 import { insertBotMention } from "./comment_bot_dispatch.js";
+import EditorTooltip from "./editor_tooltip.jsx";
 
 export default function EditorCommentThread({ model, t }) {
   const { selected, draft, popoverStyle, closeThread, replyBody, setReplyBody, submitReply, handleResolve, handleDelete } = model;
@@ -38,15 +39,17 @@ export default function EditorCommentThread({ model, t }) {
                 </div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={backToList}
-              aria-label={label(t, "editor.comments.backToList", "Back to comments list")}
-              title={label(t, "editor.comments.backToList", "Back to comments list")}
-              className="flex size-7 shrink-0 items-center justify-center rounded-lg text-neutral-400 outline-none hover:bg-neutral-800 hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-            >
-              <ArrowLeft size={12} />
-            </button>
+            <EditorTooltip title={label(t, "editor.comments.backToList", "Back to comments list")} className="shrink-0">
+              <button
+                type="button"
+                onClick={backToList}
+                aria-label={label(t, "editor.comments.backToList", "Back to comments list")}
+                title={label(t, "editor.comments.backToList", "Back to comments list")}
+                className="flex size-7 shrink-0 items-center justify-center rounded-lg text-neutral-400 outline-none hover:bg-neutral-800 hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+              >
+                <ArrowLeft size={12} />
+              </button>
+            </EditorTooltip>
             <button
               type="button"
               onClick={closeThread}
