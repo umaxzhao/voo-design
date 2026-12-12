@@ -1164,7 +1164,11 @@ fn draw_mask_subtree(
         "path" => {
             draw_svg_path(context, container);
             if !container.extra.contains_key("svgPath") { draw_pen_path(context, container); }
-            context.fill_path();
+            if container.extra.get("fillRule").and_then(Value::as_str) == Some("evenodd") {
+                context.eo_fill_path();
+            } else {
+                context.fill_path();
+            }
         }
         _ => context.fill_rect(rect(x, y, width, height)),
     }
@@ -1472,6 +1476,73 @@ mod tests {
                 assert_eq!(alpha(20, 50), left, "{key} left at {rotation}°");
             }
         }
+    }
+
+    #[test]
+    fn path_mask_picking_matches_rendered_alpha() {
+        let outer = vec![
+            serde_json::json!(["M", 20, 20]), serde_json::json!(["L", 80, 20]),
+            serde_json::json!(["L", 80, 80]), serde_json::json!(["L", 20, 80]),
+            serde_json::json!(["Z"]),
+        ];
+        let inner_same = vec![
+            serde_json::json!(["M", 35, 35]), serde_json::json!(["L", 65, 35]),
+            serde_json::json!(["L", 65, 65]), serde_json::json!(["L", 35, 65]),
+            serde_json::json!(["Z"]),
+        ];
+        let inner_opposite = vec![
+            serde_json::json!(["M", 35, 35]), serde_json::json!(["L", 35, 65]),
+            serde_json::json!(["L", 65, 65]), serde_json::json!(["L", 65, 35]),
+            serde_json::json!(["Z"]),
+        ];
+        let double_same: Vec<Value> = outer.iter().chain(inner_same.iter()).cloned().collect();
+        let double_opposite: Vec<Value> = outer.iter().chain(inner_opposite.iter()).cloned().collect();
+        let mask = |extra: Vec<(&str, Value)>, fill_rule: Option<&str>, rotation: f32| {
+            let mut mask = Node::rect(20.0, 20.0, 60.0, 60.0);
+            mask.kind = "path".into();
+            mask.extra.insert("isMask".into(), Value::Bool(true));
+            for (key, value) in extra {
+                mask.extra.insert(key.into(), value);
+            }
+            if let Some(rule) = fill_rule { mask.extra.insert("fillRule".into(), Value::from(rule)); }
+            if rotation != 0.0 { mask.extra.insert("rotation".into(), Value::from(rotation)); }
+            mask
+        };
+        let svg = |segments: Vec<Value>| vec![("svgPath", Value::Array(segments))];
+        // A single-anchor pen path has no contour, so it paints no area.
+        let degenerate = mask(vec![("points", serde_json::json!([{"x": 30, "y": 30}]))], None, 0.0);
+        let cases = vec![
+            ("single contour", mask(svg(outer), None, 0.0), vec![(50, 50), (10, 10)]),
+            ("same-direction double contour", mask(svg(double_same.clone()), None, 0.0), vec![(50, 50), (30, 30)]),
+            ("opposite-direction double contour", mask(svg(double_opposite.clone()), None, 0.0), vec![(50, 50), (30, 30)]),
+            ("even-odd fill rule", mask(svg(double_same), Some("evenodd"), 0.0), vec![(50, 50)]),
+            // Rotating 90 degrees maps local (45,45) inside the hole to document (55,45).
+            ("rotated hole", mask(svg(double_opposite), None, 90.0), vec![(55, 45), (30, 30)]),
+            ("empty path", mask(svg(Vec::new()), None, 0.0), vec![(50, 50)]),
+            ("degenerate path", degenerate, vec![(50, 50), (40, 60)]),
+        ];
+        let mut mismatches = Vec::new();
+        for (name, mask, samples) in cases {
+            let image = render_bitmap(100.0, 100.0, 1.0, |ctx| {
+                draw_mask_subtree(ctx, &mask, (0.0, 0.0), &HashMap::new());
+            }).unwrap();
+            let pixels = bitmap_pixels(&image);
+            let alpha = |x: usize, y: usize| pixels[(y * 100 + x) * 4 + 3];
+            let mut document = Document::new(100.0, 100.0);
+            document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+            let base = document.add(mask);
+            let clipped = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+            document.set_clip_to(&clipped, Some(&base)).unwrap();
+            for (x, y) in samples {
+                let painted = alpha(x, y) > 127;
+                let picked = document.hit_test(x as f32 + 0.5, y as f32 + 0.5)
+                    .is_some_and(|node| node.id == clipped);
+                if picked != painted {
+                    mismatches.push(format!("{name} at ({x},{y}): picked={picked}, alpha={}", alpha(x, y)));
+                }
+            }
+        }
+        assert!(mismatches.is_empty(), "picking and rendering disagree:\n{}", mismatches.join("\n"));
     }
 
     #[test]

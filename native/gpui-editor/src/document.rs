@@ -2300,7 +2300,13 @@ impl Document {
         }
         if !seen.is_empty() && node.kind == "path" {
             let (px, py) = node.to_local(x, y);
-            if !crate::boolean::point_in_polygons((px, py), &node_polygons(node)) { return false; }
+            let polygons = node_polygons(node);
+            let inside = if node.extra.get("fillRule").and_then(Value::as_str) == Some("evenodd") {
+                crate::boolean::point_in_polygons((px, py), &polygons)
+            } else {
+                crate::boolean::point_in_polygons_nonzero((px, py), &polygons)
+            };
+            if !inside { return false; }
         }
         if !seen.insert(node.id.clone()) { return false; }
         // Each mask can share ancestors with the clipped layer. Only clipTo
@@ -2764,6 +2770,8 @@ fn node_polygons(node: &Node) -> Vec<Vec<Point>> {
             let polygons = flatten_pen_points(node, points);
             if !polygons.is_empty() { return polygons; }
         }
+        // A path with no usable geometry paints nothing; its box is not a fill.
+        return Vec::new();
     }
     if node.kind == "ellipse" {
         let (center_x, center_y) = (node.x + node.width / 2.0, node.y + node.height / 2.0);
