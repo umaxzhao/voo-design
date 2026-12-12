@@ -231,7 +231,7 @@ const NAMED_RADIUS =
  * because it is relative to the parent and the gate cannot know the parent.
  * The unit is captured so the message can quote the token as written.
  */
-const ARBITRARY_TYPE = /\btext-\[(\d+(?:\.\d+)?)(px|rem)\]/g;
+const ARBITRARY_TYPE = /\btext-\[((?:\d*\.)?\d+)(px|rem)\]/g;
 
 /** Named font sizes, e.g. text-sm. */
 const NAMED_TYPE = /\btext-(xs|sm|base|lg|xl|[2-9]xl)\b/g;

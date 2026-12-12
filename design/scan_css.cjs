@@ -100,7 +100,7 @@ function inConditionPrelude(css, index) {
  * only px let the same off-scale size pass by spelling it in rem.
  */
 function fontSizeToken(token) {
-  const m = /^(\d+(?:\.\d+)?)(px|rem)$/i.exec(token);
+  const m = /^((?:\d*\.)?\d+)(px|rem)$/i.exec(token);
   if (!m) return null;
   const unit = m[2].toLowerCase();
   return { token, px: parseFloat(m[1]) * (unit === "rem" ? 16 : 1) };

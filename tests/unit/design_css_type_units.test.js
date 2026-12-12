@@ -19,6 +19,16 @@ describe("the CSS gate measures the type scale in rem as well as px", () => {
     expect(findings[0].message).toContain("0.875rem");
   });
 
+  it.each(["font-size: .875rem", "font: .875rem/1.4 sans-serif"])(
+    "checks fractional sizes without a leading zero in %s",
+    (declaration) => {
+      const findings = typeFindings(`.a { ${declaration}; }`);
+      expect(findings).toHaveLength(1);
+      expect(findings[0].message).toContain(".875rem");
+      expect(typeFindings(`.a { ${declaration.replace(".875", ".75")}; }`)).toEqual([]);
+    },
+  );
+
   it("reads rem on the 16px root and accepts every on-scale step", () => {
     expect(typeFindings(".a { font-size: 0.5625rem; }")).toEqual([]); // 9px
     expect(typeFindings(".a { font-size: 0.625rem; }")).toEqual([]); // 10px

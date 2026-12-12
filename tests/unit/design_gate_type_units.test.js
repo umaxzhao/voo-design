@@ -27,6 +27,13 @@ describe("the design gate measures the type scale in rem as well as px", () => {
     expect(findings[0].message).toContain("0.875rem");
   });
 
+  it("checks fractional sizes without a leading zero", async () => {
+    const findings = await typeFindings("text-[.875rem]");
+    expect(findings).toHaveLength(1);
+    expect(findings[0].message).toContain("text-[.875rem]");
+    expect(await typeFindings("text-[.75rem]")).toEqual([]);
+  });
+
   it("reads rem on the 16px root and accepts every on-scale step", async () => {
     for (const value of [
       "0.5625rem", // 9px
