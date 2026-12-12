@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { openAgentModelSettings } from "./model-settings.js";
 import PropTypes from "prop-types";
 import { Check } from "lucide-react";
+import { isVooTrialModel } from "../onboarding/account_defaults.js";
 import { ProviderLogo } from "../provider_icons.jsx";
 import { useI18n } from "../../use_i18n.js";
 import { getModelDisplayParts } from "./model_catalog.js";
@@ -23,6 +24,8 @@ export default function AgentModelMenu({
   const { t } = useI18n();
   const menuRef = useRef(null);
   const [maxHeight, setMaxHeight] = useState(420);
+  const matchTrialAlias = isVooTrialModel(currentModel) &&
+    !groups.some(group => group.models.some(model => model.id === currentModel));
 
   useMenuMeasureEffect(() => {
     const menu = menuRef.current;
@@ -126,7 +129,7 @@ export default function AgentModelMenu({
             <span className="truncate">{group.name}</span>
           </div>
           {group.models.map((model) => {
-            const selected = currentModel === model.id;
+            const selected = currentModel === model.id || (matchTrialAlias && isVooTrialModel(model.id));
             const parts = getModelDisplayParts(model.id, groups);
             const fitText = model.localFit
               ? localModelFitText(model.localFit, {

@@ -38,6 +38,26 @@ describe("the model picker for a signed-out visitor", () => {
     expect(html).not.toContain('data-testid="agent-model-menu-signin"');
   });
 
+  it("checks the cloud trial for a guest with a stored bare trial id", () => {
+    const html = render({ signedIn: false, currentModel: "voo-trial" });
+    expect(html).toContain('aria-checked="true"');
+  });
+
+  it("checks only the exact match when both trial ids are listed", () => {
+    const html = render({
+      signedIn: false,
+      currentModel: "voo-trial",
+      groups: [{ ...groups[0], models: [...groups[0].models, { id: "voo-trial", label: "Trial" }] }],
+    });
+    expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
+    expect(html).toContain('aria-checked="true" data-testid="model-option-voo-trial"');
+  });
+
+  it("does not check the cloud trial for another provider's trial id", () => {
+    const html = render({ signedIn: false, currentModel: "custom::voo-trial" });
+    expect(html).toContain('aria-checked="false"');
+  });
+
   it("still lists the free trial model for a guest", () => {
     const html = render({ signedIn: false });
     expect(html).toContain('data-testid="model-option-credits::voo-trial"');
