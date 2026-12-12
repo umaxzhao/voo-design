@@ -107,6 +107,23 @@ it("returns focus to the trigger after selecting a different Bot", () => {
   expect(onSelect).toHaveBeenCalledWith("designer");
   expect(onClose).toHaveBeenCalledTimes(1);
   expect(focus).toHaveBeenCalledTimes(1);
+  expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+});
+
+it("returns focus without scrolling the panel on Escape", () => {
+  const onClose = vi.fn();
+  const focus = vi.fn();
+  const menu = DesignBotMenu({
+    activeBotId: "general", onSelect: vi.fn(), onClose,
+    triggerRef: { current: { focus } }, t: (key) => key,
+  });
+  const event = { key: "Escape", preventDefault: vi.fn(), stopPropagation: vi.fn() };
+  menu.props.onKeyDown(event);
+
+  expect(event.preventDefault).toHaveBeenCalledTimes(1);
+  expect(event.stopPropagation).toHaveBeenCalledTimes(1);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(focus).toHaveBeenCalledWith({ preventScroll: true });
 });
 
 it.each([false, true])("closes the Bot menu and lets native Tab continue from the trigger (shiftKey=%s)", (shiftKey) => {

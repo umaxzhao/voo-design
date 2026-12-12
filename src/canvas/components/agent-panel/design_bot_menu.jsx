@@ -4,7 +4,7 @@ import { Check, Pin } from "lucide-react";
 import { getDesignBotRole, getDesignBots } from "../../../shared/agent_persona.js";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
 import { useDockDesignBots } from "./use_active_design_bot.js";
-import { closeMenuOnTab } from "../editor_menu_navigation.js";
+import { closeMenuOnEscape, closeMenuOnTab } from "../editor_menu_navigation.js";
 import EditorTooltip from "../editor_tooltip.jsx";
 
 function focusMenuItem(item) {
@@ -47,13 +47,7 @@ export default function DesignBotMenu({
 
   const onKeyDown = (event) => {
     if (closeMenuOnTab(event, { onClose, returnFocusTo: triggerRef?.current })) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-      triggerRef?.current?.focus();
-      return;
-    }
+    if (closeMenuOnEscape(event, { onClose, returnFocusTo: triggerRef?.current })) return;
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     event.stopPropagation();
@@ -108,7 +102,7 @@ export default function DesignBotMenu({
                 onClick={() => {
                   onSelect(bot.id);
                   onClose();
-                  triggerRef?.current?.focus();
+                  triggerRef?.current?.focus({ preventScroll: true });
                 }}
                 className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-left"
               >
