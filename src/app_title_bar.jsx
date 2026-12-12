@@ -337,10 +337,12 @@ export default function AppTitleBar() {
 
       {/* Settings Modal Drawer */}
       <LazyModule
-        load={loadSettingsDrawer}
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        initialTab={settingsTab}
+        loader={loadSettingsDrawer}
+        componentProps={{
+          open: settingsOpen,
+          onClose: () => setSettingsOpen(false),
+          initialTab: settingsTab,
+        }}
       />
     </>
   );

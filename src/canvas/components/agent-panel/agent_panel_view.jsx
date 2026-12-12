@@ -797,7 +797,6 @@ AgentPanelView.propTypes = {
   signedIn: PropTypes.bool,
   creditsBalance: PropTypes.number,
   errorCode: PropTypes.string,
-  shownModelId: PropTypes.string,
   staleNotice: PropTypes.object,
   onDismissStaleNotice: PropTypes.func,
   onSubmit: PropTypes.func.isRequired,

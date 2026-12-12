@@ -166,20 +166,22 @@ describe("top toolbar Select menu", () => {
     ]);
   });
 
-  it("lists Select, Distort, Perspective and Puppet, in that order", () => {
-    const { tree } = renderSelectMenu({ open: true });
+  it("lists Select, Crop, Distort, Perspective and Puppet, in that order", () => {
+    const { tree } = renderSelectMenu({ open: true, imageEditing: true });
     const menu = findAll(tree, (node) => node.props?.role === "menu");
     expect(menu).toHaveLength(1);
 
     const items = findAll(tree, (node) => node.props?.role === "menuitem");
     expect(items.map((item) => item.props["data-testid"])).toEqual([
       "editor-select-menu-select",
+      "editor-select-menu-crop",
       "editor-select-menu-distort",
       "editor-select-menu-perspective",
       "editor-select-menu-puppet",
     ]);
     expect(items.map((item) => textOf(item.props.children))).toEqual([
       "editor.tool.select",
+      "editor.tool.crop",
       "editor.tool.distort",
       "editor.tool.perspective",
       "editor.tool.puppetWarp",
