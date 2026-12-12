@@ -9,6 +9,14 @@ import {
   selectionContextKey,
 } from "./selection_context.js";
 
+// A remounted editor can have the same page, canvas and node IDs. Keep
+// provenance off the serializable chip and out of the prompt/history.
+const selectionEditors = new WeakMap();
+export function matchesSelectionEditor(context, editor) {
+  const source = selectionEditors.get(context);
+  return !source || source.deref() === editor;
+}
+
 function currentSelection() {
   const {
     activeDocumentId: documentId,
@@ -17,13 +25,11 @@ function currentSelection() {
   } = useDesignStore.getState();
   const scope = { documentId, pageId };
   const engine = globalThis.window?.__vooEditors?.[pageId];
-  return {
-    scopeKey: JSON.stringify([documentId, pageId, welcomeOpen]),
-    context:
-      !welcomeOpen && isEditorEngineReady(engine)
-        ? readSelectionContext(engine, scope)
-        : null,
-  };
+  const context = !welcomeOpen && isEditorEngineReady(engine)
+    ? readSelectionContext(engine, scope)
+    : null;
+  if (context) selectionEditors.set(context, new WeakRef(engine));
+  return { scopeKey: JSON.stringify([documentId, pageId, welcomeOpen]), context, engine };
 }
 
 /** Follow selection events; explicit attachments last until the target changes. */
@@ -47,7 +53,7 @@ export function useSelectionContext() {
       }
       if (!source.current.manual)
         setContext((previous) =>
-          JSON.stringify(previous) === JSON.stringify(next.context)
+          matchesSelectionEditor(previous, next.engine) && JSON.stringify(previous) === JSON.stringify(next.context)
             ? previous
             : next.context,
         );

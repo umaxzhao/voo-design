@@ -1,5 +1,5 @@
 import PropTypes from "prop-types";
-import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconClose } from "../icons.jsx";
 import { useI18n } from "../use_i18n.js";

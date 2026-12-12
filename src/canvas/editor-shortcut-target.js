@@ -168,8 +168,8 @@ function layersTreeOwnsKey(event, engine) {
   return false;
 }
 
-/** Navigation keys an ARIA tablist consumes while a tab has focus. */
-const TABLIST_NAV_KEYS = new Set([
+/** Navigation keys an ARIA composite (tablist, radiogroup) consumes. */
+const COMPOSITE_NAV_KEYS = new Set([
   "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End",
 ]);
 
@@ -200,15 +200,15 @@ export function shortcutTargetContext(event, context) {
   // Escape with a multi-selection) run in the tree only; the canvas stages
   // would otherwise act on the same keydown first.
   if (layersTreeOwnsKey(event, engine)) return null;
-  // A focused ARIA tab owns its plain navigation keys (arrows wrap, Home/End
-  // jump); without this the drawing stage nudged the artwork for the same
-  // keydown and one press both switched the tab and moved the selection.
+  // A focused ARIA tab or radio owns its plain navigation keys (arrows wrap,
+  // Home/End jump); without this the drawing stage nudged the artwork for the
+  // same keydown and one press both moved the control and the selection.
   // Modified chords keep their editor meaning, matching the tree split.
   if (
-    TABLIST_NAV_KEYS.has(event.key) &&
+    COMPOSITE_NAV_KEYS.has(event.key) &&
     !event.metaKey &&
     !event.ctrlKey &&
-    event.target?.closest?.('[role="tablist"]')
+    event.target?.closest?.('[role="tablist"], [role="radiogroup"]')
   )
     return null;
 

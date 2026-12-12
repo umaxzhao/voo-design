@@ -1,10 +1,12 @@
 import PropTypes from "prop-types";
+import { Switch } from "./ui/switch.jsx";
 
-export { Switch } from "./ui/switch.jsx";
+export { Switch };
 
 /**
- * Compact toggle switch with label, preserving backward compatibility.
- * Canonical styling adheres to Design.md flat visual hierarchy.
+ * Compact toggle switch with an inline label, for the agent panel and
+ * inspector rows. Always renders the shared Switch so every toggle in the
+ * app has the same size, colours, focus ring and disabled behaviour.
  */
 export default function Toggle({
   checked,
@@ -22,17 +24,11 @@ export default function Toggle({
         disabled ? "cursor-not-allowed opacity-40" : ""
       }`}
     >
-      <input
-        type="checkbox"
+      <Switch
         checked={checked}
+        onChange={onChange}
+        label={label}
         disabled={disabled}
-        aria-label={label}
-        onChange={(event) => onChange(event.target.checked)}
-        className="peer sr-only"
-      />
-      <span
-        aria-hidden="true"
-        className="relative h-4 w-7 shrink-0 rounded-full bg-white/40 transition-colors peer-checked:bg-white/80 after:absolute after:left-0.5 after:top-0.5 after:h-3 after:w-3 after:rounded-full after:bg-neutral-900 after:transition-transform peer-checked:after:translate-x-3"
       />
       <span className="text-neutral-300">{label}</span>
     </label>

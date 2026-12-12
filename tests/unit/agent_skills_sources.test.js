@@ -6,8 +6,10 @@ import {
   DESIGN_SKILL_PRESETS,
   EXTERNAL_SKILL_PACKAGES,
   announcementText,
+  beginSkillRemoval,
   classifyAgentSkills,
   clearExternalPackForSkill,
+  createSkillWriteQueue,
   exportSkillFileName,
   fetchSkillPackJson,
   filterSkillsList,
@@ -35,6 +37,7 @@ import {
   persistSkillSetting,
   prepareSkillPreview,
   reconcileExternalSkillPacks,
+  recordFailedWrite,
   removeConfirmKeyAction,
   removeConfirmLabel,
   pushSearchHistory,
@@ -48,6 +51,7 @@ import {
   shouldSubmitOnEnter,
   SKILL_SOURCE_COLORS,
   sliceSkillsForRender,
+  undoSkillRemoval,
   uninstallSkill,
   updateSkill,
   validateSkillFields,
@@ -60,6 +64,7 @@ import {
   saveExternalSkillPackVersion,
   setExternalSkillPackStatus,
   setExternalSkillPackVersion,
+  settleFailedWrite,
   SKILL_FILE_VERSION,
   skillErrorMessage,
   skillMatchesQuery,
@@ -539,6 +544,107 @@ describe("filterSkillsList", () => {
     expect(filterSkillsList({ query: "hand", customSkills }).visibleCustomSkills).toHaveLength(1);
     expect(filterSkillsList({ query: "zzz", customSkills }).empty).toBe(true);
   });
+
+  it("keeps the empty query on the fast path without folding any row", () => {
+    // A field with a counting toString observes every fold: matching and
+    // ranking stringify the fields they read. The empty query matches every
+    // row and keeps the input order, so it must read none of them.
+    let reads = 0;
+    const field = (text) => ({ toString() { reads += 1; return text; } });
+    const presets = [{ id: "p1", name: field("Preset"), descriptionKey: "preset" }];
+    const customSkills = [{ id: "c1", name: field("Mine"), description: field("hand drawn") }];
+    const packs = [{ id: "k1", name: field("Pack"), descriptionKey: "pack" }];
+    const result = filterSkillsList({ query: "  ", presets, customSkills, packs, translate: (key) => field(key) });
+    expect(reads).toBe(0);
+    expect(result.visiblePresets).toEqual(presets);
+    expect(result.visibleCustomSkills).toEqual(customSkills);
+    expect(result.visiblePacks).toEqual(packs);
+    expect(result.empty).toBe(false);
+  });
+});
+
+describe("skill removal undo", () => {
+  const skills = [
+    { id: "a", name: "A" },
+    { id: "b", name: "B" },
+    { id: "c", name: "C" },
+  ];
+  const pack = EXTERNAL_SKILL_PACKAGES[0];
+
+  it("stashes only the pack entry the removal actually clears", () => {
+    const packs = { [pack.id]: { status: "pending", requestedAt: 7, version: "1.0.0" } };
+    const plain = beginSkillRemoval(skills, "b", packs);
+    expect(plain.externalPacks).toBe(packs);
+    expect(plain.undo).toMatchObject({ index: 1, skill: { id: "b" }, pack: null });
+
+    const removal = beginSkillRemoval([{ id: pack.id, name: pack.name }], pack.id, packs);
+    expect(removal.externalPacks[pack.id]).toMatchObject({ status: "installable", version: "1.0.0" });
+    expect(removal.undo.pack).toEqual({ id: pack.id, before: packs[pack.id], after: removal.externalPacks[pack.id] });
+  });
+
+  it("restores the skill at its old position and the cleared pack entry", () => {
+    const packs = { [pack.id]: { status: "pending", requestedAt: 7, version: "1.0.0" } };
+    const removal = beginSkillRemoval([{ id: pack.id, name: pack.name }], pack.id, packs);
+    const restored = undoSkillRemoval(removal.skills, removal.undo, removal.externalPacks);
+
+    expect(restored.skills.map((skill) => skill.id)).toEqual([pack.id]);
+    expect(restored.externalPacks[pack.id]).toMatchObject({ status: "pending", requestedAt: 7, version: "1.0.0" });
+  });
+
+  it("keeps a pack update made after the removal", () => {
+    const packs = { [pack.id]: { status: "pending", requestedAt: 7, version: "1.0.0" } };
+    const removal = beginSkillRemoval([{ id: pack.id, name: pack.name }], pack.id, packs);
+    const updated = setExternalSkillPackVersion(removal.externalPacks, pack.id, "2.0.0");
+    const restored = undoSkillRemoval(removal.skills, removal.undo, updated);
+
+    expect(restored.externalPacks).toBeUndefined();
+    expect(restored.skills.map((skill) => skill.id)).toEqual([pack.id]);
+  });
+
+  it("does not duplicate or overwrite a skill reinstalled under the same id", () => {
+    const { skills: remaining, undo } = beginSkillRemoval(skills, "b", {});
+    const reinstalled = [
+      { id: "a", name: "A" },
+      { id: "b", name: "B v2", content: "new" },
+      { id: "c", name: "C" },
+    ];
+    const restored = undoSkillRemoval(reinstalled, undo, {});
+
+    expect(restored.skills).toBe(reinstalled);
+  });
+
+  it("is a no-op for an unknown id or a spent undo", () => {
+    expect(beginSkillRemoval(skills, "missing", {}).undo).toBeNull();
+    expect(undoSkillRemoval(skills, null).skills).toBe(skills);
+  });
+});
+
+describe("skill write queue", () => {
+  const pack = EXTERNAL_SKILL_PACKAGES[0];
+
+  it("keeps the newest write per key and lets keys settle independently", () => {
+    const queue = createSkillWriteQueue();
+    const firstSkills = queue.begin("agent.skills");
+    const firstPacks = queue.begin("agent.externalSkillPacks");
+    const secondSkills = queue.begin("agent.skills");
+
+    expect(queue.isLatest("agent.skills", firstSkills)).toBe(false);
+    expect(queue.isLatest("agent.skills", secondSkills)).toBe(true);
+    expect(queue.isLatest("agent.externalSkillPacks", firstPacks)).toBe(true);
+    expect(queue.isLatest("agent.externalSkillPacks", secondSkills)).toBe(false);
+  });
+
+  it("keeps one key's failure when another key succeeds", () => {
+    let failed = recordFailedWrite({}, "agent.skills", [{ id: "a" }]);
+    failed = recordFailedWrite(failed, "agent.externalSkillPacks", { [pack.id]: { status: "pending" } });
+    expect(Object.keys(failed)).toEqual(["agent.skills", "agent.externalSkillPacks"]);
+
+    failed = settleFailedWrite(failed, "agent.skills", true);
+    expect(Object.keys(failed)).toEqual(["agent.externalSkillPacks"]);
+
+    failed = settleFailedWrite(failed, "agent.externalSkillPacks", false);
+    expect(Object.keys(failed)).toEqual(["agent.externalSkillPacks"]);
+  });
 });
 
 describe("removeConfirmKeyAction", () => {
@@ -811,6 +917,23 @@ describe("skills list performance", () => {
     console.log(`filterSkillsList: ${perOp.toFixed(3)} ms/op for 1000 skills`);
     expect(result.visibleCustomSkills).toHaveLength(1000);
     expect(perOp).toBeLessThan(10);
+
+    // Each row's fields are folded once per keystroke and the query's words
+    // once per keystroke, so a keystroke reads a name once. Folding per
+    // comparison in the sort (and the name again for the score) made this 2998
+    // reads before the fix. This is checked before the wall-clock budget: it is
+    // load-independent.
+    let nameReads = 0;
+    const counted = huge.map((skill) => ({
+      ...skill,
+      get name() {
+        nameReads += 1;
+        return skill.name;
+      },
+    }));
+    filterSkillsList({ query: "hand layout", customSkills: counted });
+    console.log(`name reads per keystroke: ${nameReads}`);
+    expect(nameReads).toBeLessThanOrEqual(1500);
 
     // Rapid typing: a 10-keystroke burst is one filter per prefix, far below a
     // debounce threshold, so no debounce is warranted.
@@ -1346,6 +1469,54 @@ describe("exportSkillFileName", () => {
     ];
     expect(exportSkillFileName({ id: "x", name: "Same" }, list)).toBe("same-3.md");
   });
+
+  it("distinguishes skills without IDs by reference when their export names collide", () => {
+    const list = [{ name: "Swiss Grid" }, { name: "swiss-grid!" }];
+    expect(exportSkillFileName(list[0], list)).toBe("swiss-grid-1.md");
+    expect(exportSkillFileName(list[1], list)).toBe("swiss-grid-2.md");
+    expect(exportSkillFileName({ name: "Swiss Grid" }, list)).toBe("swiss-grid-3.md");
+    expect(exportSkillFileName(list[1], [list[0]])).toBe("swiss-grid-2.md");
+  });
+
+  it("reserves the only matching row's file when exporting a skill outside the list", () => {
+    const list = [{ id: "a", name: "Swiss Grid" }];
+    expect(exportSkillFileName(list[0], list)).toBe("swiss-grid.md");
+    expect(exportSkillFileName({ id: "b", name: "swiss-grid!" }, list)).toBe("swiss-grid-2.md");
+  });
+
+  it("keeps an unlisted skill from reusing a numbered export already assigned to the list", () => {
+    const list = [
+      { id: "a", name: "Same" },
+      { id: "b", name: "Same" },
+      { id: "c", name: "same-1" },
+    ];
+    expect(exportSkillFileName(list[1], list)).toBe("same-3.md");
+    expect(exportSkillFileName({ id: "x", name: "Same 3" }, list)).toBe("same-3-1.md");
+    expect(exportSkillFileName({ id: "y", name: "Same 4" }, list)).toBe("same-4.md");
+  });
+
+  it("never hands out a name another skill already exports to", () => {
+    // "Same" twice disambiguates to same-1 / same-2, but a third skill whose
+    // own name sanitises to "same-1" would overwrite the first export. The
+    // synthetic numbered names yield to a real base name.
+    const skills = [
+      { id: "a", name: "Same" },
+      { id: "b", name: "Same" },
+      { id: "c", name: "same-1" },
+    ];
+    const files = skills.map((skill) => exportSkillFileName(skill, skills));
+    expect(files).toEqual(["same-2.md", "same-3.md", "same-1.md"]);
+    expect(new Set(files).size).toBe(files.length);
+    // Two collision families still never cross: each numbers past the other.
+    const mixed = [
+      { id: "d", name: "Swiss Grid" },
+      { id: "e", name: "swiss-grid" },
+      { id: "f", name: "swiss grid 1" },
+      { id: "g", name: "swiss grid 2" },
+    ];
+    const mixedFiles = mixed.map((skill) => exportSkillFileName(skill, mixed));
+    expect(new Set(mixedFiles).size).toBe(mixedFiles.length);
+  });
 });
 
 describe("normalizeStoredSkills", () => {
@@ -1734,6 +1905,7 @@ describe("skills documentation", () => {
     const requirements = [
       ["Search history / recent searches", ["resolveSearchHistory", "pushSearchHistory", "MAX_SEARCH_HISTORY"]],
       ["External pack update", ["setExternalSkillPackVersion", "packUpdateInfo", "packRefreshNotice"]],
+      ["Undo after removal", ["beginSkillRemoval", "undoSkillRemoval", "UNDO_REMOVE_MS"]],
     ];
     for (const [title, symbols] of requirements) {
       const line = doc.split("\n").find((entry) => entry.includes(`**${title}**`));

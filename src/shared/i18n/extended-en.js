@@ -741,6 +741,7 @@ export default {
   "editor.shortcut.requiresColorTool": "Requires a colour tool",
   "editor.shortcut.fillFamily": "Then choose Gradient in the Fill menu",
   "editor.shortcut.toolModeContext": "Only in a tool with sub-modes; otherwise ⌘1/⌘2 zoom",
+  "editor.shortcut.bracketBrush": "In Brush, Eraser or Healing, [ and ] resize the brush",
   "editor.shortcut.paste": "Paste layer",
   "editor.shortcut.pasteInPlace": "Paste in place",
   "editor.shortcut.placeImage": "Place image",

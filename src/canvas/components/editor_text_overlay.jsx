@@ -59,19 +59,18 @@ export default function EditorTextOverlay({
   commitRef.current = onCommit;
   const committedRef = useRef(false);
   /** IME composition owns the value until compositionend; updates wait. */
-  const composingRef = useRef(false);
-  const compositionStartValueRef = useRef("");
-  const compositionCancelledRef = useRef(false);
+  const compositionRef = useRef(null);
   const lastNotifiedRef = useRef(node.text ?? "");
   const notifyUpdate = (text) => {
-    if (!node.id || !onUpdate || lastNotifiedRef.current === text) return;
+    if (committedRef.current || !node.id || !onUpdate || lastNotifiedRef.current === text) return;
     lastNotifiedRef.current = text;
     onUpdate(text);
   };
   const finishEdit = () => {
     if (committedRef.current) return;
     committedRef.current = true;
-    commitRef.current(valueRef.current);
+    const pending = compositionRef.current;
+    commitRef.current(pending?.cancelled ? pending.value : valueRef.current);
   };
   const unmountGuardRef = useRef(null);
   if (!unmountGuardRef.current) {
@@ -89,6 +88,18 @@ export default function EditorTextOverlay({
     else element.setSelectionRange(caret, caret);
     element.scrollTop = 0;
     element.scrollLeft = 0;
+
+    // Some composing keys also produce a separate, cancelable textarea edit.
+    // Leave keydown and insertCompositionText to the IME so it can resolve
+    // the candidate, suppressing only the extra newline or literal space.
+    const guardCandidateInput = (event) => {
+      if (!compositionRef.current || !event.cancelable) return;
+      if (event.inputType === "insertLineBreak" || (event.inputType === "insertText" && event.data === " ")) {
+        event.preventDefault();
+      }
+    };
+    element.addEventListener("beforeinput", guardCandidateInput);
+    return () => element.removeEventListener("beforeinput", guardCandidateInput);
   }, []);
 
   // Mobile browsers shrink only the visual viewport when the on-screen
@@ -185,37 +196,40 @@ export default function EditorTextOverlay({
           setValue(nextVal);
           // Pinyin candidates are not committed text: mirror the live value
           // into the textarea but do not resize or repaint the canvas node.
-          if (!composingRef.current) notifyUpdate(nextVal);
+          if (!compositionRef.current) notifyUpdate(nextVal);
         }}
-        onCompositionStart={() => {
-          composingRef.current = true;
-          compositionCancelledRef.current = false;
-          compositionStartValueRef.current = valueRef.current;
+        onCompositionStart={({ currentTarget: field }) => {
+          compositionRef.current = {
+            cancelled: false,
+            value: field.value, start: field.selectionStart, end: field.selectionEnd,
+            direction: field.selectionDirection,
+          };
         }}
         onCompositionEnd={(event) => {
-          composingRef.current = false;
-          const cancelled = compositionCancelledRef.current;
-          compositionCancelledRef.current = false;
-          const nextVal = cancelled
-            ? compositionStartValueRef.current
-            : event.currentTarget.value;
-          setValue(nextVal);
-          if (!cancelled) notifyUpdate(nextVal);
+          const before = compositionRef.current;
+          compositionRef.current = null;
+          if (before?.cancelled) {
+            // Restoring only the controlled value moves the caret to the end.
+            // Restore the DOM range too, before the next composition starts.
+            const field = event.currentTarget;
+            field.value = before.value;
+            field.setSelectionRange(before.start, before.end, before.direction);
+            valueRef.current = before.value;
+            setValue(before.value);
+            return;
+          }
+          valueRef.current = event.currentTarget.value;
+          setValue(event.currentTarget.value);
+          notifyUpdate(event.currentTarget.value);
         }}
         onBlur={finishEdit}
         onKeyDown={(event) => {
           // Escape while composing cancels the IME; remember it so a late
           // compositionend cannot commit the abandoned pinyin.
-          if (event.key === "Escape" && composingRef.current) {
-            compositionCancelledRef.current = true;
-            event.stopPropagation();
-            return;
-          }
-          // An IME composition owns every key while composing — Escape picks a
-          // candidate (macOS) and Windows fires keystrokes with keyCode 229.
-          // Guard like the rest of the codebase (ime_textarea.jsx) so a
-          // composition like selecting a candidate never commits and closes.
-          if (event.nativeEvent.isComposing || event.keyCode === 229) {
+          const composition = compositionRef.current;
+          if (composition && event.key === "Escape") composition.cancelled = true;
+          // Some IMEs omit the key flags, others send 229 before compositionstart.
+          if (composition || event.nativeEvent.isComposing || event.keyCode === 229) {
             event.stopPropagation();
             return;
           }

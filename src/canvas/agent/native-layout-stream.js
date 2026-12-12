@@ -108,7 +108,9 @@ export async function streamNativeLayout(content, { editor, targetId, store, sig
     }
     await current.streamer.snapshot(snapshot);
     if (final) closeSession(current);
-    return { status: final ? "committed" : "streaming", final: Boolean(final), length: content.length, preview: false, nodeCount: current.streamer.previous.size };
+    const layerIds = [...current.streamer.previous.values()].map(entry => entry.id);
+    if (!current.targetFrameId) layerIds.push(current.streamer.frameId);
+    return { status: final ? "committed" : "streaming", final: Boolean(final), length: content.length, preview: false, nodeCount: current.streamer.previous.size, layerIds };
   } catch (error) {
     current.controller.abort();
     if (!current.clearing) closeSession(current);
