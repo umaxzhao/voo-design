@@ -3,6 +3,10 @@
 import PropTypes from "prop-types";
 import { useI18n } from "../../use_i18n.js";
 import { sectionRowClass } from "./property_section.jsx";
+import { handleRadioGroupKeyDown } from "../ui/radio_group.js";
+
+const TONAL_RANGES = ["shadows", "midtones", "highlights"];
+const SPONGE_MODES = [true, false];
 
 export default function BrushRetouchControls({
   isDodgeBurn = false,
@@ -31,8 +35,16 @@ export default function BrushRetouchControls({
             className="grid grid-cols-3 gap-1"
             role="radiogroup"
             aria-label={t("editor.brushTonalRange")}
+            onKeyDown={(event) =>
+              handleRadioGroupKeyDown(
+                event,
+                TONAL_RANGES,
+                brushTonalRange,
+                onBrushTonalRange,
+              )
+            }
           >
-            {["shadows", "midtones", "highlights"].map((range) => {
+            {TONAL_RANGES.map((range) => {
               const active = brushTonalRange === range;
               return (
                 <button
@@ -40,6 +52,7 @@ export default function BrushRetouchControls({
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  tabIndex={active ? 0 : -1}
                   onClick={() => onBrushTonalRange?.(range)}
                   className={toggleClass(active)}
                 >
@@ -80,6 +93,14 @@ export default function BrushRetouchControls({
           className="grid grid-cols-2 gap-1"
           role="radiogroup"
           aria-label={t("editor.sponge.direction")}
+          onKeyDown={(event) =>
+            handleRadioGroupKeyDown(
+              event,
+              SPONGE_MODES,
+              brushSaturating,
+              onBrushSaturating,
+            )
+          }
         >
           {[
             { value: true, labelKey: "editor.sponge.saturate" },
@@ -92,6 +113,7 @@ export default function BrushRetouchControls({
                 type="button"
                 role="radio"
                 aria-checked={active}
+                tabIndex={active ? 0 : -1}
                 onClick={() => onBrushSaturating(value)}
                 className={toggleClass(active)}
               >
