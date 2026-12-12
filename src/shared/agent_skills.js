@@ -482,6 +482,38 @@ export async function persistSkillSetting(setSetting, key, value) {
   }
 }
 
+/**
+ * Per-key write tracking for the skills panel. The newest write for a key owns
+ * its UI state, so an older slow result cannot roll back a newer one, while a
+ * write on another key settles independently.
+ */
+export function createSkillWriteQueue() {
+  const sequences = new Map();
+  return {
+    begin(key) {
+      const sequence = (sequences.get(key) ?? 0) + 1;
+      sequences.set(key, sequence);
+      return sequence;
+    },
+    isLatest(key, sequence) {
+      return sequences.get(key) === sequence;
+    },
+  };
+}
+
+/** Adds one failed write while keeping the failures already pending for other keys. */
+export function recordFailedWrite(failed, key, entry) {
+  return { ...failed, [key]: entry };
+}
+
+/** Drops a settled write on success; a failure stays so it can be retried. */
+export function settleFailedWrite(failed, key, ok) {
+  if (!failed[key]) return failed;
+  const next = { ...failed };
+  if (ok) delete next[key];
+  return next;
+}
+
 /** Keeps a translated skill error key, otherwise falls back to the generic message. */
 export function skillErrorMessage(error) {
   const message = String(error?.message ?? "");
@@ -686,25 +718,52 @@ export const UNDO_REMOVE_MS = 6000;
 
 /**
  * Removes one skill and returns everything an undo needs: the entry, its
- * index and the external pack state it clears. An unknown id is a no-op.
+ * index and the one external pack entry the removal clears. The pack state is
+ * returned unchanged when the skill does not modify it, so a plain skill never
+ * writes the pack setting. An unknown id is a no-op.
  */
 export function beginSkillRemoval(skills, id, externalPacks) {
   const list = Array.isArray(skills) ? skills : [];
   const index = list.findIndex((skill) => skill?.id === id);
-  if (index === -1) return { skills: list, undo: null };
+  if (index === -1) return { skills: list, externalPacks, undo: null };
+  const skill = list[index];
+  const before = resolveExternalSkillPacks(externalPacks);
+  const cleared = clearExternalPackForSkill(externalPacks, skill);
+  const pack = matchExternalSkillPack(skill);
+  const changed = Boolean(pack) && JSON.stringify(before[pack.id]) !== JSON.stringify(cleared[pack.id]);
   return {
-    skills: list.filter((skill) => skill?.id !== id),
-    undo: { skill: list[index], index, externalPacks },
+    skills: list.filter((item) => item?.id !== id),
+    externalPacks: changed ? cleared : externalPacks,
+    undo: {
+      skill,
+      index,
+      pack: changed ? { id: pack.id, before: before[pack.id], after: cleared[pack.id] } : null,
+    },
   };
 }
 
-/** Puts the stashed skill back at its old index and restores the pack state. */
-export function undoSkillRemoval(skills, undo) {
+/**
+ * Puts the stashed skill back at its old index and restores only the pack
+ * entry the removal cleared, and only while it is still exactly what the
+ * removal wrote. A reinstall under the same id or any later pack update wins
+ * over the undo, so it never duplicates the skill or overwrites a newer state.
+ */
+export function undoSkillRemoval(skills, undo, externalPacks) {
   const list = Array.isArray(skills) ? skills : [];
   if (!undo?.skill) return { skills: list, externalPacks: undefined };
-  const next = list.slice();
-  next.splice(Math.min(Math.max(undo.index ?? next.length, 0), next.length), 0, undo.skill);
-  return { skills: next, externalPacks: undo.externalPacks };
+  let next = list;
+  const reinstalled = list.some((skill) => skill?.id === undo.skill.id);
+  if (!reinstalled) {
+    next = list.slice();
+    next.splice(Math.min(Math.max(undo.index ?? next.length, 0), next.length), 0, undo.skill);
+  }
+  if (!undo.pack || reinstalled) return { skills: next, externalPacks: undefined };
+  const packs = resolveExternalSkillPacks(externalPacks);
+  if (JSON.stringify(packs[undo.pack.id]) !== JSON.stringify(undo.pack.after)) {
+    return { skills: next, externalPacks: undefined };
+  }
+  packs[undo.pack.id] = undo.pack.before;
+  return { skills: next, externalPacks: packs };
 }
 
 /**
