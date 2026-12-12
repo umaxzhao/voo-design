@@ -6303,7 +6303,7 @@ fn box_gap(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> f32 {
 }
 
 fn node_box(node: &Node) -> (f32, f32, f32, f32) {
-    (node.x, node.y, node.width, node.height)
+    node.visual_box()
 }
 
 /// Alt-hover measurement: the selection box against the layer under the
@@ -6322,10 +6322,13 @@ fn hover_measure(document: &Document, selected: &[String], hovered: Option<&str>
 fn roots_box(document: &Document, roots: &HashSet<String>) -> Option<(f32, f32, f32, f32)> {
     let nodes: Vec<&Node> = document.nodes.iter().filter(|node| roots.contains(&node.id)).collect();
     if nodes.is_empty() { return None; }
-    let left = nodes.iter().map(|node| node.x).fold(f32::INFINITY, f32::min);
-    let top = nodes.iter().map(|node| node.y).fold(f32::INFINITY, f32::min);
-    let right = nodes.iter().map(|node| node.x + node.width).fold(f32::NEG_INFINITY, f32::max);
-    let bottom = nodes.iter().map(|node| node.y + node.height).fold(f32::NEG_INFINITY, f32::max);
+    // Measure what each root paints: a rotated layer covers more than its
+    // stored rect, so a gap to it would start at an edge nobody sees.
+    let boxes: Vec<(f32, f32, f32, f32)> = nodes.iter().map(|node| node.visual_box()).collect();
+    let left = boxes.iter().map(|b| b.0).fold(f32::INFINITY, f32::min);
+    let top = boxes.iter().map(|b| b.1).fold(f32::INFINITY, f32::min);
+    let right = boxes.iter().map(|b| b.0 + b.2).fold(f32::NEG_INFINITY, f32::max);
+    let bottom = boxes.iter().map(|b| b.1 + b.3).fold(f32::NEG_INFINITY, f32::max);
     Some((left, top, right - left, bottom - top))
 }
 
@@ -9208,6 +9211,23 @@ mod tests {
         // Hovering the selection itself measures nothing, and so does empty space.
         assert!(hover_measure(&document, &selection, Some(&selected)).is_empty());
         assert!(hover_measure(&document, &selection, None).is_empty());
+    }
+
+    #[test]
+    fn alt_hover_measures_the_box_a_rotated_layer_paints() {
+        let mut document = Document::new(400.0, 300.0);
+        let selected = document.add(Node::rect(10.0, 10.0, 100.0, 20.0));
+        document.set_rotation(&selected, 90.0).unwrap();
+        let hovered = document.add(Node::rect(100.0, 10.0, 50.0, 100.0));
+        let selection = vec![selected];
+
+        // A quarter turn keeps the centre (60, 20) and paints 20 wide by 100
+        // tall, so the gap starts at its right edge 70, not at the stored 110.
+        let measures = hover_measure(&document, &selection, Some(&hovered));
+        assert_eq!(measures.len(), 1, "{measures:?}");
+        let gap = measures[0];
+        assert!(gap.horizontal);
+        assert_eq!((gap.from, gap.to, gap.gap), (70.0, 100.0, 30.0));
     }
 
     #[test]
