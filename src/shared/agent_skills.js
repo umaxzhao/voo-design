@@ -508,13 +508,32 @@ export function exportSkillFileName(skill, skills = []) {
   // "Swiss Grid!" and "swiss-grid", share one file on most file systems.
   const safe = exportSkillBase(skill?.name);
   const list = Array.isArray(skills) ? skills : [];
+  const bases = list.map((item) => exportSkillBase(item?.name));
   const sameName = list.filter((item) => exportSkillBase(item?.name) === safe);
-  if (sameName.length > 1) {
-    const index = sameName.findIndex((item) => item?.id === skill?.id);
-    // A skill missing from the list takes the next free slot instead of "-0".
-    return `${safe}-${index < 0 ? sameName.length + 1 : index + 1}.md`;
+  // Another skill's own base is reserved: "Same" next to a skill called
+  // "same-1" must not export to same-1.md, even when it is the only "Same".
+  const reserved = new Set(bases.filter((base) => base !== safe));
+  const needsNumber = sameName.length > 1 || [...reserved].some((base) => base.startsWith(`${safe}-`));
+  if (!needsNumber) return `${safe}.md`;
+  // Number the group in list order, skipping every reserved or already used
+  // slot, so each call sees the same allocation and no two skills share a file.
+  const taken = new Set();
+  let next = 1;
+  const allocate = () => {
+    let candidate;
+    do {
+      candidate = `${safe}-${next}`;
+      next += 1;
+    } while (reserved.has(candidate) || taken.has(candidate));
+    taken.add(candidate);
+    return candidate;
+  };
+  for (const item of sameName) {
+    const candidate = allocate();
+    if (item?.id === skill?.id) return `${candidate}.md`;
   }
-  return `${safe}.md`;
+  // A skill missing from the list takes the next free slot instead of "-0".
+  return `${allocate()}.md`;
 }
 
 /**

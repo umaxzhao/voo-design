@@ -1378,6 +1378,29 @@ describe("exportSkillFileName", () => {
     ];
     expect(exportSkillFileName({ id: "x", name: "Same" }, list)).toBe("same-3.md");
   });
+
+  it("never hands out a name another skill already exports to", () => {
+    // "Same" twice disambiguates to same-1 / same-2, but a third skill whose
+    // own name sanitises to "same-1" would overwrite the first export. The
+    // synthetic numbered names yield to a real base name.
+    const skills = [
+      { id: "a", name: "Same" },
+      { id: "b", name: "Same" },
+      { id: "c", name: "same-1" },
+    ];
+    const files = skills.map((skill) => exportSkillFileName(skill, skills));
+    expect(files).toEqual(["same-2.md", "same-3.md", "same-1.md"]);
+    expect(new Set(files).size).toBe(files.length);
+    // Two collision families still never cross: each numbers past the other.
+    const mixed = [
+      { id: "d", name: "Swiss Grid" },
+      { id: "e", name: "swiss-grid" },
+      { id: "f", name: "swiss grid 1" },
+      { id: "g", name: "swiss grid 2" },
+    ];
+    const mixedFiles = mixed.map((skill) => exportSkillFileName(skill, mixed));
+    expect(new Set(mixedFiles).size).toBe(mixedFiles.length);
+  });
 });
 
 describe("normalizeStoredSkills", () => {

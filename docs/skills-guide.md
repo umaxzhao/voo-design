@@ -57,7 +57,9 @@ dictionary, this page is the long form.
 - After a successful import the new row is scrolled into view and highlighted.
 - **Export .md** (`agent.skills.export`) writes the skill back as a SKILL.md with the
   current `version:`. File names are sanitised and disambiguated when two skills share
-  a name; the export is confirmed next to the buttons (`agent.skills.exported`).
+  a name, and a numbered name never shadows another skill's own file name (`Same`
+  next to `same-1` exports as `same-2.md`); the export is confirmed next to the
+  buttons (`agent.skills.exported`).
 - Older files are migrated on import. A file with an unreadable or newer version is
   still imported, with a notice (`agent.skills.versionUnknown` / `versionFuture`);
   a file that cannot be migrated is rejected (`agent.skills.migrateFailed`).
