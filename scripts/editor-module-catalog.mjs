@@ -51,6 +51,7 @@ export const EDITOR_MODULES = [
     id: "documents",
     title: "Documents, persistence and history",
     paths: [
+      "tests/unit/document_serialization_wave2.test.js",
       "src/canvas/components/editor-mixed-layer-segments.js",
       "src/canvas/editor/psd_export.js", "src/canvas/store/psd-pixel-cache.js", "tests/unit/psd_to_voo.test.js", "tests/unit/psd_import_pixels.test.js",
       "tests/e2e/psd-source-roundtrip-checks.mjs", "src/canvas/editor/editor_export_api.js", "src/store/design_store.js",
@@ -81,6 +82,7 @@ export const EDITOR_MODULES = [
       "documents.serialization-purity", "documents.dirty-checkpoints", "documents.version-history-preference", "documents.external-image-history", "documents.export-filename",
       "documents.empty-canvas", "documents.import-placeholder", "documents.video-import", "documents.video-export", "documents.html-project-export",
       "documents.psd-high-depth-source", "documents.psd-page-frame-roundtrip", "documents.glb-mixed-instances",
+      "documents.embedded-component-roundtrip", "documents.model-preview-aspect",
     ],
     suites: [
       "editor-session", "version-history-setting", "image-assets-history", "image-file-clipboard", "image-generated-workflow", "nested-project-roundtrip", "pages_dnd",
@@ -212,6 +214,7 @@ export const EDITOR_MODULES = [
       "tests/unit/layer-hierarchy-stack.test.js", "tests/unit/container-command-boundaries.test.js",
       "tests/unit/layer_row_indent.test.jsx",
       "tests/unit/editor_layer_thumb.test.jsx",
+      "src/canvas/components/editor_layer_labels.js", "src/canvas/components/editor_layer_thumbnail.jsx", "src/canvas/components/editor_layer_thumb.jsx", "tests/unit/editor_page_markup.test.jsx",
       "src/canvas/components/editor_canvas_tree_model.js", "src/canvas/components/editor_canvas_tree_nav.js", "src/canvas/components/tab_roving.js", "tests/unit/editor_layer_tree_cache.test.js", "tests/unit/editor_layer_focus.test.js", "tests/unit/layers_tree_keyboard_home_end.test.js", "tests/unit/layers_tabs_keyboard.test.jsx", "tests/unit/layers_tree_key_ownership.test.js", "tests/unit/layers_search_ime.test.js", "tests/unit/layers_background_row_focus.test.js", "src/shared/settings.js",
       "tests/unit/editor_layers_width.test.js", "tests/unit/layer-order-contracts.test.js", "tests/e2e/layer-order-contract-checks.mjs", "tests/e2e/layer-canvas-hover.e2e.mjs", "tests/e2e/cross-document-paste.e2e.mjs",
       "tests/e2e/duplicate-frame-drag-checks.mjs", "tests/e2e/multiframe-drag-checks.mjs", "tests/unit/frame_fit_to_content.test.js",
@@ -400,6 +403,7 @@ export const EDITOR_MODULES = [
     id: "inspector",
     title: "Inspector, menus and shared UI",
     paths: [
+      "src/canvas/components/editor_canvas_instances.jsx", "src/canvas/components/editor_hooks/use_editor_component_context.js", "src/canvas/components/editor_layer_name.jsx",
       "src/canvas/components/editor_properties/prototype_runner.jsx", "src/canvas/components/editor_properties/prototype_section.jsx", "tests/unit/prototype_runner_preview.test.jsx",
       "tests/e2e/editor-layers-composition.e2e.mjs", "tests/unit/legacy-panel-effects.test.js",
       "src/canvas/components/panel_number_input.jsx", "src/canvas/components/use_scrub_drag.js", "tests/unit/scrub_opacity_bounds.test.js", "tests/unit/selection_mixed_values.test.js", "src/canvas/components/editor_properties/transform-field-patches.js", "tests/unit/transform_dimension_bounds.test.js", "tests/unit/layer_rename_ime.test.js", "src/canvas/components/vector_row.jsx", "src/canvas/components/scrub_field.jsx", "tests/e2e/inspector-control-cases.mjs", "tests/e2e/typography-inspector-cases.mjs", "tests/e2e/inspector-dropdown-surfaces.mjs",
@@ -437,6 +441,7 @@ export const EDITOR_MODULES = [
       "selection", "layers", "text", "images", "layout",
     ],
     features: [
+      "inspector.frame-preview-source", "inspector.component-labels",
       "inspector.frame-preview-components", "inspector.numeric-scrub", "inspector.parameter-sliders", "inspector.section-dividers", "inspector.control-hierarchy", "inspector.typography-clarity", "inspector.export-opt-in", "inspector.unified-fill",
       "inspector.impeccable-polish", "inspector.context-submenus", "inspector.field-commit", "inspector.menu-focus", "inspector.responsive",
       "inspector.locale-lifecycle", "inspector.mobile-targets", "inspector.comments-panel-slot", "inspector.global-overlay-stacking",

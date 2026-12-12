@@ -10,7 +10,8 @@ import { canvasFrameTitleStyle } from "./editor_panel_layout.js";
 import { FRAME_TITLE_HIT_AREA } from "./editor_page_title.jsx";
 import { TOOL } from "../editor/editor_constants.js";
 import { isSectionNode } from "../editor/frame-selection-unit.js";
-import { IconFrame, IconSection } from "../icons.jsx";
+import { IconDiamond, IconFrame, IconSection } from "../icons.jsx";
+import { componentTitle, isComponentSheet } from "./editor_layer_labels.js";
 
 export default function EditorPageFrameLabels({ page }) {
   const { doc, viewport, canvasFrameLabelRefs, selectedIds = [], t } = page;
@@ -32,7 +33,10 @@ export default function EditorPageFrameLabels({ page }) {
     const labelStyle = botAccent?.color
       ? { ...canvasFrameTitleStyle(frame, viewport), color: botAccent.color }
       : canvasFrameTitleStyle(frame, viewport);
-    const labelColorClass = isSelected && !botAccent?.color
+    const master = isComponentSheet(frame);
+    const labelColorClass = master
+      ? "text-[#e5b2ff]"
+      : isSelected && !botAccent?.color
       ? "text-[#a7ffd4]"
       : "text-neutral-400";
     return (
@@ -64,7 +68,9 @@ export default function EditorPageFrameLabels({ page }) {
         }}
         style={labelStyle}
       >
-        {isSection ? (
+        {master ? (
+          <IconDiamond size={12} fill="currentColor" className="shrink-0" aria-hidden="true" />
+        ) : isSection ? (
           <IconSection
             data-testid="editor-canvas-section-icon"
             size={12}
@@ -82,7 +88,7 @@ export default function EditorPageFrameLabels({ page }) {
           />
         )}
         <span className="min-w-0 truncate">
-          {frame.name || (isSection ? t("editor.tool.section") : t("editor.prototype.untitledFrame"))}
+          {(master ? componentTitle(frame.name) : frame.name) || (isSection ? t("editor.tool.section") : t("editor.prototype.untitledFrame"))}
         </span>
       </button>
     );

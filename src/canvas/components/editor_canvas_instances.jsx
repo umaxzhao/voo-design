@@ -24,7 +24,7 @@ export default function EditorCanvasInstances({
         (!nodeIds || nodeIds.includes(node.id)),
     )
     .map((node) => {
-      const sourceDoc = resolveCanvas(node.sourceCanvasId);
+      const sourceDoc = resolveCanvas(node.sourceCanvasId) ?? doc.components?.[node.sourceCanvasId];
       const fullscreen = node.instance?.layoutMode === "fill";
       const rect = docToScreenRect(
         fullscreen

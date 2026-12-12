@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { resolveModel3dInsertion } from "../../src/canvas/editor/model3d_insertion.js";
 import { mixedLayerSegments } from "../../src/canvas/components/editor-mixed-layer-segments.js";
+import { modelPreviewSize } from "../../src/canvas/editor/model3d-layer-runtime.js";
+
+it("keeps the GLB projection proportional when limiting render dimensions", () => {
+  for (const [width, height] of [[588, 468], [1200, 600], [200, 400], [64, 32]]) {
+    const size = modelPreviewSize({ width, height });
+    expect(Math.max(size.width, size.height)).toBeLessThanOrEqual(512);
+    expect(size.width / size.height).toBeCloseTo(width / height, 2);
+  }
+});
 
 it("paints GLB frames in the engine pass on either side of component instances", () => {
   expect(mixedLayerSegments([

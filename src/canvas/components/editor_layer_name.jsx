@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { componentTitle, isComponentSheet } from "./editor_layer_labels.js";
 import { describeNode } from "../editor/scene_model.js";
 import { handleLayerRenameKeyDown } from "./editor_layer_rename.js";
 import { layerPanelModelType } from "./editor_layers_contract.js";
@@ -72,9 +73,9 @@ export default function EditorLayerName({
       className={`flex min-w-0 flex-1 items-center gap-1.5 h-5 overflow-x-auto whitespace-nowrap text-left text-[11px] font-mono leading-5 no-scrollbar ${object.visible ? "text-neutral-200" : "text-neutral-500"}`}
     >
       <span
-        className="w-max min-w-full whitespace-nowrap"
+        className={`w-max min-w-full whitespace-nowrap ${object.kind === "canvasInstance" || isComponentSheet(object) ? "text-[#e5b2ff]" : ""}`}
       >
-        {describeNode(object, index, labels)}
+        {isComponentSheet(object) ? componentTitle(describeNode(object, index, labels)) : describeNode(object, index, labels)}
       </span>
     </button>}</>;
 }

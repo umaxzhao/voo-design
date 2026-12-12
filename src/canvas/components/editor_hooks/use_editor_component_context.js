@@ -14,10 +14,6 @@ export function useEditorComponentContext({
     const fromLive = enginesRef.current.get(sourceId)?.engine?.getDocument?.();
     if (fromLive) return fromLive;
     for (const entry of enginesRef.current.values()) {
-      const component = entry?.engine?.getDocument?.()?.components?.[sourceId];
-      if (component) return component;
-    }
-    for (const entry of enginesRef.current.values()) {
       const doc = entry?.engine?.getDocument?.();
       if (doc && (doc.canvasId === sourceId || doc.id === sourceId)) {
         return doc;
@@ -36,7 +32,15 @@ export function useEditorComponentContext({
         candidate.id === sourceId ||
         candidate.data?.editorDoc?.canvasId === sourceId,
     );
-    return source?.data?.editorDoc ?? null;
+    if (source?.data?.editorDoc) return source.data.editorDoc;
+    // Embedded copies are fallbacks for portable pages, never overrides of a live master.
+    const host = enginesRef.current.get(state.editingNodeId)?.engine?.getDocument?.();
+    if (host?.components?.[sourceId]) return host.components[sourceId];
+    for (const entry of enginesRef.current.values()) {
+      const component = entry?.engine?.getDocument?.()?.components?.[sourceId];
+      if (component) return component;
+    }
+    return null;
   }, [enginesRef, snapshotsRef]);
   const nestedInstance = selectedInstanceChild
     ? doc?.nodes.find(

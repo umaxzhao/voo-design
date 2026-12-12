@@ -19,7 +19,7 @@ import {
   IconTorusKnot,
   IconTriangle,
   IconVideo,
-  IconComponent,
+  IconDiamond,
 } from "../icons.jsx";
 import { NODE_KIND } from "../editor/scene_model.js";
 import { normalizeImageCrop } from "../editor/image_layer_crop.js";
@@ -418,7 +418,7 @@ export default function EditorLayerThumb({ object, getBitmap = null }) {
           data-media-placeholder
           className={`${tile} bg-neutral-800 text-[#E5B2FF]`}
         >
-          <IconComponent size={12} strokeWidth={1.5} />
+          <IconDiamond size={12} strokeWidth={1.5} fill="none" />
         </div>
       );
     case NODE_KIND.ADJUSTMENT:

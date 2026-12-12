@@ -9,6 +9,13 @@ const requestFrame =
 const cancelFrame =
   typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : clearTimeout;
 
+// Limit both axes together. Clamping width alone stretches wide models on paint.
+export function modelPreviewSize(node) {
+  const aspect = Math.max(0.25, Math.min(4, (node.width || 360) / Math.max(1, node.height || 360)));
+  const height = Math.min(512, 512 / aspect, Math.max(128, 128 / aspect, node.height || 360));
+  return { width: Math.round(height * aspect), height: Math.round(height) };
+}
+
 function renderSignature(node) {
   const m = node.model ?? {};
   const r = m.rotation ?? {};
@@ -65,11 +72,9 @@ export function createModel3dLayerRuntime(onChange, onError = () => {}) {
     if (entry.signature === sig && entry.canvas) return;
     entry.signature = sig;
     if (!entry.canvas) entry.canvas = document.createElement("canvas");
-    const aspect = Math.max(0.25, Math.min(4, (node.width || 360) / Math.max(1, node.height || 360)));
-    const targetH = Math.min(512, Math.max(128, Math.round(node.height || 360)));
-    const targetW = Math.min(512, Math.max(128, Math.round(targetH * aspect)));
-    entry.canvas.width = targetW;
-    entry.canvas.height = targetH;
+    const size = modelPreviewSize(node);
+    entry.canvas.width = size.width;
+    entry.canvas.height = size.height;
     renderGlbMeshToCanvas(entry.mesh, entry.canvas, {
       ...(node.model ?? {}),
       environmentSource: entry.environment ?? null,

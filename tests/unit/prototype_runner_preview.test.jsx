@@ -22,6 +22,18 @@ const engine = {
 };
 
 describe("frame preview", () => {
+  it("isolates a self-contained interactive page in a single viewport", () => {
+    const frame = { ...doc.nodes[0], width: 1440, height: 2496, previewHtml: "<main>Test content</main>" };
+    const html = renderToStaticMarkup(
+      <PrototypeRunner doc={{ ...doc, nodes: [frame] }} engine={engine}
+        startFrameId="frame" inline onClose={() => {}} />,
+    );
+    expect(html).toContain("Test content");
+    expect(html).toContain('sandbox="allow-scripts"');
+    expect(html).not.toContain("allow-same-origin");
+    expect(html).toContain("default-src");
+    expect(html).not.toContain("no-scrollbar");
+  });
   it("uses a scrollbar-free viewport for a long desktop page", () => {
     const frame = { ...doc.nodes[0], width: 1440, height: 2496 };
     const html = renderToStaticMarkup(

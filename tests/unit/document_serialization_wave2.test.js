@@ -10,6 +10,16 @@
  */
 
 import { describe, expect, it } from "vitest";
+
+it("retains embedded masters when the page is reopened without its other tabs", () => {
+  const master = createDocument(120, 40);
+  const page = createDocument(480, 320);
+  page.components = { [master.canvasId]: { ...master, name: "Wordmark" } };
+  page.nodes = [{ id: "logo", kind: "canvasInstance", sourceCanvasId: master.canvasId,
+    x: 0, y: 0, width: 120, height: 40, visible: true }];
+  const reopened = deserialiseDocument(JSON.parse(JSON.stringify(serialiseDocument(page))));
+  expect(reopened.components[reopened.nodes[0].sourceCanvasId].name).toBe("Wordmark");
+});
 import {
   createDocument,
 } from "../../src/canvas/editor/scene_doc_factory.js";

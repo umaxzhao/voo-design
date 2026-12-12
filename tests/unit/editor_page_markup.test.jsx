@@ -17,6 +17,21 @@ function pageCallbacks() {
 }
 
 describe("EditorPage markup contracts", () => {
+  it("shows one solid purple mark for a master, including legacy component sheets", () => {
+    for (const props of [{ name: "◇  Components" }, { name: "Components", isComponentSet: true }]) {
+      const html = renderToStaticMarkup(<EditorPageFrameLabels page={{
+        doc: { isCanvasRoot: true, nodes: [{ id: "master", isFrame: true, ...props,
+          x: 0, y: 0, width: 300, height: 200 }] },
+        viewport: { zoom: 1, panX: 0, panY: 0 },
+        canvasFrameLabelRefs: { current: new Map() }, t: key => key,
+      }} />);
+      expect(html).toContain('fill="currentColor"');
+      expect(html).toContain("text-[#e5b2ff]");
+      expect(html).not.toContain("◇");
+      expect(html).not.toContain("editor-canvas-frame-icon");
+    }
+  });
+
   it("renders a clickable canvas Frame label for top-level frames", () => {
     const selectExactly = vi.fn();
     const html = renderToStaticMarkup(

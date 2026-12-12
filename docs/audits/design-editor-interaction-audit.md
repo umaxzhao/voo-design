@@ -1,5 +1,11 @@
 # Design editor interaction audit
 
+### 2026-12-12 · Component labels and frame preview
+
+Windows Web, base 18ce7bad, tested blobs bda4b29c (runner), 9e6ea6e9 (frame labels), f4c104b8 (serialization). The isolated VYRA-Live single-page import resolved all 12 instances from 6 embedded masters. Checked the purple filled collection icon and the hollow instance markup. In preview, switched to Deep Current, scrolled to 1100 and exited with Escape. Evidence in local Studio-Board logs qa-live.log, qa-single.log and live-final.log (45 assertions by test case across 9 files). Regression inputs include a missing source page and a non-square GLB.
+
+Only frames carrying self-contained previewHtml run the sandboxed snapshot. Native edits do not regenerate it. Absent masters with no embedded copy, desktop clients and other browser engines remain unverified.
+
 ## Frame preview with component pages
 
 On `bd682ee8`, the HTML fallback lost the page resolver during PNG export and threw EXPORT_COMPONENT_SOURCE_MISSING. Both regression cases failed before the fix. The runner now forwards the resolver through both entry points and contains rendering errors locally. Failed thumbnails no longer prevent the first snapshot write.

@@ -1,6 +1,7 @@
 import { isGroupNode, isBooleanNode, describeNode } from "../editor/scene_model.js";
 import { OperationIcon } from "./editor_properties/combine_section.jsx";
-import { IconFrame, IconFolder, IconLayoutGrid } from "../icons.jsx";
+import { IconDiamond, IconFrame, IconFolder, IconLayoutGrid } from "../icons.jsx";
+import { isComponentSheet } from "./editor_layer_labels.js";
 import AutoLayoutModeIcon from "./editor_properties/auto_layout_mode_icon.jsx";
 import { normalizeAutoLayout } from "../editor/scene_auto_layout.js";
 import EditorLayerThumb, { MaskThumb } from "./editor_layer_thumb.jsx";
@@ -52,7 +53,7 @@ export default function EditorLayerThumbnail({
       {grouped ? <span
         className="flex h-5 w-7 items-center justify-center text-neutral-400"
       >
-        {isBoolean ? <OperationIcon
+        {isComponentSheet(object) ? <IconDiamond size={13} className="text-[#e5b2ff]" fill="currentColor" /> : isBoolean ? <OperationIcon
           operation={object.operation ?? "union"}
         /> : autoLayout ? <AutoLayoutModeIcon
           mode={autoLayout.direction}

@@ -106,15 +106,36 @@ function enterTransform(transition) {
   }
 }
 
-function FrameSurface({ preview, name, style, emptyLabel }) {
+// Only self-contained source in an explicitly opened preview gets script execution.
+// Keep it on an opaque origin with no editor storage, forms, popups or network APIs.
+function interactivePage(source) {
+  return `<!doctype html><meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'">
+    <style>html,body{scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
+    <script>addEventListener('keydown',e=>{if(e.key==='Escape')parent.postMessage('voo:preview-escape','*')})</script>
+    ${source}`;
+}
+
+function FrameSurface({ preview, name, style, emptyLabel, onExit }) {
+  const surface = useRef(null);
+  useEffect(() => {
+    if (!preview?.interactive || !onExit) return undefined;
+    const escape = (event) => {
+      if (event.source === surface.current?.contentWindow && event.data === "voo:preview-escape") onExit();
+    };
+    window.addEventListener("message", escape);
+    return () => window.removeEventListener("message", escape);
+  }, [preview, onExit]);
   if (preview?.html) {
     return (
       <iframe
+        ref={surface}
         title={name || ""}
         srcDoc={preview.html}
-        sandbox="allow-same-origin"
+        sandbox={preview.interactive ? "allow-scripts" : "allow-same-origin"}
+        referrerPolicy="no-referrer"
         allow="autoplay"
-        className="pointer-events-none h-full w-full border-0 bg-transparent"
+        className={`block h-full w-full border-0 bg-transparent ${preview.interactive ? "" : "pointer-events-none"}`}
         style={style}
       />
     );
@@ -138,6 +159,7 @@ function FrameSurface({ preview, name, style, emptyLabel }) {
 }
 
 FrameSurface.propTypes = {
+  onExit: PropTypes.func,
   preview: PropTypes.object,
   name: PropTypes.string,
   style: PropTypes.object,
@@ -240,6 +262,11 @@ export default function PrototypeRunner({ doc, engine, startFrameId, onClose, in
     const map = new Map();
     for (const id of [currentId, ...overlays.map((overlay) => overlay.frameId)]) {
       if (!id || map.has(id)) continue;
+      const source = id === currentId && doc.nodes.find(node => node.id === id)?.previewHtml;
+      if (typeof source === "string" && source.trim()) {
+        map.set(id, { html: interactivePage(source), interactive: true });
+        continue;
+      }
       const html = frameHtml(engine, doc, id, resolveCanvas);
       map.set(id, { html, image: html ? null : frameImage(engine, doc, id, resolveCanvas) });
     }
@@ -321,12 +348,13 @@ export default function PrototypeRunner({ doc, engine, startFrameId, onClose, in
   if (!frame) return null;
 
   // Preserve device-frame fitting. Desktop-width long pages scroll at reading size.
-  const scrollPage = frame.width >= 768 && frame.height > frame.width;
-  const scale = scrollPage
+  const interactive = previews.get(currentId)?.interactive;
+  const scrollPage = !interactive && frame.width >= 768 && frame.height > frame.width;
+  const scale = interactive ? 1 : scrollPage
     ? Math.min(1, viewport.width * 0.92 / frame.width)
     : frameDisplayScale(frame, viewport);
-  const displayWidth = Math.round(frame.width * scale);
-  const displayHeight = Math.round(frame.height * scale);
+  const displayWidth = interactive ? Math.min(frame.width, viewport.width) : Math.round(frame.width * scale);
+  const displayHeight = interactive ? Math.min(frame.height, Math.max(1, viewport.height - 80)) : Math.round(frame.height * scale);
   const duration = transition?.duration ?? 0;
   const pageStyle =
     transition && transition.transition !== "instant"
@@ -402,8 +430,8 @@ export default function PrototypeRunner({ doc, engine, startFrameId, onClose, in
             <div
               className="relative"
               style={{
-                width: frame.width,
-                height: frame.height,
+                width: interactive ? displayWidth : frame.width,
+                height: interactive ? displayHeight : frame.height,
                 transform: `scale(${scale})`,
                 transformOrigin: "top left",
               }}
@@ -411,6 +439,7 @@ export default function PrototypeRunner({ doc, engine, startFrameId, onClose, in
               <FrameSurface
                 key={`${currentId}-${transitionKey}`}
                 preview={previews.get(currentId)}
+                onExit={onClose}
                 name={frame.name}
                 style={pageStyle}
                 emptyLabel={t("editor.prototype.runner.empty")}

@@ -75,6 +75,10 @@ export function serializeDocumentFields(doc) {
     version: DOC_VERSION,
     ...(getActiveDesignSystem(doc) ? { designSystem: getActiveDesignSystem(doc) } : {}),
     ...canvasComposition.serializeCanvasFields(doc),
+    ...(doc.components && { components: Object.fromEntries(
+      Object.entries(doc.components).filter(([, source]) => Array.isArray(source?.nodes))
+        .map(([id, source]) => [id, { ...source, nodes: source.nodes.map(serializeSceneNode) }]),
+    ) }),
     ...(doc.timeline || doc.nodes.some((node) => node.animations?.length) ? { timeline: getMotionTimeline(doc) } : {}),
     ...designSystemFields(doc),
     width: doc.width,
@@ -241,6 +245,10 @@ export function deserialiseDocument(value) {
   const nextDocument = {
     version: DOC_VERSION,
     ...canvasComposition.deserializeCanvasFields(value),
+    ...(value.components && { components: Object.fromEntries(
+      Object.entries(value.components).filter(([, source]) => Array.isArray(source?.nodes))
+        .map(([id, source]) => [id, { ...source, ...deserialiseDocument({ ...source, components: undefined }) }]),
+    ) }),
     ...(value.timeline || readable.some((node) => node.animations?.length)
       ? { timeline: getMotionTimeline({ timeline: value.timeline, nodes: readable }) } : {}),
     ...designSystemFields(value),
