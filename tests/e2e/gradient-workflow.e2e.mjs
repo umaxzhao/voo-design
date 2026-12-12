@@ -134,14 +134,23 @@ await withEditorBrowser(async ({ page }) => {
   snapshot = await readFile(await download.path());
   assert.equal(snapshot.subarray(0, 2).toString(), "PK");
   const name = await page.evaluate(() => window.__vooStore.fileName);
-  await page.waitForFunction(async ({ name, fill }) => {
+  // Poll from Node: reading the workspace bytes is async, so a waitForFunction
+  // async predicate could complete a poll before its promise resolves true.
+  const readSavedShape = () => page.evaluate(async name => {
     const { workspaceStorage } = await import("/src/services/workspace_storage.js");
     const { decodeVooBinary } = await import("/src/canvas/store/voo_binary.js");
     const bytes = await workspaceStorage.readFileBytes(name);
-    if (!bytes) return false;
-    const shape = decodeVooBinary(bytes).document.nodes[0];
-    return shape?.fill === fill && shape.cornerRadius === 19 && shape.effects?.shadow?.enabled;
-  }, { name, fill: savedShape.fill }, { polling: 250 });
+    return bytes ? decodeVooBinary(bytes).document.nodes[0] : null;
+  }, name);
+  const matchesSavedShape = shape => shape?.fill === savedShape.fill &&
+    shape.cornerRadius === 19 && shape.effects?.shadow?.enabled;
+  let persisted = null;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    persisted = await readSavedShape();
+    if (matchesSavedShape(persisted)) break;
+    await page.waitForTimeout(250);
+  }
+  assert.ok(matchesSavedShape(persisted), `workspace bytes for ${name} did not match the saved shape`);
   console.log("Workspace bytes decoded", name);
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator(".welcome-dashboard").waitFor();
