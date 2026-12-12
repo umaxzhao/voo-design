@@ -94,6 +94,42 @@ export async function runDesignSelfTest() {
         findings.some((f) => f.text.includes("cannot be judged")),
     },
     {
+      // The shorthand sets the same property as the longhand, so an
+      // off-scale size must not pass by being written shorter.
+      name: "Catches an off-scale size in the font shorthand",
+      code: ".bad { font: 13px/1.4 sans-serif; }",
+      css: true,
+      assert: (findings) =>
+        findings.some((f) => f.label === "type" && f.text.includes("13px")),
+    },
+    {
+      // The type scale is written in px, but 1rem is 16px on the default
+      // root: an off-scale size written in rem is the same size.
+      name: "Catches an off-scale size written in rem",
+      code: ".bad { font-size: 0.875rem; }",
+      css: true,
+      assert: (findings) =>
+        findings.some((f) => f.label === "type" && f.text.includes("0.875rem")),
+    },
+    {
+      // Same notation hole in the class rule: `text-[0.875rem]` is the same
+      // 14px size as `text-[14px]`, and only the px spelling was parsed.
+      name: "Catches an off-scale text size written in rem",
+      code: 'export function Bad() { return <div className="text-[0.875rem]" />; }',
+      css: false,
+      assert: (findings) =>
+        findings.some((f) => f.label === "type" && f.text.includes("0.875rem")),
+    },
+    {
+      // The radius ladder is written in px, but 1rem is 16px on the default
+      // root: an off-ladder corner written in rem is the same corner.
+      name: "Catches an off-ladder radius written in rem",
+      code: ".bad { border-radius: 1.25rem; }",
+      css: true,
+      assert: (findings) =>
+        findings.some((f) => f.label === "radius" && f.text.includes("1.25rem")),
+    },
+    {
       name: "Permits a neutral colour written as hsl()",
       code: ".good { color: hsl(0 0% 9%); }",
       css: true,
