@@ -2262,6 +2262,15 @@ impl Document {
     fn covers_at(&self, node: &Node, x: f32, y: f32, seen: &mut HashSet<String>) -> bool {
         if !node.visible || node.opacity <= 0.0 { return false; }
         if !node.contains(x, y) { return false; }
+        // Only recursive clipTo bases need shape coverage. Direct picks keep
+        // the editor's usual bounding-box selection for ellipses.
+        if !seen.is_empty() && node.kind == "ellipse" {
+            if node.width <= 0.0 || node.height <= 0.0 { return false; }
+            let (px, py) = node.to_local(x, y);
+            let dx = 2.0 * (px - node.x) / node.width - 1.0;
+            let dy = 2.0 * (py - node.y) / node.height - 1.0;
+            if dx * dx + dy * dy > 1.0 { return false; }
+        }
         if !seen.insert(node.id.clone()) { return false; }
         // Each mask can share ancestors with the clipped layer. Only clipTo
         // visits carry over between calls.
@@ -4483,6 +4492,23 @@ mod tests {
         // Locked layers are skipped, exactly like hit_test.
         document.set_locked(&top, true).unwrap();
         assert_eq!(document.hit_stack(30.0, 30.0), vec![middle, bottom]);
+    }
+
+    #[test]
+    fn hit_testing_skips_transparent_corners_of_a_rotated_ellipse_mask() {
+        let mut document = Document::new(100.0, 100.0);
+        let background = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        let mut mask = Node::ellipse(10.0, 30.0, 80.0, 40.0);
+        mask.extra.insert("isMask".into(), Value::Bool(true));
+        mask.extra.insert("rotation".into(), Value::from(90.0));
+        let base = document.add(mask);
+        let clipped = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        document.set_clip_to(&clipped, Some(&base)).unwrap();
+
+        // After rotation the vertical radius is 40 and the horizontal radius is 20.
+        assert_eq!(document.hit_test(50.0, 15.0).map(|node| &node.id), Some(&clipped));
+        assert_eq!(document.hit_test(35.0, 15.0).map(|node| &node.id), Some(&background));
+        assert_eq!(document.hit_stack(35.0, 15.0), vec![background]);
     }
 
     #[test]
