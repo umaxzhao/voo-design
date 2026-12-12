@@ -2,6 +2,7 @@
 // canvas_tools_build_layout.js and reads BUILD_LAYOUT_SCHEMA at load time, which is
 // undefined if the import cycle starts from build_layout instead.
 import { AGENT_DEFAULTS, READ_ONLY_TOOL_NAMES } from "./canvas_tools.js";
+import { beforeCreation, createTurnGuard, verifySceneWrite, writeKeys } from './turn_verification.js';
 import { readDocumentRevision } from "./document_revision.js";
 import { runHtmlPipeline, shouldUseHtmlPipeline, stripInjectedSelectionContext } from './html_pipeline/pipeline.js';
 import {
@@ -236,7 +237,7 @@ export async function runAgentTurn({
   maxSteps = AGENT_DEFAULTS.maxSteps, styleNote = "", personaPrompt = "", styleId = null, sceneKind = null,
   designSystem = null, streamStep = streamChatTurn, htmlPipeline = true, onProgress,
   chooseDirection, onVariant, variantCount = 1, frame, visualReferences = [],
-  editor: targetEditor = null,
+  editor: targetEditor = null, targetContext = null,
 }) {
   // Requests for real account data or irreversible external actions are
   // answered with a refusal before any model call: a plausible-looking
@@ -252,12 +253,14 @@ export async function runAgentTurn({
   let qualityOff = globalThis.__VOO_DESIGN_QUALITY_OFF__ === true;
   try { qualityOff ||= globalThis.localStorage?.getItem("voo.designQuality") === "off"; } catch {}
   const editor = targetEditor ?? activeEditor();
+  const guard = createTurnGuard(editor, targetContext);
+  guard.assertCurrent();
   const initialDoc = editor?.getDocument?.() ?? editor?.getDoc?.() ?? null;
   const prejudgment = prejudgeDesignBrief(userText, initialDoc);
   // One signal per turn: CLI transports key their session on it and the HTML
   // pipeline aborts through it, so it must exist before the pipeline branch.
   const turnSignal = signal ?? new AbortController().signal;
-  if (!qualityOff && shouldUseHtmlPipeline({ editor, userText, enabled: htmlPipeline })) {
+  if (!guard.scoped && !qualityOff && shouldUseHtmlPipeline({ editor, userText, enabled: htmlPipeline })) {
     const doc = initialDoc;
     const cleanUserText = stripInjectedSelectionContext(userText);
     const posMatch = cleanUserText.match(/x\s*[:=]\s*(-?\d+)\s*[,，\s]+y\s*[:=]\s*(-?\d+)/i);
@@ -405,7 +408,10 @@ export async function runAgentTurn({
   ];
   let mutated = false, writesSinceCapture = 0, verificationNudged = false;
   let retryNudged = false, failurePending = false, canvasCreated = false;
+  const completed = new Map();
+  const writeErrors = new Map();
   let creationNudged = false, lintReport = null, lintNudged = false;
+  let selectionEdited = false;
   const creationTools = new Set([
     "build_layout", "create_frame", "create_shape", "create_path", "place_image", "place_model3d",
     "generate_image", "generate_image_web", "generate_vector", "vectorize_image", "upscale_image",
@@ -414,7 +420,7 @@ export async function runAgentTurn({
   // Only creation briefs require new content; inspection and token-only tasks remain valid.
   // Without a creation tool in the toolset the requirement cannot be met, so do not enforce it.
   const needsCanvasContent = tools.some(tool => creationTools.has(tool?.function?.name))
-    && /(?:create|draft|design|build|make).{0,60}(?:poster|layout|screen|landing page|dashboard)|(?:草拟|设计|生成|绘制|制作).{0,30}(?:海报|版式|页面|界面)/i.test(userText);
+    && /(?:create|draft|design|build|make).{0,60}(?:poster|layout|screen|landing page|dashboard)|(?:草拟|设计|生成|绘制|制作).{0,30}(?:海报|版式|页面|界面)/i.test(stripInjectedSelectionContext(userText));
   const canCapture = tools.some(tool => tool.function?.name === "capture_canvas");
   // Nested text completion for generate_vector. CLI transports drive their own
   // agent loop and cannot be nested, so only API models expose this helper.
@@ -512,11 +518,16 @@ export async function runAgentTurn({
       }
       const { text, toolCalls } = stepResult;
       turnSignal.throwIfAborted();
+      guard.assertCurrent();
       if (toolCalls.length === 0) {
-        if (needsCanvasContent && !canvasCreated) {
+        if (writeErrors.size && retryNudged) throw writeErrors.values().next().value;
+        if (needsCanvasContent && !canvasCreated && !selectionEdited && !writeErrors.size) {
           if (creationNudged) throw Object.assign(new Error(AGENT_ERROR.NO_CANVAS_CONTENT), { code: AGENT_ERROR.NO_CANVAS_CONTENT });
           creationNudged = true;
-          messages.push({ role: "assistant", content: text || null }, { role: "user", content: "The brief requires visible canvas content. Only setup has been completed. Now create the poster/layout using create_frame and create_shape (or other available canvas creation tools), then capture_canvas to verify. Do not stop at plans or variables." });
+          const content = guard.scoped
+            ? 'No edit to the selected layers has been verified. Apply the requested changes to the target IDs and inspect the result.'
+            : 'The brief requires visible canvas content. Only setup has been completed. Now create the poster/layout using create_frame and create_shape (or other available canvas creation tools), then capture_canvas to verify. Do not stop at plans or variables.';
+          messages.push({ role: 'assistant', content: text || null }, { role: 'user', content });
           continue;
         }
         if (failurePending && !retryNudged) {
@@ -583,21 +594,38 @@ export async function runAgentTurn({
         if (turnSignal.aborted) {
           throw new DOMException("Aborted", "AbortError");
         }
-        if (!READ_ONLY_TOOL_NAMES.has(call.name)) mutated = true;
+        guard.assertCurrent();
+        const writing = !READ_ONLY_TOOL_NAMES.has(call.name);
         let args = {};
         try {
           args = call.arguments ? JSON.parse(call.arguments) : {};
         } catch {
           args = { raw: call.arguments };
         }
+        const replayKey = writing && call.id ? JSON.stringify([call.id, call.name, args]) : null;
+        if (completed.has(replayKey)) {
+          messages.push(completed.get(replayKey));
+          continue;
+        }
         onToolEvent?.({ id: call.id, name: call.name, arguments: args, status: "in_progress" });
-        const verifiesWrite = WRITE_RECEIPT_RE.test(call.name);
+        const verifiesWrite = WRITE_RECEIPT_RE.test(call.name) || call.name === 'set_constraints';
+        const previousIds = beforeCreation(editor, call.name);
         const beforeDoc = verifiesWrite ? documentFingerprint(editor) : null;
         const toolStartedAt = Date.now();
         try {
-          const result = await abortable(() => executeTool(call.name, args, toolContext), turnSignal);
+          if (writing) {
+            guard.checkTargets(call.name, args);
+            mutated = true;
+          }
+          const result = await abortable(() => {
+            guard.assertCurrent();
+            return executeTool(call.name, args, toolContext);
+          }, turnSignal);
           turnSignal.throwIfAborted();
-          if (result?.isError || result?.error) throw new Error(JSON.stringify(result));
+          if (writing || call.name === 'select_layers') guard.acceptSelection(call.name);
+          guard.assertCurrent();
+          if (result?.ok === false || result?.isError || result?.error) throw new Error(result.reason || JSON.stringify(result));
+          if (verifiesWrite) verifySceneWrite(editor, call.name, args, result, previousIds);
           const afterDoc = verifiesWrite ? documentFingerprint(editor) : null;
           const outcome = classifyToolOutcome({ isWrite: verifiesWrite, before: beforeDoc, after: afterDoc, result });
           let resultChars = 0;
@@ -608,7 +636,12 @@ export async function runAgentTurn({
             const doc = editor.getDocument?.() ?? editor.getDoc?.();
             if (doc && !getActiveDesignSystem(doc)) setActiveDesignSystem(editor, activeDesignSystem);
           }
-          failurePending = false;
+          if (verifiesWrite) {
+            for (const key of writeKeys(call.name, args)) writeErrors.delete(key);
+            writeErrors.delete('invalidTarget');
+          }
+          failurePending = writeErrors.size > 0;
+          if (guard.scoped && /^(mutate_|batch_mutate_layers|set_constraints)/.test(call.name)) selectionEdited = true;
           if (creationTools.has(call.name)) canvasCreated = true;
           if (call.name === "capture_canvas") writesSinceCapture = 0;
           else if (!READ_ONLY_TOOL_NAMES.has(call.name)) { writesSinceCapture += 1; }
@@ -639,7 +672,9 @@ export async function runAgentTurn({
           const content = isLocalModel
             ? compactToolResultForLocalContext(call.name, rawContent, 9000)
             : rawContent;
-          messages.push({ role: "tool", tool_call_id: call.id, content });
+          const receipt = { role: "tool", tool_call_id: call.id, content };
+          messages.push(receipt);
+          if (replayKey) completed.set(replayKey, receipt);
           if (hasImage) {
             followUp.push(modelSupportsVision ? {
               role: "user",
@@ -651,13 +686,22 @@ export async function runAgentTurn({
           }
           onToolEvent?.({ id: call.id, name: call.name, arguments: args, status: "completed", result });
         } catch (error) {
-          if (turnSignal.aborted) {
+          if (turnSignal.aborted || error?.name === 'AbortError') {
             onToolEvent?.({ id: call.id, name: call.name, arguments: args, status: "cancelled" });
             throw error;
           }
           failurePending = true;
           const code = error?.code ?? error?.message ?? "toolFailed";
-          messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: code }) });
+          if (verifiesWrite && Array.isArray(initialDoc?.nodes)) {
+            const keys = writeKeys(call.name, args);
+            if (!keys.length || code === 'outsideSelectedTargets' || code === 'agentNodeNotFound') {
+              writeErrors.set('invalidTarget', error);
+            } else {
+              for (const key of keys) writeErrors.set(key, error);
+            }
+          }
+          const detail = code === 'toolNoEffect' ? error.message : undefined;
+          messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: code, detail }) });
           onToolEvent?.({ id: call.id, name: call.name, arguments: args, status: "failed", error: code });
         }
       }
@@ -691,7 +735,7 @@ export async function runAgentTurn({
     wasCancelled = e instanceof DOMException && e.name === "AbortError" || (turnSignal?.aborted === true);
     throw e;
   } finally {
-    if (mutated && editor) {
+    if (mutated && editor && guard.sameCanvas()) {
       try {
         normalizeAgentFrameNesting(editor, preExistingIds);
       } catch {
@@ -705,7 +749,7 @@ export async function runAgentTurn({
     endBatch?.();
     const after = documentFingerprint(editor);
     const changed = before !== null && after !== null && before !== after;
-    if (editor && typeof editor.commit === "function" && (mutated || changed)) {
+    if (editor && guard.sameCanvas() && typeof editor.commit === "function" && (mutated || changed)) {
       let message = "AI: Agent turn";
       if (wasCancelled) message = "AI: Agent turn (cancelled)";
       else if (error) message = "AI: Agent turn (failed)";

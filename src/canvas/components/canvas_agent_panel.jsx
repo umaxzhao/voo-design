@@ -450,6 +450,7 @@ export default function CanvasAgentPanel({ onClose }) {
         const reply = await runAgentTurn({
           signal: controller.signal, ...provider,
           editor: liveEditor,
+          targetContext: generationIntent ? null : targetContext,
           maxSteps: Number(getSetting(AGENT_SETTING.MAX_STEPS)) || AGENT_DEFAULTS.maxSteps,
           styleNote: getSetting(AGENT_SETTING.STYLE_NOTE) ?? AGENT_DEFAULTS.styleNote,
           personaPrompt: formatDesignBotPrompt(activeBot, locale, t),
