@@ -52,10 +52,10 @@ export default function EditorLayersHeader({
         type="button"
         role="tab"
         aria-selected={panelTab === tab.key}
+        tabIndex={panelTab === tab.key ? 0 : -1}
         aria-label={tab.label}
         title={tab.label}
         data-testid={`editor-layers-tab-${tab.key}`}
-        tabIndex={panelTab === tab.key ? 0 : -1}
         onClick={() => setPanelTab(tab.key)}
         className={`relative z-10 flex h-7 min-w-0 flex-1 basis-0 items-center justify-center overflow-hidden rounded-lg px-1 text-[10px] font-mono transition-colors ${panelTab === tab.key ? "text-white" : "text-neutral-400 hover:text-neutral-200"}`}
       >
