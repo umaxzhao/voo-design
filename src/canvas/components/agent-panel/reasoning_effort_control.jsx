@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { BrainCircuit, Check, ChevronDown } from "lucide-react";
+import {
+  closeMenuOnEscape,
+  closeMenuOnTab,
+  moveEditorMenuFocus,
+} from "../editor_menu_navigation.js";
 
 /** Compact model-specific reasoning selector for the Agent composer. */
 export default function ReasoningEffortControl({
@@ -13,21 +18,36 @@ export default function ReasoningEffortControl({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
   const rootRef = useRef(null);
+  const triggerRef = useRef(null);
+  const menuRef = useRef(null);
   useEffect(() => {
     if (!open || !efforts?.length) return undefined;
+    menuRef.current
+      ?.querySelector('[role^="menuitem"]:not(:disabled)')
+      ?.focus({ preventScroll: true });
     const closeOnOutside = (event) => {
       if (!rootRef.current?.contains(event.target)) setOpen(false);
     };
-    const closeOnEscape = (event) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      setOpen(false);
+    const close = () => setOpen(false);
+    const onKeyDown = (event) => {
+      if (moveEditorMenuFocus(event, menuRef.current)) return;
+      if (
+        closeMenuOnEscape(event, {
+          onClose: close,
+          returnFocusTo: triggerRef.current,
+        })
+      )
+        return;
+      closeMenuOnTab(event, {
+        onClose: close,
+        returnFocusTo: triggerRef.current,
+      });
     };
     document.addEventListener("pointerdown", closeOnOutside);
-    document.addEventListener("keydown", closeOnEscape);
+    document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("pointerdown", closeOnOutside);
-      document.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener("keydown", onKeyDown);
     };
   }, [efforts?.length, open]);
 
@@ -39,6 +59,7 @@ export default function ReasoningEffortControl({
     try {
       await onChange(effort);
       setOpen(false);
+      triggerRef.current?.focus({ preventScroll: true });
     } catch {
       setError(true);
     } finally {
@@ -52,6 +73,7 @@ export default function ReasoningEffortControl({
   return (
     <div className="relative shrink-0" ref={rootRef}>
       <button
+        ref={triggerRef}
         type="button"
         aria-label={t("agent.reasoning.label")}
         aria-haspopup="menu"
@@ -66,6 +88,7 @@ export default function ReasoningEffortControl({
       </button>
       {open && (
         <div
+          ref={menuRef}
           role="menu"
           aria-label={t("agent.reasoning.label")}
           className="absolute bottom-full right-0 z-30 mb-2 min-w-40 rounded-xl bg-[#171717] p-1.5 shadow-panel"
