@@ -35,6 +35,31 @@ function vectorPaintOrder(nodes) {
   return order;
 }
 
+/**
+ * The nodes an index query returned, in paint order, or null when the index
+ * entries cannot prove it. Each entry carries the slot it was inserted with;
+ * comparing the node at that slot catches a stale slot after an edit, in which
+ * case the caller keeps the exact full-scan path.
+ */
+function orderedNodesFromHits(hits, nodes) {
+  hits.sort((a, b) => a.slot - b.slot);
+  const ordered = new Array(hits.length);
+  for (let i = 0; i < hits.length; i += 1) {
+    const { slot, node } = hits[i];
+    if (!Number.isInteger(slot) || nodes[slot] !== node) return null;
+    ordered[i] = node;
+  }
+  return ordered;
+}
+
+/** Whether the viewport contains the JS index's whole bounds (all items hit). */
+function indexCovers(spatialIndex, rect) {
+  const box = spatialIndex?.data;
+  return !!box && Number.isFinite(box.minX) && Number.isFinite(box.minY) &&
+    rect.minX <= box.minX && rect.minY <= box.minY &&
+    rect.maxX >= box.maxX && rect.maxY >= box.maxY;
+}
+
 export function supportsSkiaVectorCulling(doc) {
   return Boolean(doc?.nodes && vectorPaintOrder(doc.nodes) && !requiresCanvas2dMediaFallback(doc));
 }
@@ -268,17 +293,38 @@ export function documentsToScene(docs, {
     });
   }
   const nativeIndex = spatialIndex?.drawList && spatialIndex.nodes === only?.nodes;
+  const matchesNodes = !nativeIndex && spatialIndexMatchesNodes(spatialIndex, only?.nodes);
   if (only?.nodes && !isPlainRectList(only.nodes) && visibleRect &&
-      (nativeIndex || spatialIndexMatchesNodes(spatialIndex, only.nodes))) {
+      (nativeIndex || matchesNodes)) {
     const layout = (layouts instanceof Map ? layouts.get(only.id || only.canvasId) : layouts?.[only.id || only.canvasId]) ?? only.layout ?? only.bounds;
-    const order = (!layout?.x && !layout?.y) ? vectorPaintOrder(only.nodes) : null;
-    if (order) {
-      const hits = spatialIndex.search(visibleRect);
-      // A sparse viewport sorts only its hits. With all nodes in view the
-      // original array already gives us the correct paint order.
-      const vectorSlots = hits.length === only.nodes.length ? null : hits.map(({ id }) => order.get(String(id)));
-      if (vectorSlots && !nativeIndex) vectorSlots.sort((a, b) => a - b);
-      return documentToScene(only, { resolveImageUrl, visibleRect, vectorSlots, hiddenNodeId, cameraMoving, zoom });
+    if (!layout?.x && !layout?.y) {
+      const order = vectorPaintOrder(only.nodes);
+      // The whole index in view needs no query: the node array is already in
+      // paint order. Only a partial viewport pays for search + sorting hits.
+      const allVisible = matchesNodes && indexCovers(spatialIndex, visibleRect);
+      if (order) {
+        const hits = allVisible ? null : spatialIndex.search(visibleRect);
+        const vectorSlots = hits && hits.length !== only.nodes.length
+          ? hits.map(({ id }) => order.get(String(id)))
+          : null;
+        if (vectorSlots && !nativeIndex) vectorSlots.sort((a, b) => a - b);
+        return documentToScene(only, { resolveImageUrl, visibleRect, vectorSlots, hiddenNodeId, cameraMoving, zoom });
+      }
+      if (matchesNodes && !allVisible) {
+        const hits = spatialIndex.search(visibleRect);
+        if (hits.length === only.nodes.length) {
+          return documentToScene(only, { resolveImageUrl, visibleRect, hiddenNodeId, cameraMoving, zoom });
+        }
+        // Every hit's slot is checked against the node it names, so a stale
+        // slot after an edit cannot reorder paint.
+        const nodes = orderedNodesFromHits(hits, only.nodes);
+        if (nodes) {
+          // Rebuild just the visible nodes in paint order and let the general
+          // path apply its filters, index numbering and frame parenting. The
+          // result is exactly the filtered document the old full scan made.
+          return documentToScene({ ...only, nodes }, { resolveImageUrl, visibleRect, hiddenNodeId, cameraMoving, zoom });
+        }
+      }
     }
   }
   const elements = [];

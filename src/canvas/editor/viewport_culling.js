@@ -208,10 +208,13 @@ function buildCullableIds(nodes) {
   return ids;
 }
 
-function indexItem(node) {
+function indexItem(node, slot) {
   const box = nodeVisualAABB(node);
   return {
     id: node.id,
+    // Paint position in the document's node array. A viewport query can then
+    // restore painter order from its hits instead of scanning every node.
+    slot,
     minX: box.x,
     minY: box.y,
     maxX: box.x + box.width,
@@ -235,7 +238,7 @@ export function spatialIndexMatchesNodes(index, nodes) {
 export function buildSpatialIndex(nodes) {
   const index = new SpatialIndex();
   const list = nodes ?? [];
-  index.load(list.map(indexItem));
+  index.load(list.map((node, slot) => indexItem(node, slot)));
   const entries = new Map();
   for (const item of index.all()) entries.set(item.id, { node: item.node, item });
   trackNodes(list, false);
@@ -274,26 +277,38 @@ export function syncSpatialIndex(index, nodes) {
   let delta;
   if (journal) {
     if (journal.length > budget) return buildSpatialIndex(list);
+    // The journal records the paint index with each structural change, so a
+    // drag does not read the whole node list again. Merged batches can make a
+    // recorded index stale; scene ordering validates the slot against
+    // nodes[slot] and falls back to document order when it no longer matches.
     delta = { changed: [], removedIds: [] };
     for (const op of journal) {
       if (op.remove) delta.removedIds.push(String(op.id));
-      else delta.changed.push(op.node);
+      else delta.changed.push({ node: op.node, slot: Number.isInteger(op.z) ? op.z : undefined });
+    }
+    if (delta.changed.some(({ slot }) => !Number.isInteger(slot))) {
+      const positions = new Map();
+      for (let i = 0; i < list.length; i += 1) positions.set(String(list[i].id), i);
+      for (const change of delta.changed) {
+        if (!Number.isInteger(change.slot)) change.slot = positions.get(String(change.node.id));
+      }
     }
   } else {
     delta = diffIndexEntries(entries, list, budget);
     if (!delta || delta.changed.length + delta.removedIds.length > budget) return buildSpatialIndex(list);
   }
   const { changed, removedIds } = delta;
+  if (changed.some(({ slot }) => !Number.isInteger(slot))) return buildSpatialIndex(list);
   for (const id of removedIds) {
     const previous = entries.get(id);
     if (previous) index.remove(previous.item);
     entries.delete(id);
   }
-  for (const node of changed) {
+  for (const { node, slot } of changed) {
     const id = String(node.id);
     const previous = entries.get(id);
     if (previous) index.remove(previous.item);
-    const item = index.insert(indexItem(node));
+    const item = index.insert(indexItem(node, slot));
     if (item) entries.set(id, { node, item });
   }
   trackNodes(list, false);
@@ -308,8 +323,11 @@ function diffIndexEntries(entries, list, budget) {
     const node = list[i];
     const id = String(node.id);
     seen.add(id);
-    if (entries.get(id)?.node === node) continue;
-    changed.push(node);
+    const entry = entries.get(id);
+    // A node that kept its identity but moved keeps its box; only its paint
+    // slot changes, so it has to be reinserted with the new position.
+    if (entry?.node === node && entry.item.slot === i) continue;
+    changed.push({ node, slot: i });
     if (changed.length > budget) return null;
   }
   const removedIds = [];
