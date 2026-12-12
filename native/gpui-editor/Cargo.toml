@@ -15,6 +15,10 @@ resvg = "0.45"
 fontdb = "0.23"
 rustybuzz = "0.20"
 base64 = "0.22"
+# Reuse the HTTP stack already resolved by GPUI.
+reqwest = { package = "zed-reqwest", version = "0.12.15-zed", default-features = false }
+tokio = { version = "1", features = ["rt", "time", "net", "sync"] }
+futures-lite = "2"
 
 # The native canvas layer (blend modes, masks) is built on AppKit and
 # Core Animation, which only exist on macOS.

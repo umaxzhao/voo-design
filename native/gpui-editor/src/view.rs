@@ -19,6 +19,7 @@ use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+mod design_agent;
 mod move_drag;
 
 const MINT: u32 = 0xa7ffd4;
@@ -62,6 +63,7 @@ impl Render for DragLabel {
 }
 
 pub struct EditorView {
+    agent: design_agent::Agent,
     history: History,
     focus_handle: FocusHandle,
     path: Option<PathBuf>,
@@ -405,6 +407,7 @@ impl EditorView {
             context_menu: None,
             context_menu_index: 0,
             search_editing: false,
+            agent: design_agent::Agent::default(),
             palette_open: false,
             palette_query: String::new(),
             palette_index: 0,
@@ -1189,6 +1192,8 @@ impl EditorView {
             Some(&self.palette_query)
         } else if self.editing_text.is_some() {
             Some(&self.text_draft)
+        } else if self.agent.focused {
+            Some(&self.agent.draft)
         } else {
             None
         }
@@ -1205,6 +1210,8 @@ impl EditorView {
             Some(&mut self.palette_query)
         } else if self.editing_text.is_some() {
             Some(&mut self.text_draft)
+        } else if self.agent.focused {
+            Some(&mut self.agent.draft)
         } else {
             None
         }
@@ -1212,7 +1219,7 @@ impl EditorView {
 
     fn edit_target_active(&self) -> bool {
         self.editing_field.is_some() || self.editing_name.is_some()
-            || self.search_editing || self.palette_open || self.editing_text.is_some()
+            || self.search_editing || self.palette_open || self.editing_text.is_some() || self.agent.focused
     }
 
     /// Ordered byte range of the selection, clamped to the active buffer.
@@ -2469,6 +2476,7 @@ impl EditorView {
             }
             return;
         }
+        if self.agent_key(event, cx) { return; }
         if self.palette_open {
             match event.keystroke.key.as_str() {
                 "escape" => self.palette_open = false,
@@ -3672,6 +3680,7 @@ impl Render for EditorView {
         if self.window_bench.is_some() {
             self.advance_window_bench(window, cx);
         }
+        let agent_panel = self.agent_panel(cx);
         let selected = self.selected.clone();
         let editing_field = self.editing_field.as_ref().map(|edit| edit.field);
         let mut field_draft = self.field_draft.clone();
@@ -4250,6 +4259,7 @@ impl Render for EditorView {
             .track_focus(&self.focus_handle)
             .key_context("NativeEditor")
             .on_key_down(cx.listener(Self::on_key_down))
+            .capture_any_mouse_down(cx.listener(|view, _, _, cx| view.blur_agent(cx)))
             .on_modifiers_changed(cx.listener(Self::on_modifiers_changed))
             .child(
                 div()
@@ -4263,6 +4273,7 @@ impl Render for EditorView {
                     .text_sm()
                     .text_color(rgb(0xdddddd))
                     .child(div().font_weight(gpui::FontWeight::SEMIBOLD).text_color(rgb(MINT)).child("VOO Native"))
+                    .child(toolbar_button("Design Agent", "编辑所选文字 · VOO Local Engine", cx.listener(|view, _, _, cx| view.toggle_agent(cx))))
                     .child(toolbar_button("Rectangle", "矩形 Rectangle (R)", cx.listener(|view, _, _, cx| view.add_rect(cx))))
                     .child(toolbar_button("Frame", "画板 Frame (F)", cx.listener(|view, _, _, cx| view.add_frame(cx))))
                     .child(toolbar_button("Ellipse", "椭圆 Ellipse (E)", cx.listener(|view, _, _, cx| view.add_ellipse(cx))))
@@ -4281,6 +4292,7 @@ impl Render for EditorView {
                     .child(toolbar_button("Fit", "适应页面 Fit (0)", cx.listener(|view, _, _, cx| view.fit_view(cx))))
                     .child(format!("{}%", (self.zoom * 100.0).round() as i32)),
             )
+            .children(agent_panel)
             .children(page_strip)
             .child(
                 div()
