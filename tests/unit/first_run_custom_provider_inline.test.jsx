@@ -119,4 +119,35 @@ describe("first-run inline custom provider", () => {
     models[0].props.onClick();
     expect(props.onSelectModel).toHaveBeenCalledWith("api:custom%3Aone:m-1");
   });
+
+  it("gives the model list the APG radio keys", () => {
+    props = { ...props, groups: GROUPS, selectedModel: "api:custom%3Aone:m-2" };
+    draw();
+    const list = elements(tree).find(el => typeof el.type === "function" && el.props.groups);
+    const group = list.type(list.props);
+    const radios = elements(group).filter(el => el.props?.role === "radio");
+    // One Tab stop, on the checked model, instead of one per radio.
+    expect(radios.map(el => el.props.tabIndex)).toEqual([-1, 0]);
+
+    const press = key => {
+      const focuses = radios.map(() => vi.fn());
+      const event = { key, preventDefault: vi.fn(), currentTarget: { querySelectorAll: () => focuses.map(focus => ({ focus })) } };
+      group.props.onKeyDown(event);
+      return { event, focuses };
+    };
+
+    const right = press("ArrowRight");
+    expect(right.event.preventDefault).toHaveBeenCalled();
+    expect(props.onSelectModel).toHaveBeenLastCalledWith("api:custom%3Aone:m-1");
+    expect(right.focuses[0]).toHaveBeenCalled();
+
+    const home = press("Home");
+    expect(home.event.preventDefault).toHaveBeenCalled();
+    expect(props.onSelectModel).toHaveBeenLastCalledWith("api:custom%3Aone:m-1");
+    expect(home.focuses[0]).toHaveBeenCalled();
+
+    const tab = press("Tab");
+    expect(tab.event.preventDefault).not.toHaveBeenCalled();
+    expect(tab.focuses.some(focus => focus.mock.calls.length)).toBe(false);
+  });
 });
