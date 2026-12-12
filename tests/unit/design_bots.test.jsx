@@ -109,6 +109,15 @@ describe("VOO Design Bots", () => {
     expect(capturedSystem).toContain("witty, razor-sharp copywriter");
   });
 
+  it("keeps Voo distinct from Blue by silhouette even at composer size", () => {
+    const outline = (name) => {
+      const persona = getDesignBots("stage").find(({ bot }) => bot.codename === name);
+      const svg = renderToStaticMarkup(<DesignBotAvatar bot={persona} size={18} />);
+      return svg.match(/<path d="([^"]+)"/)[1];
+    };
+    expect(outline("Voo")).not.toBe(outline("Blue"));
+  });
+
   it("renders unique SVG geometry for every bot shape", () => {
     const shapes = new Set();
     for (const bot of getDesignBots("stage")) {

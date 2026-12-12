@@ -1,5 +1,10 @@
 # 项目检查总进度
 
+## 2026-12-12 · Platform 设计 Bot 头像（局部验证）
+
+- 基线 c3f3f05e，验证的 Git 对象为图形 a1be9ac5、面板 93e49de6、画布 a90b8345、回归用例 57943b45。Voo 和 Blue 原先轮廓相同，新增轮廓断言修改前失败、修改后通过。
+- design_bots、agent-canvas-presence、agent_message_bot_badge、design_bot_menu_focus、design_bot_canvas_drop 共 40/40 通过。设计检查通过 1754 个文件，模块登记有效。已对照七个角色的 SVG 渲染，未在各桌面平台逐一验证动画和实际光标。
+
 ## 2026-12-12 · 组件与 GLB 同屏显示（局部验证）
 
 - 基于 `9f9f1578`，验证了分段器 Git blob `28e02fc76c5ddd6582d24d838a1ba9a0d7c22d44`。Windows Chromium 中重新打开含组件实例的 VYRA 工程，确认模型可见，拖动旋转手柄后视角更新。
