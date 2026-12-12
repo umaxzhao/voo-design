@@ -36,6 +36,23 @@ it.each([
   }
 });
 
+it("enters the Bot menu at the last item on ArrowUp when no item has focus", () => {
+  const menu = DesignBotMenu({
+    activeBotId: "general", onSelect: vi.fn(), onClose: vi.fn(), t: (key) => key,
+  });
+  const buttons = Array.from({ length: 4 }, () => ({ focus: vi.fn() }));
+  menu.ref.current = { querySelectorAll: () => buttons };
+  vi.stubGlobal("document", { activeElement: menu.ref.current });
+  try {
+    menu.props.onKeyDown({
+      key: "ArrowUp", target: menu.ref.current, preventDefault: vi.fn(), stopPropagation: vi.fn(),
+    });
+    expect(buttons[3].focus).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("names each pin control after the Bot it toggles", () => {
   const menu = DesignBotMenu({
     activeBotId: "general", onSelect: vi.fn(), onClose: vi.fn(), t: (key) => key,

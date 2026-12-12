@@ -62,7 +62,7 @@ export default function DesignBotMenu({
     const next =
       event.key === "Home"
         ? 0
-        : event.key === "End"
+        : event.key === "End" || (index < 0 && event.key === "ArrowUp")
           ? options.length - 1
           : (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) %
             options.length;
