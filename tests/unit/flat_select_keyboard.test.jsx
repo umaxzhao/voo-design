@@ -27,6 +27,38 @@ const disabled = { value: "offline", label: "Offline", disabled: true };
 const options = ["alpha", disabled, { ...disabled, value: "busy" }, "beta"];
 
 describe("FlatSelect keyboard navigation", () => {
+  it("moves option focus across disabled entries without committing a selection", () => {
+    const onChange = vi.fn();
+    const setOpen = vi.fn();
+    let menu;
+    function Probe() {
+      useState.mockReturnValueOnce([true, setOpen]);
+      menu = FlatSelect({ options, value: "alpha", label: "Model", onChange }).props.children[1];
+      return null;
+    }
+    renderToStaticMarkup(<Probe />);
+    const items = React.Children.toArray(menu.props.children).map(({ props }) => ({
+      disabled: props.disabled,
+      focus: vi.fn(),
+    }));
+    const currentTarget = { querySelectorAll: () => items };
+    const press = (key, target) => {
+      const preventDefault = vi.fn();
+      const stopPropagation = vi.fn();
+      menu.props.onKeyDown({ key, target, currentTarget, preventDefault, stopPropagation });
+      expect(preventDefault).toHaveBeenCalledOnce();
+      expect(stopPropagation).toHaveBeenCalledOnce();
+    };
+    press("ArrowDown", items[0]);
+    expect(items[3].focus).toHaveBeenCalledOnce();
+    press("ArrowUp", items[3]);
+    expect(items[0].focus).toHaveBeenCalledOnce();
+    press("ArrowUp", items[0]);
+    expect(items[3].focus).toHaveBeenCalledOnce();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(setOpen).not.toHaveBeenCalled();
+  });
+
   it("returns focus to the trigger when an option is activated", () => {
     const focus = vi.fn();
     const setOpen = vi.fn();

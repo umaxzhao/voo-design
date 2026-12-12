@@ -233,6 +233,16 @@ export default function FlatSelect({
           triggerRef.current?.focus();
           return;
         }
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          const items = [...event.currentTarget.querySelectorAll('[role="option"]')]
+            .filter((item) => !item.disabled);
+          const index = items.indexOf(event.target);
+          if (index < 0) return;
+          event.preventDefault();
+          event.stopPropagation();
+          items[index + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
+          return;
+        }
         if (event.key === "Tab") {
           setOpen(false);
           triggerRef.current?.focus();
