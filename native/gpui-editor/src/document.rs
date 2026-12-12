@@ -362,6 +362,28 @@ pub struct Document {
     revision: u64,
 }
 
+/// The union of the selection's painted boxes: a rotated layer covers more
+/// than its stored rect, so a frame drawn from x/y/width/height would clip its
+/// corners. Nodes that are not in the document are skipped.
+pub fn selection_bounds(document: &Document, selection: &[String]) -> Option<(f32, f32, f32, f32)> {
+    let mut left = f32::INFINITY;
+    let mut top = f32::INFINITY;
+    let mut right = f32::NEG_INFINITY;
+    let mut bottom = f32::NEG_INFINITY;
+    let mut found = false;
+    for id in selection {
+        if let Some(node) = document.nodes.iter().find(|node| &node.id == id) {
+            found = true;
+            let (x, y, width, height) = node.visual_box();
+            left = left.min(x);
+            top = top.min(y);
+            right = right.max(x + width);
+            bottom = bottom.max(y + height);
+        }
+    }
+    found.then(|| (left, top, right - left, bottom - top))
+}
+
 impl Document {
     pub fn new(width: f32, height: f32) -> Self {
         Self {
@@ -3111,6 +3133,20 @@ mod tests {
         let grid = document.snap_move_to_grid(&ids, 4.0, 6.0, 6.0, 0.0);
         assert_eq!(grid.dx, plain.dx);
         assert_eq!(grid.dy, plain.dy);
+    }
+
+    #[test]
+    fn selection_bounds_frame_the_box_a_rotated_layer_paints() {
+        let mut document = Document::new(800.0, 600.0);
+        let rotated = document.add(Node::rect(0.0, 0.0, 100.0, 20.0));
+        document.set_rotation(&rotated, 90.0).unwrap();
+        // A quarter turn keeps the centre (50, 10) and paints 20 wide by 100
+        // tall around it; the stored rect would frame 0..100 by 0..20.
+        let (x, y, width, height) = selection_bounds(&document, &[rotated]).expect("bounds");
+        assert!((x - 40.0).abs() < 0.001, "{x}");
+        assert!((y - (-40.0)).abs() < 0.001, "{y}");
+        assert!((width - 20.0).abs() < 0.001, "{width}");
+        assert!((height - 100.0).abs() < 0.001, "{height}");
     }
 
     #[test]

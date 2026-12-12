@@ -12,7 +12,7 @@
 
 #![allow(unexpected_cfgs)]
 
-use crate::document::{Document, Node};
+use crate::document::{Document, Node, selection_bounds};
 use crate::view::{apply_text_case, color, text_line_height, text_stroke, vertical_glyphs, with_opacity, wrap_text};
 use crate::voo::Asset;
 use core_foundation::array::CFArray;
@@ -861,24 +861,6 @@ fn bitmap_key(node: &Node) -> u64 {
     let mut hasher = DefaultHasher::new();
     serde_json::to_string(&copy).unwrap_or_default().hash(&mut hasher);
     hasher.finish()
-}
-
-fn selection_bounds(document: &Document, selection: &[String]) -> Option<(f32, f32, f32, f32)> {
-    let mut left = f32::INFINITY;
-    let mut top = f32::INFINITY;
-    let mut right = f32::NEG_INFINITY;
-    let mut bottom = f32::NEG_INFINITY;
-    let mut found = false;
-    for id in selection {
-        if let Some(node) = document.nodes.iter().find(|node| &node.id == id) {
-            found = true;
-            left = left.min(node.x);
-            top = top.min(node.y);
-            right = right.max(node.x + node.width);
-            bottom = bottom.max(node.y + node.height);
-        }
-    }
-    found.then(|| (left, top, right - left, bottom - top))
 }
 
 fn corner_radius(node: &Node) -> f32 {

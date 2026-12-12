@@ -1,4 +1,4 @@
-use crate::document::{Clipboard, Document, DropPosition, History, MeasureGuide, Node, SnapGuide, SpacingGuide, parse_variant_name, text_segments};
+use crate::document::{Clipboard, Document, DropPosition, History, MeasureGuide, Node, SnapGuide, SpacingGuide, parse_variant_name, selection_bounds, text_segments};
 use crate::recents::Recents;
 use crate::psd;
 use crate::svg_import;
@@ -1731,22 +1731,11 @@ impl EditorView {
         cx.notify();
     }
 
+    /// The frame the selection draws, its handles sit on and zoom-to-selection
+    /// fits. It is the union of the painted boxes, so a rotated layer's corners
+    /// stay inside it instead of being clipped by its stored rect.
     fn selection_bounds(&self) -> Option<(f32, f32, f32, f32)> {
-        let mut left = f32::INFINITY;
-        let mut top = f32::INFINITY;
-        let mut right = f32::NEG_INFINITY;
-        let mut bottom = f32::NEG_INFINITY;
-        let mut found = false;
-        for id in &self.selected {
-            if let Some(node) = self.history.document().nodes.iter().find(|node| &node.id == id) {
-                found = true;
-                left = left.min(node.x);
-                top = top.min(node.y);
-                right = right.max(node.x + node.width);
-                bottom = bottom.max(node.y + node.height);
-            }
-        }
-        found.then(|| (left, top, right - left, bottom - top))
+        selection_bounds(self.history.document(), &self.selected)
     }
 
     fn zoom_to_selection(&mut self, cx: &mut Context<Self>) {
