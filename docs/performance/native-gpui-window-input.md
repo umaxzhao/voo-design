@@ -1,5 +1,7 @@
 # GPUI window input replay
 
+This report preserves the first patch's results. The [regression check](native-gpui-window-recheck.md) covers the revised cache, nonwrapping grid, additional samples and packaged-host test steps.
+
 ## Which editor runs
 
 At `75c3d4a50eda12ce3e49ceae23791e5d0a254692`, `src-tauri/tauri.conf.json` invokes `scripts/build-native-editor.mjs`, bundles its release binary under `native-editor/` and creates a hidden `main` WebView. `src-tauri/src/main.rs` tries `launch_native_editor` by default on every desktop OS. `VOO_NATIVE_EDITOR` overrides binary discovery. A successful spawn keeps the WebView hidden and the host exits when the child exits. `VOO_LEGACY_EDITOR=1` or spawn failure shows the WebView (`dist` → `src/main.jsx` → `App.jsx` → `ImageEditor`). A child that fails to create a window after spawn does not trigger that fallback.
