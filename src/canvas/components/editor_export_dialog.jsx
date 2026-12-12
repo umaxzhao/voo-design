@@ -8,6 +8,10 @@ import { createPortal } from "react-dom";
 import { useI18n } from "../use_i18n.js";
 import { CAPABILITY, isCapabilitySupported } from "../platform_capabilities.js";
 import { useExportDialogKeyboard } from "./editor_hooks/use_export_dialog_keyboard.js";
+import {
+  nextEnabledRadioIndex,
+  rovingRadioTabStop,
+} from "./ui/radio_group.js";
 import ScrubField from "./scrub_field.jsx";
 import { IconAlertTriangle, IconChevronDown } from "../icons.jsx";
 
@@ -139,47 +143,6 @@ EditorExportSummary.propTypes = {
   }),
   canChooseSaveLocation: PropTypes.bool.isRequired,
 };
-
-/**
- * Next enabled radio for an APG radio group. Disabled radios are skipped so
- * an arrow key never selects or focuses something the user cannot use, and a
- * move that would land on the current radio is a no-op (-1).
- */
-export function nextEnabledRadioIndex(options, currentIndex, key) {
-  const enabled = [];
-  options.forEach((option, index) => {
-    if (!option.disabled) enabled.push(index);
-  });
-  if (!enabled.length) return -1;
-  const position = enabled.indexOf(currentIndex);
-  let next;
-  switch (key) {
-    case "ArrowRight":
-    case "ArrowDown":
-      next = position === -1 ? 0 : (position + 1) % enabled.length;
-      break;
-    case "ArrowLeft":
-    case "ArrowUp":
-      next = position === -1 ? enabled.length - 1 : (position - 1 + enabled.length) % enabled.length;
-      break;
-    case "Home":
-      next = 0;
-      break;
-    case "End":
-      next = enabled.length - 1;
-      break;
-    default:
-      return -1;
-  }
-  const target = enabled[next];
-  return target === currentIndex ? -1 : target;
-}
-
-/** The one radio that owns the Tab stop: the checked one, or the first enabled. */
-export function rovingRadioTabStop(options, activeIndex) {
-  if (options[activeIndex] && !options[activeIndex].disabled) return activeIndex;
-  return options.findIndex((option) => !option.disabled);
-}
 
 /**
  * Export range radio group: APG keys with roving tabindex, skipping the
