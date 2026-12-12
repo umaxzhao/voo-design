@@ -1379,6 +1379,12 @@ describe("exportSkillFileName", () => {
     expect(exportSkillFileName({ id: "x", name: "Same" }, list)).toBe("same-3.md");
   });
 
+  it("reserves the only matching row's file when exporting a skill outside the list", () => {
+    const list = [{ id: "a", name: "Swiss Grid" }];
+    expect(exportSkillFileName(list[0], list)).toBe("swiss-grid.md");
+    expect(exportSkillFileName({ id: "b", name: "swiss-grid!" }, list)).toBe("swiss-grid-2.md");
+  });
+
   it("never hands out a name another skill already exports to", () => {
     // "Same" twice disambiguates to same-1 / same-2, but a third skill whose
     // own name sanitises to "same-1" would overwrite the first export. The

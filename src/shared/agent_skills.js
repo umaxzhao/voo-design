@@ -513,7 +513,11 @@ export function exportSkillFileName(skill, skills = []) {
   // Another skill's own base is reserved: "Same" next to a skill called
   // "same-1" must not export to same-1.md, even when it is the only "Same".
   const reserved = new Set(bases.filter((base) => base !== safe));
-  const needsNumber = sameName.length > 1 || [...reserved].some((base) => base.startsWith(`${safe}-`));
+  // A skill outside the list also collides with a single matching row.
+  const needsNumber =
+    sameName.length > 1 ||
+    (sameName.length === 1 && sameName[0]?.id !== skill?.id) ||
+    [...reserved].some((base) => base.startsWith(`${safe}-`));
   if (!needsNumber) return `${safe}.md`;
   // Number the group in list order, skipping every reserved or already used
   // slot, so each call sees the same allocation and no two skills share a file.
